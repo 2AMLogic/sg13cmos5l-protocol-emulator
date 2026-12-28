@@ -1,4 +1,4 @@
-# 0034: Low-Speed USB Receive-Only on the Frozen Four-Engine ISA — The Receive Path, Its Report Pins, and the Amendment of DR 0015
+# 0035: Low-Speed USB Receive-Only on the Frozen Four-Engine ISA — The Receive Path, Its Report Pins, and the Amendment of DR 0015
 
 Status: **Proposed 2026-12-28.** It goes to ratification through the two
 `RATIFY-KEY` mechanism on the PR that carries it (`spec/README.md`, "How
@@ -18,7 +18,7 @@ the mailbox).
 *Decodes and CRC-checks 1.5 Mbit/s low-speed packets arriving on a modelled
 line, graded by an independent host model with clock offset, jitter and broken
 packets* — on the RTL top, under cocotb (`verification/test_usb_ls_rx.py`,
-nine tests, Icarus). **Nothing here ran on gates or with SDF** (§7). It is
+ten tests, Icarus). **Nothing here ran on gates or with SDF** (§7). It is
 not a claim that the chip is a USB device on a cable: the pad circuit is
 deferred by name in §6.
 
@@ -29,7 +29,7 @@ deferred by name in §6.
 | 0 | `usb_ls_rx_e0_supervisor.asm` | 9 | hands `uo_out[7:0]` and `uio[4:3]` to Engine 3, starts 1–3, halts |
 | 1 | `usb_ls_rx_e1_line.asm` | 120 | DR 0031 §5.1 as written, plus the SE0 glitch filter of its §8 |
 | 2 | `usb_ls_rx_e2_protocol.asm` | 67 | de-stuff with its own P2, bytes, EOP codes; **no CRC** |
-| 3 | `usb_ls_rx_e3_report.asm` | 235 | the CRC, taken a byte at a time; the SYNC, PID and field-length checks; the report pins |
+| 3 | `usb_ls_rx_e3_report.asm` | 248 | the CRC, taken a byte at a time; the SYNC, PID and field-length checks; the report pins |
 
 DR 0031 §5.2 planned the CRC on Engine 2 with a verdict taken at every byte
 boundary and kept in the program counter, because a dribble bit would
@@ -53,7 +53,9 @@ and `uio_out[3]` = `RX_STATUS` (low for a byte of the packet, high for its
 verdict). A byte report is the byte in Engine 2's order (first received bit in
 bit 7, SYNC first). Verdict codes: `0xA0` CRC good, `0xA1` CRC bad, `0xA2`
 bit-stuffing error, `0xA3` truncated, `0xA4` no CRC field (a handshake PID),
-`0xA5` EOP before the PID was complete, `0xA6` PID complement check failed,
+`0xA5` EOP before the PID was complete, `0xA6` PID rejected (the complement
+check failed, or the type is not OUT, IN, SOF, SETUP, DATA0, DATA1, ACK, NAK
+or STALL),
 `0xA7` malformed frame (SYNC wrong, or the bytes after the PID do not fit the
 type: handshake 0, token 2, DATA 2 to 10). Engine 3 counts them in `R3[7:6]`
 (saturating at 3) and, past three, in its own P2 (stuff after 7 ones), which
@@ -121,12 +123,16 @@ is not decoded and not tested as a pass**: the negative control "an edge
 slipped past the window" moves one transition 600 ns late and is rejected by
 the CRC. The sweep's waveforms, jitter included, are also accepted by the
 committed `UsbLsReceiver` given an edge tolerance of the jitter plus its 1 ns
-sampling step (its default, 0, is the unchanged transmitter grader), and it
-flags every broken control.
+sampling step, an EOP SE0 floor of 670 ns less that step, and one dribble bit
+ignored past a byte boundary. The same receiver accepts the shortest-EOP,
+dribble and held-bit waveforms the RTL is given, flags the trailing
+transition, and flags every broken control. All three rules are off by
+default, which is the unchanged transmitter grader.
 
 Dribble: one held bit time before the EOP, on packets whose wire bits end in
 five `1`s and on ones that do not, at both clock offsets, is accepted
-(`0xA0`) and the packet behind it decodes. A seventh `1` is rejected (`0xA2`)
+(`0xA0`) and the packet behind it decodes; the five-`1` fixtures (OUT to
+address 31 endpoint 0, DATA0 `F0`) assert their last wire bits. A seventh `1` is rejected (`0xA2`)
 with no departure. An SE0 of 80 ns at a crossover, inside a packet and at its
 start, and of 100 ns on an idle line, changes nothing; one of 500 ns truncates.
 
@@ -177,7 +183,7 @@ is still metastable when it reaches the Z flag or the PC:
 
 Landed: the four programs with their listings, the host model
 (`verification/reference_models/usb_ls.py`: `render_ls_host_waveform`,
-`expected_ls_bytes`), the RTL cocotb bench passing 9/9 under Icarus, this
+`expected_ls_bytes`), the RTL cocotb bench passing 10/10 under Icarus, this
 record. **Not landed, and required before the claim of §1 is a recorded
 result:** the `usb_ls_rx` profile in DR 0010's table and in
 `check_protocol_pin_roles.py`; the zero-delay gate-level leg
@@ -205,10 +211,10 @@ does today.**
 ## Appendix A — how the figures are reproduced
 
 ```
-python3 firmware/tools/asm.py verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.asm --check
+python3 firmware/tools/asm.py verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.asm --check --out-dir verification/cocotb/usb_ls_rx
 klt functional-verification verification/request-usb-ls-rx.json --format json
 ```
 
 The first re-reads the `CYCLES` lines of §3 from the committed listings; the
-second runs the nine tests (`e2_byte_end` is 14 cycles from the `BZ`'s
+second runs the ten tests (`e2_byte_end` is 14 cycles from the `BZ`'s
 fall-through, 12 cycles after the pop, so the boundary is 26).

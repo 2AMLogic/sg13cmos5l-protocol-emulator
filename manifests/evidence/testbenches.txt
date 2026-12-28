@@ -399,7 +399,7 @@ file  .github/workflows/gds.yaml
 #   post-layout-sdf-regression [PDK][LL]) and in depth by load-integrity.
 # T1 item 7, post-layout: experiment post-layout-sdf-regression [PDK][LL].
 
-## Low-speed USB receive-only RTL bench (DR 0034, issue #913)
+## Low-speed USB receive-only RTL bench (DR 0035, issue #913)
 
 # Cold start: klt functional-verification verification/request-usb-ls-rx.json --format json
 # The per-PR RTL gate runs this bench. Its dedicated evidence record is pending.

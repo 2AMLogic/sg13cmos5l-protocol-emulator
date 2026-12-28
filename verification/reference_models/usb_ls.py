@@ -569,10 +569,18 @@ class UsbLsReceiver:
         rate_tolerance_pct: float = LS_TX_RATE_TOLERANCE_PCT,
         max_data_payload_bytes: int = 8,
         edge_tolerance: float = 0.0,
+        eop_se0_min: Optional[float] = None,
+        accept_dribble: bool = False,
     ):
         #: Edge displacement (in sample time units) a *receiving* device must
         #: tolerate. 0, the default, is the transmitter grader.
         self.edge_tolerance = float(edge_tolerance)
+        #: Receiving-device EOP floor in sample time units (USB 2.0
+        #: s.7.1.13.2.1); None keeps the transmitter's 1.25 bit times.
+        self.eop_se0_min = None if eop_se0_min is None else float(eop_se0_min)
+        #: Receiving-device dribble rule (s.7.1.9.1): ignore one held bit
+        #: past a byte boundary before the EOP.
+        self.accept_dribble = bool(accept_dribble)
         self.nominal_bit_period = float(nominal_bit_period)
         self.rate_tolerance_pct = float(rate_tolerance_pct)
         self.max_data_payload_bytes = int(max_data_payload_bytes)
@@ -667,12 +675,14 @@ class UsbLsReceiver:
             pkt.se0_duration = eop_sp.duration
             pkt.t_eop_end = eop_sp.t_end
             se0_bits = eop_sp.duration / self.nominal_bit_period
-            if not (EOP_SE0_MIN_BITS <= se0_bits <= EOP_SE0_MAX_BITS):
+            se0_min_bits = (EOP_SE0_MIN_BITS if self.eop_se0_min is None
+                            else self.eop_se0_min / self.nominal_bit_period)
+            if not (se0_min_bits <= se0_bits <= EOP_SE0_MAX_BITS):
                 res.violations.append(
                     UsbViolation(
                         "eop",
                         f"EOP SE0 duration {eop_sp.duration:.2f} ({se0_bits:.3f} nominal bit times) "
-                        f"outside [{EOP_SE0_MIN_BITS:.2f}, {EOP_SE0_MAX_BITS:.2f}]",
+                        f"outside [{se0_min_bits:.2f}, {EOP_SE0_MAX_BITS:.2f}]",
                         eop_sp.t_start,
                     )
                 )
@@ -746,6 +756,12 @@ class UsbLsReceiver:
         # --- Independent NRZI decoding and 6-ones bit-destuffing ---
         wire_bits = nrzi_decode_ls(wire_states, initial_state="J")
         destuffed, stuffed_idx, stuff_err = usb_destuff_bits(wire_bits)
+        # A held bit (a 1) is dribble only if the packet without it is whole
+        # bytes; a trailing transition is a 0 and stays in the packet.
+        if self.accept_dribble and wire_bits and wire_bits[-1] == 1:
+            held = usb_destuff_bits(wire_bits[:-1])
+            if held[2] is None and len(held[0]) % 8 == 0:
+                destuffed, stuffed_idx, stuff_err = held
         pkt.stuffed_bit_indices = stuffed_idx
         pkt.destuffed_bit_count = len(destuffed)
         if stuff_err is not None:

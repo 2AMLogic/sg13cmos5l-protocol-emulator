@@ -25,7 +25,7 @@
 ; taken at every byte boundary; this issue puts the CRC on Engine 3, which
 ; steps P1 a whole byte at a time from the bytes this engine hands on, so
 ; the dribble bit -- which never completes a byte -- never reaches P1. That
-; is the field gate (DR 0034 s.4).
+; is the field gate (DR 0035 s.4).
 ;
 ; Registers: R0 byte from the mailbox / temp, R1 byte under assembly,
 ;           R2 = 0x80 (bit 7: set on event bytes), R3 = bits still to come.

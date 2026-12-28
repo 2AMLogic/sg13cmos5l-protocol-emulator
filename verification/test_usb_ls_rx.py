@@ -23,3 +23,4 @@ test_negative_controls = _MOD.test_negative_controls
 test_independent_receiver_grades_the_same_lines = _MOD.test_independent_receiver_grades_the_same_lines
 test_shortest_eop_and_idle = _MOD.test_shortest_eop_and_idle
 test_trailing_transition_is_not_dribble = _MOD.test_trailing_transition_is_not_dribble
+test_supported_and_reserved_pids = _MOD.test_supported_and_reserved_pids

@@ -17,7 +17,8 @@
 ;   0xA0 CRC good        0xA1 CRC bad           0xA2 bit-stuffing error
 ;   0xA3 truncated       0xA4 no CRC field (handshake PID; PID checked only)
 ;   0xA5 EOP before the PID was complete
-;   0xA6 PID complement check failed (USB 2.0 s.8.1)
+;   0xA6 PID rejected: the complement check failed, or the type is not one
+;        of OUT IN SOF SETUP DATA0 DATA1 ACK NAK STALL (USB 2.0 s.8.3.1)
 ;   0xA7 malformed frame: SYNC is not 00000001, or the bytes after the PID
 ;        do not fit the packet type (handshake 0, token 2, DATA 2..10)
 ;
@@ -142,7 +143,7 @@ bad_frame:
 
 ; ---------------------------------------------------------------------------
 ; Byte 1, PID (bit-reversed: type nibble in bits [7:4]). bit 7 = 0 is a
-; handshake (or a reserved type): no CRC field. bit 6 = 0 is a token
+; handshake (reserved types are rejected after the report): no CRC field. bit 6 = 0 is a token
 ; (OUT, IN, SOF, SETUP: CRC-5 over the 11 address/endpoint bits); bit 6 = 1
 ; is DATA0/DATA1 (CRC-16 over the payload). P1 is configured here, where
 ; this engine has the whole payload's worth of cycles to spare.
@@ -212,6 +213,21 @@ pid_report:                      ; R0 = the PID byte, untouched
         AND    R1, R0
         XOR    R1, R0            ; Z iff the complement checks
         BNZ    pid_bad
+        ; Supported types only. R2 is the PID byte, type bit 0 in bit 7, so the
+        ; rejected high nibbles are 00xx (types 0 4 8 C), 0110 (6), 111x (7 F).
+        LDI    R0, 0xC0
+        AND    R0, R2
+        BZ     pid_bad
+        LDI    R0, 0xF0
+        AND    R0, R2
+        LDI    R1, 0x60
+        XOR    R0, R1
+        BZ     pid_bad
+        LDI    R0, 0xE0
+        AND    R0, R2
+        LDI    R1, 0xE0
+        XOR    R0, R1
+        BZ     pid_bad
         LDI    R2, 0x80          ; the inbox mask again
         JMP    poll
 pid_bad:

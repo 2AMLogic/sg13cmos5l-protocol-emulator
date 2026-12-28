@@ -308,24 +308,51 @@ async def test_tokens_data_and_handshake_decode(dut):
                 grade(f"{name} seed {seed} lead {lead}", rep, exp)
 
 
+def _five_ones_packets():
+    """Packets whose wire bits end in exactly five 1s: one held bit makes a
+    sixth with no stuffed 0 behind it."""
+    pkts = [token(0x1, 31, 0x0), data(0x3, bytes([0xF0]))]
+    for p in pkts:
+        assert p.wire_bits()[-6:] == [0, 1, 1, 1, 1, 1], p.wire_bits()[-8:]
+    return pkts
+
+
+def _dribble_cases():
+    tails = [data(0x3, bytes([0xFF] * 8)), data(0x3, bytes([0x7F] + [0xFF] * 7)),
+             data(0x3, bytes([0x00] * 8))] + _five_ones_packets()
+    for off in RATE_OFFSETS:
+        for n, tail in enumerate(tails):
+            for dribble in (0, 1):
+                pkts = [replace(tail, dribble_bits=dribble),
+                        replace(good_token(), dribble_bits=dribble)]
+                yield (f"dribble {dribble} tail {n} rate {off:+.3%}", pkts,
+                       U.render_ls_host_waveform(
+                           pkts, bit_period_ns=_period(off),
+                           edge_jitter_ns=71.0, jitter_seed=7))
+
+
 @cocotb.test()
 async def test_one_dribble_bit_is_accepted(dut):
-    """A packet whose wire bits end in five 1s, with one dribble bit time
-    added before the EOP, is accepted (USB 2.0 s.7.1.9.1), and the packet
-    behind it still decodes."""
+    """A packet with one dribble bit time added before the EOP, including
+    those it takes to six 1s, is accepted (USB 2.0 s.7.1.9.1), and the
+    packet behind it still decodes."""
     await start(dut)
-    tails = [bytes([0xFF] * 8), bytes([0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]), bytes([0x00] * 8)]
-    for off in (-0.015, 0.015):
-        for tail in tails:
-            for dribble in (0, 1):
-                pkts = [data(0x3, tail, dribble_bits=dribble), good_token()]
-                pkts[1] = U.LsHostPacket(U.encode_token_bits(_pid(0xD), 5, 0), dribble_bits=dribble)
-                wave = U.render_ls_host_waveform(
-                    pkts, bit_period_ns=_period(off),
-                    edge_jitter_ns=71.0, jitter_seed=7)
-                rep = await run_waveform(dut, wave)
-                grade(f"dribble {dribble} tail {tail[:1].hex()} rate {off:+.3%}", rep,
-                      [(expected_bytes(p), V_OK) for p in pkts])
+    for name, pkts, wave in _dribble_cases():
+        rep = await run_waveform(dut, wave)
+        grade(name, rep, [(expected_bytes(p), V_OK) for p in pkts])
+
+
+def _shortest_eop_cases():
+    base = [token(0x1, 0x05, 0x2), data(0x3, bytes([0xFF] * 8)), handshake(0x2),
+            token(0x9, 0x01, 0x1), data(0xB, b"")]
+    pkts = [replace(p, eop_se0_ns=U.LS_EOP_SE0_MIN_NS) for p in base]
+    exp = [(expected_bytes(p), V_NO_CRC if p.bits == handshake(0x2).bits else V_OK) for p in pkts]
+    for off in RATE_OFFSETS:
+        for seed in (0, 1):
+            yield (f"shortest EOP, rate {off:+.3%} seed {seed}", pkts, exp,
+                   U.render_ls_host_waveform(
+                       pkts, bit_period_ns=_period(off), idle_bits=1, t0_ns=100.0,
+                       edge_jitter_ns=71.0, jitter_seed=seed))
 
 
 @cocotb.test()
@@ -333,29 +360,40 @@ async def test_shortest_eop_and_idle(dut):
     """Back-to-back packets at the stated limits -- 670 ns of EOP SE0 and one
     bit time of idle J -- lose nothing on either event path of Engine 2."""
     await start(dut)
-    base = [token(0x1, 0x05, 0x2), data(0x3, bytes([0xFF] * 8)), handshake(0x2),
-            token(0x9, 0x01, 0x1), data(0xB, b"")]
-    pkts = [replace(p, eop_se0_ns=U.LS_EOP_SE0_MIN_NS) for p in base]
-    exp = [(expected_bytes(p), V_NO_CRC if p.bits == handshake(0x2).bits else V_OK) for p in pkts]
-    for off in RATE_OFFSETS:
-        for seed in (0, 1):
-            wave = U.render_ls_host_waveform(
-                pkts, bit_period_ns=_period(off), idle_bits=1, t0_ns=100.0,
-                edge_jitter_ns=71.0, jitter_seed=seed)
-            rep = await run_waveform(dut, wave)
-            grade(f"shortest EOP, rate {off:+.3%} seed {seed}", rep, exp)
+    for name, _pkts, exp, wave in _shortest_eop_cases():
+        rep = await run_waveform(dut, wave)
+        grade(name, rep, exp)
+
+
+def _trailing_cases():
+    for pkt in (good_token(), data(0x3, bytes([0xFF] * 8))):
+        held = replace(pkt, dribble_bits=1)
+        moved = U.LsHostPacket(list(pkt.bits) + [0])
+        yield pkt, U.render_ls_host_waveform([held, moved, good_token()], t0_ns=200.0)
 
 
 @cocotb.test()
 async def test_trailing_transition_is_not_dribble(dut):
     """One held bit after the CRC is dribble; one transition is a truncation."""
     await start(dut)
-    for pkt in (good_token(), data(0x3, bytes([0xFF] * 8))):
-        held = replace(pkt, dribble_bits=1)
-        moved = U.LsHostPacket(list(pkt.bits) + [0])
-        rep = await run_waveform(dut, U.render_ls_host_waveform([held, moved, good_token()], t0_ns=200.0))
+    for pkt, wave in _trailing_cases():
+        rep = await run_waveform(dut, wave)
         grade("trailing bit", rep, [(expected_bytes(pkt), V_OK), (expected_bytes(pkt), V_TRUNC),
                                     (expected_bytes(good_token()), V_OK)])
+
+
+@cocotb.test()
+async def test_supported_and_reserved_pids(dut):
+    """The reserved type 0 is rejected although its complement checks; the ACK
+    behind it, NAK, STALL and SOF get their normal verdicts."""
+    await start(dut)
+    pkts = [handshake(0x0), handshake(0x2), good_token(), handshake(0xA), handshake(0xE),
+            token(0x5, 0x2A, 0x3)]
+    verdicts = [V_BAD_PID, V_NO_CRC, V_OK, V_NO_CRC, V_NO_CRC, V_OK]
+    rep = await run_waveform(dut, U.render_ls_host_waveform(pkts, t0_ns=150.0))
+    got = rep.packets()
+    assert [g[1] for g in got] == verdicts, [V_NAMES.get(g[1], g[1]) for g in got]
+    assert all(g[0] == expected_bytes(p) for g, p in list(zip(got, pkts))[1:]), got
 
 
 @cocotb.test()
@@ -415,6 +453,8 @@ def _controls():
         ("DATA with no CRC field",
          U.LsHostPacket(handshake(0x3).bits), V_FRAME),
         ("DATA with 9 payload bytes", data(0x3, bytes(range(9))), V_FRAME),
+        *[(f"unsupported PID type 0x{t:X}", handshake(t), V_BAD_PID)
+          for t in (0x0, 0x4, 0x6, 0x7, 0x8, 0xC, 0xF)],
         ("PID complement corrupted",
          U.LsHostPacket([(U.SYNC_BYTE >> i) & 1 for i in range(8)]
                         + [(0xC2 >> i) & 1 for i in range(8)]
@@ -447,26 +487,42 @@ async def test_negative_controls(dut):
             assert gb == eb, f"{name}: the good token behind it decoded as {[hex(b) for b in gb]}"
 
 
+def _device_receiver(jitter_ns: float) -> U.UsbLsReceiver:
+    """`UsbLsReceiver` with a receiving device's rules: the edge jitter, the
+    670 ns EOP floor and one dribble bit, each given the 1 ns sampling step."""
+    return U.UsbLsReceiver(
+        nominal_bit_period=U.LS_BIT_PERIOD_NS, edge_tolerance=jitter_ns + 1.0,
+        eop_se0_min=U.LS_EOP_SE0_MIN_NS - 1.0, accept_dribble=True)
+
+
+def _accepts(name: str, wave: U.LsHostWaveform, n: int, jitter_ns: float) -> None:
+    res = _device_receiver(jitter_ns).decode(wave.samples_every_ns(1.0))
+    assert not res.violations, f"UsbLsReceiver rejects {name}: {res.violations[:3]}"
+    assert len(res.packets) == n, f"{name}: {len(res.packets)} packets"
+    assert all(p.crc_ok in (True, None) for p in res.packets), name
+
+
 @cocotb.test()
 async def test_independent_receiver_grades_the_same_lines(dut):
-    """`UsbLsReceiver`, given a receiving device's edge budget, accepts every
-    waveform of the DUT sweep and flags every broken control."""
+    """`UsbLsReceiver`, with a receiving device's rules, accepts every good
+    waveform the DUT is given (sweep, shortest EOP, dribble, held bit) and
+    flags the trailing transition and every broken control."""
     for name, pkts, _exp, off, jit in _sweep_cases():
         for lead in (0, 11):
             wave = U.render_ls_host_waveform(
                 pkts, bit_period_ns=_period(off), edge_jitter_ns=jit, jitter_seed=1,
                 t0_ns=lead * CLK_NS)
-            # the edge jitter plus the 1 ns sampling step below
-            receiver = U.UsbLsReceiver(
-                nominal_bit_period=U.LS_BIT_PERIOD_NS, edge_tolerance=jit + 1.0)
-            res = receiver.decode(wave.samples_every_ns(1.0))
-            assert not res.violations, f"UsbLsReceiver rejects {name}: {res.violations[:3]}"
-            assert len(res.packets) == len(pkts)
-            assert all(p.crc_ok in (True, None) for p in res.packets)
-    receiver = U.UsbLsReceiver(nominal_bit_period=U.LS_BIT_PERIOD_NS, edge_tolerance=72.0)
+            _accepts(name, wave, len(pkts), jit)
+    for name, pkts, _exp, wave in _shortest_eop_cases():
+        _accepts(name, wave, len(pkts), 71.0)
+    for name, pkts, wave in _dribble_cases():
+        _accepts(name, wave, len(pkts), 71.0)
+    for _pkt, wave in _trailing_cases():
+        res = _device_receiver(0.0).decode(wave.samples_every_ns(1.0))
+        assert [v.kind for v in res.violations] == ["framing"], res.violations
     for name, pkt, verdict in _controls():
         if verdict is None:
             continue
         wave = U.render_ls_host_waveform([pkt], t0_ns=300.0)
-        res = receiver.decode(wave.samples_every_ns(1.0))
+        res = _device_receiver(71.0).decode(wave.samples_every_ns(1.0))
         assert res.violations, f"UsbLsReceiver accepts the {name} control"
