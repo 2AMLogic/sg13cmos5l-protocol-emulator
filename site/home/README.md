@@ -34,4 +34,4 @@ python -m unittest discover -s site/tests -p 'test_render_art.py'
 
 CI does not run the renderer tests, which skip without these packages.
 
-Use `--art path/to/art` if the color layout lives on a separate branch. The renderer checks the two generated layers against the supplied GDS before computing visible areas. It refreshes the tilt frames, bright-field views, lens geometry, strap overlay and layout digest. The archived `trace-study.png` is separate. The 2AM Logic owl is a trademark of Two AM Logic, Inc. See [the artwork notice](../../art/owl/NOTICE).
+Use `--art path/to/art` if the color layout lives on a separate branch. The renderer checks the two generated layers against the supplied GDS before computing visible areas. It refreshes the tilt frames, bright-field views, lens geometry, strap overlay and layout digest. Images are rendered aside and copied in only when the whole set is done. If that copy is interrupted, the digest is missing and the site build fails until the refresh is rerun. The archived `trace-study.png` is separate. The 2AM Logic owl is a trademark of Two AM Logic, Inc. See [the artwork notice](../../art/owl/NOTICE).

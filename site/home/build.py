@@ -110,6 +110,18 @@ def entry() -> dict[str, str]:
     }
 
 
+def art_status(home: Path) -> str:
+    """What the page says about the color images. The reference die image and the
+    color study can be from different revisions."""
+    record = home / "die-art/layout.sha256"
+    expected = record.read_text(encoding="ascii").strip() if record.is_file() else ""
+    if not re.fullmatch("[a-f0-9]{64}", expected):
+        raise SystemExit("Missing or invalid die-art/layout.sha256: rerun site/home/render_art.py")
+    actual = hashlib.sha256((ROOT / "art/tt_2am_owl_emblem.gds").read_bytes()).hexdigest()
+    return ("The grating pattern matches the chip’s artwork file." if expected == actual
+            else "This is a proposed color version of the owl in the layout above.")
+
+
 def page() -> str:
     follow = RECORDS / "fpga-follow-demo"
     with tarfile.open(follow / "artifacts" / FOLLOW / "logs.tar.gz") as archive:
@@ -149,13 +161,7 @@ def page() -> str:
     }
     fill.update(entry())
     home = Path(__file__).parent
-    # The reference die image and the color study can be from different revisions.
-    expected = (home / "die-art/layout.sha256").read_text(encoding="ascii").strip()
-    if not re.fullmatch("[a-f0-9]{64}", expected):
-        raise SystemExit("Invalid artwork digest in die-art/layout.sha256")
-    actual = hashlib.sha256((ROOT / "art/tt_2am_owl_emblem.gds").read_bytes()).hexdigest()
-    fill["ART_STATUS"] = ("The grating pattern matches the chip’s artwork file." if expected == actual
-                          else "This is a proposed color version of the owl in the layout above.")
+    fill["ART_STATUS"] = art_status(home)
     html = (home / "template.html").read_text(encoding="utf-8")
     html = html.replace("@@ART@@", (home / "die-art.html").read_text(encoding="utf-8"))
     html = re.sub(r"@@([A-Z0-9_]+)@@", lambda m: fill[m[1]], html)

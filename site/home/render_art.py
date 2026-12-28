@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -53,7 +54,7 @@ def rectangles(region):
     return "".join(path)
 
 
-def visible_metal(gds, groups):
+def visible_metal(gds, groups, out):
     """Reject stale generator data and derive the lens and the optical masks from one layout."""
     layout = db.Layout()
     layout.read(str(gds))
@@ -76,7 +77,7 @@ def visible_metal(gds, groups):
             masks[name, ink] = raster(region - above)
         above += stored
     masks[None, "oxide"] = raster(db.Region(top.bbox()) - above)
-    (OUTPUT / "metal.svg").write_text(svg(reversed(layers)), encoding="utf-8")
+    (out / "metal.svg").write_text(svg(reversed(layers)), encoding="utf-8")
     return masks
 
 
@@ -96,27 +97,27 @@ def response(stack, key, view, lines):
     return optics.spectrum_to_xyz((total - (1 - duty) * field) / duty)
 
 
-def save_frame(name, xyz, gain):
+def save_frame(out, name, xyz, gain):
     # Vector form of chip-art's xyz_to_srgb, keeping the hue on saturation.
     rgb = np.maximum(0, xyz @ optics._M.astype(np.float32).T * gain)
     rgb /= np.maximum(1, rgb.max(-1, keepdims=True))
-    out = np.where(rgb <= 0.0031308, 12.92 * rgb, 1.055 * rgb ** (1 / 2.4) - 0.055)
-    image = Image.fromarray(np.uint8(np.round(out * 255)))
+    srgb = np.where(rgb <= 0.0031308, 12.92 * rgb, 1.055 * rgb ** (1 / 2.4) - 0.055)
+    image = Image.fromarray(np.uint8(np.round(srgb * 255)))
     image.save(
-        OUTPUT / f"{name}.webp",
+        out / f"{name}.webp",
         lossless=name.startswith("bright"),
         quality=91,
         method=4,
     )
 
 
-def render(areas, lines):
+def render(areas, lines, out):
     stack = optics.Stack(Process.load("sg13cmos5l"))
     route = json.loads((HOME / "routing.json").read_text(encoding="utf-8"))
     rails = db.Region()
     for left, right in route["spans_nm"]:
         rails.insert(db.Box(left, 0, right, H))
-    (OUTPUT / "straps.svg").write_text(
+    (out / "straps.svg").write_text(
         svg([("black", rectangles(rails))]), encoding="utf-8"
     )
 
@@ -130,10 +131,10 @@ def render(areas, lines):
 
     overhead = optics.View()
     direct = predict(areas, overhead)
-    save_frame("bright", direct, 1)
+    save_frame(out, "bright", direct, 1)
     cover = response(stack, ("Metal4", ""), overhead, lines).astype(np.float32)
     c = raster(rails)[..., None]
-    save_frame("bright-covered", direct * (1 - c) + cover * c, 1)
+    save_frame(out, "bright-covered", direct * (1 - c) + cover * c, 1)
 
     # Average over a local period to illustrate diffraction across a group of lines.
     averaged = {}
@@ -156,7 +157,20 @@ def render(areas, lines):
     for name, direction in (("owl", 0), ("wordmark", 90)):
         for tenths in range(120, 151):
             view = optics.View("oblique", tenths / 10, direction, na=NA)
-            save_frame(f"{name}-{tenths}", predict(averaged, view), gain)
+            save_frame(out, f"{name}-{tenths}", predict(averaged, view), gain)
+
+
+def publish(staged, digest):
+    """Replace the checked-in images with a finished set.
+
+    The digest is withdrawn first and recorded last, so the site build rejects a
+    set that was only partly copied.
+    """
+    record = OUTPUT / "layout.sha256"
+    record.unlink(missing_ok=True)
+    for asset in sorted(staged.iterdir()):
+        shutil.copyfile(asset, OUTPUT / asset.name)
+    record.write_text(digest + "\n", encoding="ascii")
 
 
 def main():
@@ -176,9 +190,12 @@ def main():
     with tempfile.TemporaryDirectory() as scratch:
         snapshot = Path(scratch) / gds.name
         snapshot.write_bytes(data)
-        masks = visible_metal(snapshot, art.artwork_groups(owl))
-    render(masks, art.LINES)
-    (OUTPUT / "layout.sha256").write_text(hashlib.sha256(data).hexdigest() + "\n")
+        # Nothing checked in changes until every image has been rendered.
+        staged = Path(scratch) / "die-art"
+        staged.mkdir()
+        masks = visible_metal(snapshot, art.artwork_groups(owl), staged)
+        render(masks, art.LINES, staged)
+        publish(staged, hashlib.sha256(data).hexdigest())
 
 
 if __name__ == "__main__":

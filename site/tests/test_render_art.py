@@ -11,6 +11,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "home"))
 try:
     import klayout.db as db
+    import build
     import render_art as art
 except ImportError as error:
     raise unittest.SkipTest(f"renderer dependencies are missing: {error}")
@@ -49,16 +50,15 @@ class RenderInputs(unittest.TestCase):
 
     def test_matching_layout_is_accepted(self):
         write_gds(self.gds)
-        art.visible_metal(self.gds, GROUPS)
+        art.visible_metal(self.gds, GROUPS, self.dir)
 
     def test_metal_in_a_child_cell_is_checked(self):
         write_gds(self.gds, child_metal=True)
         with self.assertRaisesRegex(ValueError, "Metal3"):
-            art.visible_metal(self.gds, GROUPS)
+            art.visible_metal(self.gds, GROUPS, self.dir)
 
-    def test_digest_is_of_the_rendered_bytes(self):
-        write_gds(self.gds)
-        rendered = self.gds.read_bytes()
+    def refresh(self, render):
+        """Run main() on the scratch layout with a stand-in for the slow optics."""
         owl = self.dir / "owl.json"
         owl.write_text("{}", encoding="utf-8")
         generator = types.SimpleNamespace(
@@ -66,10 +66,63 @@ class RenderInputs(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"gen_cmos5l_artwork": generator}), \
                 mock.patch.object(sys, "argv", ["render_art.py", "--art", str(self.dir)]), \
                 mock.patch.object(sys, "path", list(sys.path)), \
-                mock.patch.object(art, "render", lambda *_: self.gds.write_bytes(b"replaced")):
+                mock.patch.object(art, "render", render):
             art.main()
-        digest = (self.dir / "layout.sha256").read_text(encoding="utf-8").strip()
+
+    def published(self):
+        return {name: (self.dir / name).read_bytes()
+                for name in ("metal.svg", "bright.webp", "layout.sha256")}
+
+    def publish_first_set(self):
+        write_gds(self.gds)
+        self.refresh(lambda _areas, _lines, out: (out / "bright.webp").write_bytes(b"first"))
+        return self.published()
+
+    def test_digest_is_of_the_rendered_bytes(self):
+        write_gds(self.gds)
+        rendered = self.gds.read_bytes()
+
+        def render(_areas, _lines, out):
+            self.gds.write_bytes(b"replaced")
+            (out / "bright.webp").write_bytes(b"first")
+
+        self.refresh(render)
+        digest = (self.dir / "layout.sha256").read_text(encoding="ascii").strip()
         self.assertEqual(digest, hashlib.sha256(rendered).hexdigest())
+
+    def test_interrupted_render_changes_nothing(self):
+        first = self.publish_first_set()
+
+        def render(_areas, _lines, out):
+            (out / "bright.webp").write_bytes(b"second")
+            raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            self.refresh(render)
+        self.assertEqual(self.published(), first)
+
+    def test_builder_rejects_an_interrupted_publish(self):
+        self.publish_first_set()
+        home = self.dir / "home"
+        home.mkdir()
+        out = home / "die-art"
+        out.mkdir()
+        copy = art.shutil.copyfile
+        copied = []
+
+        def copy_once(source, target):
+            if copied:
+                raise KeyboardInterrupt
+            copied.append(copy(source, target))
+
+        with mock.patch.object(art, "OUTPUT", out):
+            self.refresh(lambda _areas, _lines, staged: (staged / "bright.webp").write_bytes(b"first"))
+            build.art_status(home)  # a complete set is accepted
+            with mock.patch.object(art.shutil, "copyfile", copy_once), \
+                    self.assertRaises(KeyboardInterrupt):
+                self.refresh(lambda _areas, _lines, staged: (staged / "bright.webp").write_bytes(b"second"))
+        with self.assertRaisesRegex(SystemExit, "layout.sha256"):
+            build.art_status(home)
 
 
 if __name__ == "__main__":
