@@ -325,3 +325,83 @@ python3 verification/classifier/sigrok_import.py --dumps-dir "$TMPDIR/sigrok-dum
   only, and commit the thresholds or weights before touching test traces.
 * **#869:** `score()` on the test set, with `--check` so the set's digest
   is known to match the frozen one.
+
+## The full-roster set (#891, epic #888)
+
+`roster.py` extends the data and the labels to the roster of #890
+(`firmware/roster.json`, the authority) and leaves everything above as it
+is: #864's test-set hash, scorer and recorded results do not change.  The
+readings that judge a classifier on this set are fixed in
+`roster_protocol.json`. The current split, `roster-v4`, was pinned before
+replay. It uses valid DS18B20 scratchpad reads, separate USB host and device
+clocks with protocol-bounded turnaround, and JTAG capture bounds from the
+first IR scan. It carries forward reference DALI timing, differential
+10BASE-T through TP_IDL, CAN with terminal stuffing, eight-byte DATA0 for
+USB SETUP, and the earlier SWD and USB idle fixes. The version is part of
+each trace ID so the scorer rejects results from earlier waveforms.
+
+* **Labels are members, not families.** The 16 roster entries that shipped on
+  main are labels of their own (`MEMBERS`): MIDI, DMX512 and Modbus RTU stop
+  counting as `uart`.  `10base_t` is not admitted (the roster excludes it from
+  the demo) and is unknown traffic here.  Each member's **family** is the
+  roster's `classifier_group`; the five names the committed firmware can
+  emit map onto the same families (`ANSWER_FAMILY`), so step one of a
+  two-step classifier names the family and step two the member.
+* **Unknown traffic** is #864's channel faults (`noise`, `idle`, `stuck`,
+  built by #864's generator) plus two protocols outside the admitted roster,
+  `eth_10bt` (10BASE-T Manchester) and `usb_fs` (USB full-speed).
+* **A trace is a `RosterTrace`**, a `traces.Trace` whose label may name a
+  member; `Trace` validates every other field unchanged, and the canonical
+  bytes and digest are #864's.
+* **One generator source.** I2C, SPI and WS2812 reuse #864's builders.
+  Other members use reference encoders where available,
+  including DALI and CAN. The raw encodings are checked against reference
+  decoders or protocol timing in `../test_classifier_roster.py`. The set is held out
+  for `classify_rules.asm` (fitted on #864's `train` split only); a
+  classifier *trained* on this set needs an independent source before it is
+  scored on it.
+* **The channel** is #864's (`channel.finish`) at #864's test probabilities.
+
+```
+python3 verification/classifier/roster.py --print-hash
+python3 verification/classifier/roster.py --check                 # exit 1 on a difference
+python3 verification/classifier/roster.py --check --score rules   # host model, Markdown report
+python3 verification/classifier/roster.py --check --results run.jsonl  # an RTL run's answers
+```
+
+`roster_set.json` pins seed `891001`, `1,000` traces (`50` per member, `40`
+per unknown kind) and the SHA-256. Keep the pin fixed after scoring.
+
+The RTL bench replays the complete set by default. For parallel runs, set
+`CLASSIFY_ROSTER_SHARD=index/count` with indices from zero to count minus one.
+Each run verifies the full pin and replays every count-th trace starting at
+index. Use distinct output directories and `CLASSIFY_ROSTER_RESULTS_JSONL`
+paths. Before scoring, check that the combined result IDs match the pinned
+set exactly once each. Missing results count as no answer in the scorer.
+
+### The roster scorer
+
+`score_roster` judges each trace three ways, as `roster_protocol.json` fixed
+before any result existed:
+
+| verdict | when |
+|---|---|
+| member | the answer is the trace's own member name |
+| family | the answer names a member of the trace's family but not the member (`uart` on MIDI, `i2c` on PS/2): the signal was named, the member was not |
+| wrong | the answer names a member of another family |
+
+The scorer accepts the five firmware names and `unknown`. It maps `can` to
+`can_2a` for both readings. A family-only match counts as a wrong name under
+#869. The family timing includes exact and family-only matches, measured
+from the first edge to the commit in µs and bit times. An answer after the
+trace ends counts as no answer. The family and member rates describe this
+baseline. Testing a roster-capable candidate requires extending the answer
+vocabulary to cover all sixteen members.
+
+| file | what |
+|---|---|
+| `roster.py` | the vocabulary, the generator, the scorer and the command line |
+| `roster_protocol.json` | the readings, committed before scoring |
+| `roster_set.json` | seed, composition and SHA-256 of the frozen set |
+| `../test_classifier_roster.py` | vocabulary, format, pinned hash, encoders against the reference models, scorer hand cases |
+| `../test_firmware_classify_roster.py` | every roster trace replayed on the RTL against `rules.classify` (`request-firmware-classify-roster.json`) |
