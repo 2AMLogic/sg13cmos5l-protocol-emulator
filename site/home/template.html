@@ -67,20 +67,26 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <div><h2>What reached the pins</h2><p>On a single board, all 16 internal traces passed their checks, including one partial capture. A separate logic analyzer recorded eight of those signals at 100 million samples per second. It caught all 32 bits of the infrared command when the internal trace memory filled after 30.</p>
 <p><a href="@@V@@fpga-16-protocol-saleae/records/20261228-144200-d676748.md">Inspect the board and analyzer traces</a></p></div></div></section>
 
-<section class="up" id="results"><h2>It recognized all @@N@@ random protocol switches</h2>
-<div class="wide"><p>Two FPGA boards ran the earlier design with 256 words per engine. Board A switched protocol at random. Board B was told nothing: it had to notice, name the new protocol and load the matching program. Each dot is one switch, placed by how long the name took.</p></div>
-<div id="plot"><svg id="svg" role="img" aria-label="Dot plot of the time to name each switch. The table below gives the same times."></svg><div id="tip"></div></div>
-<details><summary>Show the times as a table</summary><table><thead><tr><th>Protocol<th>Switches<th>Median, ms<th>95 %, ms<th>Worst, ms</thead><tbody>@@TBL@@</tbody></table></details>
-<div class="wide"><p class="dim">FPGA run on 27 December 2026. @@N10@@ switches came about 10 seconds apart and @@N1@@ about 1 second apart, unattended. <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">Full record and raw logs</a></p></div></section>
+<section class="up" id="results"><h2>Board B recognized all @@N@@ protocol switches</h2>
+<div class="wide"><p>Two Icepi Zero boards ran the design with 1,024 words per engine. Board A chose at random among UART, CAN, I²C, SPI and WS2812. Board B had no advance notice. It had to identify the signal from the edges arriving over a three-wire link.</p>
+<p>Each dot shows the time from the first edge to a correct name. The fastest three protocols took less than a millisecond at the median. UART and CAN took about ten.</p></div>
+<div id="plot"><svg id="svg" role="img" aria-label="Time to identify each switch, in milliseconds. The table below summarizes the distribution for each protocol."></svg><div id="tip"></div></div>
+<details><summary>Show the times as a table</summary><div style="overflow-x:auto"><table><thead><tr><th>Protocol<th>Switches<th>Median, ms<th>95th percentile, ms<th>Worst, ms</thead><tbody>@@TBL@@</tbody></table></div></details>
+<div class="wide"><p class="dim">FPGA tests on 28 December 2026, using our own senders at fixed rates. <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">Test record</a> · <a href="@@V@@fpga-follow-demo/artifacts/@@FD@@/report.md">Results by run</a> · <a href="@@V@@fpga-follow-demo/artifacts/@@FD@@/logs.tar.gz">Raw board logs</a></p></div></section>
 
-<section><h2>More test results</h2><div class="grid">
-<div><b>0</b>wrong names, and none given in @@QUIET@@ stretches of noise or silence. <span class="dim">FPGA, <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">record</a></span></div>
-<div><b>@@CAN@@ of @@CAN@@</b>CAN frames acknowledged from one board to the other. <span class="dim">FPGA, <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">record</a></span></div>
-<div><b>@@HOLD@@ hour</b>of CAN traffic without once losing track of it. <span class="dim">FPGA, <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">record</a></span></div>
-<div><b>@@SIM@@ of @@SIM@@</b>switches named by the same firmware in simulation, with similar times. <span class="dim">Simulation, <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">record</a></span></div>
+<section><h2>What happened in all @@SLOTS@@ intervals</h2><div class="grid">
+<div><b>0</b>missed switches, wrong names or names lost while a protocol was playing.</div>
+<div><b>@@WORST@@ ms</b>was the longest wait for a correct name. The graph measures recognition time, before any reply.</div>
+<div><b>@@HELD@@</b>times the receiver already held the right name. We counted those separately from switches.</div>
+<div><b>@@QUIET@@</b>intervals of noise or silence. The receiver accepted no new name during any of them.</div>
 </div>
-<div class="wide" style="margin-top:32px"><h3>Why these come from one pair of boards</h3>
-<p>We ran the same tests on two pairs. The other pair is left out of the figures above because its link was faulty: in the same two-hour test it damaged @@E1@@ link frames, against @@E2@@ on this pair. We suspect a wire. In that test the receiver on the faulty pair also lost track of CAN @@DROP1@@ times, and @@FAIL1@@ of its @@TRY1@@ CAN frames failed in the CAN test. Its results are in the <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">demo</a> and <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">CAN</a> records.</p></div></section>
+<div class="wide" style="margin-top:32px"><h3>How we counted</h3>
+<p>Ten complete runs contributed @@COMPLETE@@ switches. Two runs stopped when a USB command went unanswered. We kept all @@LONG@@ and @@SHORT@@ switches they recorded. A run that mixed in noise and silence added @@MIXED@@ switches.</p>
+<p>Recognition and replies had different outcomes. In the second half of each interval, after allowing time to switch programs, @@FAILED@@ of @@REPLIES@@ reply checks failed. WS2812 carries data in one direction and has no reply.</p>
+<details><summary>Link errors and the earlier 256-word design</summary>
+<p>The link logged @@ERRORS@@ errors. Under a rule set before testing, we excluded @@DAMAGE@@ damaged status readings that reverted within 20 µs. Board B needs four consecutive matching answers to accept a name, which takes much longer.</p>
+<p>We chose board pair 2 in advance because the other pair had <a href="@@V@@fpga-follow-demo/records/@@EARLIER@@.md">damaged frames in earlier tests</a>. With the earlier 256-word design on the same boards and wires, Board B also named all @@OLD@@ switches in a separate run. The <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">earlier CAN acknowledgment test</a> reports results for both pairs, including its failed frame.</p>
+</details></div></section>
 
 <section id="product"><div class="hero"><div>
 <h2>workbench-io: a bench instrument built around this chip</h2>

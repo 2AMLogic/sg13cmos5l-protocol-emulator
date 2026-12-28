@@ -27,6 +27,9 @@ import re
 import shutil
 import sys
 import tarfile
+from collections import Counter
+from functools import reduce
+from operator import xor
 from pathlib import Path
 from urllib.parse import quote
 
@@ -34,8 +37,12 @@ import explorer
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORDS = ROOT / "verification" / "records"
-FOLLOW = "20261227-211016-b43805c"
-CAN = "20261227-190958-20bd873"
+sys.path.insert(0, str(ROOT / "fpga/icepi_zero"))
+import follow_demo  # noqa: E402
+
+FOLLOW = "20261228-232500-af2423f"
+EARLIER = "20261227-211016-b43805c"
+CAN = "20261228-051900-a891540"
 TRACK = "20261227-053900-582146c"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 WORKBENCH = "https://github.com/2AMLogic/workbench-io"
@@ -53,20 +60,89 @@ PROTOCOLS = [
 END = "\n<!-- Anything appended below is ignored; see site/home/build.py."
 
 
-def slots(archive: tarfile.TarFile, name: str) -> list[dict]:
-    member = next(m for m in archive.getmembers() if Path(m.name).name == name)
-    rows = [json.loads(line) for line in archive.extractfile(member)]
-    return [r for r in rows if r.get("type") == "slot"]
+def switching_results() -> dict[str, str]:
+    """Replay the archived status bytes with the bench's predeclared glitch rule."""
+    follow = RECORDS / "fpga-follow-demo"
+    record = (follow / "records" / f"{FOLLOW}.md").read_text(encoding="utf-8")
+    current, previous = find(r"New chip: bitstream SHA-256 `([0-9a-f]{64})`.*Previous chip: bitstream `([0-9a-f]{64})`", record)
+    logs = follow / "artifacts" / FOLLOW / "logs.tar.gz"
+    digest = find(r'logs\.tar\.gz",\s*"content_hash": "sha256:([0-9a-f]{64})"', record)[0]
+    if hashlib.sha256(logs.read_bytes()).hexdigest() != digest or current == previous:
+        raise ValueError("check the archived switch logs and bitstream identities")
 
+    # Separate the earlier 256-word baseline by image and seed. Two
+    # interrupted 1,024-word runs contribute every interval they logged.
+    complete = {*range(6101, 6110), 6210}
+    partial = {6002, 6110}
+    runs = {}
+    stats = Counter()
+    times = {kind: [] for kind in NAMES}
+    with tarfile.open(logs, "r|gz") as archive:
+        for member in archive:
+            if not member.isfile():
+                continue
+            lines = archive.extractfile(member)
+            header = json.loads(next(lines))
+            seed = header["seed"]
+            baseline = seed == 5002
+            if (seed in runs or header["type"] != "header" or header["platform"] != "fpga"
+                    or header["pair"] != "pair2" or header["clock_ns"] != 20
+                    or header["bitstream_sha256"] != (previous if baseline else current)):
+                raise ValueError(f"unexpected switch run {member.name}")
+            status = None
+            ended = False
+            slots = switches = 0
+            for line in lines:
+                row = json.loads(line)
+                if row["type"] == "end" and not ended and row["slots"] == slots:
+                    ended = True
+                    continue
+                if ended or row["type"] != "slot" or row["slot"] != slots:
+                    raise ValueError(f"unexpected interval in {member.name}")
+                slots += 1
+                # The archive stores the five-byte events without the USB
+                # header and trailer. Rebuild those for the bench decoder.
+                raw = bytes.fromhex(row["log"])
+                body = (len(raw) // 5).to_bytes(2, "big") + raw
+                packet = b"\x5a\xb0" + body + bytes([reduce(xor, body)])
+                events, damaged = follow_demo.split_damaged(follow_demo.decode_log(packet))
+                kind = row["kind"]
+                result = follow_demo.analyse(kind, events, {}, status)
+                status = result["last_status"]
+                if result["between"] or result["wrong"] or result["dropped"]:
+                    raise ValueError(f"review status changes for seed {seed}, interval {slots}")
+                if kind in NAMES and kind != result["held"]:
+                    if result["first_edge_ns"] is None or result["accept_ns"] is None:
+                        raise ValueError(f"missed {kind} in {member.name}")
+                    switches += 1
+                    if not baseline:
+                        times[kind].append(result["accept_ns"])
+                elif seed == 6003 and kind in (*NAMES, "noise", "silence"):
+                    stats["held" if kind in NAMES else kind] += 1
+                else:
+                    raise ValueError(f"unexpected repeated name or quiet interval in {member.name}")
+                if not baseline:
+                    stats.update(slots=1, damaged=len(damaged), errors=row["link_errors"],
+                                 right=row["good_second_half"], failed=row["bad_second_half"])
+            if ended != (seed not in partial) or ended != (slots == header["count"]):
+                raise ValueError(f"check completion of {member.name}")
+            runs[seed] = switches
 
-def switches(rows: list[dict]) -> list[dict]:
-    """A protocol whose name Board B already held is not a switch."""
-    return [r for r in rows if r["kind"] in NAMES and r["held"] != r["kind"]]
-
-
-def pct(values: list[int], p: int) -> float:
-    ordered = sorted(values)
-    return ordered[max(0, -(-len(ordered) * p // 100) - 1)] / 100
+    if runs.keys() != complete | partial | {5002, 6003}:
+        raise ValueError("switch campaign changed")
+    # Percentiles use unrounded nanoseconds. Only the display rounds to 0.01 ms.
+    data = {k: [round(ns / 1e4) for ns in v] for k, v in times.items()}
+    table = "".join(f"<tr><td>{NAMES[k]}<td>{len(v):,}<td>{follow_demo.pct(v, 50) / 1e6:.2f}"
+                    f"<td>{follow_demo.pct(v, 95) / 1e6:.2f}<td>{max(v) / 1e6:.2f}" for k, v in times.items())
+    return {
+        "N": f"{sum(map(len, times.values())):,}", "OLD": f"{runs[5002]:,}", "SLOTS": f"{stats['slots']:,}",
+        "COMPLETE": f"{sum(runs[s] for s in complete):,}", "MIXED": f"{runs[6003]:,}",
+        "LONG": f"{runs[6002]:,}", "SHORT": f"{runs[6110]:,}", "HELD": f"{stats['held']:,}",
+        "QUIET": f"{stats['noise'] + stats['silence']:,}", "DAMAGE": f"{stats['damaged']:,}",
+        "ERRORS": f"{stats['errors']:,}", "FAILED": f"{stats['failed']:,}",
+        "REPLIES": f"{stats['right'] + stats['failed']:,}", "WORST": f"{max(map(max, times.values())) / 1e6:.2f}",
+        "TBL": table, "NAMES": json.dumps(NAMES, ensure_ascii=False), "DATA": json.dumps(data, separators=(",", ":")),
+    }
 
 
 def find(pattern: str, text: str) -> tuple[str, ...]:
@@ -126,40 +202,10 @@ def entry() -> dict[str, str]:
 
 
 def page(measured) -> str:
-    follow = RECORDS / "fpga-follow-demo"
-    with tarfile.open(follow / "artifacts" / FOLLOW / "logs.tar.gz") as archive:
-        slow, fast = (slots(archive, f) for f in ("formal-pair2.jsonl", "pairs-pair2.jsonl"))
-        hold = slots(archive, "hold-pair2.jsonl")
-    ten, one = switches(slow), switches(fast)
-    every = slow + fast + hold
-    quiet = [r for r in slow + fast if r["kind"] not in NAMES]
-    # The page's sentences are only true while these hold.
-    assert all(r["accept_ns"] is not None for r in ten + one + switches(hold)), "a switch was missed"
-    assert not any(r["wrong"] or r["dropped"] for r in every), "a wrong or dropped name"
-    assert not any(name for r in quiet for _, name in r["names"]), "noise or silence got a name"
-    data = {k: [round(r["accept_ns"] / 1e4) for r in ten + one if r["kind"] == k] for k in NAMES}
-
-    record = (follow / "records" / f"{FOLLOW}.md").read_text(encoding="utf-8")
-    can = (RECORDS / "fpga-can-handshake" / "records" / f"{CAN}.md").read_text(encoding="utf-8")
-    drop1, err1 = find(r"^\| 1 \| can \|.*\| (\d+) \| (\d+) \|$", record)
-    hours, drops, err2 = find(r"^\| 2 \| can \| \d+ \| ([\d.]+) \|.*\| (\d+) \| (\d+) \|$", record)
-    acked = find(r"^\| Second board running, acknowledged \| \d+ \| (\d+) \|", can)[0]
-    fail1, failed = find(r"^\| Second board running, failed \| (\d+) \| (\d+) \|", can)
-    try1 = find(r"^\| Rounds run \| (\d+) \|", can)[0]
-    assert (drops, failed, f"{float(hours):.0f}") == ("0", "0", "1")
-    sim = record[record.index("## Simulation of the same firmware"):]
-    rows = re.findall(r"^\| (?:uart|can|i2c|spi|ws2812) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|", sim, re.M)
-    assert len(rows) == 5 and all(r[1:] == ("0", "0", "0") for r in rows)
-
-    table = "".join(f"<tr><td>{NAMES[k]}<td>{len(v):,}<td>{pct(v, 50):.2f}<td>{pct(v, 95):.2f}<td>{max(v) / 100:.2f}"
-                    for k, v in data.items())
     fill = {
-        "N": f"{len(ten) + len(one):,}", "N10": f"{len(ten):,}", "N1": f"{len(one):,}", "QUIET": f"{len(quiet):,}",
-        "CAN": acked, "HOLD": "1", "SIM": str(sum(int(r[0]) for r in rows)), "E1": f"{int(err1):,}", "E2": err2,
-        "DROP1": drop1, "FAIL1": fail1, "TRY1": try1,
-        "TBL": table, "NAMES": json.dumps(NAMES, ensure_ascii=False), "DATA": json.dumps(data, separators=(",", ":")),
+        **switching_results(),
         "REPO": REPO, "WB": WORKBENCH, "REL": f"{REPO}/releases/latest", "B": f"{REPO}/blob/main/",
-        "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "CR": CAN, "TR": TRACK,
+        "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "EARLIER": EARLIER, "CR": CAN, "TR": TRACK,
         "VIEW": "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=" + quote(PAGES + "tinytapeout.oas", safe=""),
     }
     fill["FPGAPROGS"] = str(len({name.split(".")[0] for name in measured}))
