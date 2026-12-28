@@ -29,10 +29,18 @@
 ; clocked turnaround cycle, the 3-bit ACK, and then either 33 read bits (32
 ; data + parity) from the target or 33 write bits from the probe, then eight
 ; idle clocks with SWDIO low before SWCLK stops. The default read request:
+;   DP DPIDR read     0xA5  (the only valid request after a line reset, ARM
+;                            IHI 0031G B4.3.3; checked, not reported)
 ;   DP SELECT write   0xB1, data 0x00000000
+;   AP CSW write      0xA3, data 0x23000002 (word accesses, no increment)
 ;   AP TAR write      0x8B, data = the address
 ;   AP DRW read       0x9F  (POSTED: returns the previous read-buffer value)
 ;   DP RDBUFF read    0xBD  (returns the addressed word)
+; The target must have debug power: connect reads DPIDR, clears sticky
+; errors with ABORT, writes SELECT, writes CTRL/STAT 0x50000000, and reports
+; CTRL/STAT. ABORT uses 0x1C on a minimal DP (DPIDR.MIN = 1), and 0x1E on a
+; full DP to clear STICKYCMP as well (IHI 0031G B1.1). Status omits the
+; CTRL/STAT write so the host can poll a power-down or debug reset.
 ; A write request replaces the last two with AP DRW write 0xBB, data = the
 ; value, then DP RDBUFF read 0xBD (checked, not reported). The DRW ACK comes
 ; before the payload, so only this read shows that the write completed: a
@@ -48,7 +56,7 @@
 ; On a WAIT, FAULT or bad ACK the probe drives no write data, issues no
 ; further request and reports no data byte. The host tool assembles the
 ; word and checks its reported parity. The probe checks even parity over
-; all 33 slots of both the posted read and the final RDBUFF read.
+; all 33 slots of every read, including reads whose bits are suppressed.
 ; A run that stops before the status pair is truncated.
 ;
 ; The table. Every table word is an LDI the program never executes, read
@@ -60,11 +68,14 @@
 ;                         the target); n = 0x21 a read whose 33 response slots
 ;                         (32 data + parity) are each reported as a data byte
 ;                         0x00 / 0x01; n = 0xA1 the slots are checked for even parity but not
-;                         reported (the posted DRW read's stale buffer)
+;                         reported; n = 0xE1 also checks DPIDR.MIN. For
+;                         MIN=1 skip the next eight words (full-DP ABORT
+;                         and the skip word following it).
 ;   LDI R2, d    0x18dd  send the byte d LSB first (write data, the switch)
 ;   LDI R3, 0x04 / 0x0C  0x1C04 / 0x1C0C  send one bit: the write parity
 ;   LDI R3, 0x80 0x1C80  the second line reset + two idle clocks (after the
 ;                         switch)
+;   LDI R3, 0x87 0x1C87  skip seven table words (minimal-DP ABORT)
 ;   LDI R3, 0x00 0x1C00  the end of the table
 ; A write's data is four LDI R2 words (LSB first) and the parity word; the
 ; parity is the even parity over the 32 data bits, sent after them.
@@ -78,8 +89,9 @@
 ;
 ; R0 normally holds the SWDIO mask (0x08). The transmit loop uses it for
 ; bit extraction, and the receive loop uses it to strobe data and mask its
-; counter. R1 accumulates the ACK or the running read parity. R2 holds the
-; table operand or slot count; R3 is scratch.
+; counter. R1 accumulates the ACK or the running read parity (bit 3) and,
+; in DPIDR mode, the MIN flag (bit 7). R2 holds the table operand or slot
+; count (6 bits plus mode flags); R3 is scratch.
 ;
 ; ------------------------------------------------------------ setup
         LDI   R0, 0x08         ; SWCLK-low / SWDIO-high image; the SWDIO mask
@@ -96,7 +108,7 @@ lr1:
         OUT   UIO_OUT, R0      ; SWCLK falls
         SUB   R2, R3
         BNZ   lr1
-        LDI   R3, 0xBF         ; TABLE: the address of the first table word
+        LDI   R3, 0xD3         ; TABLE: the address of the first table word
         WCTL  PM_ADDR, R3
 
 ; ================= the engine: one table word per step
@@ -125,7 +137,7 @@ do_bit:
         MOV   R1, R2
         LDI   R3, 0x80
         AND   R1, R3
-        BNZ   reset2           ; 0x1C80
+        BNZ   reset_or_skip    ; 0x1C80 or 0x1C87
         OR    R2, R2
         BZ    done             ; 0x1C00: the end of the table
         MOV   R1, R2
@@ -133,6 +145,14 @@ do_bit:
         OUT   UIO_OUT, R1      ; SWDIO = the parity bit (SWCLK low)
         OUT   UIO_OUT, R2      ; SWCLK rises (R2 = 0x04 / 0x0C)
         OUT   UIO_OUT, R1      ; SWCLK falls
+        JMP   step
+
+reset_or_skip:
+        SUB   R2, R3           ; strip 0x80, leaving the skip length
+        BZ    reset2           ; 0x1C80: line reset
+        RCTL  R1, PM_ADDR
+        ADD   R1, R2
+        WCTL  PM_ADDR, R1
         JMP   step
 
 ; ---------- the second line reset (SWDIO high) and two idle clocks
@@ -225,7 +245,7 @@ backoff:
         JMP   error_reclaim
 
 ack_ok:
-        RCTL  R2, PM_DATA_LO   ; 0 = write, 0x21 = report, 0xA1 = posted read
+        RCTL  R2, PM_DATA_LO   ; 0 = write, 0x21 = report, 0xA1 = suppress, 0xE1 = DPIDR mode
         OR    R2, R2
         BZ    return_turn
         LDI   R1, 0            ; running XOR of all 33 masked SWDIO samples
@@ -233,12 +253,20 @@ rx_slot:
         IN    R3, UIO_IN
         AND   R3, R0
         XOR   R1, R3
+        LDI   R0, 0xD1         ; DPIDR mode with 17 slots left: bit 16 (MIN)
+        XOR   R0, R2
+        BNZ   rx_clock
+        OR    R3, R3
+        BZ    rx_clock
+        LDI   R0, 0x80
+        OR    R1, R0           ; save MIN separately from the parity in bit 3
+rx_clock:
         LDI   R0, 0x04
         OUT   UIO_OUT, R0      ; clock this sample
         LDI   R0, 0x08
         OUT   UIO_OUT, R0
         LDI   R0, 0x80
-        AND   R0, R2           ; bit 7 suppresses the stale DRW data
+        AND   R0, R2           ; bit 7 suppresses this read's data
         BNZ   rx_next
         SHF   R3, RIGHT
         SHF   R3, RIGHT
@@ -257,12 +285,19 @@ rx_slot:
 rx_next:
         LDI   R0, 1
         SUB   R2, R0
-        LDI   R0, 0x7F
-        AND   R0, R2           ; remaining slots, excluding the posted-read flag
+        LDI   R0, 0x3F
+        AND   R0, R2           ; remaining slots, excluding both mode bits
         LDI   R0, 0x08
         BNZ   rx_slot
-        OR    R1, R1
+        LDI   R3, 0x08
+        AND   R3, R1           ; reject bad parity before acting on MIN
         BNZ   parity_error
+        OR    R1, R1
+        BZ    return_turn      ; ordinary read or full DP
+        RCTL  R2, PM_ADDR
+        LDI   R3, 8            ; skip the full-DP ABORT and its skip word
+        ADD   R2, R3
+        WCTL  PM_ADDR, R2
 
 return_turn:
         LDI   R3, 0x04
@@ -329,6 +364,9 @@ idle:
         LDI   R2, 0x9E         ; the switch 0xE79E, LSB first: byte 0
         LDI   R2, 0xE7         ; byte 1
         LDI   R3, 0x80         ; the second line reset + two idle clocks
+; ---- DP DPIDR read: request 0xA5, parity checked, word suppressed
+        LDI   R0, 0xA5
+        LDI   R1, 0xA1
 ; ---- DP SELECT write: request 0xB1, data 0x00000000, parity 0
         LDI   R0, 0xB1
         LDI   R1, 0x00         ; a write: no data phase from the target
@@ -336,6 +374,14 @@ idle:
         LDI   R2, 0x00
         LDI   R2, 0x00
         LDI   R2, 0x00
+        LDI   R3, 0x04         ; parity bit 0
+; ---- AP CSW write: request 0xA3, data = 0x23000002, parity 0
+        LDI   R0, 0xA3
+        LDI   R1, 0x00
+        LDI   R2, 0x02
+        LDI   R2, 0x00
+        LDI   R2, 0x00
+        LDI   R2, 0x23
         LDI   R3, 0x04         ; parity bit 0
 ; ---- AP TAR write: request 0x8B, data = 0x20000004, parity 0
         LDI   R0, 0x8B

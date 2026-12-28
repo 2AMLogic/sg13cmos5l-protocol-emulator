@@ -24,6 +24,11 @@ def run_main(argv):
     return code, out.getvalue(), err.getvalue()
 
 
+def swd_reply_hex(word):
+    bits = [(word >> k) & 1 for k in range(32)]
+    return " ".join(f"01 {b:02x}" for b in bits + [sum(bits) & 1]) + " 02 00"
+
+
 class TestI2cRequest(unittest.TestCase):
     def test_default_request_matches_assembled_template(self):
         image = ht.I2C_DEFAULT_REQUEST.build_image()
@@ -101,10 +106,10 @@ class TestSwdRequest(unittest.TestCase):
         base = ht.SWD_DEFAULT_REQUEST.build_image().words
         table = len(base) - len(ht.SWD_DEFAULT_TABLE)
         self.assertEqual(words[:table], base[:table])
-        # the switch, the reset macro, SELECT and TAR are the read request's
-        # first 17 words with TAR's data replaced; then the DRW write and the end
+        # the switch, the reset macro, DPIDR, SELECT and CSW are the read
+        # request's first 19 words; then TAR, the DRW write and the end
         ldi = ht._ldi
-        want = base[table:table + 10] + [
+        want = base[table:table + 19] + [
             ldi(0, 0x8B), ldi(1, 0x00),                               # AP TAR write
             ldi(2, 0x08), ldi(2, 0x00), ldi(2, 0x00), ldi(2, 0x20),   # 0x20000008 LSB first
             ldi(3, 0x04),                                             # even parity (2 ones)
@@ -124,8 +129,112 @@ class TestSwdRequest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(image, req.build_image().render())
 
+    def test_every_request_reads_dpidr_first(self):
+        # the line reset ends at the reset macro (word 2); IHI 0031G B4.3.3
+        for req, mode in ((ht.SwdRequest("status"), 0xE1), (ht.SwdRequest("connect"), 0xE1),
+                          (ht.SwdRequest("read", 0), 0xA1), (ht.SwdRequest("write", 0, 0), 0xA1)):
+            with self.subTest(op=req.op):
+                self.assertEqual(req.table_words()[2:5], [ht._ldi(3, 0x80), ht._ldi(0, 0xA5), ht._ldi(1, mode)])
+
+    def test_connect_table(self):
+        ldi = ht._ldi
+        self.assertEqual(ht.SwdRequest("connect").table_words()[5:], [
+            ldi(0, 0x81), ldi(1, 0), ldi(2, 0x1E), ldi(2, 0), ldi(2, 0), ldi(2, 0), ldi(3, 0x04),     # ABORT
+            ldi(3, 0x87),                                                                               # skip the minimal-DP path
+            ldi(0, 0x81), ldi(1, 0), ldi(2, 0x1C), ldi(2, 0), ldi(2, 0), ldi(2, 0), ldi(3, 0x0C),     # minimal-DP ABORT
+            ldi(0, 0xB1), ldi(1, 0), ldi(2, 0), ldi(2, 0), ldi(2, 0), ldi(2, 0), ldi(3, 0x04),        # SELECT
+            ldi(0, 0xA9), ldi(1, 0), ldi(2, 0), ldi(2, 0), ldi(2, 0), ldi(2, 0x50), ldi(3, 0x04),     # CTRL/STAT
+            ldi(0, 0x8D), ldi(1, 0x21), ldi(3, 0x00),                                                 # read it back
+        ])
+
+    def test_status_is_connect_without_the_power_write(self):
+        connect = ht.SwdRequest("connect").table_words()
+        # Both ABORT paths precede SELECT and the CTRL/STAT write.
+        self.assertEqual(ht.SwdRequest("status").table_words(), connect[:27] + connect[34:])
+        code, image, err = run_main(["swd", "status"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(image, ht.SwdRequest("status").build_image().render())
+
+    def test_status_rejects_only_a_pending_power_down(self):
+        for nibble in range(16):
+            word = nibble << 28  # bit 3: sys ACK, 2: sys REQ, 1: dbg ACK, 0: dbg REQ
+            pending = nibble & 0b1100 == 0b1000 or nibble & 0b0011 == 0b0010
+            with self.subTest(word=hex(word)):
+                code, _, err = run_main(["decode", "swd", "--op", "status", "--bytes", swd_reply_hex(word)])
+                self.assertEqual(code, int(pending), err)
+
+    def test_status_waits_for_a_reset_request_to_be_acknowledged(self):
+        args = ["decode", "swd", "--op", "status", "--bytes"]
+        for word, pending in ((0xF4000000, True), (0x04000000, True), (0xFC000000, False),
+                              (0xF8000000, False), (0xF0000000, False)):
+            with self.subTest(word=hex(word)):
+                code, _, err = run_main([*args, swd_reply_hex(word)])
+                self.assertEqual(code, int(pending), err)
+
+    def test_connect_rejects_a_reset_request(self):
+        args = ["decode", "swd", "--op", "connect", "--bytes"]
+        # acknowledged or not, and even while power is still pending
+        for word in (0xF4000000, 0xFC000000, 0x54000000):
+            with self.subTest(ctrl_stat=hex(word)):
+                code, out, err = run_main([*args, swd_reply_hex(word)])
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("debug reset is requested", err)
+                self.assertIn("run status", err)
+                self.assertNotIn("connect again", err)
+
+    def test_csw_option(self):
+        code, image, err = run_main(["swd", "read", "--address", "0x20000004", "--csw", "0x02000002"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(image, ht.SwdRequest("read", 0x20000004, csw=0x02000002).build_image().render())
+        self.assertIn("csw=0x02000002", err)
+
+    def test_connect_reports_whether_power_is_on(self):
+        args = ["decode", "swd", "--op", "connect", "--bytes"]
+        for word in (0xF0000000, 0xF0000040):  # READOK does not affect power
+            with self.subTest(word=hex(word)):
+                code, out, _ = run_main([*args, swd_reply_hex(word)])
+                self.assertEqual(code, 0)
+                self.assertIn(f"{word:#010x}", out)
+        # Every other combination of the two REQ/ACK pairs is incomplete,
+        # including 0xA0000000 while ACKs lag a power-down request.
+        for power_bits in range(0xF):
+            word = power_bits << 28
+            with self.subTest(word=hex(word)):
+                code, out, err = run_main([*args, swd_reply_hex(word)])
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("power is not on yet", err)
+                self.assertIn(f"{word:#010x}", err)
+
+    def test_connect_rejects_sticky_errors_even_if_power_is_already_on(self):
+        args = ["decode", "swd", "--op", "connect", "--bytes"]
+        for word in (0xF0000080, 0xF0000020, 0xF0000010, 0xF0000002, 0x50000080):
+            with self.subTest(ctrl_stat=hex(word)):
+                code, out, err = run_main([*args, swd_reply_hex(word)])
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("sticky error", err)
+                self.assertIn(f"{word:#010x}", err)
+                self.assertNotIn("power is not on yet", err)
+
+    def test_connect_rejects_non_normal_transfer_controls(self):
+        args = ["decode", "swd", "--op", "connect", "--bytes"]
+        # ORUNDETECT, both TRNMODE bits and every bit of TRNCNT[23:12].
+        for bit in (0, 2, 3, *range(12, 24)):
+            word = 0xF0000040 | (1 << bit)  # READOK is allowed independently
+            with self.subTest(ctrl_stat=hex(word)):
+                code, out, err = run_main([*args, swd_reply_hex(word)])
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("transfer controls", err)
+                self.assertIn(f"{word:#010x}", err)
+                self.assertIn("run status", err.lower())
+
     def test_refusals(self):
         cases = [
+            ht.SwdRequest("connect", 0x20000000),
+            ht.SwdRequest("connect", None, 1),
+            ht.SwdRequest("read", None),
+            ht.SwdRequest("read", 0x20000004, 1),
+            ht.SwdRequest("read", 0x20000004, csw=0x23000012),
+            ht.SwdRequest("read", 0x20000004, csw=0x23000000),
             ht.SwdRequest("read", 0x20000006),
             ht.SwdRequest("write", 0x20000002, 1),
             ht.SwdRequest("write", 0x20000008),
