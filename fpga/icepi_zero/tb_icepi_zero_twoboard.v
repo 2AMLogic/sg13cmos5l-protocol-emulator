@@ -242,7 +242,9 @@ module tb_icepi_zero_twoboard;
         marker_pulses = marker_pulses + 1;
         // Verify pulsing the marker pin on Board A does NOT perturb any Board B input
         // when lanes are idle (`own_lane_out == 4'hF` -> `ui_ext_in_b[4:1]` stays `4'hF`).
-        if (u_board_a.bench_oneway_lanes && (u_board_a.own_lane_out == 4'hF) && (ui_ext_in_b[4:1] !== 4'hF)) begin
+        // With the lane link on, Header Pin 3 carries link frames, so this level check
+        // does not apply; the marker still has no wire to Board B.
+        if (u_board_a.bench_oneway_lanes && !u_board_a.link_en && (u_board_a.own_lane_out == 4'hF) && (ui_ext_in_b[4:1] !== 4'hF)) begin
           marker_reach_b_errors = marker_reach_b_errors + 1;
         end
       end

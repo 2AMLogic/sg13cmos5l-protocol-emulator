@@ -322,15 +322,16 @@ header of `flow/run-post-layout-sdf.sh`:
   model at RTL ([firmware-ws2812 20261212-033928](../../verification/records/firmware-ws2812/records/20261212-033928-420f513.md): 6/6)
   and on the LibreLane 8x4 netlist, zero-delay
   ([firmware-ws2812-gate-level 20261222-101101](../../verification/records/firmware-ws2812-gate-level/records/20261222-101101-e1840b6.md): 6/6, wait-counter stuck-at fails 5 of 6).
-  Its only SDF-annotated run is the silicon-assurance run (section 5); there
-  is no board and no video. Stretch column, a PS/2
+  Its only SDF-annotated run is the silicon-assurance run (section 5).
+  `ws2812.asm` itself has not run on a board; a separate WS2812 sender has, in
+  the [two-board demo](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md). There is no video. Stretch column, a PS/2
   device on two open-drain lines (#235, closed; [`row13-ps2.md`](row13-ps2.md)),
   passes an independent host model at RTL
   ([firmware-ps2 20261224-095006](../../verification/records/firmware-ps2/records/20261224-095006-7a106c4.md): 18/18)
   and on the LibreLane 8x4 netlist, zero-delay
   ([firmware-ps2-gate-level 20261224-101659](../../verification/records/firmware-ps2-gate-level/records/20261224-101659-7a106c4.md));
   the pad model has zero delay; its only SDF-annotated run is the
-  silicon-assurance run (section 5), and there is no board.
+  silicon-assurance run (section 5), and it has not run on a board.
 - For target-spec row 2, Track 1 (section 5) tests low-speed USB transmit.
   The receiver model decoded the `usb_ls_tx` firmware's SETUP and DATA0
   packets at all three SDF corners. USB receive and 10BASE-T remain
@@ -414,6 +415,23 @@ added four complementary verification layers:
 4. **Lattice ECP5 Hardware Twin ([`fpga/icepi_zero/README.md`](../../fpga/icepi_zero/README.md), `.github/workflows/fpga.yaml`)**:
    50 MHz `Yosys + nextpnr-ecp5 + ecppack` bitstream (`LFE5U-25F-6BG256C`) of
    the unmodified top RTL + USB-UART runner (`fpga/icepi_zero/run_icepi_zero.py`).
+   Run on physical boards on 2026-12-27 (FPGA, not silicon):
+
+   | Test | Result | Record |
+   |---|---|---|
+   | Board B follows Board A's random protocol switches, unattended | 1,024 of 1,024 switches named, 0 wrong; CAN dropped twice while playing | [fpga-follow-demo 20261227-211016](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md) |
+   | Same, about one switch per second | 3,000 of 3,000 named, 0 wrong, 0 dropped | same record |
+   | UART and CAN only, about two hours per pair | 480 of 480 named; pair 1 dropped CAN 16 times, pair 2 never | same record |
+   | CAN 2.0A frames between two boards | 1,042 of 1,043 acknowledged | [fpga-can-handshake 20261228-051900](../../verification/records/fpga-can-handshake/records/20261228-051900-a891540.md) |
+   | One board tracks held-out signals, 1,040 segments | 0 wrong names on known protocols; 21 of 140 changes to UART missed | [fpga-protocol-tracking 20261227-053900](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md) |
+
+   In the two-board demo the link between the boards stretches pulses shorter
+   than its 480 ns frame, so the WS2812 "0" pulse (400 ns) arrives as about
+   480 ns: Board B did not see true WS2812 timing.
+
+   Not covered: third-party devices, CAN transceivers, clock mismatch (the
+   boards differ by under 0.5 ppm), and the ASIC's asynchronous inputs, because
+   the wrapper adds an input synchroniser (DR 0021).
 
 ## Remaining post-submission / post-tape-out items
 

@@ -4,8 +4,8 @@
 Every method in epic #909 goes through one pipeline:
 1. Train on a study split (`TrainSplits`: `train` and `validation` only;
    never `test`, and strictly fenced off from `#869`'s contest sets/seeds)
-   under an enforced trial and CPU-time `TuningBudget`, then export a
-   quantised integer model (`export_integer_model()`).
+   under an enforced trial and CPU-time `TuningBudget`. Score a host-only
+   ceiling directly, or export an integer model (`export_integer_model()`).
 2. Generate DR 0001 / DR 0012 ISA firmware + packed byte tables and measure
    the real word count with `firmware/tools/asm.py` (`export.py`), or mark
    `> 256`-word ablation candidates `"modelled"`.
@@ -36,6 +36,7 @@ import sys
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
@@ -210,6 +211,14 @@ def assert_not_contest_split(split: TaskSplit) -> None:
             assert_not_contest_traces(raw_traces)
 
 
+def assert_split_role(split: TaskSplit, role: str) -> None:
+    """Check the declared role before a split is consumed for tuning."""
+    if split.split_name != role:
+        raise ContestFenceError(
+            f"{role} slot holds a split declaring itself {split.split_name!r}"
+        )
+
+
 @dataclass(frozen=True)
 class TrainSplits:
     """Training and validation splits exposed to `StudyMethod.train`.
@@ -220,6 +229,13 @@ class TrainSplits:
     task: str
     train: TaskSplit
     validation: TaskSplit
+    dataset_seed: int | None = None
+
+    def __post_init__(self):
+        # The training boundary: a held-out file renamed to `validation.txt`
+        # still declares its own role, and must not be tuned on.
+        for role, split in (("train", self.train), ("validation", self.validation)):
+            assert_split_role(split, role)
 
 
 @dataclass(frozen=True)
@@ -231,7 +247,7 @@ class StudyDataset:
     test: TaskSplit
 
     def train_splits(self) -> TrainSplits:
-        return TrainSplits(task=self.task, train=self.train, validation=self.validation)
+        return TrainSplits(self.task, self.train, self.validation, dataset_seed=self.seed)
 
 
 def _derive_split_seed(master_seed: int, tag: str) -> int:
@@ -262,23 +278,14 @@ def _generate_study_protocol_traces(
     return out
 
 
-def build_protocol_study_dataset(
-    *,
+def _build_protocol_splits(
     seed: int,
-    per_kind: Optional[Mapping[str, int]] = None,
-) -> StudyDataset:
-    """Build study-only `train`, `validation`, and `test` protocol trace splits.
-
-    Imports `#864`'s `classifier.generate` without copying any encoder or
-    channel logic, using seeds disjoint from the contest's frozen seeds.
-    """
+    per_kind: Optional[Mapping[str, int]],
+    roles: Sequence[Tuple[str, str]],
+) -> Dict[str, TaskSplit]:
     assert_not_contest_seed(seed)
     splits_out: Dict[str, TaskSplit] = {}
-    for split_name, regime in (
-        ("train", contest_generate.TRAIN),
-        ("validation", contest_generate.TRAIN),
-        ("test", contest_generate.TEST),
-    ):
+    for split_name, regime in roles:
         sub_seed = _derive_split_seed(seed, split_name)
         if per_kind is not None:
             n = int(per_kind[split_name])
@@ -293,6 +300,42 @@ def build_protocol_study_dataset(
         splits_out[split_name] = TaskSplit.from_protocol_traces(
             split_name, seed=sub_seed, trace_list=trace_list
         )
+    return splits_out
+
+
+def build_protocol_train_splits(
+    *,
+    seed: int,
+    per_kind: Optional[Mapping[str, int]] = None,
+) -> TrainSplits:
+    """The same `train`/`validation` splits, without ever generating `test`."""
+    splits = _build_protocol_splits(
+        seed,
+        per_kind,
+        (("train", contest_generate.TRAIN), ("validation", contest_generate.TRAIN)),
+    )
+    return TrainSplits(PROTOCOLS_TASK, splits["train"], splits["validation"], dataset_seed=seed)
+
+
+def build_protocol_study_dataset(
+    *,
+    seed: int,
+    per_kind: Optional[Mapping[str, int]] = None,
+) -> StudyDataset:
+    """Build study-only `train`, `validation`, and `test` protocol trace splits.
+
+    Imports `#864`'s `classifier.generate` without copying any encoder or
+    channel logic, using seeds disjoint from the contest's frozen seeds.
+    """
+    splits_out = _build_protocol_splits(
+        seed,
+        per_kind,
+        (
+            ("train", contest_generate.TRAIN),
+            ("validation", contest_generate.TRAIN),
+            ("test", contest_generate.TEST),
+        ),
+    )
     return StudyDataset(
         task=PROTOCOLS_TASK,
         seed=seed,
@@ -351,18 +394,26 @@ def read_second_task_split(path: Path) -> TaskSplit:
     )
 
 
-def load_second_task_dataset(split_dir: Path) -> StudyDataset:
+def load_second_task_train_splits(split_dir: Path) -> TrainSplits:
+    """Load the #920 training inputs without opening the held-out file."""
     split_dir = Path(split_dir)
     train = read_second_task_split(split_dir / "train.txt")
     validation = read_second_task_split(split_dir / "validation.txt")
-    test = read_second_task_split(split_dir / "test.txt")
-    if not (train.task == validation.task == test.task):
+    if train.task != validation.task:
+        raise ValueError("second-task splits disagree on task name")
+    return TrainSplits(train.task, train, validation, dataset_seed=train.seed)
+
+
+def load_second_task_dataset(split_dir: Path) -> StudyDataset:
+    splits = load_second_task_train_splits(split_dir)
+    test = read_second_task_split(Path(split_dir) / "test.txt")
+    if splits.task != test.task:
         raise ValueError("second-task splits disagree on task name")
     return StudyDataset(
-        task=train.task,
-        seed=train.seed,
-        train=train,
-        validation=validation,
+        task=splits.task,
+        seed=splits.train.seed,
+        train=splits.train,
+        validation=splits.validation,
         test=test,
     )
 
@@ -426,6 +477,18 @@ class TuningTracker:
                 )
 
     @contextmanager
+    def exclude_time(self):
+        """Exclude reporting and verification performed outside model selection."""
+        self.check_time()
+        cpu_start = self.budget.cpu_clock()
+        wall_start = self.budget.wall_clock()
+        try:
+            yield
+        finally:
+            self._cpu_start += max(0.0, self.budget.cpu_clock() - cpu_start)
+            self._wall_start += max(0.0, self.budget.wall_clock() - wall_start)
+
+    @contextmanager
     def trial(self):
         self.check_time()
         if self.trials_used >= self.budget.max_trials:
@@ -442,17 +505,32 @@ class TuningTracker:
 # ------------------------------------------------------ method interface
 
 
-class ExportedIntegerModel:
-    """Uniform exported integer model contract."""
-
-    def export_integer_model(self) -> "ExportedIntegerModel":
-        return self
+class StudyModel:
+    """Prediction and serialization shared by host and firmware study arms."""
 
     def to_dict(self) -> dict:
         raise NotImplementedError
 
     def classify(self, waveform: object) -> Tuple[Optional[str], Optional[int]]:
         raise NotImplementedError
+
+
+class HostOnlyModel(StudyModel):
+    """A predictor measured in parameters and bits, scored directly on the host."""
+
+    param_count: int
+    param_bits: int
+
+    def predictive_state(self) -> dict:
+        """Full state to serialize if the model's public dictionary is a summary."""
+        return self.to_dict()
+
+
+class ExportedIntegerModel(StudyModel):
+    """Uniform exported integer model contract."""
+
+    def export_integer_model(self) -> ExportedIntegerModel:
+        return self
 
     def build_firmware(self, word_budget: int) -> export.FirmwareArtifact:
         raise NotImplementedError
@@ -469,11 +547,33 @@ class StudyMethod:
         seed: int,
         budget: TuningTracker,
         word_budget: int,
-    ) -> ExportedIntegerModel:
+    ) -> ExportedIntegerModel | HostOnlyModel:
         raise NotImplementedError
 
 
 # --------------------------------------- direct integer score-table arm
+
+
+def protocol_edge_steps(
+    waveform: object, max_observations: int | None = None
+) -> Iterable[tuple[int, int, int | None, bool]]:
+    """Yield (time, wire, inter-edge width, multi-wire) at each observed edge.
+
+    The first edge always has an unknown width, for every continuation.
+    Simultaneous edges are ordered by wire index.
+    """
+    edges = sorted(
+        (int(t_ns), wire_idx)
+        for wire_idx, wire in enumerate(getattr(waveform, "wires", ()))
+        for t_ns, _level in wire.edges
+    )
+    prev_t = None
+    active_mask = 0
+    for t_ns, wire_idx in islice(edges, max_observations):
+        active_mask |= 1 << wire_idx
+        width = None if prev_t is None else max(1, t_ns - prev_t)
+        yield t_ns, wire_idx, width, active_mask.bit_count() > 1
+        prev_t = t_ns
 
 
 def quantise_waveform_tokens(
@@ -500,33 +600,17 @@ def quantise_waveform_tokens(
             out.append((tok, t_ns))
         return out
 
-    # Protocol `contest_traces.Waveform`: merge wire edges chronologically.
-    wires = getattr(waveform, "wires", ())
-    merged: List[Tuple[int, int]] = []
-    for w_idx, wire in enumerate(wires):
-        for t_ns, _level in wire.edges:
-            merged.append((int(t_ns), w_idx))
-    if not merged:
-        return []
-    merged.sort()
-
-    if len(merged) == 1:
-        t0, w0 = merged[0]
-        return [(w0 % num_tokens, t0)]
-
     wire_bins = 2 if num_tokens >= 8 else 1
     width_bins = max(1, num_tokens // wire_bins)
-    active_mask = 1 << merged[0][1]
-    prev_t = merged[0][0]
     tokens: List[Tuple[int, int]] = []
-    for t_ns, w_idx in merged[1:]:
-        active_mask |= 1 << w_idx
-        dt = max(1, t_ns - prev_t)
-        prev_t = t_ns
+    for t_ns, w_idx, dt, multi_wire in protocol_edge_steps(waveform):
+        if dt is None:
+            tokens.append((w_idx % num_tokens, t_ns))
+            continue
         # Integer log2 pulse-width bucket centred around 250 ns .. 250 us.
         octave = max(0, (dt >> 7).bit_length() - 1)
         w_bucket = min(width_bins - 1, octave * width_bins // 12 if width_bins < 12 else octave)
-        multi = 1 if (wire_bins == 2 and (active_mask & (active_mask - 1)) != 0) else 0
+        multi = int(wire_bins == 2 and multi_wire)
         tok = min(num_tokens - 1, w_bucket * wire_bins + multi)
         tokens.append((tok, t_ns))
     return tokens
@@ -769,7 +853,7 @@ class DirectScoreTableMethod(StudyMethod):
 
 
 def evaluate_model_on_split(
-    model: ExportedIntegerModel,
+    model: StudyModel,
     split: TaskSplit,
 ) -> Tuple[dict, List[dict]]:
     """Score `model` on `split`, returning `(score_dict, serialised_answers)`.
@@ -902,7 +986,7 @@ def evaluate_model_on_split(
     return summary, answers
 
 
-def score_model_on_split(model: ExportedIntegerModel, split: TaskSplit) -> dict:
+def score_model_on_split(model: StudyModel, split: TaskSplit) -> dict:
     summary, _ = evaluate_model_on_split(model, split)
     return summary
 
@@ -937,9 +1021,9 @@ def _git_commit_info() -> Tuple[str, bool]:
 class StudyRunOutcome:
     commit: str
     settings: dict
-    model: ExportedIntegerModel
-    firmware: export.FirmwareArtifact
-    word_count: export.WordCount
+    model: StudyModel
+    firmware: export.FirmwareArtifact | None
+    word_count: export.WordCount | None
     equivalence: Optional[equivalence.EquivalenceReport]
     score: dict
     answers: Tuple[dict, ...]
@@ -971,24 +1055,34 @@ def run_study(
         word_budget=word_budget,
     )
     tracker.check_time()
-    model = trained.export_integer_model()
+    tuning_cpu_seconds = tracker.cpu_seconds
+    tuning_wall_seconds = tracker.wall_seconds
+    if isinstance(trained, HostOnlyModel):
+        model = trained
+        fw = None
+        model_data = model.predictive_state()
+    else:
+        model = trained.export_integer_model()
+        fw = model.build_firmware(word_budget=word_budget)
+        model_data = model.to_dict()
 
-    fw = model.build_firmware(word_budget=word_budget)
-
-    eq_wall_start = time.monotonic()
     eq_report: Optional[equivalence.EquivalenceReport] = None
-    if fw.word_count.deployable:
+    eq_cpu_s = eq_wall_s = 0.0
+    if fw is not None and fw.word_count.deployable:
+        eq_cpu_start = tuning_budget.cpu_clock()
+        eq_wall_start = tuning_budget.wall_clock()
         eq_report = equivalence.check_equivalence(
             fw, max_combinations=equivalence_max_combinations
         )
-    eq_wall_s = max(0.0, time.monotonic() - eq_wall_start)
+        eq_cpu_s = max(0.0, tuning_budget.cpu_clock() - eq_cpu_start)
+        eq_wall_s = max(0.0, tuning_budget.wall_clock() - eq_wall_start)
 
     val_score, _ = evaluate_model_on_split(model, dataset.validation)
     test_score, test_answers = evaluate_model_on_split(model, dataset.test)
 
     commit_sha, git_dirty = _git_commit_info()
     model_json_bytes = (
-        json.dumps(model.to_dict(), indent=2, sort_keys=True) + "\n"
+        json.dumps(model_data, indent=2, sort_keys=True) + "\n"
     ).encode("utf-8")
     model_sha256 = hashlib.sha256(model_json_bytes).hexdigest()
 
@@ -998,7 +1092,7 @@ def run_study(
         "method": method.name,
         "seed": seed,
         "dataset_seed": dataset.seed,
-        "word_budget": word_budget,
+        "word_budget": word_budget if fw is not None else None,
         "max_trials": tuning_budget.max_trials,
         "max_cpu_seconds": tuning_budget.max_cpu_seconds,
         "equivalence_max_combinations": equivalence_max_combinations,
@@ -1019,7 +1113,7 @@ def run_study(
             "checked": False,
             "passed": None,
             "target": equivalence.TARGET_DESCRIPTION,
-            "reason": "non-deployable (> 256-word) modelled candidate",
+            "reason": "host-only model" if fw is None else "non-deployable (> 256-word) modelled candidate",
         }
     )
 
@@ -1031,17 +1125,20 @@ def run_study(
             "trials_used": tracker.trials_used,
             "max_trials": tuning_budget.max_trials,
         },
-        "word_count": fw.word_count.to_dict(),
+        "word_count": fw.word_count.to_dict() if fw is not None else None,
         "equivalence": eq_dict,
         "validation_score": val_score,
         "score": test_score,
         "model_sha256": model_sha256,
-        "firmware_sha256": fw.sha256(),
+        "firmware_sha256": fw.sha256() if fw is not None else None,
     }
+    if isinstance(model, HostOnlyModel):
+        result_payload["model_parameters"] = {"param_count": model.param_count, "param_bits": model.param_bits}
 
     timing_payload = {
-        "cpu_seconds": tracker.cpu_seconds,
-        "wall_seconds": tracker.wall_seconds,
+        "cpu_seconds": tuning_cpu_seconds,
+        "wall_seconds": tuning_wall_seconds,
+        "equivalence_cpu_seconds": eq_cpu_s,
         "equivalence_wall_seconds": eq_wall_s,
         "max_cpu_seconds": tuning_budget.max_cpu_seconds,
         "trials_used": tracker.trials_used,
@@ -1051,7 +1148,11 @@ def run_study(
         out_path = Path(out_dir)
         out_path.mkdir(parents=True, exist_ok=True)
         (out_path / "model.json").write_bytes(model_json_bytes)
-        (out_path / "program.asm").write_text(fw.asm_source, encoding="utf-8")
+        program_path = out_path / "program.asm"
+        if fw is None:
+            program_path.unlink(missing_ok=True)
+        else:
+            program_path.write_text(fw.asm_source, encoding="utf-8")
         (out_path / "answers.jsonl").write_text(
             "".join(json.dumps(row, sort_keys=True) + "\n" for row in test_answers),
             encoding="utf-8",
@@ -1070,7 +1171,7 @@ def run_study(
         settings=settings,
         model=model,
         firmware=fw,
-        word_count=fw.word_count,
+        word_count=fw.word_count if fw is not None else None,
         equivalence=eq_report,
         score=test_score,
         answers=tuple(test_answers),

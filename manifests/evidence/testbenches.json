@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 555/555 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 565/565 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 555,
-    "passed_count": 555,
+    "check_count": 565,
+    "passed_count": 565,
     "checks": [
       {
         "check": "present",
@@ -25,6 +25,13 @@
         "path": "firmware/tools/test_host_link.py",
         "passed": true,
         "content_hash": "sha256:32e2cb8e4c0538da2bddef6e5ccf8689e289a063b9f35873c730beef56523317"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "firmware/tools/test_host_txn.py",
+        "passed": true,
+        "content_hash": "sha256:2a2dfca9bb91135ff2b7f2bb6b40bcd9c71bbf3f4a9cd628e6aeccbb6b1f9563"
       },
       {
         "check": "present",
@@ -192,7 +199,7 @@
         "role": "testbench",
         "path": "scripts/run-rtl-benches.sh",
         "passed": true,
-        "content_hash": "sha256:7a418ecade140f55cc8a535ff1034fa58cd8ebecd3ad502e87dcecf40e7a156b"
+        "content_hash": "sha256:e496b292dac41699b0f83af63fe5d991e399a63ec1940b610652292cb5df64d9"
       },
       {
         "check": "present",
@@ -234,7 +241,7 @@
         "role": "testbench",
         "path": "scripts/test_board_a_hopper.py",
         "passed": true,
-        "content_hash": "sha256:53e54b25f1408476d28923454e52b3751bfed91adaa861858643baf104264a1e"
+        "content_hash": "sha256:c2a8821ca2a12bfdf95bbd6c7679975f46958acefb1cabf84f6fdf4d8c2c4ae5"
       },
       {
         "check": "present",
@@ -249,6 +256,13 @@
         "path": "scripts/test_digital_twin_hil.py",
         "passed": true,
         "content_hash": "sha256:544e9adcd1ce9b194e557759889cb62b832292e7688c7ac6ec614610b311c6c2"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "scripts/test_follow_demo.py",
+        "passed": true,
+        "content_hash": "sha256:dad25ad3163000608397c7104fef0b2be76a0ad0172d03f83db176e73aa6146e"
       },
       {
         "check": "present",
@@ -403,6 +417,13 @@
         "path": "verification/bus_devices/ws2812_strip.py",
         "passed": true,
         "content_hash": "sha256:c873e18d009eec4fec50d2d135cdf2a23d837193afc18da3a5347dcc9f7e6ddb"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/check_host_txn_record.py",
+        "passed": true,
+        "content_hash": "sha256:1abbee03ce74053fe01ef2f5fa9523f53fa7ab46e11c50fc82b22adcb3abf494"
       },
       {
         "check": "present",
@@ -773,7 +794,7 @@
         "role": "testbench",
         "path": "verification/reference_models/swd.py",
         "passed": true,
-        "content_hash": "sha256:a5778afae2c5ecf32444f2976f5fe7951ffd4d7b832c8cf6350c794f51c218a8"
+        "content_hash": "sha256:9171a639ec02718665de51ad9de988dce856a85eb18b878413a44a3251333a9d"
       },
       {
         "check": "present",
@@ -808,7 +829,7 @@
         "role": "testbench",
         "path": "verification/remint_records.py",
         "passed": true,
-        "content_hash": "sha256:40082837d1200cf1b00b96b190f6aeab9e3a8d794bb8fef04062ad465be2da85"
+        "content_hash": "sha256:8a79639a2d5b28f9b1de2b306d00e23e402b8d7d2264b19c1790fe1312823719"
       },
       {
         "check": "present",
@@ -935,6 +956,13 @@
         "path": "verification/request-firmware-host-supervisor.json",
         "passed": true,
         "content_hash": "sha256:04361bb46e2d1bdf265007ba4dd7d77d6a07f55978a35cd0eb0b24df85ab5958"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-host-txn.json",
+        "passed": true,
+        "content_hash": "sha256:ed09cef5852238b4041306ee747a1c514d226ef174ebb4911a28e3be8fabbaae"
       },
       {
         "check": "present",
@@ -1471,6 +1499,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_host_txn.py",
+        "passed": true,
+        "content_hash": "sha256:ef99ed7e3a8730f1b9638c2296f201cb4a7d6b73865da0c75722cf94b87bdf22"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_i2c.py",
         "passed": true,
         "content_hash": "sha256:c13990f72f3d62c71f50d833eeaba45987c3b1c68b7309149b5eea36c295afe1"
@@ -1872,7 +1907,7 @@
         "role": "testbench",
         "path": "verification/test_swd_model.py",
         "passed": true,
-        "content_hash": "sha256:8821648114dba5effbb7d7cb42bc95d5fede8c10c68dcbfe71309c50a0b64d26"
+        "content_hash": "sha256:27e024857c6e5c7c695dd00aa1ed16c65690d55c9e494a28f498b85c92a48cc2"
       },
       {
         "check": "present",
@@ -1966,6 +2001,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "firmware/tools/test_host_link.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "firmware/tools/test_host_txn.py",
         "declared": 0,
         "passed": true
       },
@@ -2196,6 +2238,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "scripts/test_follow_demo.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "scripts/test_icepi_zero_fpga.py",
         "declared": 0,
         "passed": true
@@ -2344,6 +2393,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/bus_devices/ws2812_strip.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/check_host_txn_record.py",
         "declared": 0,
         "passed": true
       },
@@ -2882,6 +2938,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-host-txn.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-i2c-ack.json",
         "declared": 0,
         "passed": true
@@ -3414,6 +3477,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_host_txn.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_i2c.py",
         "declared": 0,
         "passed": true
@@ -3911,9 +3981,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.12",
-    "klt_git_commit": "90e4f507240470a13a6659009ea7a649153c6a65",
-    "klt_reinstall_spec": "klayout-tools==0.10.12",
+    "klt_version": "0.10.13",
+    "klt_git_commit": "1620922aec40d3d15ecb06207930397bdef69f07",
+    "klt_reinstall_spec": "klayout-tools==0.10.13",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -3922,7 +3992,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:c3cbbb3f044e0c4b7326ddc6f6210bd0d69f4b37acb80a8604055fa5d7853cfa"
+      "content_hash": "sha256:7e3ad41e71ece65b424d999771a34b3a77bcfff71993f350a859972b4120f222"
     }
   }
 }

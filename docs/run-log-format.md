@@ -6,6 +6,7 @@ record-by-record, and [`scripts/check_run_log.py`](../scripts/check_run_log.py)
 independently verifies from raw events.
 
 - **Reader, writer, simulator exporters, and trimmer:** [`scripts/run_log.py`](../scripts/run_log.py)
+- **Board A hopper capture exporter:** [`scripts/export_board_a_run_log.py`](../scripts/export_board_a_run_log.py)
 - **Independent verifier and three-time recomputation checker:** [`scripts/check_run_log.py`](../scripts/check_run_log.py)
 - **Committed UI development sample:** [`docs/data/run_log_sample.jsonl`](data/run_log_sample.jsonl)
 
@@ -215,7 +216,52 @@ stimulus wire edge.
     `scripts/run_digital_twin_hil.py` `PinEvent` traces.
   - `RunLogBuilder.add_logic_analyzer_csv(...)` imports digital logic-analyzer
     CSV captures (`t_ns` or `Time [s]` columns).
-- **Bench truth-log exporter (`#887`):** Board A's physical bench hop-log source
-  (wrapper report stream vs. logic-analyser decode) is being defined in `#887`;
-  its coupled bench-tool exporter remains open on `#896` until `#887`'s real
-  output format lands.
+
+### Board A hopper captures
+
+Run these commands from the repository root to produce and replay a four-slot
+RTL rehearsal. Record the commit when building or running the experiment.
+
+```bash
+run_dir=$(mktemp -d)
+run_commit=$(git rev-parse HEAD)
+python3 fpga/icepi_zero/run_icepi_zero.py --bench hop --sim-loopback \
+  --seed 887001 --slots 4 --reload-mode supervisor --evidence-out "$run_dir/hop"
+python3 scripts/export_board_a_run_log.py "$run_dir/hop.truth.jsonl" "$run_dir/hop.la.txt" \
+  --git-commit "$run_commit" -o "$run_dir/run.jsonl"
+python3 scripts/check_run_log.py "$run_dir/run.jsonl" --publish
+python3 scripts/run_log.py trim "$run_dir/run.jsonl" -o "$run_dir/browser.jsonl"
+python3 scripts/check_run_log.py "$run_dir/browser.jsonl" --publish --max-bytes 524288
+```
+
+For a physical run, grade the continuous recording with `--bench hop --hop-trace`
+as described in the [hopper bench instructions](../fpga/icepi_zero/README.md#4-board-a-reloading-seeded-prng-splitmix64-v1--truth-log).
+Pass the resulting `.truth.jsonl`, the **exact analyzer file supplied to that
+grade**, and the experiment's commit to the same exporter. The file must match
+the truth header's `trace_sha256`, including comments and line endings. A
+pending acquisition or a v1 header without a digest needs a grade with the
+original analyzer file. The exporter checks the saved switches and exchange
+records against the marker windows, seeded schedule, and reference wire decoder.
+A captured wrong reply or timeout is a valid exportable outcome.
+
+The header copies the acquisition seed, UTC date, and Board A clock. The truth
+platform `fpga` maps to `fpga_hardware`, and `fpga_rtl_sim_rehearsal` maps to
+`simulation`. The optional `board_a_truth` object retains the source header,
+including its acquisition ID, grading attempt ID when present, and trace digest.
+
+| Hopper evidence | Unified replay |
+|---|---|
+| Initial analyzer sample and subsequent transitions | Initial lane levels and every observed edge on the four `a_to_b` lanes, four `b_to_a` lanes, and `sw_marker`, in the original analyzer nanoseconds. |
+| `slot_switch` | One `protocol_switch` with the recorded slot number, kind and protocol at `switch_t_ns`. The opening marker also gives a `marker_pulse`. The final marker closes the recording's last slot. |
+| Decoded request and replies | A `byte_transfer` for the transmitted byte at exchange `t_ns` and for each unambiguously timed incoming payload at its `reply_end_ns` within the slot. RX denotes a payload the hopper grader decoded as a reply. |
+| `ok` or `wrong` with timed payloads | A `round_trip` at the final reply end with `sent_t_ns`, sent and reply bytes, and verdict `ok` or `wrong_reply`. Multiple payloads appear in order. Receiver violations accompany the verdict. |
+| `timeout` | A `round_trip` with `reply_bytes: null`. The producer supplies only the request timestamp, so `time_basis: "request_start"` marks the timeout's anchor. It does not end the conversation timer. |
+
+Interrupted frames, errors without decodable bytes, replies finishing beyond
+the switch, ambiguous payload timing, and noise/silence diagnostics cannot all
+be expressed as v1 round trips. The originating switch retains those source
+records in its optional `unmapped_exchanges` array. For early v1 records
+without reply timestamps, the matching wire decode supplies them. The source truth
+file also carries expected replies, reply starts, nominal cycles, and planned
+reload details. Board B acceptance, rejection, and engine load times require
+separate observations and remain absent in these captures.

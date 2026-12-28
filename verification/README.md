@@ -77,6 +77,38 @@ coverage.
   (every conformant DUT burst compressed to 0.9x the f_clk/4 ceiling must
   fail), and write a per-run report (`PE_SDF_PROTOCOL_REPORT`). With
   `PE_ALIGN_*` unset they patch nothing.
+- `sdf_protocol_end_to_end.py` — the post-layout entry point for the cold
+  power-up end-to-end bench (issue #870), used only by
+  `flow/run-post-layout-sdf-end-to-end.sh`. The bench
+  (`test_firmware_end_to_end.py`, record 20261227-052925-a7cf316) is
+  unchanged; its tests read internal RTL signals a flattened netlist does
+  not have, so the wrapper reuses its board, flash, CAN node and decoders
+  through `PinBoard` and states its claims at the pins only: the name is the
+  slot the supervisor reads (the 24-bit address on MOSI), loading ends at
+  that transaction's CS rise, joining at the first dominant level on W1, and
+  the node's own ACK sample decides. The flash model waits 1 ns
+  after its change (under SDF the wrapper port a handle reads takes the
+  DUT's output INTERCONNECT delay to follow it; a read in the change's own
+  time step returned all zeros). Independent watchers record output
+  transitions and bus enables at their own timestamps. `rst_n` is released
+  at the SDC input delay. The SDC sample point bounds each output delay.
+  With `PE_ALIGN_*` unset it runs on the RTL for the reference figures. Each
+  report lists the checks that require internal signals.
+- `test_firmware_protocol_switch.py` — the protocol-switching chain of DR
+  0034 (issue #886) from cold power-up, on the board of
+  `test_firmware_end_to_end.py` (which it imports unchanged) and the flash
+  of `firmware/flash_layout_watch.json` (`supervisor_watch`, `classify_watch`,
+  `uart_peer`, `can_peer`). The CAN node gets acknowledgements and replies.
+  Silence and one damaged CAN frame leave CAN held. A 1-Mbaud UART stream
+  then causes rejection, pin release and a UART acceptance. The installed
+  peer answers a request with the expected XOR byte. On the reverse switch
+  the bench captures eight complete classifier writes. It checks W1 and W2
+  transitions for each two-wire name and compares every byte with the
+  supervisor model's decision on the recorded pins.
+  A second cold boot identifies I²C and SPI with Engine 2 stopped and the
+  flash reads limited to slots 0 and 1. The status events are compared with
+  the host model on the recorded wires. A negative control alters the
+  events. See `request-firmware-protocol-switch.json`.
 - `sdf_protocol_eth_10bt.py` with `sdf_td_skew.py` — the post-layout entry
   point for the 10BASE-T transmit bench (issue #877), used only by
   `flow/run-post-layout-sdf-eth-10bt.sh`. The bench file is unchanged; the
@@ -384,9 +416,21 @@ gates. The host-side loader is issue #118.
   all quantised inputs and states on `reference_models/isa.py::Machine`
   (against the ISA model, not the RTL; failing rather than sampling if a
   domain exceeds `max_combinations`). Includes `DirectScoreTableMethod` and
-  a `tiny` configuration finishing in a few seconds. Simulator-free
-  standard-library self-test: `python3 verification/test_study_harness.py`
-  (`npm run lint`).
+  a `tiny` configuration finishing in a few seconds. `compress.py` (issue
+  #918) adds the Phase 1 unconstrained large ceiling model
+  (`LargeModelMethod`), five independently toggleable compression steps
+  (`prune_inputs`, `prune_units`, `apply_rules`, `quantise`, `repair`)
+  logged strictly on the study `validation` split with pre-export parameter
+  counts/bits kept separate from measured `firmware/tools/asm.py` instruction
+  words, exhaustive enumeration for static rules and validation disagreement
+  rates for approximate rules (including temporal models), the shared-rule
+  control arm (`DirectWithRulesMethod` counting assembled rule code in its
+  `word_budget`), `DistilledScoreTableMethod` trained on the large model's
+  soft outputs on `splits.train` only, and the committed plain-data
+  `phase1_step_log.json` and `phase1_rules.json` manifests (no bulk weights
+  or traces, DR 0022). Simulator-free standard-library self-tests:
+  `python3 verification/test_study_harness.py` and
+  `python3 verification/test_classifier_compress.py` (both in `npm run lint`).
 - `reference_models/` — the §4 independent reference models (pure Python,
   sharing no code with `src/`/`rtl/`): `waveform.py` (piecewise-constant
   signal abstraction), `uart.py` (8N1 + per-frame drift measurement

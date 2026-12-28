@@ -400,3 +400,49 @@ grading attempt and analyzer file digest. Retrying a grade at the same stem
 publishes the new attempt's status even if the new trace cannot be decoded.
 Acquisition and grading commands sharing a stem take turns under its
 `.lock` file so each completed summary refers to its own truth log.
+
+## Issues #874 and #886: Follow Demo over the CAN Jumpers
+
+Board A switches protocol at random. Board B is told nothing: it names what it
+hears, drops the name when it stops fitting, loads the matching program and
+answers. The one-way lanes above need nine wires; `lane_link.v` carries the same
+four lanes over the CAN jumpers of `BENCH.md` Stage B (Pin 24 to the other
+board's Pin 3, both ways, and ground), so no other wire is needed.
+
+| Piece | What it does |
+|---|---|
+| `lane_link.v` | Sends the four lane levels, and a 4-bit status, over one wire each way. It knows no protocol. A change is sent at once in a 480 ns frame; the delay from lane to lane is 533 ± 10 ns (`tb_lane_link.v`). Each bit is decided by 2 of 3 samples and each frame has a parity bit. Pulses shorter than one frame are stretched: the WS2812 sender's 400 ns "0" pulse arrives as about 480 ns, so Board B does not see true WS2812 timing. |
+| `firmware/follower.asm` | Board B, Engine 0. Restarts the frozen classifier (`firmware/build/classify_rules.hex`) for as long as it runs. Drops the held name after 3 matching contrary answers, takes a name after 4 matching answers in a row, then loads that program from flash. "Unknown" counts for neither. |
+| `firmware/*_sender*.asm` | Board A's side of each conversation. Each exchange carries a new value, and a reply counts only if it fits that value. |
+| `follow_demo.py` | Runs the demo on boards or in simulation and writes one JSON line per slot, with the raw event log. `--report` recomputes every figure from those logs. |
+| `clock_diff.py` | Measures the clock difference between two linked boards. |
+
+`firmware/gen_follow.py` generates all of this firmware; `--check` compares it
+with the committed files. `scripts/test_follow_demo.py` tests link, firmware and
+analysis, with two boards in RTL simulation.
+
+```bash
+python3 fpga/icepi_zero/follow_demo.py --sim --slots uart,can,i2c,spi --slot-ms 25
+python3 fpga/icepi_zero/follow_demo.py --setup-b /dev/ttyUSB0          # Board B's host, once
+python3 fpga/icepi_zero/follow_demo.py --run-a /dev/ttyUSB0 --slot-s 60 --count 20 --live --out live.jsonl
+python3 fpga/icepi_zero/follow_demo.py --report live.jsonl
+```
+
+All times come from Board A's event log, on one 50 MHz clock (20 ns), and start
+at the first edge of the new protocol. Board B's name and state reach that log as
+the link's status nibble. After `--setup-b`, no host command reaches Board B.
+
+**Things to know when reading a result**
+
+- The classifier needs 18 edges before a long gap. An unanswered CAN frame with
+  one data byte often has fewer: 208 of its 256 values are never named, in the
+  host model. `can_sender.asm` repeats an unanswered value, so it would be named
+  either at once or never. `can_sender_step.asm` moves on to a new value instead,
+  and every slot starts from a random one.
+- Board B hears its own replies. While UART or CAN is held, it listens without
+  W1, the wire it transmits on. For I2C that is not possible: SDA is shared.
+  `i2c_target_one_byte.asm` therefore acknowledges one data byte per write. The
+  original acknowledges without end, and when cut off inside a write it answered
+  the next protocol's pulses; on the wires that is I2C, and B kept the name.
+- UART runs at 38,400 baud. At 115,200 the classifier seldom names it.
+- WS2812 is one way, so it has no conversation time.
