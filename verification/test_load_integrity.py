@@ -41,7 +41,7 @@ What is checked, all of it at the pins:
   reset is held and on the mode-sampling cycle, whatever `ui_in[1]` is;
   from the `MODE`-drop edge on `uo_out` is the core's port register, and
   neither `ui_in[1]` nor a `MODE` raised again reaches it;
-- **saturation**: after 256 words the CRC, like the memory, stops
+- **saturation**: after 1,024 words the CRC, like the memory, stops
   moving.
 
 What a 16-bit CRC cannot promise is said where the fault tests are: the
@@ -103,8 +103,8 @@ def bits_of(words):
 
 def committed(bits):
     """What a load phase that saw `bits` commits: complete 16-bit groups,
-    at most 256 of them (DR 0001). Written from the DR, not from the RTL."""
-    n = min(len(bits) // 16, 256)
+    at most 1,024 of them (DR 0001 as amended by DR 0037). Written from the DR, not from the RTL."""
+    n = min(len(bits) // 16, 1024)
     out = []
     for i in range(n):
         word = 0
@@ -529,12 +529,12 @@ async def test_no_readout_outside_the_load_phase(dut):
 
 @cocotb.test()
 async def test_readout_holds_at_saturation(dut):
-    """After 256 words the load saturates (DR 0001): further bits commit
-    nothing, and the readout stays at the 256-word image's CRC through two
+    """After 1,024 words the load saturates (DR 0001, DR 0037): further bits commit
+    nothing, and the readout stays at the 1,024-word image's CRC through two
     more words' worth of edges."""
     start_clock(dut)
     rng = random.Random(0x5A70)
-    image = random_image(rng, 256)
+    image = random_image(rng, 1024)
     crc = host_crc(image)
     got = await load_and_read(dut, bits_of(image))
     assert got == crc

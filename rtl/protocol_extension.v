@@ -11,8 +11,8 @@
  *   0x21 BUF_CFG   Engine 0 writes: [1:0] writing engine, [5:4] reading engine
  *   0x22 BUF_WLO   write pointer, low byte. Reading it also holds the high bits
  *   0x23 BUF_WHI   write pointer, bits 9:8 (read: as held by BUF_WLO)
- *   0x24 BUF_RLO   read pointer, low byte
- *   0x25 BUF_RHI   read pointer, bits 9:8
+ *   0x24 BUF_RLO   read pointer, low byte. Reading it also holds the high bits
+ *   0x25 BUF_RHI   read pointer, bits 9:8 (read: as held by BUF_RLO)
  *   0x26 BUF_HI    W: high byte of the next word. R: high byte at the read pointer
  *   0x27 BUF_LO    W: store the word, pointer + 1. R: low byte, pointer + 1
  *   0x28 CYC_LO    cycle counter, low byte. Reading it also holds the high byte
@@ -23,8 +23,15 @@
  * gives two rules a program must keep, both visible in its cycle listing:
  *   - two BUF_LO writes are at least 2 cycles apart;
  *   - BUF_HI/BUF_LO are read at least 4 cycles after the read pointer moves.
- * The write pointer moves when the word is in the macro, so a reader that has
- * seen it move may read the word 2 cycles later.
+ * The write pointer reads as moved only when the word is in the macro. A reader
+ * whose pointer has been at that word for 4 cycles may read it 2 cycles after
+ * seeing the write pointer move.
+ *
+ * A stored word keeps the address it was stored at, so the write pointer may be
+ * moved in the very next cycle, and a store that has executed completes even if
+ * its engine is stopped. BUF_HI is cleared when the writing engine is reset and
+ * by BUF_CFG. The macro is not read until a word has been stored, so BUF_HI and
+ * BUF_LO read 0 until then instead of the macro's power-up contents.
  */
 
 `default_nettype none
@@ -49,10 +56,10 @@ module protocol_extension (
 
   reg [15:0] cyc;
   reg [1:0]  wr_eng, rd_eng;
-  reg [9:0]  wptr, rptr;
+  reg [9:0]  wnext, wr_addr, rptr;
   reg [7:0]  wr_hi;
   reg [15:0] wr_word, rd_word;
-  reg        wr_pending, rd_done;
+  reg        wr_pending, rd_done, stored;
   wire [15:0] mem_dout;
 
   wire       w_ctl = wctl[wr_eng], r_wctl = wctl[rd_eng], r_rctl = rctl[rd_eng];
@@ -60,16 +67,20 @@ module protocol_extension (
   wire [7:0] w_data = wdata[8*wr_eng +: 8], r_data = wdata[8*rd_eng +: 8];
 
   wire       mem_wen = !cyc[0] && wr_pending;
-  wire       mem_ren = cyc[0];
+  wire       mem_ren = cyc[0] && stored;
   wire       mem_men = mem_wen || mem_ren;
-  wire [9:0] mem_addr = cyc[0] ? rptr : wptr;
+  wire [9:0] mem_addr = cyc[0] ? rptr : wr_addr;
+  // What a program reads: a pending word does not count yet.
+  wire [9:0] wptr = wr_pending ? wr_addr : wnext;
 
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       cyc <= 16'd0;
       wr_eng <= 2'd0;
       rd_eng <= 2'd0;
-      wptr <= 10'd0;
+      wnext <= 10'd0;
+      wr_addr <= 10'd0;
+      stored <= 1'b0;
       rptr <= 10'd0;
       wr_hi <= 8'd0;
       wr_word <= 16'd0;
@@ -83,21 +94,24 @@ module protocol_extension (
         rd_eng <= wdata[5:4];
       end
       if (mem_wen) begin
-        wptr <= wptr + 10'd1;
         wr_pending <= 1'b0;
+        stored <= 1'b1;
       end
       if (w_ctl) begin
         case (w_addr)
-          BUF_WLO: wptr[7:0] <= w_data;
-          BUF_WHI: wptr[9:8] <= w_data[1:0];
+          BUF_WLO: wnext[7:0] <= w_data;
+          BUF_WHI: wnext[9:8] <= w_data[1:0];
           BUF_HI:  wr_hi <= w_data;
           BUF_LO: begin
             wr_word <= {wr_hi, w_data};
+            wr_addr <= wnext;
+            wnext <= wnext + 10'd1;
             wr_pending <= 1'b1;
           end
           default: ;
         endcase
       end
+      if (!eng_rst_n[wr_eng] || (wctl[0] && addr[7:0] == BUF_CFG)) wr_hi <= 8'd0;
       if (r_wctl && r_addr == BUF_RLO) rptr[7:0] <= r_data;
       if (r_wctl && r_addr == BUF_RHI) rptr[9:8] <= r_data[1:0];
       if (r_rctl && r_addr == BUF_LO)  rptr <= rptr + 10'd1;
@@ -109,7 +123,7 @@ module protocol_extension (
   genvar e;
   generate
     for (e = 0; e < 4; e = e + 1) begin : g_eng
-      reg [1:0] pg_data, pg_run, pg_fetch, hold_whi;
+      reg [1:0] pg_data, pg_run, pg_fetch, hold_whi, hold_rhi;
       reg [7:0] hold_cyc;
       reg [7:0] q;
       wire [7:0] a = addr[8*e +: 8];
@@ -119,6 +133,7 @@ module protocol_extension (
           pg_run   <= 2'd0;
           pg_fetch <= 2'd0;
           hold_whi <= 2'd0;
+          hold_rhi <= 2'd0;
           hold_cyc <= 8'd0;
         end else begin
           if (wctl[e] && a == PM_PAGE) begin
@@ -127,6 +142,7 @@ module protocol_extension (
           end
           if (run_strobe[e]) pg_fetch <= pg_run;
           if (rctl[e] && a == BUF_WLO) hold_whi <= wptr[9:8];
+          if (rctl[e] && a == BUF_RLO) hold_rhi <= rptr[9:8];
           if (rctl[e] && a == CYC_LO)  hold_cyc <= cyc[15:8];
         end
       end
@@ -137,7 +153,7 @@ module protocol_extension (
           BUF_WLO: q = wptr[7:0];
           BUF_WHI: q = {6'd0, hold_whi};
           BUF_RLO: q = rptr[7:0];
-          BUF_RHI: q = {6'd0, rptr[9:8]};
+          BUF_RHI: q = {6'd0, hold_rhi};
           BUF_HI:  q = rd_word[15:8];
           BUF_LO:  q = rd_word[7:0];
           CYC_LO:  q = cyc[7:0];

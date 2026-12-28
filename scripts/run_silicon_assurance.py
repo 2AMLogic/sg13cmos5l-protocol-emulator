@@ -3136,6 +3136,8 @@ def _compile_iverilog(
         ]
         if shim_v.is_file() and re.search(r"\bprotocol_engine_shim\b", top_txt):
             cmd.append(str(shim_v))
+        if re.search(r"\bprotocol_extension\b", top_txt):
+            cmd.append(str(REPO_ROOT / "rtl" / "protocol_extension.v"))
         if owl_v.is_file() and re.search(rf"\b{re.escape(OWL_ARTWORK_CELL)}\b", top_txt):
             cmd.append(str(owl_v))
         cmd.append(str(macro_wrapper_v))
@@ -5658,13 +5660,13 @@ def _resolve_signoff_files(
 
 
 def _audit_sram_buffers_in_netlist(netlist_text: str) -> dict[str, Any]:
-    """Verify all `27 * N` SRAM input drivers + `16 * N` `A_DOUT` output isolation
+    """Verify all `29 * N` SRAM input drivers + `16 * N` `A_DOUT` output isolation
     buffers across all `N` `RM_IHPSG13_1P_1024x16_c2_bm_bist` instances (`N=1` on S.1,
-    `N=4` on 4-engine S.2), plus sequential flop & passive artwork macro counts."""
+    `N=4` on 4-engine S.2, `N=5` with the DR 0037 buffer), plus sequential flop & passive artwork macro counts."""
     sram_prefixes = _discover_sram_prefixes(netlist_text)
     expected_in = (
         ["u_ren_drv", "u_men_drv", "u_wen_drv"]
-        + [f"u_addr_drv_{i}" for i in range(8)]
+        + [f"u_addr_drv_{i}" for i in range(10)]
         + [f"u_din_drv_{i}" for i in range(16)]
     )
     expected_out = [f"u_dout_buf_{i}" for i in range(16)]

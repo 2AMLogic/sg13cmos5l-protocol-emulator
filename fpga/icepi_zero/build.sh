@@ -34,14 +34,14 @@ cd "${SCRIPT_DIR}"
 mkdir -p build
 
 VERILOG_SRCS=(
-  "sram_256x16_ecp5.v"
+  "sram_1024x16_ecp5.v"
   "spi_flash_bram.v"
   "lane_link.v"
   "host_bridge.v"
   "icepi_zero_top.v"
   "../../rtl/protocol_boot_rom.v"
   "../../rtl/protocol_core.v"
-  "../../rtl/protocol_engine_shim.v",
+  "../../rtl/protocol_engine_shim.v"
   "../../rtl/protocol_extension.v"
   "../../rtl/protocol_program_memory.v"
   "../../src/tt_um_2amlogic_protocol_emulator.v"

@@ -164,3 +164,67 @@ async def test_cycle_counter(dut):
     hi = await hi
     first, second = (h[1] << 8 | l[1] for h, l in zip(hi, lo))
     assert (second - first) % 65536 == lo[1][0] - lo[0][0] == 1 + 256 + 1 + 100
+
+
+@cocotb.test()
+async def test_unwritten_buffer_reads_zero(dut):
+    """Before any store the macro is not read, so its power-up contents never reach an engine."""
+    await load(dut, {0: [NOP] * 9 + [rctl(0, HI), rctl(1, LO), HALT]})
+    his = cocotb.start_soon(reads(dut, HI, 1))
+    assert (await reads(dut, LO, 1))[0][1] == 0 and (await his)[0][1] == 0
+
+
+@cocotb.test()
+async def test_write_pointer_moved_right_after_a_store(dut):
+    """The stored word keeps its address and the pointer takes exactly the new value."""
+    first = True
+    for phase in (0, 1):
+        for gap in (0, 1, 2, 3):
+            code = [NOP] * phase + [
+                ldi(0, 0xFF), wctl(WLO, 0), ldi(1, 0x11), ldi(2, 0x02), ldi(3, 0x30),
+                wctl(LO, 1)] + [NOP] * gap + [wctl(WLO, 3), wctl(WHI, 2)]
+            code += [NOP] * 5 + [rctl(1, WLO), rctl(1, WHI), wctl(LO, 0)] + [NOP] * 4
+            code += [wctl(RLO, 0), NOP, NOP, NOP, rctl(1, LO)]
+            code += [wctl(RLO, 3), wctl(RHI, 2), NOP, NOP, NOP, rctl(1, LO), HALT]
+            await load(dut, {0: code}, clock=first)
+            first = False
+            lo = cocotb.start_soon(reads(dut, WLO, 1))
+            hi = cocotb.start_soon(reads(dut, WHI, 1))
+            words = [v for _, v in await reads(dut, LO, 2)]
+            assert ((await lo)[0][1], (await hi)[0][1]) == (0x30, 0x02), (phase, gap)
+            assert words == [0x11, 0xFF], (phase, gap, words)
+
+
+@cocotb.test()
+async def test_read_pointer_pair_is_one_value(dut):
+    """RLO holds the high bits, so a pair read across 0x0FF -> 0x100 is not torn."""
+    code = [ldi(0, 0xFF), wctl(RLO, 0), rctl(1, RLO), rctl(2, LO), rctl(1, RHI),
+            rctl(1, RLO), rctl(1, RHI), HALT]
+    await load(dut, {0: code})
+    his = cocotb.start_soon(reads(dut, RHI, 2))
+    lows = [v for _, v in await reads(dut, RLO, 2)]
+    assert [h[1] << 8 | v for h, v in zip(await his, lows)] == [0x0FF, 0x100]
+
+
+@cocotb.test()
+async def test_stopping_the_writer(dut):
+    """A store that has executed completes once; a restarted writer begins with BUF_HI = 0."""
+    first = True
+    for wait_for in range(12, 22):
+        e0 = [ldi(0, 0x01), wctl(BUF_CFG, 0), ldi(0, 0x23), ldi(1, 0x21), wctl(ENG_CTRL, 0),
+              wait(wait_for), wctl(ENG_CTRL, 1), wait(9), rctl(2, WLO), wctl(ENG_CTRL, 0),
+              wait(60), rctl(2, WLO)]
+        for i in range(3):
+            e0 += [ldi(3, i), wctl(RLO, 3), NOP, NOP, NOP, rctl(2, HI), rctl(2, LO)]
+        e1 = [ldi(0, 0x77), wctl(LO, 0), ldi(1, 0xDE), wctl(HI, 1), wait(3), wctl(LO, 0),
+              wait(255), HALT]
+        await load(dut, {0: e0 + [HALT], 1: e1}, clock=first)
+        first = False
+        stored = cocotb.start_soon(reads(dut, WLO, 2))
+        his = cocotb.start_soon(reads(dut, HI, 3))
+        lows = [v for _, v in await reads(dut, LO, 3)]
+        n1, n2 = (v for _, v in await stored)
+        assert n1 in (0, 1, 2) and n2 == n1 + 2, (wait_for, n1, n2)
+        want = ([0x0077, 0xDE77][:n1] + [0x0077, 0xDE77])[:3]
+        got = [h[1] << 8 | v for h, v in zip(await his, lows)]
+        assert got[:min(3, n2)] == want[:min(3, n2)], (wait_for, [hex(v) for v in got])

@@ -92,6 +92,8 @@ def tie_off(dut):
     dut.pm_wdata.value = 0
     dut.pm_crc_clr.value = 0
     dut.fetch_addr.value = 0
+    dut.fetch_page.value = 0  # DR 0037
+    dut.data_page.value = 0
     dut.fetch_en.value = 1  # read the array through the fetch port
 
 
@@ -106,7 +108,8 @@ async def replay(dut, steps):
 
 async def fetch(dut, addr):
     """One manual clock: present addr, edge captures, word valid after it."""
-    dut.fetch_addr.value = addr
+    dut.fetch_page.value = addr >> 8
+    dut.fetch_addr.value = addr & 0xFF
     await Timer(1, unit="ns")
     dut.clk.value = 1
     await Timer(2, unit="ns")

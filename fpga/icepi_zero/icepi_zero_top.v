@@ -11,7 +11,7 @@
  *     matching the ASIC's 50 MHz (20 ns) target clock with no PLL jitter or
  *     frequency scaling.
  *   - Instantiates `tt_um_2amlogic_protocol_emulator` (`src/`) + `rtl/` modules
- *     100% UNMODIFIED, backed by `fpga/icepi_zero/sram_256x16_ecp5.v`.
+ *     100% UNMODIFIED, backed by `fpga/icepi_zero/sram_1024x16_ecp5.v`.
  *   - Connects `host_bridge` (`fpga/icepi_zero/host_bridge.v`) to the onboard
  *     FT231X USB-UART (`usb_rx` ball K16, `usb_tx` ball K15) for single-cable
  *     program loading, hardware `PM_CRC` readback verification, and 24-bit

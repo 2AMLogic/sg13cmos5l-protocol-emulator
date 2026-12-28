@@ -254,6 +254,9 @@ def compile_digital_twin(
         shim_v = repo_root / "rtl" / "protocol_engine_shim.v"
         if shim_v.is_file():
             rtl_srcs.append(shim_v)
+        extension_v = repo_root / "rtl" / "protocol_extension.v"  # DR 0037
+        if extension_v.is_file():
+            rtl_srcs.append(extension_v)
         multi_engine_v = repo_root / "rtl" / "protocol_multi_engine.v"
         if multi_engine_v.is_file():
             rtl_srcs.append(multi_engine_v)

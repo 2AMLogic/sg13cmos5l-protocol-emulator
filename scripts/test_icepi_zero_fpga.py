@@ -6,7 +6,7 @@ Checks:
      all `uio_io[0..7]` open-drain/bidirectional pads, 50.0 MHz `clk_50mhz` frequency
      constraint on ball `M1`, FT231X UART balls `K15`/`K16`, and 1-to-1 port parity
      with `icepi_zero_top.v`.
-  2. `sram_256x16_ecp5.v` exact 17-port signature parity with the vendored IHP foundry
+  2. `sram_1024x16_ecp5.v` exact 17-port signature parity with the vendored IHP foundry
      SRAM macro (`rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v`) plus the passive
      `tt_2am_owl_emblem` no-op shim.
   3. Committed `fpga/icepi_zero/build_metrics.json` and `docs/data/icepi_zero_fpga.json`
@@ -184,7 +184,7 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         self.assertEqual(top_ports, set(port_to_site.keys()))
 
     def test_sram_and_artwork_shims_match_foundry_signatures(self) -> None:
-        shim_text = (FPGA_DIR / "sram_256x16_ecp5.v").read_text(encoding="utf-8")
+        shim_text = (FPGA_DIR / "sram_1024x16_ecp5.v").read_text(encoding="utf-8")
         vendor_text = (
             REPO_ROOT / "rtl" / "vendor" / "RM_IHPSG13_1P_1024x16_c2_bm_bist.v"
         ).read_text(encoding="utf-8")

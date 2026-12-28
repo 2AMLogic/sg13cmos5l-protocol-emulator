@@ -1011,10 +1011,11 @@ def _common_verilog_sources() -> List[Path]:
         SCRIPT_DIR / "host_bridge.v",
         SCRIPT_DIR / "spi_flash_bram.v",
         SCRIPT_DIR / "lane_link.v",
-        SCRIPT_DIR / "sram_256x16_ecp5.v",
+        SCRIPT_DIR / "sram_1024x16_ecp5.v",
         REPO_ROOT / "rtl" / "protocol_boot_rom.v",
         REPO_ROOT / "rtl" / "protocol_core.v",
         REPO_ROOT / "rtl" / "protocol_engine_shim.v",
+        REPO_ROOT / "rtl" / "protocol_extension.v",
         REPO_ROOT / "rtl" / "protocol_program_memory.v",
         REPO_ROOT / "src" / "tt_um_2amlogic_protocol_emulator.v",
     ]

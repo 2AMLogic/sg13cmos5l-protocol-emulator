@@ -58,6 +58,7 @@ include firmware-i2c
 include load-integrity
 include loadseq
 include control-space
+include memory-expansion
 include primitives
 include firmware-spi-burst
 include reset-release-offsets

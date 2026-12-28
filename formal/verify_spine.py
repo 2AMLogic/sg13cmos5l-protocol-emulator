@@ -479,11 +479,9 @@ FAULT_CATALOG: Tuple[FaultSpec, ...] = (
         name="shim_intercept_during_pm_stall",
         layer="Layer 8 (DR 0027)",
         target="rtl/protocol_engine_shim.v",
-        target="rtl/protocol_extension.v",
         description="Omits `!ctl_stall` from shim_executing, corrupting PM_DATA_HI data words like 0x921D.",
         kind="rtl",
         rel_path="rtl/protocol_engine_shim.v",
-        rel_path="rtl/protocol_extension.v",
         old_text="  assign shim_executing = run_phase && fetch_valid && !halted && !waiting && !ctl_stall;",
         new_text="  assign shim_executing = run_phase && fetch_valid && !halted && !waiting; // FAULT",
         smt_suite="multi_engine_dr0027",
@@ -1335,6 +1333,8 @@ def _rtl_sources_for_top(
         ]
         if (repo_root / "rtl/protocol_engine_shim.v").is_file() or "rtl/protocol_engine_shim.v" in overrides:
             srcs.insert(2, resolve_rel("rtl/protocol_engine_shim.v"))
+        if (repo_root / "rtl/protocol_extension.v").is_file() or "rtl/protocol_extension.v" in overrides:
+            srcs.insert(3, resolve_rel("rtl/protocol_extension.v"))
         if (repo_root / "art/tt_2am_owl_emblem.v").is_file() or "art/tt_2am_owl_emblem.v" in overrides:
             srcs.append(resolve_rel("art/tt_2am_owl_emblem.v"))
         return srcs
@@ -1550,7 +1550,7 @@ def _promote_sram_boundary_and_check_clocks(
 
 def _count_expected_rtl_srams(repo_root: Path) -> int:
     top_txt = (repo_root / "src/tt_um_2amlogic_protocol_emulator.v").read_text(encoding="utf-8")
-    cnt = len(re.findall(r"\bprotocol_program_memory\s+\w+\s*\(", top_txt))
+    cnt = len(re.findall(r"\b(?:protocol_program_memory|protocol_extension)\s+\w+\s*\(", top_txt))
     return max(1, cnt)
 
 
@@ -1594,7 +1594,7 @@ def verify_gate_level_equiv(
 
     expected_srams = _count_expected_rtl_srams(repo_root)
     want_assertions = 3 + 11 * expected_srams
-    want_output_bits = 24 + 89 * expected_srams
+    want_output_bits = 24 + 93 * expected_srams
 
     rtl_rel_list = [
         "src/tt_um_2amlogic_protocol_emulator.v",
@@ -1604,6 +1604,8 @@ def verify_gate_level_equiv(
     ]
     if (repo_root / "rtl/protocol_engine_shim.v").is_file():
         rtl_rel_list.insert(2, "rtl/protocol_engine_shim.v")
+    if (repo_root / "rtl/protocol_extension.v").is_file():
+        rtl_rel_list.insert(3, "rtl/protocol_extension.v")
     rtl_files = " ".join(str(repo_root / r) for r in rtl_rel_list)
 
     bb_list = [repo_root / "flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v"]
