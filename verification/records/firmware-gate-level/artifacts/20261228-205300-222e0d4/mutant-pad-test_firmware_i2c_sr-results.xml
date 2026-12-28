@@ -1,0 +1,14 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_sr_images_fresh" classname="test_firmware_i2c_sr" file="&lt;repo&gt;/verification/test_firmware_i2c_sr.py" lineno="326" time="0.004233121871948242" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_sr_exact_programs_pass_model_with_negative_controls" classname="test_firmware_i2c_sr" file="&lt;repo&gt;/verification/test_firmware_i2c_sr.py" lineno="356" time="2.159823179244995" sim_time_ns="181461.0" ratio_time="84016.5999438125">
+      <failure error_type="AssertionError" error_msg="i2c_fast_sr: the design drove uio pins 0x04; an I2C controller must drive exactly SCL|SDA = 0x0c (0x00 means UIO_OD was never written: the chip cannot pull a line low)&#10;assert 4 == 12&#10; +  where 4 = &lt;uio_pads.UioPads object at 0x10755f620&gt;.oe_seen" />
+    </testcase>
+    <testcase name="test_sr_poll_programs_stretch" classname="test_firmware_i2c_sr" file="&lt;repo&gt;/verification/test_firmware_i2c_sr.py" lineno="423" time="2.401319980621338" sim_time_ns="195880.99999999997" ratio_time="81572.21927138425">
+      <failure error_type="AssertionError" error_msg="i2c_sr: the design drove uio pins 0x04; an I2C controller must drive exactly SCL|SDA = 0x0c (0x00 means UIO_OD was never written: the chip cannot pull a line low)&#10;assert 4 == 12&#10; +  where 4 = &lt;uio_pads.UioPads object at 0x1076491d0&gt;.oe_seen" />
+    </testcase>
+    <testcase name="test_sr_uio_od_left_at_reset_cannot_drive_the_bus" classname="test_firmware_i2c_sr" file="&lt;repo&gt;/verification/test_firmware_i2c_sr.py" lineno="519" time="17.465500831604004" sim_time_ns="1393921.0" ratio_time="79809.96442298898" />
+    <testcase name="test_sr_model_nominal_repeated_start_passes" classname="test_firmware_i2c_sr" file="&lt;repo&gt;/verification/test_firmware_i2c_sr.py" lineno="567" time="0.0005471706390380859" sim_time_ns="0.0" ratio_time="0.0" />
+  </testsuite>
+</testsuites>

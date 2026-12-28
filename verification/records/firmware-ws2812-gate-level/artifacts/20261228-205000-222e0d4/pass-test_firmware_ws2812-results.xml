@@ -1,0 +1,11 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_committed_image_is_fresh" classname="test_firmware_ws2812" file="&lt;repo&gt;/verification/test_firmware_ws2812.py" lineno="285" time="0.0010979175567626953" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_committed_frame" classname="test_firmware_ws2812" file="&lt;repo&gt;/verification/test_firmware_ws2812.py" lineno="315" time="17.289049863815308" sim_time_ns="1428221.0" ratio_time="82608.41464684303" />
+    <testcase name="test_random_frames" classname="test_firmware_ws2812" file="&lt;repo&gt;/verification/test_firmware_ws2812.py" lineno="340" time="178.79777884483337" sim_time_ns="10704721.0" ratio_time="59870.54799651572" />
+    <testcase name="test_negative_short_t1h" classname="test_firmware_ws2812" file="&lt;repo&gt;/verification/test_firmware_ws2812.py" lineno="371" time="20.841063976287842" sim_time_ns="1374761.0" ratio_time="65964.05066287162" />
+    <testcase name="test_negative_dropped_bit" classname="test_firmware_ws2812" file="&lt;repo&gt;/verification/test_firmware_ws2812.py" lineno="383" time="20.876596927642822" sim_time_ns="1428241.0" ratio_time="68413.4969387112" />
+    <testcase name="test_negative_short_reset" classname="test_firmware_ws2812" file="&lt;repo&gt;/verification/test_firmware_ws2812.py" lineno="394" time="10.59485387802124" sim_time_ns="514921.0" ratio_time="48601.0478226784" />
+  </testsuite>
+</testsuites>

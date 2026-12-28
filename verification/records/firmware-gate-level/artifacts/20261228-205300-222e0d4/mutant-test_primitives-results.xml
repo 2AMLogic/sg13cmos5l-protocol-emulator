@@ -1,0 +1,24 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_crc_catalogue_check_values" classname="test_primitives" file="&lt;repo&gt;/verification/test_primitives.py" lineno="303" time="0.18341708183288574" sim_time_ns="7671.0" ratio_time="41822.713148327">
+      <failure error_type="AssertionError" error_msg="CRC-5/USB: design 0x0, catalogue check 0x19&#10;assert 0 == 25" />
+    </testcase>
+    <testcase name="test_crc_random_messages" classname="test_primitives" file="&lt;repo&gt;/verification/test_primitives.py" lineno="320" time="0.10283970832824707" sim_time_ns="4321.0" ratio_time="42016.8441766491">
+      <failure error_type="AssertionError" error_msg="CRC-5/USB 74: design 0x0, oracle 0x9&#10;assert 0 == 9" />
+    </testcase>
+    <testcase name="test_crc_bit_steps" classname="test_primitives" file="&lt;repo&gt;/verification/test_primitives.py" lineno="338" time="1.3750758171081543" sim_time_ns="53840.99999999999" ratio_time="39154.93191730331" />
+    <testcase name="test_lfsr_prbs" classname="test_primitives" file="&lt;repo&gt;/verification/test_primitives.py" lineno="357" time="1.4526238441467285" sim_time_ns="30471.0" ratio_time="20976.52473679356" />
+    <testcase name="test_crc_registers_pointer_and_masking" classname="test_primitives" file="&lt;repo&gt;/verification/test_primitives.py" lineno="416" time="0.7085428237915039" sim_time_ns="23621.0" ratio_time="33337.43453021087" />
+    <testcase name="test_line_usb_nrzi_stuff6" classname="test_primitives" file="&lt;repo&gt;/verification/test_primitives.py" lineno="592" time="0.7698488235473633" sim_time_ns="10591.0" ratio_time="13757.246456775823" />
+    <testcase name="test_line_hdlc_stuff5" classname="test_primitives" file="&lt;repo&gt;/verification/test_primitives.py" lineno="606" time="1.2319519519805908" sim_time_ns="18981.0" ratio_time="15407.256727410942" />
+    <testcase name="test_line_can_stuff5_equal" classname="test_primitives" file="&lt;repo&gt;/verification/test_primitives.py" lineno="620" time="0.5884411334991455" sim_time_ns="9491.0" ratio_time="16129.056008647944" />
+    <testcase name="test_line_stuff_slot_ignores_rs_and_registers" classname="test_primitives" file="&lt;repo&gt;/verification/test_primitives.py" lineno="632" time="0.43058037757873535" sim_time_ns="15631.0" ratio_time="36302.16520292251" />
+    <testcase name="test_fixed_latency_is_data_independent" classname="test_primitives" file="&lt;repo&gt;/verification/test_primitives.py" lineno="716" time="0.2827150821685791" sim_time_ns="12821.0" ratio_time="45349.543793899946">
+      <failure error_type="AssertionError" error_msg="data [0]: marker 5 not exactly on edge 29&#10;assert (4 == 5)" />
+    </testcase>
+    <testcase name="test_no_flag_side_effects_and_unassigned" classname="test_primitives" file="&lt;repo&gt;/verification/test_primitives.py" lineno="744" time="0.22305583953857422" sim_time_ns="8851.0" ratio_time="39680.64686542022">
+      <failure error_type="AssertionError" error_msg="Z=1: branch went the wrong way&#10;assert 0 == 34" />
+    </testcase>
+  </testsuite>
+</testsuites>
