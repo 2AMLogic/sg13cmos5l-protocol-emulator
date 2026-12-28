@@ -30,14 +30,17 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 56px;align-items:start}.full{max-width:none}
 .list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 40px;margin-top:20px}.list a{display:block;padding:12px 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}.list b,.list span{display:block}.list span{color:var(--dim);font-size:15px}.list a:hover b{text-decoration:underline}
 @media(max-width:600px){td,th{font-size:14px;padding-right:8px}}
-</style></head><body>
-<nav aria-label="On this page"><div><a href="#entry">The entry</a><a href="#results">Results</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="#design">Design</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
+</style>
+<link rel="stylesheet" href="die-art/art.css">
+<script defer src="die-art/art.js"></script>
+</head><body>
+<nav aria-label="On this page"><div><a href="#entry">The entry</a><a href="#results">Results</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="#design">Design</a><a href="#die-art">Die art</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
 <section><div class="hero"><div>
 <h1>One chip. You pick the protocol.</h1>
 <p>The 2AMPE4 has no UART, SPI or CAN block inside. It has four small processors that move pins at exactly the right clock cycle. Load a program and the pins speak your protocol.</p>
 <p class="dim">Our entry in the <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Jane Street Protocol Emulator ASIC Competition</a>, for an 8×4 Tiny Tapeout slot on the open IHP SG13CMOS5L process. It comes with <a href="#product">workbench-io</a>, an instrument designed around it.</p>
 <div class="go"><a href="datasheet.pdf">Read the datasheet</a><a href="@@REL@@">Latest release</a><a href="@@REPO@@">Source on GitHub</a></div>
-</div><figure><img src="die.jpg" width="1800" height="755" alt="Routed layout of the chip: a wide rectangle of logic with four memory blocks and an owl drawn in metal at the right."><figcaption>The routed layout, 1.72 × 0.71 mm. Not manufactured yet.</figcaption></figure></div></section>
+</div><figure class="die-entry"><a href="#die-art"><span class="die-photo"><img src="die.jpg" width="1800" height="755" alt="Routed layout of the chip: a wide rectangle of logic with four memory blocks and an owl drawn in metal at the right."></span><span class="die-label"><span>Layout · @@DIE@@ · Awaiting fabrication</span><strong>Explore the owl in color →</strong></span></a></figure></div></section>
 
 <section class="up" id="entry"><h2>The entry, item by item</h2>
 <div class="wide"><p>What the competition asks for, and where to find it.</p></div>
@@ -107,6 +110,8 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <tr><td>Logic cells<td>@@CELLS@@, plus 4 memory blocks
 <tr><td>Clock target<td>50 MHz, with @@SLACK@@ ns of the 20 ns cycle to spare in the worst case (Tiny Tapeout flow, after routing)
 </tbody></table></section>
+
+@@ART@@
 
 <section id="checks"><h2>How we checked it</h2><div class="grid">
 <div><b>@@THM@@</b>theorems, checked by the Lean proof assistant. They include the rule that data never changes an instruction's timing. <span class="dim"><a href="@@B@@docs/formal-proofs.md">Proofs</a></span></div>
