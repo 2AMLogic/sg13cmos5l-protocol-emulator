@@ -840,8 +840,8 @@ class RunLogBuilder:
         Returns the live record dicts, not copies: the exporter relies on
         edits made to a record before its drain reaching the output.
         """
-        self._events.sort(key=lambda item: (item[0], item[1]))
-        events = [event for _, _, event in self._events]
+        self._events.sort(key=lambda item: item[0])
+        events = [event for _, event in self._events]
         self._events.clear()
         return events
 

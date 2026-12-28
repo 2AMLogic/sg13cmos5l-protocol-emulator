@@ -420,6 +420,27 @@ class CheckRunLogTests(unittest.TestCase):
         self.assertEqual([r["level"] for r in body], [0, 1, 0])
         self.assertEqual([r["t_ns"] for r in body], [1000, 0, 5000])
 
+    def test_builder_drain_keeps_tie_order_live_records_and_empties_buffer(self) -> None:
+        b = run_log.RunLogBuilder(
+            source_kind="simulation",
+            seed=896001,
+            git_commit="7a106c475",
+            date_utc="2026-12-24T09:15:00Z",
+            lanes=_standard_lanes(),
+        )
+        later = b.add_wire_edge(5000, lane="a_to_b_0", level=1)
+        first = b.add_wire_edge(2000, lane="b_to_a_0", level=1)
+        second = b.add_wire_edge(2000, lane="a_to_b_0", level=0)
+        first["t_ns"] = 9999  # order was captured at insertion; the edit must still be exported
+
+        drained = b.drain_events()
+        self.assertEqual([id(r) for r in drained], [id(first), id(second), id(later)])
+        self.assertEqual(drained[0]["t_ns"], 9999)
+        self.assertEqual(b.drain_events(), [])
+
+        only = b.add_wire_edge(7000, lane="a_to_b_0", level=0)
+        self.assertEqual(b.drain_events(), [only])
+
     def test_simulator_exporters_waveform_signal_rle_and_csv(self) -> None:
         # 1. Export from verification/reference_models/waveform.Signal
         sig_ab = Signal(1, name="uart_tx")
