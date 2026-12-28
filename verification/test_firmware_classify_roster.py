@@ -1,7 +1,7 @@
 """Cocotb RTL equivalence bench for `classify_rules.asm` on the full-roster set
 (issue #891, epic #888).
 
-Replays every trace of the `roster` set (`verification/classifier/roster.py`,
+Replays every trace of the `roster-v2` set (`verification/classifier/roster.py`,
 `roster_set.json`, SHA-256 verified before execution) on
 `tt_um_2amlogic_protocol_emulator` under `klt functional-verification`
 (`verification/request-firmware-classify-roster.json`, Icarus Verilog at 50 MHz /
@@ -75,6 +75,14 @@ async def test_roster_set_1000_equivalence_and_negative_controls(dut) -> None:
     assert len(trace_set) == pin["traces"] == 1000
     assert roster.set_digest(trace_set) == pin["sha256"]
 
+    # Independent runs can share the replay work. Each verifies the entire pin first.
+    shard = os.environ.get("CLASSIFY_ROSTER_SHARD")
+    if shard:
+        index, count = map(int, shard.split("/"))
+        if not 0 <= index < count <= len(trace_set):
+            raise ValueError(f"invalid shard {shard!r}, expected zero-based index/count")
+        trace_set = trace_set[index::count]
+
     start_clock(dut)
     shim_words = list(asm.assemble_text(ENGINE0_TRIGGER_SHIM, source_name="<trigger_shim>").words)
     dut.ena.value = 1
@@ -90,14 +98,14 @@ async def test_roster_set_1000_equivalence_and_negative_controls(dut) -> None:
     await load_banked_programs(dut, {0: shim_words, 1: words})
 
     rtl_results: list[score.Result] = []
-    for idx, tr in enumerate(trace_set):
+    for tr in trace_set:
         wf = tr.waveform()
         expected = rules.classify(wf)
         got = await replay_waveform_on_rtl(dut, wf, mbox_state)
         assert not bus_state["violations"], f"passive-bus violation on {tr.trace_id}: {bus_state['violations'][:3]}"
         assert got == expected, f"Model <-> RTL mismatch on {tr.trace_id}: model={expected}, rtl={got}"
         rtl_results.append(score.Result(tr.trace_id, got[0], got[1]))
-    assert len(rtl_results) == 1000
+    assert len(rtl_results) == len(trace_set)
 
     out_env = os.environ.get("CLASSIFY_ROSTER_RESULTS_JSONL")
     with tempfile.TemporaryDirectory() as tmpdir:

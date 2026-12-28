@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "issue": 891,
   "epic": 888,
   "what": "Readings fixed before any classifier is scored on the full-roster set (issue #891). Every open point the curator listed on #891 is read here, as proposed or amended, so that the one-step result and any second step are judged by a rule that existed before the numbers did.",
@@ -20,7 +20,7 @@
     "conditional_members": "jtag (#859) and usb_ls (#858) are admitted: both issues are closed and both images are on main. The roster's exclusion reasons for them are about the two-board hopping demo (no responder image), not about their wire format."
   },
   "set": {
-    "split": "roster",
+    "split": "roster-v2",
     "seed": 891001,
     "traces_per_member": 50,
     "traces_per_unknown_kind": 40,
@@ -28,12 +28,13 @@
     "manifest": "verification/classifier/roster_set.json",
     "unknown_kinds": ["noise", "idle", "stuck", "eth_10bt", "usb_fs"],
     "sources": "One generator source, built on the reference models' encoders. There is no independent second source in this set. That is a limitation: it is held out for the committed classify_rules.asm (fitted on #864's train split only), but any classifier trained on this set needs an independent source before it is scored on it.",
-    "why_1000": "with zero wrong names the 95 % Wilson upper bound is under 1 % from 299 traces on; 1000 gives 0.38 %"
+    "why_1000": "with zero wrong names the 95 % Wilson upper bound is under 1 % from 381 traces on; 1000 gives 0.38 %"
   },
   "readings": {
     "one_classifier_can_do_it_all": {
+      "scope": "Apply this decision to a roster-capable candidate. The five-name classify_rules.asm baseline measures existing performance only. Its answer vocabulary excludes eleven members by construction.",
       "fails_when_any_of": [
-        "the wrong-name rate over all roster traces, by #869's rule (any protocol name that is not the trace's own label; a name given to unknown traffic is a wrong name), is above 1.00 %",
+        "the wrong-name rate over all roster traces, by #869's rule (any protocol name that is not the trace's own label after mapping can to can_2a; a name given to unknown traffic is a wrong name), is above 1.00 %",
         "any admitted member is named exactly, the answer being the member's own name, on fewer than 50 % of its traces",
         "the image does not fit in one engine's 256 words, or does not give the same answers as its host model on the RTL on every roster trace"
       ],
@@ -59,15 +60,15 @@
       ],
       "distinguishable_in_principle_but_not_by_pulse_shape_alone": [
         {"pair": ["dmx512", "uart at 250 kbaud"], "why": "the BREAK is at least 88 us, 22 bit times low, where 8N1 can hold at most 9 bit times low; a classifier that times the long low sees it"},
-        {"pair": ["i2c", "ps2"], "why": "both two open-drain wires idling high with a clock; I2C moves SDA while SCL is high at START and STOP, PS/2 never does"},
+        {"pair": ["i2c", "ps2"], "why": "both two open-drain wires idling high with a clock; PS/2 device data changes while CLK is high and is sampled on falling edges in 11-clock frames with odd parity. I2C changes SDA during SCL high for START and STOP, and uses groups of eight data bits plus ACK"},
         {"pair": ["i2s", "spi"], "why": "both three- or four-wire clocked; the I2S clock runs continuously at 50 % duty, the SPI clock only inside a chip-select window"},
         {"pair": ["swd", "jtag"], "why": "both clocked; SWD turns its one data wire around, JTAG keeps TDI and TDO apart"}
       ]
     },
     "time_to_acceptance": {
       "from": "the first edge on the wire",
-      "to": "the final answer: the family name for one step, the member name for two",
-      "one_step": "the classifier's commit time, on the traces it names at member or family level",
+      "to": "the final answer: the member name for a roster-capable classifier, or the family for the baseline family timing",
+      "one_step": "the classifier's commit time. Report exact member matches separately from family matches, which include exact matches",
       "two_steps": "step one's commit, then the load of step two from the flash (the cycles between the mailbox verdict and the target engine's run bit, which #866's supervisor bench measures), then step two's commit; each part is reported",
       "clock": "cycle counts are the primary figures. Microseconds assume the roster's unconfirmed 50 MHz nominal clock (20 ns per cycle, firmware/roster.json clock_assumption); the Icepi Zero FPGA closes at 52.98 MHz and the post-route OpenSTA sweep at 60 MHz over nominal SPEF"
     },

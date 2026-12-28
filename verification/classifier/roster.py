@@ -29,7 +29,7 @@ canonical bytes (`traces.set_bytes`) and the digest are #864's code.
 
 Sources and the split
 ---------------------
-There is one split, `roster`, seed `ROSTER_SEED`, `COMPOSITION` traces per
+There is one split, `roster-v2`, seed `ROSTER_SEED`, `COMPOSITION` traces per
 label.  All traffic comes from this module, built on the reference models'
 encoders where one exists (`uart.encode_frame`, `dmx512.encode_packet`,
 `modbus_rtu.encode_frame`, `i2s.encode_ideal`, `usb_ls.*`, #864's inline
@@ -39,7 +39,7 @@ DALI, 1-Wire) are built by #864's own builders at #864's test ranges, so
 their wire format is the same.  There is no independent second source here:
 `roster_protocol.json` records that as a limitation, and a classifier
 *trained* on this set needs one before it is scored on it.  The committed
-`classify_rules.asm` was fitted on #864's `train` split only, so `roster`
+`classify_rules.asm` was fitted on #864's `train` split only, so `roster-v2`
 is held out for it.
 
 The channel is #864's (`channel.finish`) with #864's test probabilities.
@@ -66,8 +66,8 @@ The scorer
 * **wrong**: the answer names a member of another family.
 
 Under #869's rule every family answer is a wrong name too; the strict rate
-(`score.judge`, unchanged) is reported beside the family-aware one so the
-two never disagree silently.
+is derived from the same verdict after mapping firmware names to members.
+Both member and family matches are timed from the first edge.
 
 Standard library + `classifier.{answers,channel,generate,score,traces}` and
 the reference models.
@@ -96,7 +96,7 @@ ROSTER_JSON = REPO_ROOT / "firmware" / "roster.json"
 MANIFEST = HERE / "roster_set.json"
 PROTOCOL = HERE / "roster_protocol.json"
 
-ROSTER = "roster"
+ROSTER = "roster-v2"
 ROSTER_SEED = 891_001
 GENERATOR = "generator"
 
@@ -349,32 +349,35 @@ def _ps2(rng, r):
     )
 
 
-def _swd_bits(rng, r):
-    """The SWDIO levels of a line reset, the switch code and some transfers."""
+def _swd_bits(rng, r, idcode):
+    """Connect, then read DPIDR and write SELECT on the debug port."""
     bits = [1] * rng.randint(swd.RESET_MIN_CYCLES, swd.RESET_MIN_CYCLES + 14)
     bits += [(swd.SWITCH_CODE >> i) & 1 for i in range(swd.SWITCH_BITS)]
+    bits += [1] * swd.RESET_MIN_CYCLES
     bits += [0] * rng.randint(swd.IDLE_AFTER_SWITCH_MIN, 6)
-    for _ in range(rng.randint(*r["transfers"])):
-        apn_dp, a2, a3 = rng.randrange(2), rng.randrange(2), rng.randrange(2)
-        is_read = rng.random() < 0.6
-        rn_w = 1 if is_read else 0
-        bits += [1, apn_dp, rn_w, a2, a3, swd.request_parity(apn_dp, rn_w, a2, a3), 0, 1]
-        bits += [1]                                     # turnaround
-        if is_read:
-            value = rng.randrange(1 << 32)
-            bits += [1, 0, 0] + [(value >> i) & 1 for i in range(32)] + [swd.read_value_parity(value)]
-            bits += [1]                                 # turnaround before the host drives again
-        else:
-            value = rng.randrange(1 << 32)
-            bits += [(value >> i) & 1 for i in range(32)] + [swd.read_value_parity(value)]
-        bits += [0] * rng.randint(2, 8)                # idle clocks between transfers
+    first_end = None
+    for index in range(rng.randint(*r["transfers"])):
+        read = index == 0 or rng.random() < 0.6
+        reg = swd.DP_DPIDR_READ if read else swd.DP_SELECT_WRITE
+        a2, a3 = reg & 1, reg >> 1
+        bits += [1, 0, int(read), a2, a3, swd.request_parity(0, int(read), a2, a3), 0, 1]
+        bits += [1, *swd.ACK_WIRE[swd.ACK_OK]]          # released turnaround, then target ACK
+        value = idcode if read else rng.randrange(16) << 4
+        data = [(value >> i) & 1 for i in range(32)] + [swd.read_value_parity(value)]
+        # The return turnaround follows read data, but precedes host write data.
+        bits += data + [1] if read else [1] + data
+        if index == 0:
+            first_end = len(bits)
+        bits += [0] * rng.randint(2, 8)
     bits += [0] * rng.randint(swd.TRAILING_IDLE_MIN, 16)
-    return bits
+    return bits, first_end
 
 
 def _swd(rng, r):
     period = 1e9 / (rng.choice(r["clk_hz"]) * (1.0 + _offset(rng, r["offset"])))
-    bits = _swd_bits(rng, r)
+    idcode = (rng.randrange(1 << 31) << 1) | 1
+    bits, first_end = _swd_bits(rng, r, idcode)
+    switch_at = bits.index(0)
     lead = int(rng.uniform(2.0, 20.0) * period)
     clk, dio = Signal(0), Signal(1)
     t = float(lead)
@@ -384,8 +387,8 @@ def _swd(rng, r):
         dio.add(t + period / 2.0, bits[i + 1] if i + 1 < len(bits) else b)
         t += period
     return channel.RawTraffic(
-        "swd", [channel.from_signal(dio), channel.from_signal(clk)], period, lead, int(lead + 70 * period),
-        dict(kind="swd", swclk_hz=int(round(1e9 / period)), clock_bits=len(bits), switch_at=bits.index(0)),
+        "swd", [channel.from_signal(dio), channel.from_signal(clk)], period, lead, int(lead + first_end * period),
+        dict(kind="swd", swclk_hz=int(round(1e9 / period)), clock_bits=len(bits), switch_at=switch_at, idcode=idcode),
     )
 
 
@@ -428,31 +431,25 @@ def _nec_ir(rng, r):
     )
 
 
-def _jtag_cycles(rng, r):
-    """Per-TCK-cycle `(tms, tdi, tdo)`; TDO is `None` when the target does not drive.
-
-    `cycles[i]` is sampled at rising edge `i` and driven at the falling edge
-    after it, so its TDO is what rising edge `i + 1` sees.
-    """
-    cycles = [(1, 0, None)] * rng.randint(jtag.TMS_RESET_MIN_CLOCKS, 8)     # Test-Logic-Reset
-    cycles += [(0, 0, None)] * rng.randint(1, 4)                             # Run-Test/Idle
-    for _ in range(rng.randint(*r["scans"])):
-        ir_length = rng.choice((4, 5, 6, 8))
-        instruction = 1 if rng.random() < 0.5 else (1 << ir_length) - 1     # IDCODE, or BYPASS (all ones)
-        capture = [1] + [0] * (ir_length - 1)
-        cycles += [(1, 0, None), (1, 0, None)]                               # Select-DR-Scan, Select-IR-Scan
-        cycles.append((0, instruction & 1, capture[0]))                      # Capture-IR -> Shift-IR
-        for i in range(1, ir_length):                                        # Shift-IR, the last bit exits
-            cycles.append((1 if i == ir_length - 1 else 0, (instruction >> i) & 1, capture[i]))
-        cycles += [(1, 0, None), (0, 0, None)]                               # Update-IR, Run-Test/Idle
-        idcode = (rng.randrange(1 << 31) << 1) | 1                           # bit 0 set: a valid IDCODE
-        body = [(idcode >> i) & 1 for i in range(32)] if instruction == 1 else [0]
-        cycles.append((1, 0, None))                                          # Select-DR-Scan
-        cycles.append((0, 0, body[0]))                                       # Capture-DR -> Shift-DR
-        for k in range(1, len(body)):
-            cycles.append((0, 0, body[k]))                                   # Shift-DR
-        cycles.append((1, 0, None))                                          # Exit1-DR (the last shift)
-        cycles += [(1, 0, None), (0, 0, None)]                               # Update-DR, Run-Test/Idle
+def _jtag_cycles(rng, scans, ir_length, idcode):
+    """TMS and TDI are sampled on this rise. TDO is driven for the next rise."""
+    cycles = [(1, 0, None)] * rng.randint(jtag.TMS_RESET_MIN_CLOCKS, 8)
+    cycles += [(0, 0, None)] * rng.randint(1, 4)             # Run-Test/Idle
+    bypass = (1 << ir_length) - 1
+    for _ in range(scans):
+        instruction = bypass - 1 if rng.random() < 0.5 else bypass
+        cycles += [(1, 0, None), (1, 0, None), (0, 0, None)]  # Select-DR, Select-IR, Capture-IR
+        cycles.append((0, 0, 1))                             # enter Shift-IR, present capture bit 0
+        for i in range(ir_length):
+            last = i == ir_length - 1
+            cycles.append((int(last), (instruction >> i) & 1, None if last else 0))
+        cycles += [(1, 0, None), (0, 0, None)]               # Update-IR, Run-Test/Idle
+        cycles += [(1, 0, None), (0, 0, None)]               # Select-DR, Capture-DR
+        body = [0] if instruction == bypass else [(idcode >> i) & 1 for i in range(32)]
+        cycles.append((0, 0, body[0]))                       # enter Shift-DR
+        cycles.extend((0, 0, bit) for bit in body[1:])
+        cycles.append((1, 0, None))                          # final shift, including one-bit BYPASS
+        cycles += [(1, 0, None), (0, 0, None)]               # Update-DR, Run-Test/Idle
         cycles += [(0, 0, None)] * rng.randint(1, 8)
     return cycles
 
@@ -460,7 +457,9 @@ def _jtag_cycles(rng, r):
 def _jtag(rng, r):
     period = 1e9 / (rng.choice(r["clk_hz"]) * (1.0 + _offset(rng, r["offset"])))
     scans = rng.randint(*r["scans"])
-    cycles = _jtag_cycles(rng, {**r, "scans": (scans, scans)})
+    ir_length = rng.choice((4, 5, 6, 8))
+    idcode = (rng.randrange(1 << 31) << 1) | 1
+    cycles = _jtag_cycles(rng, scans, ir_length, idcode)
     lead = int(rng.uniform(2.0, 20.0) * period)
     tck, tms, tdi, tdo = Signal(0), Signal(1), Signal(0), Signal(0)
     t = float(lead)
@@ -475,7 +474,8 @@ def _jtag(rng, r):
         t += period
     return channel.RawTraffic(
         "jtag", [channel.from_signal(s) for s in (tck, tms, tdi, tdo)], period, lead, int(lead + 12 * period),
-        dict(kind="jtag", tck_hz=int(round(1e9 / period)), tck_cycles=len(cycles), scans=scans),
+        dict(kind="jtag", tck_hz=int(round(1e9 / period)), tck_cycles=len(cycles), scans=scans,
+             ir_length=ir_length, idcode=idcode),
     )
 
 
@@ -509,12 +509,14 @@ def _usb(rng, r, low_speed):
             if first_packet_bits is None:
                 first_packet_bits = lead_bits + len(wire_bits) + 2
             packets += 1
-    dp, dm = usb_ls.state_to_pins("J")
-    d_plus, d_minus = Signal(dp), Signal(dm)
+
+    def pins(state):
+        pair = usb_ls.state_to_pins(state)
+        return pair if low_speed else pair[::-1]   # full speed idles on D+ high
+
+    d_plus, d_minus = (Signal(level) for level in pins("J"))
     for k, st in enumerate(states):
-        p, m = usb_ls.state_to_pins(st)
-        if not low_speed:                                                     # full speed idles on D+ high
-            p, m = m, p
+        p, m = pins(st)
         d_plus.add(k * bit, p)
         d_minus.add(k * bit, m)
     lead = int(lead_bits * bit)
@@ -683,25 +685,27 @@ class RosterOutcome:
 
 
 def judge_roster(trace, result) -> RosterOutcome:
-    """Judge one result against one roster trace; `score.judge` is the strict rule."""
+    """Apply #864's commit checks, then score both readings from the same member mapping."""
     base = score.judge(trace, result)
-    answer = None if base.no_answer else base.answer
+    answer = base.answer
     family = None if trace.label == traces.UNKNOWN else FAMILY[trace.label]
-    if trace.label == traces.UNKNOWN:
-        verdict = WRONG if answer in NAME_MEMBER else UNKNOWN_ANSWER
-    elif answer is None or answer == traces.UNKNOWN:
+    if answer is None or answer == traces.UNKNOWN:
         verdict = UNKNOWN_ANSWER
-    elif answer == MEMBER_NAME.get(trace.label):
-        verdict = MEMBER
-    elif ANSWER_FAMILY.get(answer) == family:
-        verdict = FAMILY_OK
+        strict = score.CORRECT if family is None else score.UNKNOWN_ANSWER
+    elif NAME_MEMBER[answer] == trace.label:
+        verdict, strict = MEMBER, score.CORRECT
+    elif ANSWER_FAMILY[answer] == family:
+        verdict, strict = FAMILY_OK, score.WRONG
     else:
-        verdict = WRONG
+        verdict, strict = WRONG, score.WRONG
     t_rec = bit_times = None
     if verdict in (MEMBER, FAMILY_OK):
-        t_rec, bit_times = base.t_rec_ns, base.bit_times
+        first = trace.waveform().first_edge_ns()
+        if first is not None:
+            t_rec = result.commit_ns - first
+            bit_times = t_rec / trace.bit_time_ns
     return RosterOutcome(trace.trace_id, trace.label, family, answer, verdict, base.no_answer,
-                         base.verdict, t_rec, bit_times, trace.param("kind"))
+                         strict, t_rec, bit_times, trace.param("kind"))
 
 
 @dataclass
@@ -868,7 +872,7 @@ def report_obj(report: RosterReport) -> dict:
         "times": [{"name": t.name, "n": t.n, "median_ns": t.median_ns, "p95_ns": t.p95_ns,
                    "median_bt": t.median_bt, "p95_bt": t.p95_bt} for t in report.times],
         "outcomes": [{"trace_id": o.trace_id, "label": o.label, "answer": o.answer, "verdict": o.verdict,
-                      "no_answer": o.no_answer, "t_rec_ns": o.t_rec_ns} for o in report.outcomes],
+                      "strict_verdict": o.strict_verdict, "no_answer": o.no_answer, "t_rec_ns": o.t_rec_ns} for o in report.outcomes],
     }
 
 
@@ -887,7 +891,8 @@ def results_of(model, trace_set) -> list:
 # --------------------------------------------------------------------- the CLI
 def _manifest_obj(trace_set) -> dict:
     return {
-        "schema": 1,
+        "schema": 2,
+        "supersedes": {"split": "roster", "sha256": "b587c6e7c4d51af3a7aa1494f739e1808bedc841dadea774276d83682f139499"},
         "issue": 891,
         "epic": 888,
         "roster": "firmware/roster.json",
@@ -934,10 +939,10 @@ def _main(argv=None) -> int:
     trace_set = generate_roster()
     if args.results:
         results = score.read_results_from(args.results)
-        title = f"roster set, results from {Path(args.results).name}"
+        title = f"{ROSTER} set, results from {Path(args.results).name}"
     else:
         results = results_of(host_model(args.score), trace_set)
-        title = f"roster set, host model {args.score}"
+        title = f"{ROSTER} set, host model {args.score}"
     report = score_roster(trace_set, results)
     text = format_report(report, title)
     print(text)

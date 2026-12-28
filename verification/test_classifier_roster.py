@@ -11,8 +11,8 @@ Covers:
       committed composition, it is deterministic, it reads back identically
       by trace id, and #864's test-set hash is unchanged.
    4. The encoders: the raw traffic of every member is what its reference
-      model accepts (MIDI, DMX512, I2S, PS/2, JTAG, USB low-speed) or what
-      its timing definition says (SWD, NEC, Modbus RTU, 10BASE-T).
+      model accepts (MIDI, DMX512, I2S, PS/2, SWD, JTAG, USB low-speed) or what
+      its timing definition says (NEC, Modbus RTU, 10BASE-T).
    5. The scorer: hand-computed outcomes at member and family level, the
       strict #869 rate beside the family-aware one, and negative controls.
 
@@ -60,6 +60,9 @@ class VocabularyTests(unittest.TestCase):
         self.assertEqual(set(protocol["roster"]["admitted_members"]), set(roster.MEMBERS))
         self.assertEqual(set(protocol["set"]["unknown_kinds"]), set(roster.UNKNOWN_KINDS))
         self.assertTrue(protocol["committed_before_scoring"])
+        self.assertEqual(protocol["set"]["split"], roster.ROSTER)
+        self.assertGreaterEqual(score.wilson(0, 380)[1], 0.01)
+        self.assertLess(score.wilson(0, 381)[1], 0.01)
         for family, members in protocol["roster"]["families"].items():
             self.assertEqual(sorted(members), sorted(m for m in roster.MEMBERS if roster.FAMILY[m] == family))
 
@@ -150,7 +153,7 @@ class SetTests(unittest.TestCase):
                 self.assertIsNotNone(t.bit_time_ns)
             self.assertEqual(t.source, roster.GENERATOR)
             self.assertEqual(t.time_resolution_ns, 1)
-            self.assertEqual(t.trace_id, f"roster-{kind}-gen-{t.trace_id[-5:]}")
+            self.assertEqual(t.trace_id, f"{roster.ROSTER}-{kind}-gen-{t.trace_id[-5:]}")
             if kind != "idle":                                  # an idle line has no edge by design
                 self.assertGreaterEqual(sum(len(w.edges) for w in t.wires), 1)
 
@@ -268,17 +271,25 @@ class EncoderTests(unittest.TestCase):
                 self.assertGreaterEqual(t - prev_r, ps2.DATA_AFTER_RISE_MIN_NS)
 
     def test_jtag_passes_the_tap_model(self) -> None:
-        for seed in range(6):
+        instructions = set()
+        for seed in range(50):
             raw = self.check("jtag", seed)
-            tck, tms, tdi, _tdo = (_signal(w) for w in raw.wires)
-            tap = jtag.JtagTap()
-            times = sorted({t for s in (tck, tms, tdi) for t, _ in s.transitions})
-            tap.on_pad(times[0] - 1.0, 0, 1, 0)                 # the lines at rest: TCK low, TMS high
-            for t in times:
-                tap.on_pad(t + 0.5, tck.value_at(t + 0.5), tms.value_at(t + 0.5), tdi.value_at(t + 0.5))
-            tap.finish(times[-1] + 1.0)
-            self.assertEqual(tap.violations, []), (seed, [str(v) for v in tap.violations[:3]])
-            self.assertEqual(len(tap.scans), 2 * raw.params["scans"])    # one IR and one DR scan each
+            tck, tms, tdi, tdo = (_signal(w) for w in raw.wires)
+            tap = jtag.JtagTap(ir_length=raw.params["ir_length"], idcode=raw.params["idcode"])
+            tap.on_pad(0, 0, 1, 0)
+            for t, clk in tck.transitions:
+                if clk and tap.state in (jtag.SHIFT_IR, jtag.SHIFT_DR):
+                    self.assertEqual(tdo.value_at(t), tap.drive, (seed, tap.state, t))
+                tap.on_pad(t, clk, tms.value_at(t), tdi.value_at(t))
+            tap.finish(tck.transitions[-1][0] + 1)
+            self.assertEqual(tap.violations, [], seed)
+            self.assertEqual(len(tap.scans), 2 * raw.params["scans"])
+            for scan in tap.scans:
+                instructions.add(scan.instruction)
+                self.assertEqual(len(scan.tdo_bits), scan.length)
+                if scan.instruction == "BYPASS":
+                    self.assertEqual(scan.tdo_bits, [0])
+        self.assertEqual(instructions, {"IR", "IDCODE", "BYPASS"})
 
     def test_usb_low_speed_decodes(self) -> None:
         for seed in range(6):
@@ -293,23 +304,42 @@ class EncoderTests(unittest.TestCase):
             self.assertEqual(usb_ls.state_to_pins("J"), (0, 1))
 
     def test_swd_frames_follow_the_adi_v5_shapes(self) -> None:
-        for seed in range(6):
+        operations = set()
+        for seed in range(50):
             raw = self.check("swd", seed)
             dio, clk = (_signal(w) for w in raw.wires)
-            period = raw.bit_time_ns
             rises = [t for t, v in clk.transitions if v == 1]
             self.assertEqual(len(rises), raw.params["clock_bits"])
-            # SWDIO changes on the falling edge and is stable at every rising edge.
-            for a, b in zip(rises, rises[1:]):
-                self.assertEqual(dio.value_at(b - 1.0), dio.value_at(a + 0.5 * period + 1.0))
-            sampled = [dio.value_at(t + 1.0) for t in rises]          # just after the rising edge
-            switch_at = raw.params["switch_at"]
-            self.assertEqual(sampled[:switch_at], [1] * switch_at)   # the line reset holds SWDIO high
-            self.assertGreaterEqual(switch_at, swd.RESET_MIN_CYCLES)
-            self.assertEqual(sampled[switch_at:switch_at + swd.SWITCH_BITS],
-                             [(swd.SWITCH_CODE >> i) & 1 for i in range(swd.SWITCH_BITS)])
-            self.assertEqual(sampled[switch_at + swd.SWITCH_BITS:switch_at + swd.SWITCH_BITS + 2], [0, 0])
-            self.assertEqual(sampled[-swd.TRAILING_IDLE_MIN:], [0] * swd.TRAILING_IDLE_MIN)
+            falls = [t for t, v in clk.transitions if v == 0]
+            self.assertTrue({t for t, _ in dio.transitions} <= set(falls))
+            sampled = [dio.value_at(t) for t in rises]
+            # Infer ownership from the request bits. Both turnarounds are released.
+            host = [True] * len(rises)
+            pos = raw.params["switch_at"] + swd.SWITCH_BITS + swd.RESET_MIN_CYCLES
+            while 1 in sampled[pos:]:
+                start = sampled.index(1, pos)
+                read = sampled[start + 2]
+                turn = start + swd.REQUEST_BITS
+                end = turn + 1 + (swd.RESPONSE_BITS if read else 3) + 1
+                host[turn:end] = [False] * (end - turn)
+                pos = end if read else end + swd.WRITE_BITS
+
+            ap = swd.MemAp(idcode=raw.params["idcode"])
+            target = swd.SwdTarget(ap=ap)
+            target.on_pad(0, 0, 1, True)
+            for i, t in enumerate(rises):
+                if not host[i]:
+                    self.assertEqual(sampled[i], 1 if target.drive is None else target.drive, (seed, i))
+                target.on_pad(t, 1, sampled[i], host[i])
+                next_cycle = min(i + 1, len(rises) - 1)
+                target.on_pad(falls[i], 0, dio.value_at(falls[i]), host[next_cycle])
+            target.finish(clk.transitions[-1][0])
+            self.assertTrue(target.connected)
+            self.assertEqual(target.violations, [], seed)
+            self.assertEqual(target.acks, [swd.ACK_OK] * len(ap.log))
+            self.assertEqual(ap.log[0], ("read", "DPIDR", raw.params["idcode"]))
+            operations.update(op for op, _, _ in ap.log)
+        self.assertEqual(operations, {"read", "write"})
 
     def test_nec_frames_follow_the_timing_definition(self) -> None:
         for seed in range(4):
@@ -339,8 +369,15 @@ class EncoderTests(unittest.TestCase):
         for gap in gaps:                           # a mid-bit transition in every bit, or the inter-frame gap
             self.assertTrue(gap <= bit * 1.01 or gap >= 96 * bit * 0.99, gap)
         self.assertEqual(raw.params["preamble_bits"], 62)
-        fs = self.check("usb_fs", 3)
-        self.assertEqual((fs.label, fs.params["kind"], fs.bit_time_ns), (traces.UNKNOWN, "usb_fs", None))
+        for seed in range(40):
+            fs = self.check("usb_fs", seed)
+            self.assertEqual((fs.label, fs.params["kind"], fs.bit_time_ns), (traces.UNKNOWN, "usb_fs", None))
+            dp, dm = fs.wires
+            self.assertEqual((dp[0], dm[0]), (1, 0))
+            self.assertEqual((dp[1][0][1], dm[1][0][1]), (0, 1))
+            for wire in fs.wires:
+                self.assertGreater(wire[1][0][0], 0)
+                self.assertLessEqual(abs(wire[1][0][0] - fs.frame_start_ns), 1)
 
     def test_864_members_come_from_864_builders(self) -> None:
         for label in ("can_2a", "i2c", "spi", "ws2812", "onewire", "dali"):
@@ -403,6 +440,21 @@ class ScorerTests(unittest.TestCase):
         self.assertIn("member x answer", text)
         self.assertIn("wrong name, all traces (#869 rule)", text)
         self.assertEqual(roster.report_obj(rep)["wrong_strict"], 5)
+
+    def test_can_alias_and_family_only_timing(self) -> None:
+        traces_in = self._set(["can_2a", "usb_ls", "midi", "can_2a"])
+        results = [score.Result("t0", "can", 1000), score.Result("t1", "can", 2000),
+                   score.Result("t2", "uart", 3000), score.Result("t3", "can", 10001)]
+        report = roster.score_roster(traces_in, results)
+        self.assertEqual([o.strict_verdict for o in report.outcomes], ["correct", "wrong", "wrong", "unknown"])
+        self.assertEqual([o.t_rec_ns for o in report.outcomes], [900, 1900, 2900, None])
+        self.assertEqual([o.bit_times for o in report.outcomes], [9, 19, 29, None])
+        self.assertEqual(report.wrong_strict, 2)
+        times = {t.name: t for t in report.times}
+        self.assertEqual(times["can_2a (member named)"].n, 1)
+        self.assertEqual(times["family bit-stuffed (named)"].median_ns, 1400)
+        all_known = times["all known traffic (family named)"]
+        self.assertEqual((all_known.n, all_known.median_ns, all_known.p95_ns), (3, 1900, 2900))
 
     def test_always_unknown_is_never_wrong_and_never_names(self) -> None:
         trace_set = roster.generate_roster()
