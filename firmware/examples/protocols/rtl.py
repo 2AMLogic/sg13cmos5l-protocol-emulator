@@ -22,13 +22,14 @@ def build(folder):
     return folder / "Vchip"
 
 
-def run(binary, words, case):
+def run(binary, words, case, *, icp2=False):
     stream = [len(words), case.cycles, len(case.inputs), *words]
     for edge, (ui, io) in sorted(case.inputs.items()):
         if not (0 <= edge <= case.cycles and 0 <= ui <= 255 and 0 <= io <= 255):
             raise ValueError((edge, ui, io))
         stream.extend([edge, ui, io])
-    output = subprocess.check_output([binary], input=" ".join(map(str, stream)).encode(), timeout=300)
+    cmd = [binary, "+icp2"] if icp2 else [binary]
+    output = subprocess.check_output(cmd, input=" ".join(map(str, stream)).encode(), timeout=300)
     events = []
     for line in output.splitlines():
         edge, pins = map(int, line.split())
