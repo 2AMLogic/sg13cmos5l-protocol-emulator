@@ -247,7 +247,7 @@ is still metastable when it reaches the Z flag or the PC:
 
 Landed: the four programs with their listings, the host model
 (`verification/reference_models/usb_ls.py`: `render_ls_host_waveform`,
-`expected_ls_bytes`), the RTL cocotb bench passing 11/11 under Icarus, this
+`expected_ls_bytes`), the twelve-test RTL cocotb bench under Icarus, this
 record. **Not landed, and required before the claim of §1 is a recorded
 result:** the `usb_ls_rx` profile in DR 0010's table and in
 `check_protocol_pin_roles.py`; the zero-delay gate-level leg
