@@ -131,6 +131,10 @@ run_bench() {
   # collide in verification/.klt/functional-verification/sim_build_icarus/.
   klt functional-verification "$req" --outdir "$OUT/work/$b" --format json \
     >"$OUT/$b.json" 2>"$OUT/$b.err" || rc=$?
+  if [ "$rc" -eq 0 ] && [ "$b" = firmware-host-txn ]; then
+    python3 verification/check_host_txn_record.py --run "$OUT/$b.json" \
+      --log "$OUT/work/$b/test_icarus.log" >>"$OUT/$b.err" 2>&1 || rc=$?
+  fi
   printf '%s\n' "$((SECONDS - start))" >"$OUT/elapsed/$b"
   printf '%s\n' "$rc" >"$OUT/done/$b.tmp"
   mv "$OUT/done/$b.tmp" "$OUT/done/$b"
