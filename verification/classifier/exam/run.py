@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Accuracy and speed of the on-chip classifier, measured at the chip's pins.
 
-    python3 verification/classifier/exam/run.py SEED [--out DIR] [--scale N] [--keep-going]
+    python3 verification/classifier/exam/run.py SEED [--out DIR] [--scale N] [--listen]
 
 Builds the RTL with Verilator, generates the test mixture (generate.py: rates the
 training set did not list, half the messages from independent encoders) from SEED,
@@ -36,8 +36,14 @@ SETTLE = 20_000     # cycles after the last change in which an answer still coun
 PROGRAMS = ("edge_capture", "classifier_measure", "classifier_decide")
 
 
-def images():
+PAUSE = 1_100_000   # cycles; listen.asm starts over after about 850,000 quiet ones
+LISTEN = {0: None, 2: "uart", 3: "ws2812", 4: "can", 5: "i2c", 6: "spi", 7: "unknown"}
+
+
+def images(listen=False):
     show = asm.assemble_text((ROOT / "firmware/asm/classifier/show.asm").read_text(), "show").words
+    if listen:
+        show = [int(x, 16) for x in (ROOT / "firmware/build/classifier_listen.hex").read_text().split()]
     return [show, *([int(x, 16) for x in (ROOT / f"firmware/build/{n}.hex").read_text().split()] for n in PROGRAMS)]
 
 
@@ -103,10 +109,11 @@ def main():
     p.add_argument("seed")
     p.add_argument("--out", type=Path)
     p.add_argument("--scale", type=int, default=1)
+    p.add_argument("--listen", action="store_true", help="one load, no reset: every signal follows another after a pause (listen.asm)")
     a = p.parse_args()
     out = a.out or Path(tempfile.mkdtemp())
     out.mkdir(parents=True, exist_ok=True)
-    engines = images()
+    engines = images(a.listen)
     (out / "images.txt").write_text("".join(" ".join(f"{w:04X}" for w in e) + "\n" for e in engines))
     exam = build(out)
     jobs = [(a.seed, k, i) for k, c in generate.COMPOSITION[generate.TEST].items() for i in range(c * a.scale)]
@@ -114,26 +121,28 @@ def main():
     with ProcessPoolExecutor(workers) as pool:
         made = list(pool.map(signal, jobs, chunksize=16))
     digest = hashlib.sha256("\n".join(line for line, _ in made).encode()).hexdigest()
-    # longest signals first, dealt out evenly
+    # longest signals first, dealt out evenly; with --listen in random order
     order = sorted(made, key=lambda m: -m[1]["last"])
+    if a.listen:
+        random.Random(f"order/{a.seed}").shuffle(order)
     shards = [order[i::workers * 4] for i in range(workers * 4)]
 
     def play(shard):
         text = "\n".join(line for line, _ in shard) + "\n"
-        return subprocess.run([str(exam), str(out / "images.txt")], input=text, capture_output=True, text=True, check=True).stdout.split("\n")
+        return subprocess.run([str(exam), str(out / "images.txt"), *([str(PAUSE)] if a.listen else [])], input=text, capture_output=True, text=True, check=True).stdout.split("\n")
 
     answers = {}
     with ThreadPoolExecutor(workers) as pool:
         for lines in pool.map(play, shards):
             for line in filter(None, lines):
                 name, code, cycle = line.split()
-                answers[name] = (CODES[int(code)], int(cycle))
+                answers[name] = ((LISTEN if a.listen else CODES)[int(code)], int(cycle))
     rows = []
     for _, f in made:
         answer, cycle = answers[f["id"]]
         rows.append({**f, "answer": answer, "us": round((cycle - f["start"]) * NS / 1000, 2) if answer else None})
     (out / "answers.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
-    s = {"seed": a.seed, "signals_sha256": digest, "images_sha256": hashlib.sha256((out / "images.txt").read_bytes()).hexdigest(), **summary(rows)}
+    s = {"seed": a.seed, "listen": a.listen, "signals_sha256": digest, "images_sha256": hashlib.sha256((out / "images.txt").read_bytes()).hexdigest(), **summary(rows)}
     (out / "summary.json").write_text(json.dumps(s, indent=1) + "\n")
     print(json.dumps(s, indent=1))
 

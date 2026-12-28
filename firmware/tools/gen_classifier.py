@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Build the on-chip classifier's two images from its programs and its tables.
+"""Build the on-chip classifier's images from its programs and its tables.
 
     python3 firmware/tools/gen_classifier.py [--check]
 
 Sources: firmware/asm/classifier/*.asm, verification/classifier/on_chip.py (the
 integer model and its log and histogram tables) and on_chip_tables.json (the
 trained tables and limits). Outputs: firmware/build/classifier_measure.hex for
-engine 2 and classifier_decide.hex for engine 3.
+engine 2, classifier_decide.hex for engine 3, and classifier_listen.hex, an
+engine 0 program that starts the other three again after every pause.
 
 Two directives are filled in here: `.tables` becomes a page's data words, `.tests 5` becomes five copies of the table test.
 """
@@ -115,9 +116,17 @@ def decide_pages(tables):
     return [*out, ("answer", answer.replace(".tables\n", words(w)))]
 
 
+def listen_pages():
+    """Engine 0's program that restarts the others; it needs front.asm's variables and their starting values."""
+    equ, _ = pages._constants([("front", (ASM / "front.asm").read_text())])
+    values = {**{n: equ[n] for n in ("LISTA", "M", "NEXT")}, "FIRST_M": on_chip.NO_GAP - BASE, "FIRST_LOOK": on_chip.LOOKS[0]}
+    return [("listen", "".join(f".equ {n} {v}\n" for n, v in values.items()) + (ASM / "listen.asm").read_text())]
+
+
 def images(tables=None):
     tables = tables or json.loads(TABLES.read_text())
-    return {"classifier_measure": pages.link(measure_pages()), "classifier_decide": pages.link(decide_pages(tables))}
+    return {"classifier_measure": pages.link(measure_pages()), "classifier_decide": pages.link(decide_pages(tables)),
+            "classifier_listen": pages.link(listen_pages())}
 
 
 def main(argv):

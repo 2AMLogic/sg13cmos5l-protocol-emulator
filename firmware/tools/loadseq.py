@@ -8,8 +8,8 @@ loader; UART/SPI boot are separate transports. Stdlib only.
 
 Image format: one 4-hex-digit word per line, in file order. Blank (or
 whitespace-only) lines are skipped; nothing else is tolerated (no comments,
-no `0x`, no short or long words). 1..256 words; an empty, malformed or
-257-word input is rejected with exit status 2 before anything is emitted.
+no `0x`, no short or long words). 1..1,024 words (DR 0037); an empty, malformed or
+longer input is rejected with exit status 2 before anything is emitted.
 No padding word is ever appended. An all-zero image (every word 0000) is also
 rejected with exit status 2: its CRC is 0x0000, indistinguishable from the
 `PM_CRC` of a chip that was never clocked (DR 0013, issue #218).
@@ -42,6 +42,8 @@ board's USB-UART bridge, Tiny Tapeout option B (RX `ui_in[1]`, TX `uo_out[0]`):
 
     0xA5   N-1   ~(N-1)   2N image bytes, each word high byte first   CRC-16/XMODEM
 
+N is at most 256: the boot ROM loads one page.
+
 The third byte is the count's ones' complement, `0xFF - (N-1)` (issue #211,
 DR 0013 finding F8): the chip checks it before it commits any word and answers
 a mismatch `0x15 00 00` at once, without running anything. The CRC covers the
@@ -70,7 +72,8 @@ VERSION = pb.VERSION
 UART_MAGIC = 0xA5
 UART_ACK = 0x06
 UART_NAK = 0x15
-MAX_WORDS = 256
+MAX_WORDS = 1024        # one engine's program memory (DR 0037)
+UART_MAX_WORDS = 256    # the boot frame's count is one byte
 RESET_CLOCKS = 10
 MODE = 0x80
 NUM_BANKS = 4
@@ -265,8 +268,8 @@ def crc16_xmodem(data, crc=0x0000):
 
 def uart_frame(words):
     """The DR 0013 UART frame for `words` (1..256 16-bit words)."""
-    if not 1 <= len(words) <= MAX_WORDS:
-        raise LoadSeqError("a frame carries 1..%d words, got %d" % (MAX_WORDS, len(words)))
+    if not 1 <= len(words) <= UART_MAX_WORDS:
+        raise LoadSeqError("a frame carries 1..%d words, got %d" % (UART_MAX_WORDS, len(words)))
     for w in words:
         if not 0 <= w <= 0xFFFF:
             raise LoadSeqError("word %r out of 16-bit range" % (w,))
@@ -312,6 +315,8 @@ def check_image(path):
             problems.append("model replay loads different words")
     except LoadSeqError as exc:
         problems.append("model replay: %s" % exc)
+    if len(words) > UART_MAX_WORDS:         # pin load only
+        return problems
     frame = uart_frame(words)
     if (len(frame) != 2 * len(words) + 5 or frame[0] != UART_MAGIC or frame[1] != len(words) - 1
             or frame[1] ^ frame[2] != 0xFF or crc16_xmodem(frame[3:]) != 0):

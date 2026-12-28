@@ -7,7 +7,8 @@
 
 Signals come from generate.py's test mixture under seeds of their own; the
 committed training and test sets are not touched. Each signal is captured and
-measured by on_chip.py at every list length in LOOKS. Two sets of oblivious
+measured by on_chip.py at every list length in LOOKS. generate.py's I2C addresses
+are always acknowledged; `unanswered` adds buses where nobody answers. Two sets of oblivious
 trees are fitted, for one moving wire and for several, their leaves rounded to
 what firmware/tools/gen_classifier.py packs. The limits are the smallest at
 which the calibration signals get a wrong name no more often than WRONG allows.
@@ -27,7 +28,7 @@ from catboost import CatBoostClassifier, Pool
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 import on_chip  # noqa: E402
-from classifier import generate  # noqa: E402
+from classifier import channel, generate  # noqa: E402
 
 OUT = HERE / "on_chip_tables.json"
 MIX = generate.COMPOSITION[generate.TEST]
@@ -38,11 +39,48 @@ SHAPES = {"single": (12, 5, on_chip.SINGLE_CLASSES), "multi": (9, 4, on_chip.MUL
 WRONG = {"single": 0.35, "multi": 0.2}    # percent of all calibration signals
 
 
+UNANSWERED = 50     # signals per unit of the mixture
+
+
+def unanswered(rng):
+    """An I2C controller calling addresses nobody has: address, no ACK, STOP, again."""
+    fast = rng.random() < 0.6
+    hz = math.exp(rng.uniform(math.log(110e3 if fast else 20e3), math.log(400e3 if fast else 100e3)))
+    period = 1e9 / hz
+    low = rng.uniform(0.4, 0.66) * period
+    high, hold, half = period - low, rng.uniform(0.02, 0.6) * low, rng.uniform(0.3, 1.0) * period
+    pause = rng.choice((1, 1, 5, 30)) * rng.uniform(0.5, 2) * period
+    address, scan = rng.randrange(0x08, 0x78), rng.random() < 0.5
+    scl, sda, t = generate.Signal(1), generate.Signal(1), rng.uniform(1, 20) * period
+    lead, first = int(t), None
+    for k in range(rng.randint(3, 12)):
+        value = ((address + scan * k) % 0x70 + 0x08) << 1 | (rng.random() < 0.3)
+        sda.add(t, 0)
+        t += half
+        for bit in [value >> 7 - i & 1 for i in range(8)] + [1]:
+            scl.add(t, 0)
+            sda.add(t + hold, bit)
+            scl.add(t + low, 1)
+            t += low + high
+        scl.add(t, 0)
+        sda.add(t + hold, 0)
+        scl.add(t + low, 1)
+        t += low + half
+        sda.add(t, 1)
+        first = first or int(t)
+        t += pause
+    return channel.RawTraffic("i2c", [channel.from_signal(scl), channel.from_signal(sda)], period, lead, first, {"kind": "i2c", "scl_hz": hz})
+
+
 def rows(job):
     """(label, [(kind, row) at each look]) of one signal."""
     seed, kind, i, independent = job
-    source = generate.source_for(generate.TEST, kind, i) if independent else generate.GENERATOR
-    tr = generate.one(generate.TEST, kind, random.Random(f"{seed}/{kind}/{i}"), source, i)
+    source, rng = generate.source_for(generate.TEST, kind, i) if independent else generate.GENERATOR, random.Random(f"{seed}/{kind}/{i}")
+    if kind == "unanswered":
+        raw = unanswered(rng)
+        tr = channel.finish(raw, rng, generate.impairments(generate.TEST, raw), f"unanswered-{i}", source)
+    else:
+        tr = generate.one(generate.TEST, kind, rng, source, i)
     phase = random.Random(f"phase/{seed}/{kind}/{i}").randrange(3)
     _, records = on_chip.capture([(w.initial, [(t / 20, v) for t, v in w.edges]) for w in tr.wires], phase)
     kept = on_chip.front_end([(int(t), s, d) for t, s, d in records])
@@ -50,8 +88,10 @@ def rows(job):
 
 
 def signals(pool, sets):
-    jobs = [(seed, k, i, ind) for seed, times, ind in sets for k, c in MIX.items() for i in range(c * times)]
-    return list(pool.map(rows, jobs, chunksize=20))
+    """{kind of tables: signals}; unanswered addresses move two wires, so they are for the second kind only."""
+    jobs = [(seed, k, i, ind) for seed, times, ind in sets for k, c in [*MIX.items(), ("unanswered", UNANSWERED)] for i in range(c * times)]
+    every = list(pool.map(rows, jobs, chunksize=20))
+    return {"single": [r for j, r in zip(jobs, every) if j[1] != "unanswered"], "multi": every}
 
 
 def fit(kind, data):
@@ -99,8 +139,8 @@ def main():
         train, calibrate = signals(pool, FIT), signals(pool, CALIBRATE)
     out = {}
     for kind in SHAPES:
-        trees = fit(kind, train)
-        out[kind] = {"limit": limit(kind, trees, calibrate), "trees": trees}
+        trees = fit(kind, train[kind])
+        out[kind] = {"limit": limit(kind, trees, calibrate[kind]), "trees": trees}
         print(kind, "limit", out[kind]["limit"])
     if "--check" in sys.argv:
         same = json.loads(OUT.read_text()) == out

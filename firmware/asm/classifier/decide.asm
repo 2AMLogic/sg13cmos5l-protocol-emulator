@@ -18,6 +18,7 @@
 .equ TOTALS  238    ; the three totals, twice over
 .equ HEAD    244    ; {first byte of the message, ONE or SEVERAL}
 
+        RCTL  R0, MBOX_DATA         ; started again: drop what the last run left unread
 get:    RCTL  R0, MBOX_STATUS
         LDI   R1, 0x80
         AND   R0, R1

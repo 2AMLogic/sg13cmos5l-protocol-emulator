@@ -40,10 +40,10 @@ class Parse(unittest.TestCase):
         self.assertEqual(loadseq.parse_words("0000\n0000\n0001\n"), [0, 0, 1])
         self.assertEqual(loadseq.parse_words("8000\n0000\n"), [0x8000, 0])
 
-    def test_257_words_rejected_256_accepted(self):
-        self.assertEqual(len(loadseq.parse_words("0001\n" * 256)), 256)
+    def test_1025_words_rejected_1024_accepted(self):
+        self.assertEqual(len(loadseq.parse_words("0001\n" * 1024)), 1024)
         with self.assertRaises(loadseq.LoadSeqError):
-            loadseq.parse_words("0001\n" * 257)
+            loadseq.parse_words("0001\n" * 1025)
 
 
 class Generate(unittest.TestCase):
@@ -64,14 +64,14 @@ class Generate(unittest.TestCase):
         self.assertEqual(int("".join(map(str, data[32:])), 2), 0x1234)
 
     def test_no_padding_and_deterministic(self):
-        for n in (1, 2, 256):
+        for n in (1, 2, 256, 1024):
             w = [(i * 0x9E37 + 1) & 0xFFFF for i in range(n)]
             self.assertEqual(len(loadseq.generate_steps(w)), 12 + 16 * n)
             self.assertEqual(loadseq.generate_steps(w), loadseq.generate_steps(w))
             self.assertEqual(loadseq.simulate_load(loadseq.generate_steps(w)), w)
 
     def test_generate_rejects(self):
-        for bad in ([], [0] * 257, [0x10000], [-1]):
+        for bad in ([], [0] * 1025, [0x10000], [-1]):
             with self.assertRaises(loadseq.LoadSeqError):
                 loadseq.generate_steps(bad)
 
@@ -158,7 +158,7 @@ class Cli(unittest.TestCase):
     def test_rejected_inputs_exit_nonzero_no_output(self):
         with tempfile.TemporaryDirectory() as d:
             for name, text in (("empty", ""), ("bad", "12g4\n"),
-                               ("big", "0001\n" * 257),
+                               ("big", "0001\n" * 1025),
                                ("zero", "0000\n0000\n")):
                 f = Path(d) / (name + ".hex")
                 f.write_text(text)
@@ -290,7 +290,7 @@ class MultiBank(unittest.TestCase):
         self.assertEqual(got, {0: b0, 1: b1, 2: [], 3: b3})
 
     def test_multibank_rejects_bad_banks_or_partial_words(self):
-        for bad in ({}, {4: [0x1234]}, {-1: [0x1234]}, {0: [0x10000]}, {1: [1] * 257}):
+        for bad in ({}, {4: [0x1234]}, {-1: [0x1234]}, {0: [0x10000]}, {1: [1] * 1025}):
             with self.assertRaises(loadseq.LoadSeqError):
                 loadseq.generate_multibank_steps(bad)
         steps = loadseq.generate_multibank_steps({0: [0x1234], 1: [0x5678]})
