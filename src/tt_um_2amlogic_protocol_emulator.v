@@ -168,24 +168,31 @@ module tt_um_2amlogic_protocol_emulator (
   wire sec_pm_we_3 = sec_pm_write_cmd && (cfg_target_eng == 2'd3) && !eng_run_mask[3];
 
   // ------------------------------------------------------------------
-  // DR 0037: program pages, shared buffer and cycle counter (0x20..0x29).
+  // DR 0037 + DR 0039: program pages, dual shared buffers, 24-bit cycle
+  // counter, pin-change capture, and response-window timer (0x20..0x3B).
   // ------------------------------------------------------------------
   wire [3:0]  ext_run_strobe;
   wire [31:0] ext_rdata;
   wire [7:0]  ext_fetch_page, ext_data_page;
+  wire [7:0]  uio_od;
 
   protocol_extension u_ext (
-      .clk       (clk),
-      .rst_n     (rst_n),
-      .eng_rst_n ({eng3_rst_n, eng2_rst_n, eng1_rst_n, rst_n}),
-      .run_strobe(ext_run_strobe),
-      .wctl      ({eng3_ext_wctl, eng2_ext_wctl, eng1_ext_wctl, eng0_ext_wctl}),
-      .rctl      ({eng3_ext_rctl, eng2_ext_rctl, eng1_ext_rctl, eng0_ext_rctl}),
-      .addr      ({eng3_ext_addr, eng2_ext_addr, eng1_ext_addr, eng0_ext_addr}),
-      .wdata     ({eng3_pm_wdata[7:0], eng2_pm_wdata[7:0], eng1_pm_wdata[7:0], pm_wdata[7:0]}),
-      .rdata     (ext_rdata),
-      .fetch_page(ext_fetch_page),
-      .data_page (ext_data_page)
+      .clk        (clk),
+      .rst_n      (rst_n),
+      .eng_rst_n  ({eng3_rst_n, eng2_rst_n, eng1_rst_n, rst_n}),
+      .run_strobe (ext_run_strobe),
+      .wctl       ({eng3_ext_wctl, eng2_ext_wctl, eng1_ext_wctl, eng0_ext_wctl}),
+      .rctl       ({eng3_ext_rctl, eng2_ext_rctl, eng1_ext_rctl, eng0_ext_rctl}),
+      .addr       ({eng3_ext_addr, eng2_ext_addr, eng1_ext_addr, eng0_ext_addr}),
+      .wdata      ({eng3_pm_wdata[7:0], eng2_pm_wdata[7:0], eng1_pm_wdata[7:0], pm_wdata[7:0]}),
+      .pin_ui_in  (ui_in),
+      .pin_uio_in (uio_in),
+      .pin_uio_out(uio_out),
+      .pin_uio_oe (uio_oe),
+      .pin_uio_od (uio_od),
+      .rdata      (ext_rdata),
+      .fetch_page (ext_fetch_page),
+      .data_page  (ext_data_page)
   );
 
   // ------------------------------------------------------------------
@@ -476,8 +483,8 @@ module tt_um_2amlogic_protocol_emulator (
                                 (cfg_target_eng == 2'd2) ? eng2_pm_crc[7:0] :
                                                            eng3_pm_crc[7:0];
 
-  // The shim uses these only for 0x1A..0x2F, so bit 5 and the low bits select the
-  // register. The value is on the path to the next fetch address: keep it short.
+  // The shim uses these only for 0x1A..0x3F, so bit 5 and the low bits select the
+  // register (`0x1A..0x1F` have bit 5 = 0; `0x20..0x3F` have bit 5 = 1).
   always @(*) begin
     case (eng0_ext_addr[2:0])
       CTL_ENG_CTRL[2:0]:      eng0_ext_rdata = {cfg_target_eng, 2'd0, eng_run_mask};
@@ -710,7 +717,7 @@ module tt_um_2amlogic_protocol_emulator (
                             (eng2_uio_dir      & uio_mask_2) |
                             (eng3_uio_dir      & uio_mask_3);
 
-  wire [7:0] uio_od       = (eng0_uio_od       & uio_mask_0) |
+  assign uio_od       = (eng0_uio_od       & uio_mask_0) |
                             (eng1_uio_od       & uio_mask_1) |
                             (eng2_uio_od       & uio_mask_2) |
                             (eng3_uio_od       & uio_mask_3);

@@ -7,11 +7,11 @@ Verifies (stdlib only, runs in `npm run lint`):
   2. `src/tt_um_2amlogic_protocol_emulator.v` uses plain named instances with
      zero Verilog `generate` blocks (Icarus Verilog SDF `INTERCONNECT` rule)
      and preserves `u_prog_mem` / `u_core` for Engine 0.
-  3. All 5 SRAM macros (DR 0037) and `tt_2am_owl_emblem` in `src/config.json` sit inside
+  3. All 6 SRAM macros (DR 0037 + DR 0039) and `tt_2am_owl_emblem` in `src/config.json` sit inside
      the `8x4` core bounds, land on exact `0.48 x 3.78 um` `CoreSite` multiples,
      are pairwise non-overlapping, clear the `[355, 385] um` `VPWR`/`VGND`/`ON`
-     power-gate keepout, lock all 5 SRAMs to the macro's own `11.24 um` power-stripe
-     lattice (`FP_PDN_VPITCH / 4`) from `91.20 um`, wire all 10 `PDN_MACRO_CONNECTIONS`,
+     power-gate keepout, lock all 6 SRAMs to the macro's own `11.24 um` power-stripe
+     lattice (`FP_PDN_VPITCH / 4`) from `91.20 um`, wire all 12 `PDN_MACRO_CONNECTIONS`,
      and set `RUN_MAGIC_DRC: 0`.
   4. `MultiEngineEmulator` (`verification/reference_models/isa.py`) enforces
      reset defaults, supervisor-only gating, disjoint `PIN_UO_MASK` /
@@ -56,8 +56,8 @@ CORE_Y1_NM = DIE_H_NM - 1 * SITE_H_NM # 706,860 nm = 706.86 um
 
 SRAM_W_NM = 236_800
 SRAM_H_NM = 336_460
-OWL_W_NM = 288_000
-OWL_H_NM = 264_600
+OWL_W_NM = 86_400
+OWL_H_NM = 83_160
 
 PDN_VPITCH_NM = 44_960
 PDN_STRIPE_NM = PDN_VPITCH_NM // 4  # 11,240 nm, the macro's own power-stripe pitch
@@ -141,6 +141,7 @@ class TestMultiEngineDR0027(unittest.TestCase):
             "u_eng2_pm.u_sram",
             "u_eng3_pm.u_sram",
             "u_ext.u_sram",
+            "u_ext.u_sram_b",
         )
         self.assertEqual(tuple(sram_insts.keys()), expected_sram_names)
         self.assertEqual(list(owl_insts.keys()), ["u_owl_art"])
@@ -163,7 +164,7 @@ class TestMultiEngineDR0027(unittest.TestCase):
             sram_multipliers.append((x_nm - SRAM0_X_NM) // PDN_STRIPE_NM)
             boxes.append((name, x_nm, y_nm, x_nm + SRAM_W_NM, y_nm + SRAM_H_NM))
 
-        self.assertEqual(sram_multipliers, [0, 27, 73, 96, 50])
+        self.assertEqual(sram_multipliers, [0, 27, 96, 120, 50, 73])
 
         owl_entry = owl_insts["u_owl_art"]
         self.assertEqual(owl_entry["orientation"], "N")

@@ -241,15 +241,19 @@
           "orientation": "FS"
         },
         "u_eng2_pm.u_sram": {
-          "location": [911.72, 37.8],
+          "location": [1170.24, 37.8],
           "orientation": "FS"
         },
         "u_eng3_pm.u_sram": {
-          "location": [1170.24, 37.8],
+          "location": [1440.0, 37.8],
           "orientation": "FS"
         },
         "u_ext.u_sram": {
           "location": [653.2, 37.8],
+          "orientation": "FS"
+        },
+        "u_ext.u_sram_b": {
+          "location": [911.72, 37.8],
           "orientation": "FS"
         }
       },
@@ -282,7 +286,7 @@
       },
       "instances": {
         "u_owl_art": {
-          "location": [1416.0, 45.36],
+          "location": [1612.8, 604.8],
           "orientation": "N"
         }
       }
@@ -309,7 +313,9 @@
     "u_eng3_pm.u_sram VPWR VGND VDD! VSS!",
     "u_eng3_pm.u_sram VPWR VGND VDDARRAY! VSS!",
     "u_ext.u_sram VPWR VGND VDD! VSS!",
-    "u_ext.u_sram VPWR VGND VDDARRAY! VSS!"
+    "u_ext.u_sram VPWR VGND VDDARRAY! VSS!",
+    "u_ext.u_sram_b VPWR VGND VDD! VSS!",
+    "u_ext.u_sram_b VPWR VGND VDDARRAY! VSS!"
   ],
 
   "//": "------------------------------------------------------------------",

@@ -44,7 +44,7 @@ PAD_WORDS = 8
 MAX_CODE_WORDS = 110
 IDLE_AFTER_HALT = 6          # edges checked after HALT retires: state must hold
 LOOP_MAX_ITERS = 6
-UNASSIGNED_K = [0x0A, 0x0B, 0x0F, 0x2A, 0x2B, 0x2F, 0x40, 0x7F, 0x80, 0xFE, 0xFF]
+UNASSIGNED_K = [0x0A, 0x0B, 0x0F, 0x30, 0x3C, 0x3F, 0x40, 0x7F, 0x80, 0xFE, 0xFF]
 P1_K = [0x10, 0x11, 0x12, 0x13, 0x14, 0x15]   # DR 0015 P1 (issue #208)
 P2_K = [0x16, 0x17, 0x18, 0x19]               # DR 0015 P2
 ME_K = [0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F]   # DR 0027 multi-engine control space
@@ -340,8 +340,63 @@ class _Gen:
 
     def u_cyc(self, free):
         r = self.rng
-        items = [i_rctl(r.choice(free), 0x28), i_rctl(r.choice(free), 0x29)]
-        return items[: r.choice([1, 2, 2])] + ([i_wctl(0x28, r.choice(free))] if r.random() < 0.2 else [])
+        items = [i_rctl(r.choice(free), 0x28), i_rctl(r.choice(free), 0x29), i_rctl(r.choice(free), 0x38)]
+        return items[: r.choice([1, 2, 3, 3])] + (
+            [i_wctl(r.choice([0x28, 0x38]), r.choice(free))] if r.random() < 0.2 else []
+        )
+
+    def u_buf2(self, free):
+        """DR 0039 second buffer + MSG_COUNT: store words at a random address and read them back."""
+        r = self.rng
+        t, x, y = r.choice(free), r.choice(free), r.choice(free)
+        a, n = r.choice([r.randrange(1024), 1022, 0x0FE]), r.randrange(1, 3)
+        items = [
+            i_ldi(t, a & 0xFF), i_wctl(0x32, t),
+            i_ldi(t, (r.randrange(64) << 2) | (a >> 8)), i_wctl(0x33, t),
+        ]
+        for _ in range(n):
+            if r.random() < 0.7:
+                items += [i_ldi(t, self.value()), i_wctl(0x36, t)]
+            items += [i_ldi(t, self.value()), i_wctl(0x37, t), i_wctl(0x39, t)] + [i_nop()] * r.randrange(3)
+        items += [i_rctl(x, 0x32), i_rctl(y, 0x33), i_rctl(x, 0x39)]
+        items += [i_ldi(t, a >> 8), i_wctl(0x35, t), i_ldi(t, a & 0xFF), i_wctl(0x34, t)]
+        for _ in range(n):
+            items += [i_wait(r.randrange(2, 5)), i_rctl(x, 0x36), i_rctl(y, 0x37)]
+        return items + [i_rctl(x, 0x34), i_rctl(y, 0x35)]
+
+    def u_buf2_cfg(self, free):
+        r = self.rng
+        t = r.choice(free)
+        cfg = r.randrange(256)
+        items = [i_ldi(t, cfg), i_wctl(0x31, t), i_rctl(r.choice(free), 0x31), i_rctl(r.choice(free), 0x39)]
+        if cfg & 3:
+            items += [i_ldi(t, self.value()), i_wctl(r.choice([0x32, 0x33, 0x36, 0x37, 0x39]), t)]
+        if (cfg >> 4) & 3:
+            items += [i_ldi(t, self.value()), i_wctl(r.choice([0x34, 0x35]), t)]
+        return items + [i_ldi(t, 0), i_wctl(0x31, t)]
+
+    def u_cap_watch(self, free):
+        """DR 0039 CAP_*/CAP2_* (with mask=0 so u_buf/u_buf2 pointers stay deterministic) and WATCH_*."""
+        r = self.rng
+        t, x, y = r.choice(free), r.choice(free), r.choice(free)
+        wcfg = r.randrange(64)
+        return [
+            i_ldi(t, self.value()), i_wctl(0x2B, t), i_rctl(x, 0x2B),
+            i_ldi(t, 0), i_wctl(0x2B, t),
+            i_ldi(t, r.randrange(8)), i_wctl(0x2A, t), i_rctl(y, 0x2A),
+            i_ldi(t, 0), i_wctl(0x2A, t),
+            i_ldi(t, self.value()), i_wctl(0x3B, t), i_rctl(x, 0x3B),
+            i_ldi(t, 0), i_wctl(0x3B, t),
+            i_ldi(t, r.randrange(8)), i_wctl(0x3A, t), i_rctl(y, 0x3A),
+            i_ldi(t, 0), i_wctl(0x3A, t),
+            i_ldi(t, self.value()), i_wctl(0x2D, t), i_rctl(x, 0x2D),
+            i_ldi(t, r.randrange(1, 32)), i_wctl(0x2E, t),
+            i_ldi(t, r.choice([0, 0, 1])), i_wctl(0x2F, t),
+            i_ldi(t, wcfg), i_wctl(0x2C, t),
+            i_wait(r.randrange(1, 5)),
+            i_rctl(x, 0x2C), i_rctl(x, 0x2E), i_rctl(y, 0x2F),
+            i_ldi(t, 0x03), i_wctl(0x2C, t),
+        ]
 
     def u_pm_write(self, free):
         r = self.rng
@@ -382,7 +437,8 @@ class _Gen:
         kinds = ["alu"] * 24 + ["ldi"] * 12 + ["mov"] * 9 + ["shf"] * 10 + ["in"] * 7 + ["out"] * 6 \
             + ["wait"] * 5 + ["nop"] * 10 + ["cw"] * 8 + ["cr"] * 10 + ["pmw"] * 2 + ["pmr"] * 2 \
             + ["crc"] * 2 + ["p1"] * 3 + ["p2"] * 3 + ["me"] * 2 + ["br"] * 14 \
-            + ["page"] * 2 + ["buf"] * 3 + ["bufcfg"] * 1 + ["cyc"] * 3
+            + ["page"] * 2 + ["buf"] * 3 + ["bufcfg"] * 1 + ["cyc"] * 3 \
+            + ["buf2"] * 3 + ["buf2cfg"] * 1 + ["capwatch"] * 2
         if allow_loop:
             kinds += ["loop"] * 4 + ["runfwd"] * 1 + ["jmp"] * 14
         for i in range(n):
@@ -428,6 +484,12 @@ class _Gen:
                 items += self.u_buf_cfg(free)
             elif k == "cyc":
                 items += self.u_cyc(free)
+            elif k == "buf2":
+                items += self.u_buf2(free)
+            elif k == "buf2cfg":
+                items += self.u_buf2_cfg(free)
+            elif k == "capwatch":
+                items += self.u_cap_watch(free)
             elif k == "br":
                 # a flag-setting instruction right before the branch, so both
                 # outcomes are common; target a later boundary (or the end).

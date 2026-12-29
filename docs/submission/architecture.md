@@ -288,10 +288,27 @@ that direction (see [Reserved encodings](#reserved-encodings)).
 | `0x27` | `BUF_LO` | yes | yes | 1 | 1 | DR 0037: store word and advance write pointer or read low byte and advance reader |
 | `0x28` | `CYC_LO` | no | yes | reserved | 1 | DR 0037: read cycle count low byte and latch high byte |
 | `0x29` | `CYC_HI` | no | yes | reserved | 1 | DR 0037: read latched high byte of cycle count |
+| `0x2A` | `CAP_CFG` | yes | yes | 1 | 1 | DR 0039: Engine 0 configures Buffer-1 hardware pin-change capture mode and source |
+| `0x2B` | `CAP_MASK` | yes | yes | 1 | 1 | DR 0039: Engine 0 8-bit pin mask for Buffer-1 pin-change capture |
+| `0x2C` | `WATCH_CFG` | yes | yes | 1 | 1 | DR 0039: prescaled response-window and push-pull contention monitor configuration and status |
+| `0x2D` | `WATCH_MASK` | yes | yes | 1 | 1 | DR 0039: 8-bit pin mask for response-window reply sense |
+| `0x2E` | `WATCH_LO` | yes | yes | 1 | 1 | DR 0039: W: reload low byte. R: counter low byte and latch high byte |
+| `0x2F` | `WATCH_HI` | yes | yes | 1 | 1 | DR 0039: W: reload high byte. R: latched counter high byte |
+| `0x31` | `BUF2_CFG` | yes | yes | 1 | 1 | DR 0039: Engine 0 selects Buffer-2 writer `[1:0]` and reader `[5:4]` (clears `BUF2_HI` and `MSG_COUNT`) |
+| `0x32` | `BUF2_WLO` | yes | yes | 1 | 1 | DR 0039: Buffer-2 writer sets write pointer low byte. Read latches high bits |
+| `0x33` | `BUF2_WHI` | yes | yes | 1 | 1 | DR 0039: Buffer-2 writer sets write pointer bits 9:8. Read returns latched bits |
+| `0x34` | `BUF2_RLO` | yes | yes | 1 | 1 | DR 0039: Buffer-2 reader sets read pointer low byte. Read latches high bits |
+| `0x35` | `BUF2_RHI` | yes | yes | 1 | 1 | DR 0039: Buffer-2 reader sets read pointer bits 9:8. Read returns latched bits |
+| `0x36` | `BUF2_HI` | yes | yes | 1 | 1 | DR 0039: stage high byte for Buffer-2 store or read high byte at Buffer-2 read pointer |
+| `0x37` | `BUF2_LO` | yes | yes | 1 | 1 | DR 0039: store word to Buffer-2 and advance write pointer or read low byte and advance reader |
+| `0x38` | `CYC_TOP` | no | yes | reserved | 1 | DR 0039: read bits 23:16 of cycle count latched on `CYC_LO` |
+| `0x39` | `MSG_COUNT` | yes | yes | 1 | 1 | DR 0039: Buffer-2 writer increments 8-bit message counter; read returns message counter |
+| `0x3A` | `CAP2_CFG` | yes | yes | 1 | 1 | DR 0039: Engine 0 configures Buffer-2 hardware pin-change capture mode and source |
+| `0x3B` | `CAP2_MASK` | yes | yes | 1 | 1 | DR 0039: Engine 0 8-bit pin mask for Buffer-2 pin-change capture |
 <!-- arch-table:control:end -->
 
-`0x0A`–`0x0F` and
-`0x2A`–`0xFF` are unassigned. Every DR 0001/0012/0015 control register resets to 0 except
+`0x0A`–`0x0F`, `0x30`, and
+`0x3C`–`0xFF` are unassigned. Every DR 0001/0012/0015 control register resets to 0 except
 `HW_ID` (`LINE_OUT`'s complement bit therefore reads 1); DR 0027's multi-engine registers reset to Engine 0 owning all pins (`ENG_CTRL = 0x01`, Engine 0 `PIN_UO_MASK = PIN_UIO_MASK = 0xFF`, ring `mbox_dest`). Per-field detail of
 P1 and P2 is in the datasheet, [`docs/info.md`](../info.md) § How it works,
 and in [DR 0015](../../spec/decision-records/0015-stretch-protocols-with-neutral-primitives.md).
@@ -386,7 +403,7 @@ refuses the line, a number is the assembled cycle count).
 <!-- arch-table:reserved:begin -->
 | Example | Default | With --allow-reserved | Hardware |
 |---|---|---|---|
-| `WCTL 0x2A, R0` | error | 1 | unassigned index: 1-cycle no-op |
+| `WCTL 0x30, R0` | error | 1 | unassigned index: 1-cycle no-op |
 | `RCTL R0, 0xFF` | error | 1 | unassigned index: `0x00` in 1 cycle |
 | `WCTL HW_ID, R0` | error | 1 | write to a read-only register: 1-cycle no-op |
 | `RCTL R0, RUN` | error | 1 | read of a write-only register: `0x00` in 1 cycle |

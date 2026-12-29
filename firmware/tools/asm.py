@@ -185,6 +185,24 @@ CTL_REGS = {
     "BUF_LO":       (0x27, True,  True,  1, 1),
     "CYC_LO":       (0x28, False, True,  1, 1),
     "CYC_HI":       (0x29, False, True,  1, 1),
+    # DR 0039 second shared buffer, pin-change capture, and watch timer (all 1 cycle).
+    "CAP_CFG":      (0x2A, True,  True,  1, 1),
+    "CAP_MASK":     (0x2B, True,  True,  1, 1),
+    "WATCH_CFG":    (0x2C, True,  True,  1, 1),
+    "WATCH_MASK":   (0x2D, True,  True,  1, 1),
+    "WATCH_LO":     (0x2E, True,  True,  1, 1),
+    "WATCH_HI":     (0x2F, True,  True,  1, 1),
+    "BUF2_CFG":     (0x31, True,  True,  1, 1),
+    "BUF2_WLO":     (0x32, True,  True,  1, 1),
+    "BUF2_WHI":     (0x33, True,  True,  1, 1),
+    "BUF2_RLO":     (0x34, True,  True,  1, 1),
+    "BUF2_RHI":     (0x35, True,  True,  1, 1),
+    "BUF2_HI":      (0x36, True,  True,  1, 1),
+    "BUF2_LO":      (0x37, True,  True,  1, 1),
+    "CYC_TOP":      (0x38, False, True,  1, 1),
+    "MSG_COUNT":    (0x39, True,  True,  1, 1),
+    "CAP2_CFG":     (0x3A, True,  True,  1, 1),
+    "CAP2_MASK":    (0x3B, True,  True,  1, 1),
 }
 CTL_BY_INDEX = {entry[0]: (name,) + entry[1:] for name, entry in CTL_REGS.items()}
 
@@ -412,8 +430,11 @@ def _parse_ctl(token: str, line_no: int, *, write: bool, allow_reserved: bool):
 #   - everywhere, in a program containing a WCTL RUN: a computed jump can
 #     land on any address, labelled or not.
 _CTL_STORED = ("UIO_DIR", "UIO_OD", "PM_ADDR", "PIN_UO_MASK", "PIN_UIO_MASK", "MBOX_DATA",
-               "PM_PAGE", "BUF_CFG", "BUF_RLO", "BUF_RHI")
-_CTL_PM_READ = ("PM_DATA_HI", "PM_DATA_LO", "BUF_WLO", "BUF_WHI", "BUF_HI", "BUF_LO")
+               "PM_PAGE", "BUF_CFG", "BUF_RLO", "BUF_RHI",
+               "CAP_MASK", "WATCH_MASK", "BUF2_CFG", "BUF2_RLO", "BUF2_RHI", "CAP2_MASK")
+_CTL_PM_READ = ("PM_DATA_HI", "PM_DATA_LO", "BUF_WLO", "BUF_WHI", "BUF_HI", "BUF_LO",
+                "CAP_CFG", "WATCH_CFG", "WATCH_LO", "WATCH_HI",
+                "BUF2_WLO", "BUF2_WHI", "BUF2_HI", "BUF2_LO", "MSG_COUNT", "CAP2_CFG")
 _CTL_CRC = ("PM_CRC_LO", "PM_CRC_HI")
 _CTL_P1 = ("CRC_CFG", "CRC_POLY", "CRC_STATE", "CRC_BIT", "CRC_BYTE", "CRC_NEXT")
 _CTL_P2 = ("LINE_CFG", "LINE_PUT", "LINE_OUT", "LINE_STUF")

@@ -339,6 +339,14 @@ DR0012_MAP = {  # name: (k, W cycles or None, R cycles or None) -- DR 0012 secti
     "PM_PAGE": (0x20, 1, 1), "BUF_CFG": (0x21, 1, 1), "BUF_WLO": (0x22, 1, 1), "BUF_WHI": (0x23, 1, 1),
     "BUF_RLO": (0x24, 1, 1), "BUF_RHI": (0x25, 1, 1), "BUF_HI": (0x26, 1, 1), "BUF_LO": (0x27, 1, 1),
     "CYC_LO": (0x28, None, 1), "CYC_HI": (0x29, None, 1),
+    # DR 0039 second shared buffer, pin-change capture, watch timer
+    "CAP_CFG": (0x2A, 1, 1), "CAP_MASK": (0x2B, 1, 1),
+    "WATCH_CFG": (0x2C, 1, 1), "WATCH_MASK": (0x2D, 1, 1),
+    "WATCH_LO": (0x2E, 1, 1), "WATCH_HI": (0x2F, 1, 1),
+    "BUF2_CFG": (0x31, 1, 1), "BUF2_WLO": (0x32, 1, 1), "BUF2_WHI": (0x33, 1, 1),
+    "BUF2_RLO": (0x34, 1, 1), "BUF2_RHI": (0x35, 1, 1), "BUF2_HI": (0x36, 1, 1), "BUF2_LO": (0x37, 1, 1),
+    "CYC_TOP": (0x38, None, 1), "MSG_COUNT": (0x39, 1, 1),
+    "CAP2_CFG": (0x3A, 1, 1), "CAP2_MASK": (0x3B, 1, 1),
 }
 
 def test_wctl_encoding():
@@ -382,8 +390,8 @@ def test_ctl_cycle_costs_follow_dr0012_table():
     assert p.total_cycles == 8
 
 def test_ctl_reserved_indices_are_errors_without_flag():
-    expect_error("WCTL 0x2A, R0", "reserved", "w_res")
-    expect_error("RCTL R0, 0x2F", "reserved", "r_res")
+    expect_error("WCTL 0x30, R0", "reserved", "w_res")
+    expect_error("RCTL R0, 0x3F", "reserved", "r_res")
     expect_error("WCTL 0x0A, R0", "reserved", "w_res2")
     expect_error("RCTL R0, 255", "reserved", "r_res3")
     expect_error("WCTL BOOT_STATUS, R0", "read-only", "w_ro")
@@ -399,7 +407,7 @@ def test_ctl_reserved_indices_are_errors_without_flag():
 def test_ctl_allow_reserved_assembles_them_as_one_cycle():
     def w(src):
         return asm.assemble_text(src, allow_reserved=True).instructions[0]
-    assert (w("WCTL 0x2A, R1").word, w("WCTL 0x2A, R1").cycles) == (0xA42A, 1)
+    assert (w("WCTL 0x30, R1").word, w("WCTL 0x30, R1").cycles) == (0xA430, 1)
     assert (w("RCTL R1, 0xFF").word, w("RCTL R1, 0xFF").cycles) == (0x96FF, 1)
     assert (w("WCTL HW_ID, R0").word, w("WCTL HW_ID, R0").cycles) == (0xA009, 1)
     assert (w("RCTL R0, RUN").word, w("RCTL R0, RUN").cycles) == (0x9205, 1)
@@ -520,7 +528,7 @@ def test_ctl_lint_status_and_constant_reads_stay_clean():
         assert warns(dirty + tail) == 0, f"{reg} is not stored program data"
         assert warns(dirty + tail + "WCTL RUN, R2\n") == 0
     # Write-only RUN and unassigned indices read a constant 0x00.
-    for reg in ("RUN", "0x2A"):
+    for reg in ("RUN", "0x30"):
         p = asm.assemble_text(dirty + f"RCTL R1, {reg}\n" + BRANCH_ON_R1,
                               allow_reserved=True)
         assert p.warnings == []
@@ -559,11 +567,11 @@ def test_cli_allow_reserved_flag():
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "r.asm"
-        src.write_text("WCTL 0x2A, R0\nHALT\n", encoding="utf-8")
+        src.write_text("WCTL 0x30, R0\nHALT\n", encoding="utf-8")
         assert asm.main([str(src), "--out-dir", tmp]) == 1
         assert not (Path(tmp) / "r.hex").exists()
         assert asm.main([str(src), "--out-dir", tmp, "--allow-reserved"]) == 0
-        assert (Path(tmp) / "r.hex").read_text() == "A02A\nF000\n"
+        assert (Path(tmp) / "r.hex").read_text() == "A030\nF000\n"
 
 
 def test_label_errors():
