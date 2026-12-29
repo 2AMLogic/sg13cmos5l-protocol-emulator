@@ -923,9 +923,13 @@ capture, PVT corner sweeps, or Monte Carlo.
   checks and outcomes; only the three `content_hash` pins and the klt
   provenance moved; the manifest's pins are the inventories' hashes and
   did not move), and the baseline was refreshed with the new command at
-  klt `0.10.14` -- the round is the latest record under
-  `verification/records/signoff-baseline/records/`, superseding both
-  leaves above.
+  klt `0.10.14`. After merging main at `8aa788ce5`, the
+  [refreshed record](../verification/records/signoff-baseline/records/20261229-124154-0526e92.md)
+  supersedes all three live leaves. Six of eleven T1 items grade `met`.
+  Item 5 moved from `unmet` (`no_evidence`) on two leaves to `met` on
+  the merged tree. Its three-corner STA and SDF evidence is documented
+  under issue #1080 below. Every T1 status and reason agrees with the
+  #1080 leaf, `20261229-063843-e53cadb`.
 
 - **Every citation pins a `content_hash`**, and what it is the hash of
   depends on the cited envelope (clarified 2026-10-10, issue #168; the
