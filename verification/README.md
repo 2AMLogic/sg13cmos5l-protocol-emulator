@@ -119,6 +119,14 @@ coverage.
   clk edge launched, measures their skew and each line's error from the 50 ns
   grid, and checks no transition inside a burst moves one line alone; the
   raw times are never fed to `decode()`.
+- `sdf_protocol_spi_burst.py` and `sdf_protocol_random.py` — gate-level and
+  post-layout entry points for the three-byte SPI mode-0 burst bench and the
+  seeded constrained-random regression (issue #1098), used only by
+  `flow/run-gate-sdf-burst-random.sh`. Both benches are unchanged; the
+  wrappers apply the `sdf_protocol_alignment` alignment when `PE_ALIGN_*` is
+  set and patch nothing at zero delay. The burst wrapper adds a grade of MOSI
+  setup/hold and byte-boundary gaps from `uio_out` pin-transition timestamps,
+  with the zero-setup program as its negative control.
 - `test_eth_10bt_crosscheck.py` — the 10BASE-T transmit frame checked by a
   second, separately designed receiver (issue #928): the pinned, unmodified
   `vendor/gf180-eth-10-100/eth_10baset.v` (see its `README.md` for commit,
