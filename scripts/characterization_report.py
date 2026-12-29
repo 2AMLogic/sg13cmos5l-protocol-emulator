@@ -230,10 +230,10 @@ def build(repo: Path) -> tuple[str, str]:
         "",
         f"Flow: {src['timing_flow']}, clock {clk:g} ns, record "
         f"{cite([src['timing_record']], records_for, 'timing_record')}. Fmax is an **estimate** derived as "
-        "1/(T - worst setup slack); the worst path at typ and fast is an I/O path, so treat those "
-        "two as upper bounds.",
+        "1/(T - worst setup slack); the clock was not swept, so treat typ and "
+        "fast as estimates only.",
         "",
-        "| Corner | Worst setup slack (ns) | Worst hold slack (ns) | Implied Fmax (MHz) | Setup/hold met at 20 ns |",
+        "| Corner | Worst setup slack (ns) | Worst hold slack (ns) | Implied Fmax (MHz) | Setup/hold met |",
         "|---|---|---|---|---|",
     ]
     for c in src["corners"]:

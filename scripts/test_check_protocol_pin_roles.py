@@ -2947,7 +2947,7 @@ def _(fx):
     metadata = {"prof_info"}
     concrete = {
         "prof_uart_tx", "prof_uart_rx", "prof_spi", "prof_i2c", "prof_i2c_gen",
-        "prof_demo", "prof_i2c_target", "prof_supervisor", "prof_classifier", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
+        "prof_demo", "prof_i2c_target", "prof_supervisor", "prof_classifier", "prof_recorder", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
         "prof_dmx512", "prof_dmx512_rx", "prof_nec_ir",
         "prof_nec_ir_rx",
         "prof_uart_row", "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
@@ -3786,6 +3786,27 @@ concrete_mutation_case(
     "LDI   R0, 0x00\n        WCTL  MBOX_STATUS, R0",
     "LDI   R0, 0x20\n        WCTL  MBOX_STATUS, R0",
     "`WCTL MBOX_STATUS` writes 0x20, expected 0x00 (Engine 0)",
+)
+concrete_mutation_case(
+    "recorder: enabling a uio pin fails",
+    "firmware/asm/edge_capture.asm",
+    "WCTL BUF_HI, R2",
+    "WCTL BUF_HI, R2\n        WCTL UIO_DIR, R2",
+    "writes UIO_DIR; a recorder must leave every pin undriven",
+)
+concrete_mutation_case(
+    "recorder: claiming a uio pin fails",
+    "firmware/asm/edge_capture.asm",
+    "WCTL BUF_HI, R2",
+    "WCTL BUF_HI, R2\n        WCTL PIN_UIO_MASK, R2",
+    "writes PIN_UIO_MASK; a recorder must leave every pin undriven",
+)
+concrete_mutation_case(
+    "recorder: driving a port fails",
+    "firmware/asm/edge_capture.asm",
+    "WCTL BUF_HI, R2",
+    "WCTL BUF_HI, R2\n        OUT UO_OUT, R2",
+    "OUT to port UO_OUT; the table allows [] for this profile",
 )
 
 

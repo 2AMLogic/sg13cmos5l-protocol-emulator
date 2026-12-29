@@ -114,6 +114,7 @@ def t_cli():
 
 # ---- the emulator layout (DR 0030, issue #865) ---------------------------
 HEXES = REPO / "firmware" / "build"
+PAGED = {"classifier_decide", "classifier_measure", "swd_target"}
 
 
 def slot_crc(words):
@@ -167,10 +168,19 @@ def t_image_slot():
 
 
 def t_committed_images_fit_slots():
+    # Programs that use several DR 0037 pages are loaded through the serial pins, not from a flash slot.
+    paged = set()
     for hex_path in sorted(HEXES.glob("*.hex")):
         words = mkflash.read_hex(hex_path)
-        assert len(words) <= mkflash.WORDS, f"{hex_path.name} is {len(words)} words: longer than program memory"
+        if len(words) > mkflash.WORDS:
+            paged.add(hex_path.stem)
+            try:
+                mkflash.build_image(words)
+            except SystemExit:
+                continue
+            raise AssertionError(f"{hex_path.name} is {len(words)} words and was not refused")
         assert mkflash.check_image(mkflash.build_image(words)) == [], hex_path
+    assert paged == PAGED, f"images longer than a slot: {sorted(paged)}"
     for stem in ("i2s_tx", "swd_probe"):
         words = mkflash.read_hex(HEXES / f"{stem}.hex")
         assert len(words) == 256, f"{stem} was the 256-word case"

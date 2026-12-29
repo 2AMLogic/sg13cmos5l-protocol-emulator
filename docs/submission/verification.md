@@ -239,21 +239,20 @@ failing `.asm` byte for byte.
 | SPI-flash boot reads one clean mode-0 `0x03` transaction, runs only a signed image, blank/zero/corrupt flash never reaches `RUN` | `reference_models/spi_flash.py` | [boot-spi 20261224-172701](../../verification/records/boot-spi/records/20261224-172701-c47f080.md): PASS 6/6, 12 of 12 mutants caught (the mutant run is the prior record's) | `... request-boot-spi.json ...`; `python3 verification/boot_spi_mutants.py --out <dir>` | RTL. A model of one flash behaviour, not a part datasheet. <!-- superseded-ok: boot and load tests of the earlier 256-word memories --> |
 | UART load at nominal rate and ±2 %, corrupted payloads, bad CRCs, a count whose complement does not match (#211) and a wrong magic never reach `RUN`; a loaded `uart_tx` program is graded by its own model | `uart_boot_host.py` | [boot-uart 20261212-022329](../../verification/records/boot-uart/records/20261212-022329-420f513.md): PASS 8/8, 8 of 8 ROM mutants caught (earlier frame: [20261010-132617](../../verification/records/boot-uart/records/20261010-132617-8372c57.md), 8/8, 7 of 7 <!-- superseded-ok: the pre-#211 frame, kept as history -->) | `... request-boot-uart.json ...`; `python3 verification/boot_uart_mutants.py --out <dir>` | Finding F8 and its residue: next row. |
 | DR 0013 finding F8, resolved by #211: the frame carries `~(N-1)` after the count and the loader checks it before committing a word; F8's single count-bit flip and every other single-bit flip of the count and complement bytes are answered `15 00 00` and never reach `RUN`; the valid frame still loads and runs | The bench asserts rejection (before #211 it pinned the acceptance, [20261010-164351](../../verification/records/boot-uart/records/20261010-164351-57c5c8c.md) <!-- superseded-ok: the pre-#211 acceptance bench, cited as history -->) | [boot-uart count alias 20261212-022330](../../verification/records/boot-uart/records/20261212-022330-420f513.md): PASS 1/1; the `complement-check-removed` ROM mutant makes it fail | `klt functional-verification verification/request-boot-uart-count-alias.json --format json` | RTL only, not on gates. Residue: a corruption that changes count and complement consistently (two or more bit errors placed to match) and also aliases the CRC is not rejected. No spec was relaxed. |
-| Reset and power-up (row 14 a, b, c) on the LibreLane 8x4 4-engine netlist: 1,177 state elements (1,172 flops + 4 SRAMs + passive owl artwork macro; 539 reset from `rst_n` alone + 638 justified); X and seeded random power-up states agree; reselect reproduces the first run | Reset-coverage listing; the same bench across seeds | [reset-power-up 20261213-211137](../../verification/records/reset-power-up/records/20261213-211137-046eb56.md): 5/5, every negative control failing as required | `PDK_ROOT=<pdk> ./flow/run-reset-power-up-gate-level.sh` | Zero-delay. The host's reload obligation after deselect is in `verification/README.md`. |
+| Reset and power-up (row 14 a, b, c) on the final layout's netlist: 1,352 state elements (1,346 flip-flops and 6 macros; 713 reset from `rst_n` alone + 639 justified); X and seeded random power-up states agree; reselect reproduces the first run | Reset-coverage listing; the same bench across seeds | [reset-power-up 20261228-205200](../../verification/records/reset-power-up/records/20261228-205200-222e0d4.md): 5/5, every negative control failing as required | `PDK_ROOT=<pdk> ./flow/run-reset-power-up-gate-level.sh` | Zero-delay. The host's reload obligation after deselect is in `verification/README.md`. |
 
 ### 3.5 Gate level and post-route
 
 | Claim | Oracle | Level / flow | Record | Repro | Limits |
 |---|---|---|---|---|---|
-| The directed firmware benches (UART TX 3, UART RX 11, SPI 5, I2C 4, I2C Sr 5), control space (10), boot ROM (7), SPI boot (6), primitives (11), UART boot (8, pin-only) and load integrity (9, pin-only) pass on the 8x4 routed netlist; each of the eleven modules fails on its own stuck-at fault (and the SPI/I2C modules on a `uio_oe[3]` stuck-at-0) | The same oracles as RTL | **Zero-delay**, LibreLane 8x4 netlist of gds run 48902157729 (`5566c9eb5`) | [firmware-gate-level 20261213-222450](../../verification/records/firmware-gate-level/records/20261213-222450-046eb56.md): 25 rows, `as_required` on every row | `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.sh --full --control-space --boot-rom --boot-spi --primitives --boot-uart --load-integrity` | `test_boot_uart` is pin-only on gates (white-box reads and two long runs are skipped). No SDF, no SRAM timing, no pad characterization. Not the constrained-random regression. |
-| The core bench (12 pin-observing tests, 1 skipped) and the five-offset reset-release sweep (15/15) pass at all three corners with real post-route delay | Same bench file, drive/sample aligned to the SDC (`verification/sdf_alignment.py`) | **SDF-annotated**, LibreLane 8x4 netlist + SDF | [post-layout-sdf-regression 20261212-022000](../../verification/records/post-layout-sdf-regression/records/20261212-022000-420f513.md): 12 passed, 0 failed, 1 skipped at each corner; 15/15 reset-release offsets | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --from <download>`, where `<download>` is the `GDS_logs` and `tt_submission` artifacts of gds run 48902157729 | Section 5. The skipped test is white-box and is *skipped, not passed*. |
-| UART TX (6 rates), UART RX (3 rates), SPI modes 0-3 and I2C write / repeated START / read / clock stretch (70/55 Fast-mode `t_LOW`) pass in all twelve (corner, protocol) cells with real post-route delay; the SPI timing negative control fails in 20/20 re-grades | `reference_models/{uart,spi,i2c}.py` through the SDF wrappers | **SDF-annotated**, LibreLane 8x4 netlist + SDF of gds run 48902157729 | [post-layout-sdf-regression 20261212-022010](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md): runner exit 0, twelve of twelve cells pass (UART TX 5/5 across 6 rates, UART RX 12/12 across 3 rates, SPI 5/5, I2C Sr 5/5) | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --suite protocols --from <download>` | Section 5, which states the SDF bench set once. The constrained-random regression has no SDF run. |
+| The directed firmware benches (UART TX and RX, SPI, I2C, I2C repeated START), control space, boot ROM, SPI boot, primitives, UART boot (pin-only) and load integrity (pin-only) pass on the final layout's netlist: 79 tests in eleven modules; each module fails on its own stuck-at fault, and three also with `uio_oe[3]` disconnected | The same oracles as RTL | **Zero-delay**, LibreLane netlist of gds run 52359005000 (`222e0d44c`) | [firmware-gate-level 20261228-205300](../../verification/records/firmware-gate-level/records/20261228-205300-222e0d4.md): 25 rows, as required on every row | `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.sh --full --control-space --boot-rom --boot-spi --primitives --boot-uart --load-integrity` | `test_boot_uart` is pin-only on gates (white-box reads and two long runs are skipped). No SDF, no SRAM timing, no pad characterization. Not the constrained-random regression. |
+| The core bench (12 pin-observing tests, 1 skipped) and the five-offset reset-release sweep pass at all three corners with real post-route delay, at 60 and 50 MHz | Same bench file, drive/sample aligned to the SDC (`verification/sdf_alignment.py`) | **SDF-annotated**, final LibreLane netlist + SDF | [post-layout-sdf-regression 20261228-204500](../../verification/records/post-layout-sdf-regression/records/20261228-204500-222e0d4.md): 12 passed, 0 failed, 1 skipped in each of 6 runs; all reset-release offsets pass | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --from <download>`, where `<download>` is the `GDS_logs` and `tt_submission` artifacts of gds run 52359005000 | The skipped test is white-box and is *skipped, not passed*. Icarus checks no setup or hold time; static timing does. |
+| UART TX (6 rates), UART RX (3 rates), SPI modes 0-3 and I2C write / repeated START / read / clock stretch pass in all twelve (corner, protocol) cells with real post-route delay; the SPI timing negative control fails in 20/20 re-grades at every corner | `reference_models/{uart,spi,i2c}.py` through the SDF wrappers | **SDF-annotated**, final LibreLane netlist + SDF of gds run 52359005000 | [post-layout-sdf-regression 20261228-204700](../../verification/records/post-layout-sdf-regression/records/20261228-204700-222e0d4.md): twelve of twelve cells pass | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --suite protocols --from <download>` | The bench drives inputs 6 ns after the clock edge and reads pins at 5 ns. The constrained-random regression has no SDF run. |
 
-The `5566c9eb5` 8x4 4-engine (`DR 0027`) + 2AM owl emblem + buffered-`A_DOUT` netlist was used for this earlier release (gds run 48902157729,
-`tiles: "8x4"`, DR 0026, DR 0027, and the #261 SRAM `A_DOUT` max-capacitance buffers): all
-cited gate-level records and the runners' `NETLIST` defaults
+All cited gate-level records and the runners' `NETLIST` defaults
 (`flow/run-{firmware,ps2,reset-power-up,ws2812}-gate-level.sh`) name the same frozen copy
-(`post-layout-sdf-regression/artifacts/20261212-022000-420f513/`).
+of the final netlist, gds run 52359005000 at `222e0d44c`
+(`post-layout-sdf-regression/artifacts/20261228-204500-222e0d4/`).
 
 ### 3.6 Earlier timing, area and signoff by flow
 
@@ -294,7 +293,7 @@ by side; a mismatch is a finding, not a figure to choose between.
 
 ## 5. Delay annotation on the earlier layout
 
-From [`post-layout-sdf-regression 20261212-022010`](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md)
+From [`post-layout-sdf-regression 20261212-022010`](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md) <!-- superseded-ok: evidence for the earlier 256-word layout -->
 (8x4 4-engine + owl emblem + buffered-`A_DOUT` routed protocol suite) and the
 header of `flow/run-post-layout-sdf.sh`:
 
@@ -310,10 +309,10 @@ header of `flow/run-post-layout-sdf.sh`:
   on the 8x4 routed netlist with SDF delays at all three corners. The
   `post-layout-sdf-regression` cocotb records run the core bench (12
   passed, 1 skipped per corner) and five reset-release offsets (15/15)
-  ([20261212-022000](../../verification/records/post-layout-sdf-regression/records/20261212-022000-420f513.md)),
+  ([20261212-022000](../../verification/records/post-layout-sdf-regression/records/20261212-022000-420f513.md)), <!-- superseded-ok: evidence for the earlier 256-word layout -->
   and four protocol benches, UART TX (6 rates), UART RX (3 rates), SPI and I2C
   repeated-START firmware
-  ([20261212-022010](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md),
+  ([20261212-022010](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md), <!-- superseded-ok: evidence for the earlier 256-word layout -->
   #217 / #655 harness; twelve of twelve (corner, protocol) cells).
 
   The silicon-assurance run has two tracks for SDF simulation
@@ -374,7 +373,7 @@ header of `flow/run-post-layout-sdf.sh`:
   returns `mismatch` (94 layout errors on the 8x4 4-engine netlist), because that reference
   is the pre-place-and-route netlist and the layout is routed; the
   compare against the run's own post-route netlist is `match`
-  ([librelane-gds-signoff-check 20261212-021600](../../verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md)).
+  ([librelane-gds-signoff-check 20261212-021600](../../verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md)). <!-- superseded-ok: evidence for the earlier 256-word layout -->
 - The T1 verdict of record is `tier: null`, **5 of 11 items met** (items 1, 2, 7, 9, 10) and **1 `not_applicable`**, graded by klt `0.10.0`
   (the latest [`signoff-baseline`](../../verification/records/signoff-baseline/records/) record, the one
   `scripts/signoff-report.sh --check-latest` verifies).
@@ -414,17 +413,17 @@ header of `flow/run-post-layout-sdf.sh`:
 - Row 13 (D6) has firmware and evidence, but the row is still **Proposed and
   unmet** in `spec/target-spec.md`. Primary column, WS2812 ([`row13-ws2812.md`](row13-ws2812.md)) passes an independent WS2812B
   model at RTL ([firmware-ws2812 20261212-033928](../../verification/records/firmware-ws2812/records/20261212-033928-420f513.md): 6/6) <!-- superseded-ok: RTL test inputs and counts for the 256-word release -->
-  and on the LibreLane 8x4 netlist, zero-delay
-  ([firmware-ws2812-gate-level 20261222-101101](../../verification/records/firmware-ws2812-gate-level/records/20261222-101101-e1840b6.md): 6/6, wait-counter stuck-at fails 5 of 6).
+  and on the final layout's netlist, zero-delay
+  ([firmware-ws2812-gate-level 20261228-205000](../../verification/records/firmware-ws2812-gate-level/records/20261228-205000-222e0d4.md): 6/6, wait-counter stuck-at fails 5 of 6).
   Its only SDF-annotated run is the silicon-assurance run (section 5).
-  The [two-board demo](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md)
+  The [two-board demo](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md)
   used a separate WS2812 sender. The [later FPGA capture](row13-ws2812.md)
   covers `ws2812.asm` itself. Stretch column, a PS/2
   device on two open-drain lines (#235, closed; [`row13-ps2.md`](row13-ps2.md)),
   passes an independent host model at RTL
   ([firmware-ps2 20261224-095006](../../verification/records/firmware-ps2/records/20261224-095006-7a106c4.md): 18/18) <!-- superseded-ok: RTL test inputs and counts for the 256-word release -->
-  and on the LibreLane 8x4 netlist, zero-delay
-  ([firmware-ps2-gate-level 20261224-101659](../../verification/records/firmware-ps2-gate-level/records/20261224-101659-7a106c4.md));
+  and on the final layout's netlist, zero-delay
+  ([firmware-ps2-gate-level 20261228-205100](../../verification/records/firmware-ps2-gate-level/records/20261228-205100-222e0d4.md));
   the pad model has zero delay; its only SDF-annotated run is the
   silicon-assurance run (section 5). See the [later FPGA trace](row13-ps2.md).
 - For target-spec row 2, Track 1 (section 5) tests low-speed USB transmit.
@@ -510,15 +509,15 @@ added four complementary verification layers:
 4. **Lattice ECP5 Hardware Twin ([`fpga/icepi_zero/README.md`](../../fpga/icepi_zero/README.md), `.github/workflows/fpga.yaml`)**:
    50 MHz `Yosys + nextpnr-ecp5 + ecppack` bitstream (`LFE5U-25F-6BG256C`) of
    the unmodified top RTL + USB-UART runner (`fpga/icepi_zero/run_icepi_zero.py`).
-   Run on physical boards on 2026-12-27 (FPGA, not silicon):
+   Run on physical boards on 2026-12-27 and 2026-12-28 (FPGA, not silicon):
 
    | Test | Result | Record |
    |---|---|---|
-   | Board B follows Board A's random protocol switches, unattended | 1,024 of 1,024 switches named, 0 wrong; CAN dropped twice while playing | [fpga-follow-demo 20261227-211016](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md) |
-   | Same, about one switch per second | 3,000 of 3,000 named, 0 wrong, 0 dropped | same record |
-   | UART and CAN only, about two hours per pair | 480 of 480 named; pair 1 dropped CAN 16 times, pair 2 never | same record |
+   | Board B follows Board A's random protocol switches, 1,024-word design | 30,601 of 30,601 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20261228-232500](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md) |
+   | Same, earlier 256-word design | 20,000 of 20,000 named | same record |
    | CAN 2.0A frames between two boards | 1,042 of 1,043 acknowledged | [fpga-can-handshake 20261228-051900](../../verification/records/fpga-can-handshake/records/20261228-051900-a891540.md) |
-   | One board tracks held-out signals, 1,040 segments | 0 wrong names on known protocols; 21 of 140 changes to UART missed | [fpga-protocol-tracking 20261227-053900](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md) |
+   | Example protocol library at 50 MHz | all 150 cases pass on each of two boards | [fpga-program-library 20261228-233900](../../verification/records/fpga-program-library/records/20261228-233900-c3d5db5.md) |
+   | One board tracks held-out signals, 1,040 segments, 256-word design | 0 wrong names on known protocols; 21 of 140 changes to UART missed | [fpga-protocol-tracking 20261228-234600](../../verification/records/fpga-protocol-tracking/records/20261228-234600-af2423f.md) |
 
    In the two-board demo the link between the boards stretches pulses shorter
    than its 480 ns frame, so the WS2812 "0" pulse (400 ns) arrives as about

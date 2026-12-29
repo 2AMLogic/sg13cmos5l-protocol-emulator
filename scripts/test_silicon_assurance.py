@@ -1402,7 +1402,7 @@ def test_track6_foundry_drc_and_klt_record_negative_controls() -> None:
 
         klt_clean_p = tdir / "klt-drc-clean.json"
         klt_clean_p.write_text(json.dumps(_make_klt_drc(0)), encoding="utf-8")
-        klt_rec_p = tdir / "20261212-021600-420f513.md"
+        klt_rec_p = tdir / "20261228-204000-222e0d4.md"
         klt_rec_p.write_text("# stub record\n", encoding="utf-8")
 
         # (a) Clean bound report -> PASS
@@ -1416,8 +1416,8 @@ def test_track6_foundry_drc_and_klt_record_negative_controls() -> None:
             foundry_drc_xml_path=clean_xml_p,
             expected_foundry_drc_sha256=clean_sha,
             klt_drc_json_path=klt_clean_p,
-            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md",
-            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json",
+            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261228-204000-222e0d4.md",
+            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/klt-drc.json",
         )
         assert t6_ok["status"] == "PASS"
         assert t6_ok["foundry_drc_and_sram_exception"]["klayout_pdk_sg13cmos5l_drc_violations"] == 0
@@ -1435,8 +1435,8 @@ def test_track6_foundry_drc_and_klt_record_negative_controls() -> None:
             foundry_drc_xml_path=tdir / "does_not_exist.xml",
             expected_foundry_drc_sha256=clean_sha,
             klt_drc_json_path=klt_clean_p,
-            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md",
-            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json",
+            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261228-204000-222e0d4.md",
+            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/klt-drc.json",
         )
         assert t6_missing["status"] == "FAIL"
         assert t6_missing["foundry_drc_and_sram_exception"]["klayout_pdk_sg13cmos5l_drc_violations"] is None
@@ -1459,8 +1459,8 @@ def test_track6_foundry_drc_and_klt_record_negative_controls() -> None:
             foundry_drc_xml_path=planted_xml_p,
             expected_foundry_drc_sha256=planted_sha,
             klt_drc_json_path=klt_clean_p,
-            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md",
-            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json",
+            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261228-204000-222e0d4.md",
+            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/klt-drc.json",
         )
         assert t6_planted["status"] == "FAIL"
         assert t6_planted["foundry_drc_and_sram_exception"]["klayout_pdk_sg13cmos5l_drc_violations"] == 1
@@ -1483,8 +1483,8 @@ def test_track6_foundry_drc_and_klt_record_negative_controls() -> None:
             foundry_drc_xml_path=clean_xml_p,
             expected_foundry_drc_sha256="d" * 64,
             klt_drc_json_path=klt_clean_p,
-            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md",
-            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json",
+            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261228-204000-222e0d4.md",
+            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/klt-drc.json",
         )
         assert t6_bad_sha["status"] == "FAIL"
         try:
@@ -1507,8 +1507,8 @@ def test_track6_foundry_drc_and_klt_record_negative_controls() -> None:
             foundry_drc_xml_path=clean_xml_p,
             expected_foundry_drc_sha256=clean_sha,
             klt_drc_json_path=klt_bad_p,
-            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md",
-            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json",
+            klt_drc_record_rel="verification/records/librelane-gds-signoff-check/records/20261228-204000-222e0d4.md",
+            klt_drc_artifact_rel="verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/klt-drc.json",
         )
         assert t6_klt_bad["status"] == "FAIL"
         assert t6_klt_bad["foundry_drc_and_sram_exception"]["logic_and_routing_drc_violations_outside_sram"] == 1

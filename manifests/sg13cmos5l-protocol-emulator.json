@@ -36,7 +36,7 @@
     },
     "8": {
       "file": "manifests/evidence/characterization.json",
-      "content_hash": "sha256:3154c59e6569692ec64550c291874a99f0ea1fa786ce9b5d5ddb2a2fdf95968c"
+      "content_hash": "sha256:ed323be07a2ec8e3cc8a9b06fbe9d681ed8dfab4c3aa4f4c83851d99542b0b6b"
     },
     "9": {
       "file": "manifests/evidence/testbenches.json",

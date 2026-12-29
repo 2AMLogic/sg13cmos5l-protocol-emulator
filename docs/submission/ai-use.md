@@ -138,9 +138,9 @@ reports but is not a required check on `main`.
   ([`704a3fb`](../../verification/records/post-layout-sdf-regression/records/20261010-083555-704a3fb.md) <!-- superseded-ok: history of the failed-then-fixed record chain -->),
   whose netlist it shares. That core regression used GDS run 38044212536
   (netlist SHA-256 `027f17bd…`). The earlier 256-word design ran UART TX,
-  UART RX, SPI and I²C on the 8×4 4-engine + owl emblem netlist from GDS run 48902157729 (`49f333b3…`).
+  UART RX, SPI and I²C on the final netlist from GDS run 52359005000 (`9f4a8933…`).
   All four protocols passed at all three corners. [Protocol regression
-  record](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md).
+  record](../../verification/records/post-layout-sdf-regression/records/20261228-204700-222e0d4.md).
 - **Independent references.** Protocol firmware is graded against separately
   written reference models
   ([record](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md)).

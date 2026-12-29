@@ -566,8 +566,8 @@ the tile boundary. Silicon measurements are still outstanding.
   at all three with the pads driven high; both are in
   [`post-layout-sdf-regression`](../../verification/records/post-layout-sdf-regression/)
   (the pre-fix failures in the superseded `20261011-114800-e5a0bae` chain <!-- superseded-ok: frozen history of the #244 negative control -->
-  and the fixed-netlist pass in the earlier 8×4 routed protocol record
-  [`20261212-022010-420f513`](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md),
+  and the fixed-netlist pass in the protocol record of the final layout,
+  [`20261228-204700-222e0d4`](../../verification/records/post-layout-sdf-regression/records/20261228-204700-222e0d4.md),
   superseding the earlier 2x2 run record
   [`20261208-144827-1e3d0f2`](../../verification/records/post-layout-sdf-regression/records/20261208-144827-1e3d0f2.md) <!-- superseded-ok: the 2x2 run superseded by the 8x4 refresh; named as lineage -->;
   that chain supersedes the pre-fix one). The Tiny Tapeout

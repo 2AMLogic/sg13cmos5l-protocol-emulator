@@ -419,7 +419,7 @@ class VerifySpineTests(unittest.TestCase):
             "elapsed_sec": 1.23,
         }
         fake_gl = {
-            "gl_netlist": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v",
+            "gl_netlist": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v",
             "sram_macros_verified": 4,
             "output_bits_verified": 380,
             "assertions_proved": 47,
