@@ -9,7 +9,7 @@ README, the UART program and the sign-off summary; neither is typed in. The page
 uses board pair 2 only, and says why: pair 1's link was faulty. Nothing is loaded
 from another server.
 
-DIR gets index.html, the layout picture, a render of the workbench-io board (cropped
+DIR gets index.html, the interactive die art, the layout picture, a render of the workbench-io board (cropped
 from docs/images/main-board-top.png in that repository), the three product PDFs and
 `demo/` (the scene in `site/`). The `viewer` job of `.github/workflows/gds.yaml` builds into
 `gh-pages/`, and then the Tiny Tapeout viewer action adds its three files there and
@@ -21,6 +21,7 @@ browsers ignore whatever follows it. Standard library only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -109,6 +110,18 @@ def entry() -> dict[str, str]:
     }
 
 
+def art_status(home: Path) -> str:
+    """What the page says about the color images. The reference die image and the
+    color study can be from different revisions."""
+    record = home / "die-art/layout.sha256"
+    expected = record.read_text(encoding="ascii").strip() if record.is_file() else ""
+    if not re.fullmatch("[a-f0-9]{64}", expected):
+        raise SystemExit("Missing or invalid die-art/layout.sha256: rerun site/home/render_art.py")
+    actual = hashlib.sha256((ROOT / "art/tt_2am_owl_emblem.gds").read_bytes()).hexdigest()
+    return ("The grating pattern matches the chip’s artwork file." if expected == actual
+            else "This is a proposed color version of the owl in the layout above.")
+
+
 def page() -> str:
     follow = RECORDS / "fpga-follow-demo"
     with tarfile.open(follow / "artifacts" / FOLLOW / "logs.tar.gz") as archive:
@@ -147,8 +160,11 @@ def page() -> str:
         "VIEW": "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=" + quote(PAGES + "tinytapeout.oas", safe=""),
     }
     fill.update(entry())
-    html = (Path(__file__).parent / "template.html").read_text(encoding="utf-8")
-    html = re.sub(r"@@([A-Z0-9]+)@@", lambda m: fill[m[1]], html)
+    home = Path(__file__).parent
+    fill["ART_STATUS"] = art_status(home)
+    html = (home / "template.html").read_text(encoding="utf-8")
+    html = html.replace("@@ART@@", (home / "die-art.html").read_text(encoding="utf-8"))
+    html = re.sub(r"@@([A-Z0-9_]+)@@", lambda m: fill[m[1]], html)
     return html.rstrip() + END + "\n"
 
 
@@ -175,6 +191,13 @@ FILES = {"die.jpg": "docs/product/img/die.jpg", "instrument.jpg": "site/home/ins
          "programming-guide.pdf": "docs/product/programming-guide.pdf", "product-brief.pdf": "docs/product/product-brief.pdf"}
 
 
+# Explicit list so --check covers frames referenced only from controls.
+ART_FILES = {"art.js", "art.css", "metal.svg", "straps.svg", "bright.webp",
+             "bright-covered.webp", "trace-study.png"}
+ART_FILES.update(f"{mode}-{angle}.webp" for mode in ("owl", "wordmark") for angle in range(120, 151))
+FILES.update({f"die-art/{name}": f"site/home/die-art/{name}" for name in sorted(ART_FILES)})
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = ap.add_mutually_exclusive_group(required=True)
@@ -190,6 +213,7 @@ def main() -> int:
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "index.html").write_text(html, encoding="utf-8")
+        (args.out / "die-art").mkdir(exist_ok=True)
         for name, source in FILES.items():
             shutil.copyfile(ROOT / source, args.out / name)
         shutil.copytree(ROOT / "site", args.out / "demo", dirs_exist_ok=True,

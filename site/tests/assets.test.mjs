@@ -87,3 +87,27 @@ test("three.js is pinned, vendored whole and served with its licence", () => {
   assert.ok(read("vendor/three/three.module.min.js").includes('from"./three.core.min.js"'));
   assert.ok(read("index.html").includes('src="js/main.js"'));
 });
+
+test("the die-art viewer has local images across the full tilt range", () => {
+  const section = read("home/die-art.html");
+  const tilt = section.match(/<input id="art-tilt"[^>]*>/)?.[0];
+  assert.ok(tilt);
+  const attribute = key => Math.round(Number(tilt.match(new RegExp(key + '="([0-9.]+)"'))?.[1]) * 10);
+  const [min, max, step] = ["min", "max", "step"].map(attribute);
+  assert.deepEqual([min, max, step], [120, 150, 1]);
+  const images = ["bright", "bright-covered"];
+  for (const mode of ["owl", "wordmark"]) {
+    assert.ok(section.includes('data-mode="' + mode + '"'));
+    for (let angle = min; angle <= max; angle += step) images.push(mode + "-" + angle);
+  }
+  for (const name of images) {
+    const bytes = readFileSync(resolve(SITE, "home/die-art", name + ".webp"));
+    assert.equal(bytes.toString("ascii", 8, 12), "WEBP", name);
+    assert.equal(bytes.readUInt32LE(4) + 8, bytes.length, name);
+  }
+  assert.match(section, /loading="lazy"[^>]*src="die-art\/owl-135.webp"/);
+  assert.doesNotMatch(read("home/die-art/art.js"), /["'](?:https?:)?\/\//);
+  for (const [_, url] of read("home/die-art/art.css").matchAll(/url\("([^"]+)"\)/g)) {
+    assert.ok(isLocal(url) && existsSync(resolve(SITE, "home/die-art", url)), url);
+  }
+});

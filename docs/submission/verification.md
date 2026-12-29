@@ -324,7 +324,7 @@ header of `flow/run-post-layout-sdf.sh`:
   ([firmware-ws2812-gate-level 20261222-101101](../../verification/records/firmware-ws2812-gate-level/records/20261222-101101-e1840b6.md): 6/6, wait-counter stuck-at fails 5 of 6).
   Its only SDF-annotated run is the silicon-assurance run (section 5).
   `ws2812.asm` itself has not run on a board; a separate WS2812 sender has, in
-  the [two-board demo](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md). There is no video. Stretch column, a PS/2
+  the [two-board demo](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md). There is no video. Stretch column, a PS/2
   device on two open-drain lines (#235, closed; [`row13-ps2.md`](row13-ps2.md)),
   passes an independent host model at RTL
   ([firmware-ps2 20261224-095006](../../verification/records/firmware-ps2/records/20261224-095006-7a106c4.md): 18/18)
@@ -419,7 +419,7 @@ added four complementary verification layers:
 
    | Test | Result | Record |
    |---|---|---|
-   | Board B follows Board A's random protocol switches, unattended | 1,024 of 1,024 switches named, 0 wrong; CAN dropped twice while playing | [fpga-follow-demo 20261227-211016](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md) |
+   | Board B follows Board A's random protocol switches, unattended | 1,024 of 1,024 switches named, 0 wrong; CAN dropped twice while playing | [fpga-follow-demo 20261228-222846](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md) |
    | Same, about one switch per second | 3,000 of 3,000 named, 0 wrong, 0 dropped | same record |
    | UART and CAN only, about two hours per pair | 480 of 480 named; pair 1 dropped CAN 16 times, pair 2 never | same record |
    | CAN 2.0A frames between two boards | 1,042 of 1,043 acknowledged | [fpga-can-handshake 20261228-051900](../../verification/records/fpga-can-handshake/records/20261228-051900-a891540.md) |
