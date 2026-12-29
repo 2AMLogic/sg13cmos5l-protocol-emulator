@@ -1,0 +1,195 @@
+"""Host model and scorer of the two-step classifier (issue #891).
+
+Step one names the family and step two, loaded from flash into the same
+engine, names the member.  Both run `classify_roster.asm`'s capture, features
+and tree interpreter (`roster_tree.py`); only the tree words differ, so this
+module adds the answer bytes, the repeating bus and the hand-over.  The
+readings are `two_step_protocol.json`.
+
+    python3 verification/classifier/two_step.py --check           # score the host model
+    python3 verification/classifier/two_step.py --results F       # score an RTL run
+
+Standard library + `classifier.{answers,roster,roster_members,roster_tree,traces}`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import sys
+from bisect import bisect_right
+from pathlib import Path
+from typing import NamedTuple, Optional
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from classifier import answers, roster, roster_members, roster_tree, traces
+
+HERE = Path(__file__).resolve().parent
+TREES_JSON = HERE / "two_step_trees.json"
+
+CLK_NS = roster_tree.CLK_PERIOD_NS
+GAP_NS = 5_000_000
+HORIZON_PERIODS = 4
+
+#: Step-two images, in flash slot order (slot = `FIRST_SLOT + index`).
+FAMILIES = ("uart-like", "bit-stuffed", "clocked", "single-wire-pulses", "manchester")
+FIRST_SLOT = 0x20
+#: `cmd[7:6] = 01`: `supervisor.asm` loads the slot into Engine 1.
+ENGINE1_SELECT = 0x40
+#: Step one is fitted with `roster.LABELS`; each family is spelled by one member.
+REPRESENTATIVE = {f: next(m for m in roster.MEMBERS if roster.FAMILY[m] == f) for f in FAMILIES}
+
+#: Cycles from step one's mailbox commit to step two's first cycle, by family,
+#: measured from flash on the RTL (`test_firmware_classify_two_step.py`).
+NOMINAL_LOAD_CYCLES = 52_500
+LOAD_CYCLES = {"uart-like": 52_487, "bit-stuffed": 52_487, "clocked": 52_490,
+               "single-wire-pulses": 52_489, "manchester": 52_487}
+
+
+def step_one_byte(family: Optional[str]) -> int:
+    if family is None:
+        return answers.UNKNOWN_BYTE
+    return ENGINE1_SELECT | (FIRST_SLOT + FAMILIES.index(family))
+
+
+def step_one_words(tree: dict, base: int) -> list:
+    """`roster_tree.layout` with each representative member's byte replaced by
+    its family's load command."""
+    byte = {roster_tree.ANSWER_BYTES[m]: step_one_byte(f) for f, m in REPRESENTATIVE.items()}
+    byte[answers.UNKNOWN_BYTE] = answers.UNKNOWN_BYTE
+    return [(right, low if right else byte[low]) for right, low in roster_tree.layout(tree, base)]
+
+
+# ------------------------------------------------------------- the repeating bus
+def period_ns(waveform: traces.Waveform) -> int:
+    return waveform.duration_ns + GAP_NS
+
+
+def view(waveform: traces.Waveform, start_ns: int, length_ns: int) -> traces.Waveform:
+    """What a listener that starts at `start_ns` of the repeating stream sees."""
+    period = period_ns(waveform)
+    first, last = start_ns // period, (start_ns + length_ns) // period
+    wires = []
+    for wire in waveform.wires:
+        one = [e for e in wire.edges if e[0] < waveform.duration_ns]
+        if one and one[-1][1] != wire.initial:
+            one.append((waveform.duration_ns + CLK_NS, wire.initial))
+        times = [t for t, _ in one]
+        offset = start_ns - first * period
+        at = bisect_right(times, offset)
+        initial = one[at - 1][1] if at else wire.initial
+        edges = []
+        for k in range(first, last + 1):
+            shift = k * period - start_ns
+            edges.extend((t + shift, v) for t, v in (one[at:] if k == first else one)
+                         if t + shift <= length_ns)
+        wires.append(traces.Wire(initial, tuple(edges)))
+    return traces.Waveform(tuple(wires), length_ns, waveform.time_resolution_ns)
+
+
+def step_one_view(waveform: traces.Waveform) -> traces.Waveform:
+    return view(waveform, 0, HORIZON_PERIODS * period_ns(waveform))
+
+
+def step_two_view(waveform: traces.Waveform, start_ns: int) -> traces.Waveform:
+    return view(waveform, start_ns, HORIZON_PERIODS * period_ns(waveform))
+
+
+# ----------------------------------------------------------------- the model
+def load_trees(path: Path = TREES_JSON) -> dict:
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    return {"step_one": doc["step_one"]["tree"],
+            "step_two": {f: doc["step_two"][f]["tree"] for f in FAMILIES}}
+
+
+class TwoStep(NamedTuple):
+    family: Optional[str]            # step one's verdict; None: unknown or nothing
+    one_ns: Optional[int]            # step one's commit, stream time
+    start_ns: Optional[int]          # step two's first cycle, stream time
+    answer: Optional[str]            # the final answer
+    commit_ns: Optional[int]         # the final commit, stream time
+
+
+def classify(waveform: traces.Waveform, trees: dict, load_cycles: Optional[dict] = None) -> TwoStep:
+    answer, one_ns = roster_tree.classify_with(trees["step_one"], step_one_view(waveform))
+    if answer is None:
+        return TwoStep(None, None, None, None, None)
+    if answer == traces.UNKNOWN:
+        return TwoStep(None, one_ns, None, traces.UNKNOWN, one_ns)
+    family = roster.FAMILY[answer]
+    start = one_ns + (load_cycles or LOAD_CYCLES)[family] * CLK_NS
+    answer, rel = roster_tree.classify_with(trees["step_two"][family], step_two_view(waveform, start))
+    return TwoStep(family, one_ns, start, answer, None if rel is None else start + rel)
+
+
+def scoring_trace(trace):
+    """The trace as the repeating bus, long enough for both steps."""
+    wf = trace.waveform()
+    length = (2 * HORIZON_PERIODS + 1) * period_ns(wf)
+    stream = view(wf, 0, length)
+    return dataclasses.replace(trace, wires=stream.wires, duration_ns=length)
+
+
+def score(trace_set, results):
+    """`roster_members.score_members` on the repeating bus (`results` carry
+    final answers and stream times)."""
+    return roster_members.score_members([scoring_trace(t) for t in trace_set], results)
+
+
+def percentile(values: list, q: float):
+    """Nearest-rank."""
+    ordered = sorted(values)
+    return ordered[max(0, -(-int(q * 100) * len(ordered) // 100) - 1)]
+
+
+def timing(rows) -> dict:
+    """`{part: (median, p95)}` in cycles over `(trace, TwoStep)` named exactly."""
+    parts = {"step one": [], "load": [], "step two": [], "total": []}
+    for trace, got in rows:
+        if got.answer != trace.label or got.start_ns is None:
+            continue
+        first = trace.waveform().first_edge_ns()
+        parts["step one"].append((got.one_ns - first) / CLK_NS)
+        parts["load"].append((got.start_ns - got.one_ns) / CLK_NS)
+        parts["step two"].append((got.commit_ns - got.start_ns) / CLK_NS)
+        parts["total"].append((got.commit_ns - first) / CLK_NS)
+    return {name: (percentile(v, 0.5), percentile(v, 0.95), len(v)) for name, v in parts.items() if v}
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--check", action="store_true", help="exit 1 unless the set's hash is the pinned one")
+    parser.add_argument("--results", help="score this JSONL instead of the host model")
+    parser.add_argument("--markdown", help="write the report as Markdown here")
+    args = parser.parse_args(argv)
+
+    trace_set = roster.generate_roster()
+    if args.check:
+        pinned = json.loads(roster.MANIFEST.read_text(encoding="utf-8"))["sets"][roster.ROSTER]
+        if pinned["sha256"] != roster.set_digest(trace_set):
+            print("roster set moved", file=sys.stderr)
+            return 1
+    trees = load_trees()
+    rows = [(t, classify(t.waveform(), trees)) for t in trace_set]
+    results = (roster_members.read_results(args.results) if args.results else
+               [roster_members.MemberResult(t.trace_id, g.answer, g.commit_ns) for t, g in rows])
+    title = f"{roster.ROSTER} set, two steps, " + (f"results from {Path(args.results).name}"
+                                                   if args.results else "host model")
+    text = roster_members.format_report(score(trace_set, results), title)
+    text += "\n\nTimes over exact member names, cycles (median, p95, samples):\n"
+    text += "".join(f"  {k}: {m:.0f}, {p:.0f}, {n}\n" for k, (m, p, n) in timing(rows).items())
+    text += "\nStep-one verdicts by true label:\n"
+    for label in roster.LABELS:
+        said = [g.family or ("unknown" if g.answer else "no answer") for t, g in rows if t.label == label]
+        text += f"  {label}: " + ", ".join(f"{k} {said.count(k)}" for k in sorted(set(said))) + "\n"
+    print(text)
+    if args.markdown:
+        Path(args.markdown).write_text(text, encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

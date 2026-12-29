@@ -1,0 +1,1173 @@
+{
+ "fit_seeds": [
+  100,
+  101,
+  102,
+  103,
+  104,
+  105,
+  106,
+  107,
+  108,
+  109,
+  110,
+  111,
+  112,
+  113,
+  114,
+  115,
+  116,
+  117,
+  118,
+  119,
+  120,
+  121,
+  122,
+  123,
+  124,
+  125,
+  126,
+  127,
+  128,
+  129,
+  130,
+  131,
+  132,
+  133,
+  134,
+  135,
+  136,
+  137,
+  138,
+  139
+ ],
+ "issue": 891,
+ "step_one": {
+  "chosen": {
+   "coverage_weight": 1,
+   "exact": 7390,
+   "missing": [],
+   "purity": 0.0,
+   "traces": 10000,
+   "tree_words": 40,
+   "wrong": 929
+  },
+  "tree": {
+   "feature": "nwires",
+   "left": {
+    "feature": "h2",
+    "left": {
+     "feature": "h0",
+     "left": {
+      "answer": "unknown"
+     },
+     "right": {
+      "feature": "min_fp7",
+      "left": {
+       "feature": "h7",
+       "left": {
+        "feature": "h2",
+        "left": {
+         "answer": "i2c"
+        },
+        "right": {
+         "answer": "ws2812"
+        },
+        "threshold": 1
+       },
+       "right": {
+        "answer": "unknown"
+       },
+       "threshold": 2
+      },
+      "right": {
+       "answer": "ws2812"
+      },
+      "threshold": 19
+     },
+     "threshold": 3
+    },
+    "right": {
+     "feature": "min_fp7",
+     "left": {
+      "feature": "min_fp7",
+      "left": {
+       "answer": "ws2812"
+      },
+      "right": {
+       "feature": "min_fp7",
+       "left": {
+        "feature": "h7",
+        "left": {
+         "answer": "can_2a"
+        },
+        "right": {
+         "answer": "uart"
+        },
+        "threshold": 2
+       },
+       "right": {
+        "feature": "h6",
+        "left": {
+         "feature": "min_fp7",
+         "left": {
+          "feature": "h6",
+          "left": {
+           "feature": "min_fp7",
+           "left": {
+            "answer": "uart"
+           },
+           "right": {
+            "feature": "h7",
+            "left": {
+             "answer": "can_2a"
+            },
+            "right": {
+             "answer": "uart"
+            },
+            "threshold": 1
+           },
+           "threshold": 25
+          },
+          "right": {
+           "feature": "h7",
+           "left": {
+            "answer": "uart"
+           },
+           "right": {
+            "answer": "ws2812"
+           },
+           "threshold": 3
+          },
+          "threshold": 1
+         },
+         "right": {
+          "answer": "uart"
+         },
+         "threshold": 45
+        },
+        "right": {
+         "answer": "ws2812"
+        },
+        "threshold": 4
+       },
+       "threshold": 23
+      },
+      "threshold": 6
+     },
+     "right": {
+      "feature": "h3",
+      "left": {
+       "answer": "dali"
+      },
+      "right": {
+       "answer": "uart"
+      },
+      "threshold": 1
+     },
+     "threshold": 78
+    },
+    "threshold": 2
+   },
+   "right": {
+    "feature": "h3",
+    "left": {
+     "feature": "h7",
+     "left": {
+      "answer": "i2c"
+     },
+     "right": {
+      "answer": "unknown"
+     },
+     "threshold": 3
+    },
+    "right": {
+     "feature": "min_fp7",
+     "left": {
+      "feature": "nwires",
+      "left": {
+       "feature": "idle_high",
+       "left": {
+        "answer": "unknown"
+       },
+       "right": {
+        "feature": "h0",
+        "left": {
+         "answer": "i2c"
+        },
+        "right": {
+         "feature": "h0",
+         "left": {
+          "answer": "unknown"
+         },
+         "right": {
+          "feature": "h2",
+          "left": {
+           "answer": "can_2a"
+          },
+          "right": {
+           "answer": "unknown"
+          },
+          "threshold": 2
+         },
+         "threshold": 8
+        },
+        "threshold": 2
+       },
+       "threshold": 1
+      },
+      "right": {
+       "feature": "h7",
+       "left": {
+        "answer": "i2c"
+       },
+       "right": {
+        "answer": "unknown"
+       },
+       "threshold": 3
+      },
+      "threshold": 3
+     },
+     "right": {
+      "feature": "h7",
+      "left": {
+       "answer": "i2c"
+      },
+      "right": {
+       "answer": "unknown"
+      },
+      "threshold": 3
+     },
+     "threshold": 26
+    },
+    "threshold": 1
+   },
+   "threshold": 2
+  }
+ },
+ "step_two": {
+  "bit-stuffed": {
+   "chosen": {
+    "coverage_weight": 2,
+    "exact": 987,
+    "missing": [],
+    "purity": 0.7,
+    "traces": 1173,
+    "tree_words": 40,
+    "wrong": 99
+   },
+   "tree": {
+    "feature": "nwires",
+    "left": {
+     "feature": "h6",
+     "left": {
+      "feature": "h7",
+      "left": {
+       "answer": "can_2a"
+      },
+      "right": {
+       "feature": "min_fp7",
+       "left": {
+        "feature": "min_fp7",
+        "left": {
+         "answer": "can_2a"
+        },
+        "right": {
+         "feature": "h0",
+         "left": {
+          "answer": "unknown"
+         },
+         "right": {
+          "feature": "idle_high",
+          "left": {
+           "answer": "can_2a"
+          },
+          "right": {
+           "answer": "unknown"
+          },
+          "threshold": 1
+         },
+         "threshold": 5
+        },
+        "threshold": 16
+       },
+       "right": {
+        "answer": "can_2a"
+       },
+       "threshold": 17
+      },
+      "threshold": 1
+     },
+     "right": {
+      "feature": "h2",
+      "left": {
+       "answer": "can_2a"
+      },
+      "right": {
+       "answer": "unknown"
+      },
+      "threshold": 3
+     },
+     "threshold": 1
+    },
+    "right": {
+     "feature": "h7",
+     "left": {
+      "feature": "h0",
+      "left": {
+       "answer": "unknown"
+      },
+      "right": {
+       "feature": "h1",
+       "left": {
+        "feature": "h6",
+        "left": {
+         "feature": "h2",
+         "left": {
+          "feature": "h3",
+          "left": {
+           "feature": "h1",
+           "left": {
+            "feature": "h5",
+            "left": {
+             "feature": "h4",
+             "left": {
+              "answer": "unknown"
+             },
+             "right": {
+              "answer": "usb_ls"
+             },
+             "threshold": 1
+            },
+            "right": {
+             "answer": "usb_ls"
+            },
+            "threshold": 1
+           },
+           "right": {
+            "answer": "unknown"
+           },
+           "threshold": 5
+          },
+          "right": {
+           "feature": "h3",
+           "left": {
+            "feature": "h0",
+            "left": {
+             "answer": "unknown"
+            },
+            "right": {
+             "answer": "usb_ls"
+            },
+            "threshold": 8
+           },
+           "right": {
+            "answer": "usb_ls"
+           },
+           "threshold": 2
+          },
+          "threshold": 1
+         },
+         "right": {
+          "feature": "h0",
+          "left": {
+           "feature": "h2",
+           "left": {
+            "feature": "h3",
+            "left": {
+             "answer": "unknown"
+            },
+            "right": {
+             "answer": "usb_ls"
+            },
+            "threshold": 2
+           },
+           "right": {
+            "answer": "unknown"
+           },
+           "threshold": 3
+          },
+          "right": {
+           "answer": "usb_ls"
+          },
+          "threshold": 8
+         },
+         "threshold": 2
+        },
+        "right": {
+         "answer": "unknown"
+        },
+        "threshold": 1
+       },
+       "right": {
+        "feature": "h3",
+        "left": {
+         "feature": "h5",
+         "left": {
+          "feature": "h1",
+          "left": {
+           "feature": "h3",
+           "left": {
+            "feature": "h4",
+            "left": {
+             "answer": "unknown"
+            },
+            "right": {
+             "answer": "usb_ls"
+            },
+            "threshold": 2
+           },
+           "right": {
+            "answer": "unknown"
+           },
+           "threshold": 1
+          },
+          "right": {
+           "answer": "unknown"
+          },
+          "threshold": 8
+         },
+         "right": {
+          "answer": "usb_ls"
+         },
+         "threshold": 1
+        },
+        "right": {
+         "feature": "h5",
+         "left": {
+          "answer": "usb_ls"
+         },
+         "right": {
+          "answer": "unknown"
+         },
+         "threshold": 1
+        },
+        "threshold": 2
+       },
+       "threshold": 6
+      },
+      "threshold": 7
+     },
+     "right": {
+      "answer": "unknown"
+     },
+     "threshold": 1
+    },
+    "threshold": 2
+   }
+  },
+  "clocked": {
+   "chosen": {
+    "coverage_weight": 1,
+    "exact": 2613,
+    "missing": [],
+    "purity": 0.0,
+    "traces": 3271,
+    "tree_words": 40,
+    "wrong": 434
+   },
+   "tree": {
+    "feature": "nwires",
+    "left": {
+     "feature": "min_fp7",
+     "left": {
+      "feature": "min_fp7",
+      "left": {
+       "feature": "h0",
+       "left": {
+        "feature": "h7",
+        "left": {
+         "answer": "i2c"
+        },
+        "right": {
+         "answer": "unknown"
+        },
+        "threshold": 3
+       },
+       "right": {
+        "feature": "h4",
+        "left": {
+         "feature": "h1",
+         "left": {
+          "feature": "nwires",
+          "left": {
+           "feature": "h2",
+           "left": {
+            "answer": "swd"
+           },
+           "right": {
+            "answer": "unknown"
+           },
+           "threshold": 2
+          },
+          "right": {
+           "feature": "idle_high",
+           "left": {
+            "answer": "i2s"
+           },
+           "right": {
+            "feature": "h0",
+            "left": {
+             "answer": "unknown"
+            },
+            "right": {
+             "answer": "swd"
+            },
+            "threshold": 8
+           },
+           "threshold": 1
+          },
+          "threshold": 2
+         },
+         "right": {
+          "feature": "h1",
+          "left": {
+           "feature": "nwires",
+           "left": {
+            "answer": "unknown"
+           },
+           "right": {
+            "feature": "h0",
+            "left": {
+             "answer": "unknown"
+            },
+            "right": {
+             "feature": "idle_high",
+             "left": {
+              "answer": "unknown"
+             },
+             "right": {
+              "answer": "swd"
+             },
+             "threshold": 1
+            },
+            "threshold": 8
+           },
+           "threshold": 2
+          },
+          "right": {
+           "answer": "swd"
+          },
+          "threshold": 8
+         },
+         "threshold": 2
+        },
+        "right": {
+         "answer": "unknown"
+        },
+        "threshold": 1
+       },
+       "threshold": 3
+      },
+      "right": {
+       "feature": "nwires",
+       "left": {
+        "answer": "unknown"
+       },
+       "right": {
+        "answer": "i2c"
+       },
+       "threshold": 2
+      },
+      "threshold": 8
+     },
+     "right": {
+      "feature": "h0",
+      "left": {
+       "answer": "ps2"
+      },
+      "right": {
+       "feature": "h2",
+       "left": {
+        "answer": "i2c"
+       },
+       "right": {
+        "answer": "ps2"
+       },
+       "threshold": 1
+      },
+      "threshold": 8
+     },
+     "threshold": 29
+    },
+    "right": {
+     "feature": "idle_high",
+     "left": {
+      "feature": "min_fp7",
+      "left": {
+       "feature": "nwires",
+       "left": {
+        "answer": "i2s"
+       },
+       "right": {
+        "answer": "spi"
+       },
+       "threshold": 4
+      },
+      "right": {
+       "answer": "spi"
+      },
+      "threshold": 6
+     },
+     "right": {
+      "feature": "min_fp7",
+      "left": {
+       "feature": "nwires",
+       "left": {
+        "feature": "h3",
+        "left": {
+         "answer": "jtag"
+        },
+        "right": {
+         "feature": "h7",
+         "left": {
+          "answer": "i2s"
+         },
+         "right": {
+          "answer": "jtag"
+         },
+         "threshold": 1
+        },
+        "threshold": 1
+       },
+       "right": {
+        "answer": "jtag"
+       },
+       "threshold": 4
+      },
+      "right": {
+       "answer": "spi"
+      },
+      "threshold": 6
+     },
+     "threshold": 1
+    },
+    "threshold": 3
+   }
+  },
+  "manchester": {
+   "chosen": {
+    "coverage_weight": 4,
+    "exact": 497,
+    "missing": [],
+    "purity": 0.7,
+    "traces": 510,
+    "tree_words": 18,
+    "wrong": 5
+   },
+   "tree": {
+    "feature": "min_fp7",
+    "left": {
+     "feature": "h3",
+     "left": {
+      "feature": "min_fp7",
+      "left": {
+       "feature": "h6",
+       "left": {
+        "feature": "min_fp7",
+        "left": {
+         "feature": "h3",
+         "left": {
+          "feature": "h5",
+          "left": {
+           "answer": "dali"
+          },
+          "right": {
+           "answer": "unknown"
+          },
+          "threshold": 4
+         },
+         "right": {
+          "feature": "idle_high",
+          "left": {
+           "answer": "unknown"
+          },
+          "right": {
+           "answer": "dali"
+          },
+          "threshold": 1
+         },
+         "threshold": 1
+        },
+        "right": {
+         "answer": "dali"
+        },
+        "threshold": 78
+       },
+       "right": {
+        "feature": "h4",
+        "left": {
+         "answer": "dali"
+        },
+        "right": {
+         "answer": "unknown"
+        },
+        "threshold": 2
+       },
+       "threshold": 6
+      },
+      "right": {
+       "feature": "h2",
+       "left": {
+        "answer": "dali"
+       },
+       "right": {
+        "answer": "unknown"
+       },
+       "threshold": 3
+      },
+      "threshold": 81
+     },
+     "right": {
+      "feature": "h2",
+      "left": {
+       "feature": "h7",
+       "left": {
+        "answer": "dali"
+       },
+       "right": {
+        "answer": "unknown"
+       },
+       "threshold": 1
+      },
+      "right": {
+       "answer": "unknown"
+      },
+      "threshold": 3
+     },
+     "threshold": 2
+    },
+    "right": {
+     "feature": "h2",
+     "left": {
+      "answer": "dali"
+     },
+     "right": {
+      "answer": "unknown"
+     },
+     "threshold": 3
+    },
+    "threshold": 87
+   }
+  },
+  "single-wire-pulses": {
+   "chosen": {
+    "coverage_weight": 1,
+    "exact": 1495,
+    "missing": [],
+    "purity": 0.0,
+    "traces": 1680,
+    "tree_words": 40,
+    "wrong": 8
+   },
+   "tree": {
+    "feature": "min_fp7",
+    "left": {
+     "feature": "h7",
+     "left": {
+      "feature": "nwires",
+      "left": {
+       "answer": "ws2812"
+      },
+      "right": {
+       "answer": "unknown"
+      },
+      "threshold": 2
+     },
+     "right": {
+      "answer": "unknown"
+     },
+     "threshold": 3
+    },
+    "right": {
+     "feature": "min_fp7",
+     "left": {
+      "feature": "h2",
+      "left": {
+       "feature": "min_fp7",
+       "left": {
+        "feature": "min_fp7",
+        "left": {
+         "answer": "unknown"
+        },
+        "right": {
+         "feature": "h3",
+         "left": {
+          "feature": "h6",
+          "left": {
+           "feature": "h7",
+           "left": {
+            "feature": "min_fp7",
+            "left": {
+             "answer": "unknown"
+            },
+            "right": {
+             "answer": "onewire"
+            },
+            "threshold": 28
+           },
+           "right": {
+            "answer": "onewire"
+           },
+           "threshold": 4
+          },
+          "right": {
+           "answer": "onewire"
+          },
+          "threshold": 2
+         },
+         "right": {
+          "feature": "h6",
+          "left": {
+           "feature": "h0",
+           "left": {
+            "feature": "h3",
+            "left": {
+             "answer": "unknown"
+            },
+            "right": {
+             "answer": "onewire"
+            },
+            "threshold": 4
+           },
+           "right": {
+            "answer": "unknown"
+           },
+           "threshold": 6
+          },
+          "right": {
+           "answer": "onewire"
+          },
+          "threshold": 1
+         },
+         "threshold": 1
+        },
+        "threshold": 19
+       },
+       "right": {
+        "feature": "h1",
+        "left": {
+         "feature": "h4",
+         "left": {
+          "feature": "h6",
+          "left": {
+           "feature": "h0",
+           "left": {
+            "answer": "nec_ir"
+           },
+           "right": {
+            "feature": "h0",
+            "left": {
+             "answer": "unknown"
+            },
+            "right": {
+             "feature": "h3",
+             "left": {
+              "feature": "min_fp7",
+              "left": {
+               "answer": "onewire"
+              },
+              "right": {
+               "answer": "unknown"
+              },
+              "threshold": 52
+             },
+             "right": {
+              "answer": "unknown"
+             },
+             "threshold": 1
+            },
+            "threshold": 8
+           },
+           "threshold": 2
+          },
+          "right": {
+           "answer": "onewire"
+          },
+          "threshold": 4
+         },
+         "right": {
+          "answer": "onewire"
+         },
+         "threshold": 4
+        },
+        "right": {
+         "feature": "min_fp7",
+         "left": {
+          "answer": "onewire"
+         },
+         "right": {
+          "answer": "nec_ir"
+         },
+         "threshold": 74
+        },
+        "threshold": 4
+       },
+       "threshold": 33
+      },
+      "right": {
+       "feature": "h7",
+       "left": {
+        "feature": "h6",
+        "left": {
+         "feature": "h0",
+         "left": {
+          "answer": "nec_ir"
+         },
+         "right": {
+          "answer": "unknown"
+         },
+         "threshold": 2
+        },
+        "right": {
+         "answer": "onewire"
+        },
+        "threshold": 5
+       },
+       "right": {
+        "answer": "onewire"
+       },
+       "threshold": 6
+      },
+      "threshold": 1
+     },
+     "right": {
+      "feature": "min_fp7",
+      "left": {
+       "feature": "h0",
+       "left": {
+        "feature": "h3",
+        "left": {
+         "answer": "unknown"
+        },
+        "right": {
+         "answer": "nec_ir"
+        },
+        "threshold": 1
+       },
+       "right": {
+        "answer": "nec_ir"
+       },
+       "threshold": 5
+      },
+      "right": {
+       "answer": "unknown"
+      },
+      "threshold": 83
+     },
+     "threshold": 79
+    },
+    "threshold": 6
+   }
+  },
+  "uart-like": {
+   "chosen": {
+    "coverage_weight": 1,
+    "exact": 1866,
+    "missing": [],
+    "purity": 0.0,
+    "traces": 2106,
+    "tree_words": 40,
+    "wrong": 204
+   },
+   "tree": {
+    "feature": "min_fp7",
+    "left": {
+     "feature": "h7",
+     "left": {
+      "answer": "dmx512"
+     },
+     "right": {
+      "feature": "h7",
+      "left": {
+       "answer": "uart"
+      },
+      "right": {
+       "answer": "unknown"
+      },
+      "threshold": 5
+     },
+     "threshold": 1
+    },
+    "right": {
+     "feature": "h7",
+     "left": {
+      "feature": "h0",
+      "left": {
+       "feature": "min_fp7",
+       "left": {
+        "feature": "h2",
+        "left": {
+         "feature": "min_fp7",
+         "left": {
+          "answer": "unknown"
+         },
+         "right": {
+          "answer": "uart"
+         },
+         "threshold": 33
+        },
+        "right": {
+         "answer": "modbus_rtu"
+        },
+        "threshold": 5
+       },
+       "right": {
+        "feature": "min_fp7",
+        "left": {
+         "answer": "midi"
+        },
+        "right": {
+         "feature": "h2",
+         "left": {
+          "feature": "idle_high",
+          "left": {
+           "answer": "modbus_rtu"
+          },
+          "right": {
+           "answer": "uart"
+          },
+          "threshold": 1
+         },
+         "right": {
+          "answer": "modbus_rtu"
+         },
+         "threshold": 3
+        },
+        "threshold": 53
+       },
+       "threshold": 48
+      },
+      "right": {
+       "feature": "min_fp7",
+       "left": {
+        "feature": "min_fp7",
+        "left": {
+         "answer": "modbus_rtu"
+        },
+        "right": {
+         "answer": "midi"
+        },
+        "threshold": 48
+       },
+       "right": {
+        "feature": "h3",
+        "left": {
+         "feature": "min_fp7",
+         "left": {
+          "answer": "modbus_rtu"
+         },
+         "right": {
+          "answer": "unknown"
+         },
+         "threshold": 76
+        },
+        "right": {
+         "answer": "modbus_rtu"
+        },
+        "threshold": 1
+       },
+       "threshold": 53
+      },
+      "threshold": 7
+     },
+     "right": {
+      "feature": "h0",
+      "left": {
+       "feature": "idle_high",
+       "left": {
+        "answer": "modbus_rtu"
+       },
+       "right": {
+        "answer": "uart"
+       },
+       "threshold": 1
+      },
+      "right": {
+       "feature": "h7",
+       "left": {
+        "feature": "h2",
+        "left": {
+         "feature": "idle_high",
+         "left": {
+          "feature": "min_fp7",
+          "left": {
+           "answer": "midi"
+          },
+          "right": {
+           "answer": "uart"
+          },
+          "threshold": 53
+         },
+         "right": {
+          "answer": "uart"
+         },
+         "threshold": 1
+        },
+        "right": {
+         "feature": "min_fp7",
+         "left": {
+          "feature": "min_fp7",
+          "left": {
+           "answer": "modbus_rtu"
+          },
+          "right": {
+           "answer": "midi"
+          },
+          "threshold": 48
+         },
+         "right": {
+          "answer": "modbus_rtu"
+         },
+         "threshold": 53
+        },
+        "threshold": 5
+       },
+       "right": {
+        "feature": "h2",
+        "left": {
+         "feature": "min_fp7",
+         "left": {
+          "answer": "unknown"
+         },
+         "right": {
+          "answer": "uart"
+         },
+         "threshold": 33
+        },
+        "right": {
+         "feature": "h0",
+         "left": {
+          "answer": "unknown"
+         },
+         "right": {
+          "answer": "uart"
+         },
+         "threshold": 3
+        },
+        "threshold": 1
+       },
+       "threshold": 2
+      },
+      "threshold": 2
+     },
+     "threshold": 1
+    },
+    "threshold": 25
+   }
+  }
+ },
+ "tree_word_budget": 40,
+ "validation_seeds": [
+  200,
+  201,
+  202,
+  203,
+  204,
+  205,
+  206,
+  207,
+  208,
+  209
+ ]
+}
