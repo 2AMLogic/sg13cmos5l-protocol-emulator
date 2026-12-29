@@ -36,7 +36,7 @@ FINE = {"uart": (0.93, 0.94, 0.95, 0.96, 0.97, 0.98, 1.02, 1.03, 1.04, 1.05, 1.0
         "can": (0.98, 0.99, 0.9925, 0.995, 0.9975, 1.0025, 1.005, 1.0075, 1.01, 1.02),
         "i2c": (0.27, 0.3), "spi": (0.36, 0.42, 0.45), "ws2812": (2.25, 2.5, 2.75)}
 #: `can_sender_step.asm`: cycles of bit time that each run of WAITs stands for, in file order
-CAN_SPANS = (20, 300, 100, 300, 100, 100, 100, 100, 700, 100, 200, 20, 300, 400, 0, 400, 100, 400, 200)
+CAN_SPANS = (20, 300, 100, 300, 100, 100, 100, 100, 400, 100, 200, 20, 300, 400, 0, 100, 400, 200)
 #: `ws2812_sender.asm`: high and low part of a 1, then of a 0; the reset gap stays
 WS_SPANS = (40, 22, 20, 42, 0)
 
@@ -45,8 +45,6 @@ def extra(span, d):
     """Cycles to add to `span` cycles; a CAN bit's 300 + 100 cycle parts add up to a whole bit's."""
     if span == 100:
         return round(400 * d) - round(300 * d)
-    if span == 700:
-        return round(400 * d) + round(300 * d)
     return round(span * d)
 
 
