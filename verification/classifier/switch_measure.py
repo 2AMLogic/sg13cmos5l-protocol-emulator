@@ -85,8 +85,7 @@ def steady_trace(kind: str, rate: int, seconds: int, rng: random.Random, index: 
             t += rng.uniform(0.0, 3.0) * period
     else:
         while t < end:
-            bits, tail = can_2a.encode_frame(rng.randrange(0x800), bytes(rng.randrange(256) for _ in range(rng.randint(0, 8))),
-                                             terminal_stuff=False)
+            bits, tail = can_2a.encode_frame(rng.randrange(0x800), bytes(rng.randrange(256) for _ in range(rng.randint(0, 8))))
             tail = tail[:1] + [0] + tail[2:] if rng.random() < 0.8 else tail
             for b in bits + tail + [1, 1, 1]:
                 line.add(t, b)

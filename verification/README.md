@@ -103,6 +103,8 @@ coverage.
   then causes rejection, pin release and UART acceptance. The status pins
   hold UART while the peer returns each expected XOR byte, including for
   `0x80` followed by 48 `0xFC` requests with starts 50 µs apart.
+  W2 is pulled low across the end of the first request's stop bit: that
+  reply is dropped and every later one is returned.
   CAN traffic then resumes with that peer loaded and causes rejection, pin
   release, a CAN acceptance and a CAN-peer load.
   A second cold boot identifies I²C and SPI with Engine 2 stopped and the

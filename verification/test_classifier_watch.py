@@ -127,31 +127,49 @@ class Images(unittest.TestCase):
             rng = random.Random(seed)
             levels = [1] * 2000
             for _ in range(3):
-                bits, tail = can_2a.encode_frame(rng.randrange(0x800), bytes(rng.randrange(256) for _ in range(rng.randint(0, 8))),
-                                                 terminal_stuff=False)
+                bits, tail = can_2a.encode_frame(rng.randrange(0x800), bytes(rng.randrange(256) for _ in range(rng.randint(0, 8))))
                 for bit in bits + tail[:1] + [0] + tail[2:] + [1, 1, 1]:
                     levels += [bit] * 400
                 levels += [1] * int(rng.uniform(3, 20) * 400)
             changes = drive_uart_peer(isa.Machine(image), levels, can_bus=True)
-            self.assertEqual([value for _, value in changes], [0, 1], f"seed {seed}")
-            self.assertLess(changes[1][0] - changes[0][0], 50, f"seed {seed}: completed a start bit")
+            self.assertEqual([value for _, value in changes], [0, 1, 0, 1], f"seed {seed}")
+            for fall, rise in zip(changes[::2], changes[1::2]):
+                self.assertLess(rise[0] - fall[0], 50, f"seed {seed}: completed a start bit")
 
-    def test_watch_uart_peer_recovers_after_a_collision_and_idle(self):
+    def test_watch_uart_peer_goes_deaf_only_after_two_collisions(self):
         from firmware_artifacts import parse_hex_image
         from reference_models import isa, uart
         from reference_models.waveform import Signal
         image = parse_hex_image(Path(__file__).resolve().parent.parent / "firmware/watch/uart_peer_watch.hex")
+
+        def replies(peer, levels):
+            line = Signal(1)
+            for clock, level in drive_uart_peer(peer, levels):
+                line.add(clock * watch.CLK_PERIOD_NS, level)
+            return [frame.data for frame in uart.UartDecoder(1_000_000).decode(line)]
+
         peer = isa.Machine(image)
         collision = drive_uart_peer(peer, uart_request(0x80), can_bus=True)
         self.assertEqual([value for _, value in collision], [0, 1])
-        # Leave a few ordinary UART frame times of idle, less than the CAN
-        # quiet window. A second attempt here must keep TXD recessive.
-        self.assertEqual(drive_uart_peer(peer, uart_request(0xFC)), [])
-        self.assertEqual(drive_uart_peer(peer, [1] * 15_000), [])  # 300 us
-        reply = Signal(1)
-        for clock, level in drive_uart_peer(peer, uart_request(0x80)):
-            reply.add(clock * watch.CLK_PERIOD_NS, level)
-        self.assertEqual([frame.data for frame in uart.UartDecoder(1_000_000).decode(reply)], [0xDA])
+        self.assertEqual(replies(peer, uart_request(0xFC)), [0xA6])   # one strike: answered
+        for _ in range(2):                                            # two in a row
+            drive_uart_peer(peer, uart_request(0x80), can_bus=True)
+        self.assertEqual(replies(peer, uart_request(0xFC)), [])
+        self.assertEqual(drive_uart_peer(peer, [1] * 15_000), [])     # 300 us
+        self.assertEqual(replies(peer, uart_request(0x80)), [0xDA])
+
+    def test_shipped_sender_recovers_from_a_disturbed_stop_bit(self):
+        """RXD held low across the end of a request's stop bit and the start
+        of the reply, at the sender's own retry cadence: once, then on two
+        exchanges in a row (which strikes the peer out until its bounded
+        wait ends)."""
+        for disturbed, allowed in (((17,), 2), ((17, 18), 140)):
+            good, failed = sender_against_watch_peer(600_000, False, disturbed)
+            late_good, late_failed = sender_against_watch_peer(900_000, False, disturbed)
+            self.assertGreater(failed, 0, disturbed)
+            self.assertLessEqual(failed, allowed, disturbed)
+            self.assertEqual(late_failed, failed, disturbed)          # no further failures
+            self.assertGreater(late_good, good + 256, disturbed)
 
     def test_supervisor_stream_and_crc_check_match_the_frozen_loader(self):
         root = Path(__file__).resolve().parent.parent / "firmware" / "asm"
@@ -161,7 +179,7 @@ class Images(unittest.TestCase):
         self.assertEqual(stream(root / "supervisor.asm"), stream(root / "watch" / "supervisor_watch.asm"))
 
 
-def sender_against_watch_peer(clocks, lose_first_0x80_reply):
+def sender_against_watch_peer(clocks, lose_first_0x80_reply, disturbed=()):
     """`(good, failed)` exchanges of `uart_sender.asm` against the watch peer."""
     from firmware_artifacts import parse_hex_image
     from reference_models import isa
@@ -171,6 +189,8 @@ def sender_against_watch_peer(clocks, lose_first_0x80_reply):
     txd = lambda m: (m.uio >> 5) & 1 if m.uio_dir & 0x20 else 1
     good = failed = status = starts = mute_until = 0
     last_reply, frame_end = 1, 0
+    last_request, request_end, requests, noise = 1, 0, 0, range(0)
+    pending = list(disturbed)                   # successful-exchange counts
     for clock in range(clocks):
         to_peer, reply = txd(sender), txd(peer)
         if last_reply and not reply and clock >= frame_end:
@@ -179,8 +199,14 @@ def sender_against_watch_peer(clocks, lose_first_0x80_reply):
             if lose_first_0x80_reply and starts == 0x80 - 0x5A + 1:
                 mute_until = frame_end
         last_reply = reply
+        if last_request and not to_peer and clock >= request_end:
+            request_end = clock + 500
+            if pending and good >= pending[0] - 1:
+                pending.pop(0)                  # 9.75 to 10.95 us into this request
+                noise = range(clock + 488, clock + 548)
+        last_request = to_peer
         sender.step(0, (1 if clock < mute_until else reply) << 6)
-        peer.step(0, to_peer << 6)
+        peer.step(0, (0 if clock in noise else to_peer) << 6)
         if sender.uo != status:
             status = sender.uo
             good += bool(status & 2)

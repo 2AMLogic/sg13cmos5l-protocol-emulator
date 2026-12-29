@@ -405,8 +405,17 @@ async def test_hear_can_talk_switch_to_uart_and_back(dut):
         await traffic.drive(float(get_sim_time("ns")), 1)
         await ClockCycles(dut.clk, 1_200)     # peer's idle qualification after loading
         request_start = float(get_sim_time("ns")) + 100
+
+        async def noise(t0: float) -> None:
+            """W2 low from the tail of the first request's stop bit into the
+            reply's START: that reply is dropped, the next ones are not."""
+            await traffic.drive(t0 + 9_750, 0)
+            await traffic.drive(t0 + 10_950, 1)
+
         for index, request in enumerate(UART_REQUESTS):
             # one exchange at a time: a 10 us request, a 10 us reply, idle
+            if index == 0:
+                cocotb.start_soon(noise(request_start))
             await traffic.uart(request_start + index * 50_000, 10e-6, byte=request)
         await ClockCycles(dut.clk, 2_000)
         reply = Signal(1)
@@ -414,7 +423,8 @@ async def test_hear_can_talk_switch_to_uart_and_back(dut):
             if ev["t_ns"] >= request_start:
                 reply.add(ev["t_ns"], line_level(ev["uio_out"], ev["uio_oe"], TX_BIT))
         replies = [frame.data for frame in uart.UartDecoder(UART_BAUD).decode(reply)]
-        assert replies == [b ^ 0x5A for b in UART_REQUESTS], replies
+        # the disturbed exchange decodes as 0xFF: the aborted START pulse
+        assert replies == [0xFF] + [b ^ 0x5A for b in UART_REQUESTS[1:]], replies
         assert all(ev["uo_out"] == 0x42 for ev in board.events if ev["t_ns"] >= request_start), (
             "UART status changed while only the UART sender was connected")
         # 5. CAN again while the UART peer is loaded.

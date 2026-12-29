@@ -83,6 +83,7 @@
         LDI   R2, 0x20          ; the TXD idle image: the line idles HIGH
         OUT   UIO_OUT, R2       ; write it before the pin is enabled (uio_out resets to 0)
         WCTL  UIO_DIR, R2       ; drive TXD (uio[5]) push-pull; UIO_OD stays 0
+                               ; PM_ADDR (the echo strike below) resets to 0
 
 ; ---- 1. the idle window (start of program, and after a framing error)
 idle:
@@ -186,7 +187,9 @@ poll:
         AND   R2, R1
         BZ    collision
         LDI   R1, 8             ; transmit bit count
-        WAIT  13                ; D0 still lands 50 clocks after START
+        LDI   R2, 0
+        WCTL  PM_ADDR, R2       ; a clean echo clears the strike
+        WAIT  11                ; D0 still lands 50 clocks after START
         .cyclesec uart_peer_bit
 tx_bit:
         MOV   R2, R0            ; isolate the next bit (d0 first)
@@ -209,19 +212,58 @@ tx_bit:
         LDI   R1, 0x40          ; the RXD mask for the next frame
         JMP   poll              ; a clean frame: re-arm at once
 
-; The reply collided with activity on RXD. Give the classifier clean
-; bursts on W2. The quiet window is 32 bit times at 125 kbit/s, longer
-; than the gaps between the bench node's error-passive retries.
+; The reply collided with activity on RXD. One collision can be line noise
+; with a UART sender still waiting, so the first one only drops this reply:
+; after 5 us of idle the sender's retry is answered. A second one in a row
+; (no clean echo between) is what a transceiver does: give the classifier
+; clean bursts on W2. PM_ADDR holds the strike: 0 none, else struck.
 collision:
         LDI   R2, 0x20
         OUT   UIO_OUT, R2       ; return W1 high before sending any data bits
+        RCTL  R2, PM_ADDR
+        AND   R2, R2            ; Z iff there was no strike
+        BNZ   deaf
+        LDI   R2, 255
+        WCTL  PM_ADDR, R2
+rearm:
+        LDI   R0, 50            ; 50 polls x 5 cycles = 5 us with no low level
+rearm_l:
+        IN    R2, UIO_IN
+        AND   R2, R1            ; R1 still holds the RXD mask
+        BZ    rearm
+        SUB   R0, R3
+        BNZ   rearm_l
+        JMP   poll
+
+; Struck twice: listen until the line has been quiet for 32 bit times at
+; 125 kbit/s, longer than the gaps between the bench node's error-passive
+; retries. A UART sender retries far sooner than that, so the wait is also
+; bounded: after 128 low episodes the peer tries one reply again. The strike
+; stays set, so on a transceiver that try costs one short pulse.
+deaf:
+        LDI   R2, 128
+        WCTL  PM_ADDR, R2       ; 128 counts up to 0
 quiet:
         LDI   R0, 0             ; 256 consecutive high samples at 1 us spacing
 quiet_sample:
         IN    R2, UIO_IN
-        AND   R2, R1            ; R1 still holds the RXD mask
-        BZ    quiet
+        AND   R2, R1
+        BZ    busy
         WAIT  44
         SUB   R0, R3
         BNZ   quiet_sample
         JMP   poll              ; UART can resume after idle, on any byte
+busy:
+        RCTL  R2, PM_ADDR
+        ADD   R2, R3            ; one more low episode
+        BZ    retry
+        WCTL  PM_ADDR, R2
+busy_l:
+        IN    R2, UIO_IN
+        AND   R2, R1
+        BZ    busy_l            ; count the episode once
+        JMP   quiet
+retry:
+        LDI   R2, 255
+        WCTL  PM_ADDR, R2
+        JMP   rearm

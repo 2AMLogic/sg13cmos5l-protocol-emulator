@@ -2699,11 +2699,13 @@ what the pair does and records the readings and the results.
   unknown verdict can start a separate check of W2 for four framed UART
   bytes at 50 clocks per bit with one idle bit between frames. Data is
   sampled twice per cell. An unsuccessful check supplies no evidence.
-- **`uart_peer_watch.asm`** (107 words) samples RXD halfway through the start
+- **`uart_peer_watch.asm`** (134 words) samples RXD halfway through the start
   bit of its XOR reply. The UART sender waits with RXD high, so every byte
   keeps the timing of `uart_peer.asm`. On the CAN transceiver the same start
-  bit drives RXD low. The peer returns TXD high before the first data bit
-  and waits for about 256 µs of idle before trying again. The classifier
+  bit drives RXD low. The peer returns TXD high before the first data bit.
+  After one such collision it answers again after 5 µs of idle, so a UART
+  sender's ordinary retry succeeds. After two in a row it waits for about
+  256 µs of idle, or 128 low pulses, before trying again. The classifier
   can then observe the remote CAN frames on W2 (DR 0034 section 7).
 - The cold-boot RTL bench checks both directions: CAN acknowledgements and
   replies, silence, a damaged frame, release before rejection (`0x80`), UART
