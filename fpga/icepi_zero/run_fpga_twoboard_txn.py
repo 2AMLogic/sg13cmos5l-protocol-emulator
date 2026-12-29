@@ -917,6 +917,14 @@ def run_twoboard_swd_lanelink_sim(
     return results
 
 
+def _xfer(ser: Any, cmd: bytes, n: int) -> bytes:
+    ser.write(cmd)
+    rsp = ser.read(n)
+    if len(rsp) != n or rsp[0] != 0x5A or rsp[1] != (cmd[1] | 0x80):
+        raise RuntimeError(f"host_bridge cmd {cmd[:4].hex()} failed: {rsp.hex()}")
+    return rsp
+
+
 def _release_lane_link(ports: Sequence[str], baud: int) -> None:
     """Hold each board in reset with the lane link off; the next bench may drive the header wires directly."""
     C = runner.HostBridgeCodec
@@ -940,13 +948,6 @@ def run_twoboard_swd_lanelink_hardware(
     target_hex = REPO_ROOT / "firmware" / "build" / "swd_target.hex"
     target_words = runner.parse_hex_words(target_hex)
     target_crc = runner.compute_pm_crc(target_words)
-
-    def _xfer(ser: Any, cmd: bytes, n: int) -> bytes:
-        ser.write(cmd)
-        rsp = ser.read(n)
-        if len(rsp) != n or rsp[0] != 0x5A or rsp[1] != (cmd[1] | 0x80):
-            raise RuntimeError(f"host_bridge cmd {cmd[:4].hex()} failed: {rsp.hex()}")
-        return rsp
 
     with runner.open_serial_port(port=port_b, baud=baud, timeout=5.0) as ser_b:
         ser_b.reset_input_buffer()
@@ -1081,13 +1082,6 @@ def run_twoboard_i2c_lanelink_hardware(
     target_hex = REPO_ROOT / "firmware" / "build" / "i2c_target.hex"
     target_words = runner.parse_hex_words(target_hex)
     target_crc = runner.compute_pm_crc(target_words)
-
-    def _xfer(ser: Any, cmd: bytes, n: int) -> bytes:
-        ser.write(cmd)
-        rsp = ser.read(n)
-        if len(rsp) != n or rsp[0] != 0x5A or rsp[1] != (cmd[1] | 0x80):
-            raise RuntimeError(f"host_bridge cmd {cmd[:4].hex()} failed: {rsp.hex()}")
-        return rsp
 
     with runner.open_serial_port(port=port_b, baud=baud, timeout=5.0) as ser_b:
         ser_b.reset_input_buffer()

@@ -13,7 +13,7 @@ A second example comes from the [FPGA trace audit](../../verification/records/fp
 Counting JTAG clock edges let a corrupted bit pass. The revised checker
 also reads the shifted bits and checks the timing. The team reran it on
 the same archived traces and rejected all 92 damaged or mismatched cases
-across the protocol suite. A [separate two-board decoder](../../verification/records/fpga-twoboard-host-txn/records/20261228-172516-cc21d40.md)
+across the protocol suite. A [separate two-board decoder](../../verification/records/fpga-twoboard-host-txn/records/20261229-003818-10fbb5c.md)
 reconstructed transactions from the pins and rejected all 37 damaged
 examples. Both endpoints used our firmware. These results leave third-party
 interoperability open.

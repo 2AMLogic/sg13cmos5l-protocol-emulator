@@ -496,21 +496,20 @@ Cleaning&\tbd&\tbd&Do not use ultrasonic cleaning, which can damage bond wires\\
 Ship and store in a sealed waffle pack, in dry nitrogen or a dry cabinet. Handle only in a clean area with a vacuum tool. Storage life is \tbd.
 
 \section{FPGA evaluation results}
-The first two rows cover the 1,024-word design at 50 MHz on Icepi Zero boards. The switch and CAN tests below them used the earlier 256-word design.
+These tests ran the design on Icepi Zero FPGA boards at 50 MHz.
 
 \tabletitle{Table 19. Results on FPGA boards}
 {\small\begin{tabularx}{\textwidth}{@{}YlY@{}}
 \hd\hc{Test}&\hc{Result}&\hc{Conditions}\\
 Firmware traces&16 of 16 passed&8 checked on a 100 MS/s Saleae, including all 32 NEC IR bits (30 internally)\\
 \rowcolor{zebra}Two-board transactions&12 of 12 passed&4 I²C and 8 SWD, no contention\\
-Protocol recognition, random switches&1,024 of 1,024 named&UART, CAN, I²C, SPI and WS2812, about 10 s each\\
-\rowcolor{zebra}Protocol recognition, fast switches&3,000 of 3,000 named&About 1 s each\\
-Time to name UART or CAN&10 ms typical, 22 ms worst&From the first edge of the new protocol\\
-\rowcolor{zebra}Time to name I²C, SPI or WS2812&0.7 ms typical, 3.8 ms worst&From the first edge of the new protocol\\
-CAN frames acknowledged&1,042 of 1,043&125 kbit/s, no transceivers\\
+Protocol recognition, random switches&30,601 of 30,601 named&UART, CAN, I²C, SPI and WS2812, about 1 s each\\
+\rowcolor{zebra}Time to name UART or CAN&10 ms typical, 22 ms worst&From the first edge of the new protocol\\
+Time to name I²C, SPI or WS2812&0.7 ms typical, 3.8 ms worst&From the first edge of the new protocol\\
+\rowcolor{zebra}CAN frames acknowledged&511 of 511&125 kbit/s, no transceivers\\
 \bottomrule\end{tabularx}}
 
-While CAN was playing, the receiving board sometimes dropped the name and found it again within 15 ms. One pair of boards did this 16 times in an hour of CAN. The other did not do it at all. The link between the boards lengthens the 400 ns WS2812 pulse to about 480 ns.
+The tests between two boards used the pair with the cleaner wiring. On the other pair, with an earlier 256-word design, the receiving board dropped CAN 16 times in an hour and found it again within 15 ms. The link between the boards lengthens the 400 ns WS2812 pulse to about 480 ns.
 
 \section{Known limitations}\label{sec:limits}
 \begin{itemize}

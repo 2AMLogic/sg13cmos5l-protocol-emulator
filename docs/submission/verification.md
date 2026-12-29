@@ -20,7 +20,7 @@ Both boards ran our design over a three-wire link. The SWD clock was
 | Evidence | What was checked |
 |---|---|
 | [SWD target in RTL](../../verification/records/firmware-swd-target/records/20261228-164610-5ab103e.md) | Five tests passed on a 1,009-word image, linked across four pages and loaded through the serial pins. |
-| [Two Icepi Zero boards](../../verification/records/fpga-twoboard-host-txn/records/20261228-172516-cc21d40.md) | Four I²C and eight SWD cases passed, including clock stretching, WAIT and FAULT. A decoder reconstructed requests, replies and data from the pins. All 37 damaged traces failed as intended. |
+| [Two Icepi Zero boards](../../verification/records/fpga-twoboard-host-txn/records/20261229-003818-10fbb5c.md) | Four I²C and eight SWD cases passed, including clock stretching, WAIT and FAULT. A decoder reconstructed requests, replies and data from the pins. All 37 damaged traces failed as intended. |
 | [Single board and logic analyzer](../../verification/records/fpga-16-protocol-saleae/records/20261229-001600-776211c.md) | At 50 MHz all 16 internal traces passed their checks. Eight external Saleae captures passed at 100 MS/s. The NEC infrared capture filled the internal trace memory after 30 of 32 bits. The external analyzer captured all 32. Regrading includes 92 damaged or mismatched traces, all rejected. |
 | [Classifier at the RTL pins](../../verification/records/classifier-chip-exam/records/20261228-125000-02a0f10.md) | It named 95.23% of 3,000 signals from five protocols and assigned 15 wrong names across 4,200 inputs including noise. Median recognition time was 111 µs. This test asks the chip to identify traffic, a different task from generating the 16 protocols above. |
 
@@ -514,13 +514,13 @@ added four complementary verification layers:
 4. **Lattice ECP5 Hardware Twin ([`fpga/icepi_zero/README.md`](../../fpga/icepi_zero/README.md), `.github/workflows/fpga.yaml`)**:
    50 MHz `Yosys + nextpnr-ecp5 + ecppack` bitstream (`LFE5U-25F-6BG256C`) of
    the unmodified top RTL + USB-UART runner (`fpga/icepi_zero/run_icepi_zero.py`).
-   Run on physical boards on 2026-12-27 and 2026-12-28 (FPGA, not silicon):
+   Run on physical boards from 2026-12-27 to 2026-12-29 UTC (FPGA, not silicon):
 
    | Test | Result | Record |
    |---|---|---|
    | Board B follows Board A's random protocol switches, 1,024-word design | 30,601 of 30,601 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20261228-232500](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md) |
    | Same, earlier 256-word design | 20,000 of 20,000 named | same record |
-   | CAN 2.0A frames between two boards | 1,042 of 1,043 acknowledged | [fpga-can-handshake 20261228-051900](../../verification/records/fpga-can-handshake/records/20261228-051900-a891540.md) |
+   | CAN 2.0A frames between two boards | 511 of 511 acknowledged (earlier 256-word design: 1,042 of 1,043 over two board pairs) | [fpga-can-handshake 20261229-003712](../../verification/records/fpga-can-handshake/records/20261229-003712-10fbb5c.md) |
    | Example protocol library at 50 MHz | all 150 cases pass on each of two boards | [fpga-program-library 20261229-001700](../../verification/records/fpga-program-library/records/20261229-001700-776211c.md) |
    | One board tracks held-out signals, 1,040 segments, 256-word design | 0 wrong names on known protocols; 21 of 140 changes to UART missed | [fpga-protocol-tracking 20261228-234600](../../verification/records/fpga-protocol-tracking/records/20261228-234600-af2423f.md) |
 

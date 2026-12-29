@@ -43,7 +43,7 @@ from bundle import check as check_recognition  # noqa: E402
 
 FOLLOW = "20261228-232500-af2423f"
 EARLIER = "20261227-211016-b43805c"
-CAN = "20261228-051900-a891540"
+CAN = "20261229-003712-10fbb5c"
 TRACK = "20261227-053900-582146c"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 WORKBENCH = "https://github.com/2AMLogic/workbench-io"

@@ -26,6 +26,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import List
+from unittest import mock
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
@@ -44,7 +45,7 @@ COMMITTED_TRACE_DIR = (
     / "records"
     / "fpga-twoboard-host-txn"
     / "artifacts"
-    / "20261228-233000-af2423f"
+    / "20261229-003818-10fbb5c"
     / "traces"
 )
 
@@ -252,6 +253,33 @@ class RunFpgaTwoboardTxnUnitTest(unittest.TestCase):
             base_docs["swd_read_addr04_0ddb00da.json"]["rle"],
             "cross-capture read swap",
         )
+
+
+class ReleaseLaneLinkTest(unittest.TestCase):
+    def test_both_boards_end_in_reset_with_the_lane_link_off(self) -> None:
+        sent: dict = {}
+
+        class Port:
+            def __init__(self, port: str, **_: object) -> None:
+                self.log = sent.setdefault(port, [])
+
+            def __enter__(self) -> "Port":
+                return self
+
+            def __exit__(self, *_: object) -> None:
+                return None
+
+            def write(self, cmd: bytes) -> None:
+                self.log.append(bytes(cmd))
+
+            def read(self, n: int) -> bytes:
+                return bytes([0x5A, self.log[-1][1] | 0x80, self.log[-1][2]])[:n]
+
+        with mock.patch.object(runner, "open_serial_port", Port):
+            tw_txn._release_lane_link(("b", "a"), 115200)
+        C = runner.HostBridgeCodec
+        want = [C.encode_soft_reset(True), bytes([0xA5, tw_txn.CMD_SET_LINK, 0]), C.encode_set_bench(0)]
+        self.assertEqual(sent, {"b": want, "a": want})
 
 
 if __name__ == "__main__":
