@@ -65,20 +65,21 @@ record of that experiment -- stale or not, one leaf or a fork of several,
 whose claims, results or input sets need not agree, since the experiment
 itself is re-run rather than copied -- from one real render:
 `scripts/signoff-report.sh --out FILE` runs once with `KLT_BIN` = the
-`--klt` executable (one path: the runner takes a single binary), and the
-new record commits that report and the grader's `klt version --format json`
+`--klt` executable (defaults to inherited `KLT_BIN`, then `klt`; one
+path: the runner takes a single binary), and the new record commits that report and the grader's `klt version --format json`
 as its own `artifacts/<new-id>/signoff-report.json` and `klt-version.json`.
 Every prose field is written from the run -- the verdict with each item's
 status and reason read from the report, the grader identity, the HEAD
 revision, the command -- so the record needs no manual edits and passes
 `check_records.py` as minted; a report with unmet items is a valid render
 (the runner exits 0 on them). The input set is the union of what the live
-leaves hashed, re-hashed from the tree. Nothing is written unless the
-grader identifies itself, the runner exits 0 and every input is in the
-tree; a failure after the artifact directory exists removes it, so no
-partial record is left behind. Refused on a dirty tracked tree (commit
-first: the record's `git_revision` must be the tree that was graded) and
-when an untracked draft already supersedes a live leaf.
+leaves hashed, re-hashed from an isolated checkout of the pinned HEAD
+commit. Nothing is written unless the grader identifies itself, the runner
+exits 0, every input is tracked and resolves inside that snapshot, and the
+original checkout is still clean at the pinned revision. A worktree-local
+lock covers draft discovery through publication; a pending draft or
+concurrent mint is refused. A failed publication removes its partial
+outputs.
 
 Heavy experiments (`ARTIFACT_STORE_EXPERIMENTS`, plus any `--artifact-store
 EXPERIMENT`) do not commit their raw outputs (#344): the envelope and XML are
@@ -95,6 +96,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import hashlib
 import json
 import os
@@ -105,6 +107,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
 
@@ -145,24 +148,31 @@ REQUEST_RE = re.compile(r"^verification/request-[A-Za-z0-9._-]+\.json$")
 _PATHSPEC_SYNTAX_RE = re.compile(r"^:|[*?[\\]")
 
 
-def live_records(experiment: str | None = None) -> list[tuple[Path, dict]]:
+def live_records(experiment: str | None = None, *,
+                 source_root: Path | None = None) -> list[tuple[Path, dict]]:
     """Every tracked, well-laid-out, parseable record that no valid record in
-    its own experiment supersedes, optionally limited to that experiment."""
+    its own experiment supersedes, optionally limited to that experiment.
+    Read a pinned snapshot when supplied, keeping paths relative to the
+    original repository for the linter's layout and supersession helpers.
+    """
+    root = source_root or REPO_ROOT
     if experiment is None:
-        paths = cr._tracked_record_files()
+        spec = "verification/records/**/records/*.md"
     elif cr.EXPERIMENT_RE.fullmatch(experiment):
-        names = run_git("ls-files", "-z", "--", f"verification/records/{experiment}/records/*.md")
-        paths = [REPO_ROOT / name for name in names.split("\0") if name]
+        spec = f"verification/records/{experiment}/records/*.md"
     else:
         return []
+    names = run_git("-C", str(root), "ls-files", "-z", "--", spec)
+    paths = [REPO_ROOT / name for name in names.split("\0") if name]
     metas: dict[Path, dict] = {}
     ids: dict[str, set] = {}
     for path in paths:
-        if not path.is_file() or cr.layout_error(path) or cr.symlink_error(path):
+        source = root / path.relative_to(REPO_ROOT)
+        if not source.is_file() or cr.layout_error(path) or cr.symlink_error(path, root):
             continue
         ids.setdefault(cr.experiment_key(path), set()).add(path.stem)
         try:
-            metas[path] = cr._extract_meta_block(path.read_text(encoding="utf-8"), path)
+            metas[path] = cr._extract_meta_block(source.read_text(encoding="utf-8"), path)
         except cr.LintError:
             continue
     superseded = set()
@@ -865,32 +875,33 @@ def collapse(experiment: str) -> int:
     return 0
 
 
-def grader_identity(klt: list[str]) -> tuple[str, dict]:
+def grader_identity(klt: str, root: Path) -> tuple[str, dict]:
     """`<klt> version --format json` as `(raw stdout, parsed document)`. The
     stdout is committed verbatim as `klt-version.json`; the document feeds
     the record's prose. Raises when the grader does not identify itself."""
-    command = " ".join([*klt, "version", "--format", "json"])
-    proc = subprocess.run([*klt, "version", "--format", "json"],
-                          cwd=REPO_ROOT, capture_output=True, text=True)
+    command = f"{klt} version --format json"
+    proc = subprocess.run([klt, "version", "--format", "json"],
+                          cwd=root, capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"`{command}` exited {proc.returncode}: {proc.stderr.strip()[-400:]}")
     try:
         doc = json.loads(proc.stdout)
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"`{command}` printed no JSON: {exc}") from exc
-    if not isinstance(doc, dict) or not isinstance(doc.get("version"), str):
+    if (not isinstance(doc, dict) or not isinstance(doc.get("version"), str)
+            or not doc["version"].strip()):
         raise RuntimeError(f"`{command}` printed no version")
     return proc.stdout, doc
 
 
-def render_report(klt: str, out: Path) -> subprocess.CompletedProcess:
+def render_report(klt: str, out: Path, root: Path) -> subprocess.CompletedProcess:
     """The one real run: `scripts/signoff-report.sh --out out` with `KLT_BIN`
     = `klt`, from the repo root (the runner owns the working directory).
     Under the runner's exit contract 0 means a report was rendered, with
     every item met or with some unmet; anything else is a real failure."""
     env = dict(os.environ, KLT_BIN=klt)
     return subprocess.run(["bash", SIGNOFF_RUNNER, "--out", str(out)],
-                          cwd=REPO_ROOT, capture_output=True, text=True, env=env)
+                          cwd=root, capture_output=True, text=True, env=env)
 
 
 def report_result(report: dict, digest: str) -> str:
@@ -898,6 +909,8 @@ def report_result(report: dict, digest: str) -> str:
     counts, then every T1 item by id so an unmet one is named with its
     reason rather than counted away. `ValueError` when the report is not
     the shape klt renders, so no record is minted on a guess."""
+    if not isinstance(report, dict):
+        raise ValueError("report is not a JSON object")
     items = report.get("items")
     if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
         raise ValueError("report carries no `items` list")
@@ -976,93 +989,161 @@ def render_baseline_record(new_id: str, supersedes: list[str], revision: str,
             f"# T1 signoff baseline refreshed on `{revision[:12]}`\n\n" + bullets + "\n")
 
 
-def refresh_baseline(klt: str) -> int:
-    """`--refresh-baseline`: one real render, one record superseding every
-    live `signoff-baseline` leaf (#1081). See the module docstring."""
-    command = shlex.split(klt)
-    if len(command) != 1:
-        print("ERROR: --refresh-baseline needs --klt to name ONE executable, the path "
-              "the runner's KLT_BIN takes; a multi-word command cannot be one. Install "
-              "the grader in a throwaway environment and pass its bin/klt.")
-        return 1
-    if run_git("status", "--porcelain", "--untracked-files=no"):
-        print("ERROR: tracked files are modified; commit or stash them first -- the "
-              "record's git_revision must be the tree that was graded. Nothing run, "
-              "nothing minted")
-        return 1
-    leaves = live_records(BASELINE_EXPERIMENT)
-    if not leaves:
-        print(f"ERROR: no live {BASELINE_EXPERIMENT} record; nothing to refresh")
-        return 1
-    leaf_ids = sorted(path.stem for path, _ in leaves)
+@contextmanager
+def baseline_mint_lock():
+    """One publisher per worktree, including a legacy --collapse draft.
+    Keep the lock file in the per-worktree Git directory: unlinking a lock
+    file while another process holds it could create two distinct locks.
+    """
+    lock_path = Path(run_git("rev-parse", "--path-format=absolute",
+                             "--git-path", "remint-baseline.lock"))
+    with lock_path.open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("another baseline mint is in progress in this worktree") from exc
+        yield lock_path.parent
+
+
+def require_clean_revision(revision: str, root: Path = REPO_ROOT) -> None:
+    if (run_git("-C", str(root), "rev-parse", "HEAD") != revision
+            or run_git("-C", str(root), "status", "--porcelain", "--untracked-files=no")):
+        raise RuntimeError("checkout changed or tracked files are modified; commit or stash "
+                           "them first and retry on the revision to be graded")
+
+
+def require_no_baseline_draft(leaf_ids: list[str]) -> None:
     drafts = pending_collapse_drafts(BASELINE_EXPERIMENT, set(leaf_ids))
     if drafts:
-        print(f"ERROR: a refresh draft is already pending: "
-              f"{', '.join(str(d.relative_to(REPO_ROOT)) for d in drafts)}; commit "
-              f"it (edits are preserved) or delete it to start over -- not minting "
-              f"a second one")
-        return 1
-    # Newest leaf first, so a path both leaves hash keeps the newest spelling's
-    # position; every path any live leaf hashed is re-hashed from this tree.
-    paths = list(dict.fromkeys(
-        item["path"] for path, meta in sorted(leaves, reverse=True)
-        for item in (meta.get("provenance") or {}).get("inputs") or []
-        if isinstance(item, dict) and isinstance(item.get("path"), str)))
-    missing = [rel for rel in paths if not (REPO_ROOT / rel).is_file()]
-    if not paths or missing:
-        print(f"ERROR: the live leaves hash no usable input" if not paths else
-              f"ERROR: input(s) a live leaf hashes are missing from this tree: "
-              f"{', '.join(missing)}; resolve the merge first -- nothing run, nothing minted")
-        return 1
+        raise RuntimeError("a refresh draft is already pending: "
+                           + ", ".join(str(d.relative_to(REPO_ROOT)) for d in drafts)
+                           + "; commit it (edits are preserved) or delete it to start over")
+
+
+def refresh_baseline(klt: str | None) -> int:
+    """Grade and hash a pinned committed snapshot, then publish one successor
+    to every live baseline leaf while holding the worktree-local lock."""
     try:
-        raw_version, version = grader_identity(command)
-    except (RuntimeError, OSError) as exc:
-        print(f"ERROR: {exc}; nothing minted")
+        if klt is None:
+            command = [os.environ.get("KLT_BIN") or "klt"]
+        elif (REPO_ROOT / klt).is_file():
+            command = [klt]
+        else:
+            command = shlex.split(klt)
+        if len(command) != 1:
+            raise RuntimeError("--refresh-baseline needs --klt to name ONE executable, the "
+                               "path the runner's KLT_BIN takes; install the grader in a "
+                               "throwaway environment and pass its bin/klt")
+        # Resolve a relative executable before changing the runner's cwd.
+        executable = command[0]
+        if "/" in executable:
+            executable = str(REPO_ROOT / executable)
+        resolved = shutil.which(executable)
+        if resolved is None:
+            raise RuntimeError(f"`{executable} version --format json`: executable not found")
+        executable = str(Path(resolved).absolute())
+        with baseline_mint_lock() as git_dir:
+            revision = run_git("rev-parse", "HEAD")
+            require_clean_revision(revision)
+            # Clone only the metadata and share objects. The checkout is
+            # independent of the caller's index, tracked and untracked files,
+            # and any branch movement while the grader runs. Use the repo's
+            # filesystem for this potentially large snapshot.
+            with tempfile.TemporaryDirectory(prefix="remint-baseline-", dir=git_dir) as tmp:
+                snapshot = Path(tmp) / "tree"
+                run_git("clone", "--quiet", "--shared", "--no-checkout",
+                        str(REPO_ROOT), str(snapshot))
+                run_git("-C", str(snapshot), "checkout", "--quiet", "--detach", revision)
+                return refresh_snapshot(executable, revision, snapshot, Path(tmp))
+    except (RuntimeError, OSError, ValueError, subprocess.CalledProcessError) as exc:
+        detail = exc.stderr.strip() if isinstance(exc, subprocess.CalledProcessError) else str(exc)
+        print(f"ERROR: {detail}; nothing minted")
         return 1
-    with tempfile.TemporaryDirectory(prefix="remint-baseline-") as tmp:
-        report_file = Path(tmp) / BASELINE_ARTIFACTS[0]
-        proc = render_report(command[0], report_file)
-        if proc.returncode != 0 or not report_file.is_file():
-            tail = (proc.stderr or proc.stdout).strip()[-600:]
-            print(f"ERROR: `{SIGNOFF_RUNNER} --out FILE` exited {proc.returncode} "
-                  f"with no report; nothing minted: {tail}")
-            return 1
-        report_bytes = report_file.read_bytes()
-    digest = hashlib.sha256(report_bytes).hexdigest()
-    try:
-        result = report_result(json.loads(report_bytes), digest)
-    except (ValueError, json.JSONDecodeError) as exc:
-        print(f"ERROR: the rendered report cannot be recorded: {exc}; nothing minted")
-        return 1
-    revision, short_rev, now = _mint_context()
+
+
+def refresh_snapshot(klt: str, revision: str, snapshot: Path, scratch: Path) -> int:
+    leaves = live_records(BASELINE_EXPERIMENT, source_root=snapshot)
+    if not leaves:
+        raise RuntimeError(f"no live {BASELINE_EXPERIMENT} record to refresh")
+    leaf_ids = sorted(path.stem for path, _ in leaves)
+    require_no_baseline_draft(leaf_ids)
+
+    # Newest leaf first, preserving the input union and its ordering. Validate
+    # each entry using the linter's own rules before hashing the snapshot bytes.
+    ctx = cr.InputContext(snapshot)
+    current = cr.InputContext()
+    hashes = {}
+    stale_by_id = {}
+    for path, meta in sorted(leaves, reverse=True):
+        items = (meta.get("provenance") or {}).get("inputs")
+        if not isinstance(items, list) or not items:
+            raise RuntimeError(f"{path}: the live leaf hashes no usable input")
+        stale = []
+        for item in items:
+            error = cr.input_error(path, item)
+            if error:
+                raise RuntimeError(error)
+            rel = item["path"]
+            if rel not in hashes:
+                for input_ctx in (current, ctx):
+                    error = cr.live_input_error(path, rel, input_ctx)
+                    if error:
+                        raise RuntimeError(error)
+                hashes[rel] = ctx.sha256(rel)
+                if current.sha256(rel) != hashes[rel]:
+                    raise RuntimeError(f"input `{rel}` differs from the pinned revision")
+            if (rel not in cr.FRESHNESS_EXEMPT_INPUT_PATHS
+                    and hashes[rel] != item["content_hash"]):
+                stale.append(rel)
+        stale_by_id[path.stem] = sorted(set(stale))
+
+    raw_version, version = grader_identity(klt, snapshot)
+    report_file = scratch / BASELINE_ARTIFACTS[0]
+    proc = render_report(klt, report_file, snapshot)
+    if proc.returncode != 0 or not report_file.is_file():
+        tail = (proc.stderr or proc.stdout).strip()[-600:]
+        raise RuntimeError(f"`{SIGNOFF_RUNNER} --out FILE` exited {proc.returncode} "
+                           f"with no report: {tail}")
+    report_bytes = report_file.read_bytes()
+    result = report_result(json.loads(report_bytes), hashlib.sha256(report_bytes).hexdigest())
+
+    # Refuse a render if either the grading checkout or the caller's checkout
+    # changed. Also recheck draft presence before publishing any output.
+    require_clean_revision(revision, snapshot)
+    require_clean_revision(revision)
+    require_no_baseline_draft(leaf_ids)
+    current = cr.InputContext()
+    for rel, digest in hashes.items():
+        error = cr.live_input_error(leaves[0][0], rel, current)
+        if error:
+            raise RuntimeError(error)
+        if current.sha256(rel) != digest:
+            raise RuntimeError(f"input `{rel}` changed during the render")
+
+    short_rev = run_git("rev-parse", "--short=7", revision)
+    now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
     exp_dir = REPO_ROOT / "verification" / "records" / BASELINE_EXPERIMENT
-    new_id, _ = allocate_id(leaf_ids[-1], exp_dir, now, short_rev, set())
+    new_id, when = allocate_id(leaf_ids[-1], exp_dir, now, short_rev, set())
     art_dir = exp_dir / "artifacts" / new_id
-    stale_by_id = {e["record_id"]: [rel for rel, _, _ in e["stale"]]
-                   for e in stale_report(leaves)}
-    try:
-        inputs = [{"path": rel, "content_hash": sha256_of(REPO_ROOT / rel)}
-                  for rel in paths]
-    except OSError as exc:
-        print(f"ERROR: an input a live leaf hashes cannot be read: {exc}; nothing minted")
-        return 1
-    text = render_baseline_record(new_id, leaf_ids, revision, inputs, version,
-                                  result, stale_by_id, now)
     new_rec = exp_dir / "records" / f"{new_id}.md"
-    try:
-        art_dir.mkdir(parents=True)  # refuses an existing directory
-    except OSError as exc:
-        print(f"ERROR: {exc}; nothing minted")
-        return 1
+    inputs = [{"path": rel, "content_hash": digest} for rel, digest in hashes.items()]
+    text = render_baseline_record(new_id, leaf_ids, revision, inputs, version,
+                                  result, stale_by_id, when)
+
+    art_dir.mkdir(parents=True)  # refuses an existing directory
+    created_record = False
     try:
         (art_dir / BASELINE_ARTIFACTS[0]).write_bytes(report_bytes)
         (art_dir / BASELINE_ARTIFACTS[1]).write_text(raw_version, encoding="utf-8")
-        new_rec.write_text(text, encoding="utf-8")
-    except (OSError, ValueError) as exc:
+        with new_rec.open("x", encoding="utf-8") as record:
+            created_record = True
+            record.write(text)
+        require_clean_revision(revision)
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError):
         shutil.rmtree(art_dir, ignore_errors=True)
-        new_rec.unlink(missing_ok=True)
-        print(f"ERROR: {exc}; the partial mint was removed, nothing left behind")
-        return 1
+        if created_record:
+            new_rec.unlink(missing_ok=True)
+        raise
     print(f"MINTED: {new_rec.relative_to(REPO_ROOT)} (supersedes {len(leaf_ids)} live "
           f"record{'s' if len(leaf_ids) != 1 else ''}: {', '.join(leaf_ids)}); "
           f"artifacts in {art_dir.relative_to(REPO_ROOT)}; review before commit")
@@ -1072,35 +1153,37 @@ def refresh_baseline(klt: str) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--rerun", action="store_true",
+    modes = ap.add_mutually_exclusive_group()
+    modes.add_argument("--rerun", action="store_true",
                     help="re-run the stale records' requests and mint superseding records")
-    ap.add_argument("--collapse", metavar="EXPERIMENT",
+    modes.add_argument("--collapse", metavar="EXPERIMENT",
                     help="mint ONE record superseding every stale live leaf of "
                          "EXPERIMENT (interchangeable-leaf experiments only; "
                          "bookkeeping -- nothing is re-run; mutually exclusive "
                          "with --rerun)")
-    ap.add_argument("--refresh-baseline", action="store_true",
+    modes.add_argument("--refresh-baseline", action="store_true",
                     help="mint ONE signoff-baseline record superseding every live "
                          "leaf, stale or not, from one real scripts/signoff-report.sh "
                          "render (mutually exclusive with --rerun, --collapse and --only)")
     ap.add_argument("--only", metavar="EXPERIMENT",
                     help="restrict to one experiment (path relative to verification/records/)")
-    ap.add_argument("--klt", default="klt", help="klt command (default: klt)")
+    ap.add_argument("--klt", help="klt command (default: klt; refresh honors KLT_BIN)")
     ap.add_argument("--artifact-store", action="append", default=[], metavar="EXPERIMENT",
                     help="also keep this experiment's raw outputs in the artifact store "
                          "(repeatable; the heavy experiments always do)")
     args = ap.parse_args(argv)
 
     if args.collapse is not None:
-        if args.rerun:
-            ap.error("--collapse and --rerun are mutually exclusive")
         if args.only and args.only != args.collapse:
             ap.error("--only conflicts with --collapse EXPERIMENT")
-        return collapse(args.collapse)
+        try:
+            with baseline_mint_lock():
+                return collapse(args.collapse)
+        except (RuntimeError, OSError) as exc:
+            print(f"ERROR: {exc}; nothing minted")
+            return 1
 
     if args.refresh_baseline:
-        if args.rerun:
-            ap.error("--refresh-baseline and --rerun are mutually exclusive")
         if args.only:
             ap.error("--only conflicts with --refresh-baseline")
         return refresh_baseline(args.klt)
@@ -1114,7 +1197,7 @@ def main(argv: list[str] | None = None) -> int:
     if not todo:
         return 1 if report else 0
     revision, short_rev, now = _mint_context()
-    klt = shlex.split(args.klt)
+    klt = shlex.split(args.klt or "klt")
     stored_exps = ARTIFACT_STORE_EXPERIMENTS | set(args.artifact_store)
     if any(e["experiment"] in stored_exps for e in todo):
         import artifact_store

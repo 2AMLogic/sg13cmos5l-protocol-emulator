@@ -10,9 +10,10 @@ tracked files only (`git ls-files`), so untracked scratch runs are never
 linted. Outside a git work tree -- a plain extract of a tree, which is what
 `loom-daemon merge-pr tree-checks` runs its checks in (`git archive` of the
 trial merge, no `.git`) -- every file on disk is by construction a tracked
-file of that tree, so the inventory is a directory walk that does not follow
-symlinks; the append-only check, which needs a base to diff against, prints
-its usual SKIP (#1081).
+entry of that tree. Reconstruct a temporary Git index from the archive
+entries (including the empty directories Git emits for gitlinks) and use
+the same Git pathspecs and mode checks as in a checkout. The append-only
+check, which needs a base to diff against, prints its usual SKIP (#1081).
 
 Checks, per record `verification/records/<experiment>/records/<record-id>.md`:
 
@@ -115,6 +116,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from contextlib import contextmanager
 import json
 import os
 import posixpath
@@ -122,7 +124,13 @@ import re
 import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+# A script running in a pristine archive must not generate inventory entries
+# of its own by importing its sibling.
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
 
 from _repo_utils import REPO_ROOT, run_git, sha256_of
 
@@ -326,55 +334,67 @@ def _is_git_work_tree() -> bool:
 IN_GIT_WORK_TREE = _is_git_work_tree()
 
 
-def _walk_entries(prefix: str | None = None) -> list[tuple[str, str]]:
-    """`(mode, repo-relative POSIX path)` for every file under
-    `REPO_ROOT/prefix` (the whole tree when `prefix` is None), as
-    `git ls-files -s` would list them had it an index: `120000` for a
-    symlink, `100755` for an executable regular file, `100644` for any
-    other regular file. Symlinks are entries, never followed. This is the
-    inventory of a tree that is not a git work tree -- a `git archive`
-    extract holds tracked files and nothing else (#1081) -- so a `.git`
-    entry, if a broken one is lying around, is skipped like git would."""
-    root = REPO_ROOT if prefix is None else REPO_ROOT / prefix
-    entries: list[tuple[str, str]] = []
-    if not root.is_dir():
-        return entries
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+def _archive_index_entries() -> bytes:
+    """Build index-info entries from a lossless Git archive extract.
+
+    Git archives regular files with their executable bit, symlinks as links,
+    and gitlinks as empty directories. Git has no tracked empty directories,
+    so represent an empty directory conservatively as mode 160000. Object
+    IDs are immaterial to ls-files; the placeholder is never dereferenced.
+    """
+    entries = []
+    for dirpath, dirnames, filenames in os.walk(REPO_ROOT, followlinks=False):
         here = Path(dirpath)
-        if here == REPO_ROOT:
-            dirnames[:] = [d for d in dirnames if d != ".git"]
-            filenames = [f for f in filenames if f != ".git"]
-        # A symlink to a directory sits in `dirnames` and is not walked
-        # (followlinks is off); it is still an entry, as it is for git.
-        names = [*filenames, *(d for d in dirnames if (here / d).is_symlink())]
-        for name in names:
-            rel = (here / name).relative_to(REPO_ROOT).as_posix()
-            mode = (here / name).lstat().st_mode
+        if here != REPO_ROOT and not dirnames and not filenames:
+            entries.append(("160000", here))
+        for name in [*filenames, *(d for d in dirnames if (here / d).is_symlink())]:
+            path = here / name
+            mode = path.lstat().st_mode
             if stat.S_ISLNK(mode):
-                entries.append(("120000", rel))
+                entries.append(("120000", path))
             elif stat.S_ISREG(mode):
-                entries.append(("100755" if mode & 0o111 else "100644", rel))
+                entries.append(("100755" if mode & stat.S_IXUSR else "100644", path))
             else:
-                entries.append((format(mode & 0o170000, "o"), rel))
-    return sorted(entries, key=lambda e: e[1])
+                raise LintError(f"{path}: unsupported entry in trial tree")
+    return b"".join(
+        f"{mode} {'1' * 40}\t".encode() + os.fsencode(path.relative_to(REPO_ROOT)) + b"\0"
+        for mode, path in entries
+    )
 
 
-def _is_record_path(name: str) -> bool:
-    """Whether `name` matches the record pathspec `verification/records/**/
-    records/*.md`: under `verification/records/`, directly inside a
-    `records` directory, with a `.md` leaf."""
-    parts = name.split("/")
-    return len(parts) >= 4 and parts[1] == "records" and parts[-2] == "records" \
-        and parts[-1].endswith(".md")
+@contextmanager
+def archive_git_index():
+    """Make Git's own inventory/pathspec queries available in a trial extract.
+
+    The daemon provides archive entries, not the original tree object or an
+    index. The temporary repository contains just an index; no file is
+    added to the trial tree or read into Git's object store.
+    """
+    entries = _archive_index_entries()
+    with tempfile.TemporaryDirectory(prefix="record-linter-index-") as tmp:
+        subprocess.run(["git", "init", "--bare", "--quiet", "--template=",
+                        "--object-format=sha1", tmp], check=True, capture_output=True)
+        git_env = {"GIT_DIR": tmp, "GIT_WORK_TREE": str(REPO_ROOT),
+                   "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+        subprocess.run(["git", "update-index", "-z", "--index-info"],
+                       cwd=REPO_ROOT, env=dict(os.environ, **git_env),
+                       input=entries, check=True, capture_output=True)
+        previous = {key: os.environ.get(key) for key in git_env}
+        os.environ.update(git_env)
+        try:
+            yield
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
 
 
 def _tracked_record_files() -> list[Path]:
     # `-z`: without it git octal-quotes non-ASCII paths (core.quotePath), and
     # a look-alike directory name would crash the linter instead of being
     # linted (#183 review).
-    if not IN_GIT_WORK_TREE:
-        return sorted(REPO_ROOT / name for _, name in _walk_entries("verification/records")
-                      if _is_record_path(name))
     out = run_git("ls-files", "-z", "--", "verification/records/**/records/*.md")
     return sorted(REPO_ROOT / name for name in out.split("\0") if name)
 
@@ -383,10 +403,7 @@ def _tracked_records_entries() -> list[tuple[str, str]]:
     """One `git ls-files -s -z` scan of everything tracked under
     `verification/records/`, as `(mode, path)` pairs. Shared by the
     symlink/mode check and the artifact-link inventory (#545) so the full
-    corpus costs one git process, not one per record or link. Outside a git
-    work tree the same pairs come from a walk (#1081)."""
-    if not IN_GIT_WORK_TREE:
-        return _walk_entries("verification/records")
+    corpus costs one git process, not one per record or link."""
     out = run_git("ls-files", "-s", "-z", "--", "verification/records/")
     entries = []
     for entry in out.split("\0"):
@@ -422,29 +439,30 @@ def tracked_symlink_errors(entries: list[tuple[str, str]] | None = None) -> list
     return errors
 
 
-def symlink_error(path: Path) -> str | None:
+def symlink_error(path: Path, source_root: Path | None = None) -> str | None:
     """Reject a record that is, or is reached through, a symlink on disk
     anywhere below `RECORDS_ROOT` (file or directory)."""
     try:
         rel = path.relative_to(RECORDS_ROOT)
     except ValueError:
         return None
-    current = RECORDS_ROOT
+    root = source_root or REPO_ROOT
+    current = root / RECORDS_ROOT.relative_to(REPO_ROOT)
     for part in rel.parts:
         current = current / part
         if current.is_symlink():
             return (
-                f"{path}: `{current.relative_to(REPO_ROOT)}` is a symlink; "
+                f"{path}: `{current.relative_to(root)}` is a symlink; "
                 f"records must not be, or sit under, a symlink"
             )
     return None
 
 
-def _is_tracked(rel_path: str) -> bool:
+def _is_tracked(rel_path: str, repo_root: Path | None = None) -> bool:
     # A pathspec can match arbitrary filename bytes. Only a nonempty match matters.
     result = subprocess.run(
         ["git", "ls-files", "-z", "--error-unmatch", "--", rel_path],
-        cwd=REPO_ROOT, capture_output=True,
+        cwd=repo_root or REPO_ROOT, capture_output=True,
     )
     return result.returncode == 0 and bool(result.stdout)
 
@@ -552,27 +570,22 @@ _ORDINARY_PATH_RE = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
 class InputContext:
     """Per-run caches for provenance-input checks: one repo-wide tracked-file
     inventory, a per-spelling cache of Git's pathspec answer, the resolved repo
-    root, and a content-hash cache (#723). Outside a git work tree the
-    inventory is the tree's files (#1081) and an exact spelling is the only
-    way to be in it: with no index there is no pathspec syntax to honor."""
+    root, and a content-hash cache (#723). A refresh may supply its pinned
+    snapshot as the repo root."""
 
-    def __init__(self) -> None:
-        if IN_GIT_WORK_TREE:
-            # Git emits filesystem bytes. Text mode would translate CR and reject
-            # undecodable bytes even in filenames unrelated to any record.
-            out = subprocess.run(
-                ["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, check=True
-            ).stdout
-            self.inventory = frozenset(os.fsdecode(name) for name in out.split(b"\0") if name)
-        else:
-            self.inventory = frozenset(name for _, name in _walk_entries())
+    def __init__(self, repo_root: Path | None = None) -> None:
+        self.repo_root = repo_root or REPO_ROOT
+        # Git emits filesystem bytes. Text mode would translate CR and reject
+        # undecodable bytes even in filenames unrelated to any record.
+        out = subprocess.run(
+            ["git", "ls-files", "-z"], cwd=self.repo_root, capture_output=True, check=True
+        ).stdout
+        self.inventory = frozenset(os.fsdecode(name) for name in out.split(b"\0") if name)
         self.tracked_by_spelling: dict[str, bool] = {}
-        self.root = REPO_ROOT.resolve()
+        self.root = self.repo_root.resolve()
         self.hashes: dict[str, str] = {}
 
     def is_tracked(self, rel_path: str) -> bool:
-        if not IN_GIT_WORK_TREE:
-            return rel_path in self.inventory
         # An exact inventory hit on an ordinary spelling is a literal filename
         # and cannot be pathspec syntax; every other spelling asks Git with the
         # original string so `:notes.txt`, `*`, `?`, `[` keep Git's meaning.
@@ -585,13 +598,44 @@ class InputContext:
         ):
             return True
         if rel_path not in self.tracked_by_spelling:
-            self.tracked_by_spelling[rel_path] = _is_tracked(rel_path)
+            self.tracked_by_spelling[rel_path] = _is_tracked(rel_path, self.repo_root)
         return self.tracked_by_spelling[rel_path]
 
     def sha256(self, rel_path: str) -> str:
         if rel_path not in self.hashes:
-            self.hashes[rel_path] = sha256_of(REPO_ROOT / rel_path)
+            self.hashes[rel_path] = sha256_of(self.repo_root / rel_path)
         return self.hashes[rel_path]
+
+
+def archive_attribute_errors(ctx: InputContext) -> list[str]:
+    """The archive must carry every tracked entry and its original bytes.
+
+    The trial extract cannot recover a file hidden by export-ignore, or
+    its original bytes after export-subst. Check tracked attribute files
+    in CI as well as in the archive, including rules that might only match
+    paths added by a sibling branch.
+    """
+    errors = []
+    for name in sorted(ctx.inventory):
+        if posixpath.basename(name) != ".gitattributes":
+            continue
+        path = REPO_ROOT / name
+        if path.is_symlink() or not path.is_file():
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            line = line.lstrip()
+            if line.startswith("#"):
+                continue
+            # Attribute patterns may be C-style double quoted. Skip the
+            # pattern, then examine only the whitespace-delimited attributes.
+            match = re.match(r'(?:"(?:[^"\\]|\\.)*"|\S+)\s+(.*)', line)
+            if match and any(
+                attr.split("=", 1)[0] in {"export-ignore", "export-subst"}
+                for attr in match[1].split()
+            ):
+                errors.append(f"{name}:{number}: archive export attributes can hide or "
+                              "alter tracked paths in the trial merge; a lossless archive is required")
+    return errors
 
 
 def live_input_error(
@@ -600,7 +644,7 @@ def live_input_error(
     """A live record's (already well-formed) input must name a git-tracked
     regular file that resolves inside the repo. `ctx`, when given, supplies
     the shared per-run caches; without it every call asks Git."""
-    src = REPO_ROOT / rel_path
+    src = (ctx.repo_root if ctx else REPO_ROOT) / rel_path
     try:
         resolved = src.resolve(strict=True)
     except (FileNotFoundError, RuntimeError, OSError):
@@ -841,6 +885,8 @@ def check_append_only(
     trial merge: `github.event.merge_group.base_sha`, used directly with no
     merge-base), else against the merge-base of `base_ref` and HEAD. `require`
     upgrades an unresolvable base from a printed SKIP to a returned error."""
+    if not IN_GIT_WORK_TREE:
+        return _fail_or_skip("append-only check: trial tree has no Git history", require)
     label = base_sha if base_sha is not None else base_ref
     try:
         if base_sha is not None:
@@ -964,7 +1010,13 @@ def main() -> int:
 
     if args.append_only:
         return int(bool(report_append_only(args)))
+    if IN_GIT_WORK_TREE:
+        return lint_tree(args)
+    with archive_git_index():
+        return lint_tree(args)
 
+
+def lint_tree(args: argparse.Namespace) -> int:
     all_errors: list[str] = []
 
     # NOTE: an empty/absent records tree must NOT short-circuit -- deleting
@@ -1028,6 +1080,10 @@ def main() -> int:
             superseded.add((experiment, target))
 
     ctx = InputContext()
+    archive_errors = archive_attribute_errors(ctx)
+    for error in archive_errors:
+        print(f"FAIL: {error}")
+    all_errors.extend(archive_errors)
     for path in record_files:
         if path in metas_by_path:
             meta = metas_by_path[path]

@@ -895,9 +895,9 @@ capture, PVT corner sweeps, or Monte Carlo.
      PR head) before every `merge-pr.sh` merge, with
      `treeChecksTimeoutSecs: 900` (the linter walks 35,644 records: ~80 s
      idle, ~2.5 min on a loaded worker). The trial tree is a `git archive`
-     extract with no `.git`, so the linter inventories a tree outside a git
-     work tree by a directory walk -- every file there is tracked by
-     construction -- and its append-only diff prints SKIP. **After
+     extract with no `.git`. The linter rebuilds a temporary Git index from
+     the archive entries and uses Git's pathspec and mode checks, including
+     gitlink directories; its append-only diff prints SKIP. **After
      rebasing, the one command is `python3 verification/remint_records.py
      --refresh-baseline --klt <klt>`** (`<klt>` one executable path, e.g. a
      throwaway venv's `bin/klt`): it runs `scripts/signoff-report.sh --out
@@ -905,7 +905,11 @@ capture, PVT corner sweeps, or Monte Carlo.
      -- stale or not, one or many, claims, results and input sets
      differing or not -- with its own `artifacts/<new-id>/signoff-report.json`
      and `klt-version.json`, every prose field written from the run, and
-     needs no manual edits. A report with unmet items is a valid render.
+     needs no manual edits. It pins HEAD before grading, validates and
+     hashes inputs in an isolated checkout of that revision, and refuses
+     publication if the caller's tracked checkout changes. A worktree-local
+     lock covers the entire mint. Omitting `--klt` honors `KLT_BIN` and then
+     PATH. A report with unmet items is a valid render.
      `--collapse` still exists for interchangeable stale leaves but mints
      placeholders and leaves a fork's fresh leaf live; prefer the refresh.
   3. `scripts/signoff-report.sh --check-latest`'s drift hint gives that

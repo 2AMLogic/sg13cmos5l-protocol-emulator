@@ -1140,20 +1140,23 @@ fork of several whose claims, results or input sets need not agree, since
 the experiment itself is re-run rather than copied — from one real render:
 `scripts/signoff-report.sh --out FILE` runs once with `KLT_BIN` = the
 `--klt` executable (one path; the runner takes a single binary, so install
-the grader in a throwaway environment and pass its `bin/klt`), and the
-record commits that report and the grader's `klt version --format json` as
+the grader in a throwaway environment and pass its `bin/klt`). If omitted,
+the inherited `KLT_BIN` selects the executable, falling back to `klt` on
+PATH. The record commits that report and the grader's `klt version --format json` as
 its own `artifacts/<new-id>/signoff-report.json` and `klt-version.json`.
 Every prose field is written from the run — the verdict with each T1
 item's status and reason read from the report, the grader identity, the HEAD
 revision, the command — so the record passes `check_records.py` as minted
 and needs no manual edits; a report with unmet items is a valid render (the
 runner exits 0 on them) and is recorded as what it says. The input set is
-the union of what the live leaves hashed, re-hashed from the tree. Nothing
-is written unless the grader identifies itself, the runner exits 0 and every
-input is in the tree, and a failure after the artifact directory exists
-removes it, so no partial record is left behind. It refuses a dirty tracked
-tree (commit first: the record's `git_revision` must be the tree that was
-graded) and an untracked draft that already supersedes a live leaf.
+the union of what the live leaves hashed. The command pins HEAD and runs
+the grader and hashes the inputs in an isolated checkout of that commit,
+validating each input against the linter's tracked-file and repository
+boundary rules. Publication requires the caller's tracked checkout to stay
+clean at the pinned HEAD with the same input hashes. A per-worktree lock
+covers draft discovery, rendering and publication, and a pending draft
+or concurrent mint is refused. Nothing is published on a failing run
+and a failed publication removes its partial outputs.
 
 Ordering (#558): merge or rebase onto the current `origin/main` **before**
 minting, then mint once. A base merge that moves a hashed input stales every
@@ -1275,10 +1278,13 @@ and, since #1081, as one of this repository's `merge.treeChecks`
 (`.loom/config.json`): `merge-pr.sh` runs it on the trial merge of `main`
 and a PR head before every merge, which is the only point that can see two
 branches' records together. It needs nothing but Python 3 and `git`, reads
-tracked files only, and fails on. Outside a git work tree -- the trial
-merge is a `git archive` extract with no `.git` -- every file on disk is a
-tracked file of that tree, so the inventory is a directory walk and only
-the append-only diff, which needs a base, has nothing to say (SKIP):
+tracked files only. The trial merge is a `git archive` extract with no
+`.git`. The linter reconstructs a temporary Git index from the archive
+entries, including the empty directories emitted for gitlinks, and uses the
+same Git pathspecs and mode checks as in a checkout. The archive must be
+lossless, so the linter rejects tracked attribute rules that set
+`export-ignore` or `export-subst`. The append-only diff needs Git history
+and prints SKIP in the trial extract. The linter fails on:
 
 - a record missing a required field (metadata key or prose bullet), or with
   a placeholder/empty value;

@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from contextvars import ContextVar
 from pathlib import Path
 from unittest.mock import patch
@@ -385,7 +386,7 @@ def collapse_cases(failures: list) -> None:
     with fixture_repo(build_collapsible, make_stale=True) as repo:
         code, out = tool(repo, "--collapse", "signoff-baseline", "--rerun")
         check("--collapse and --rerun are mutually exclusive",
-              code == 2 and "mutually exclusive" in out, out, failures)
+              code == 2 and "not allowed with argument" in out, out, failures)
 
     with fixture_repo(build_collapsible, make_stale=True) as repo:
         olds = {rid: T.record_path(repo, "signoff-baseline", rid).read_text(encoding="utf-8")
@@ -882,7 +883,7 @@ def refresh_baseline_cases(failures: list) -> None:
     with fixture_repo(build_baseline, runner=BASE_RUNNER_FAIL, make_stale=True) as repo:
         code, out = tool(repo, "--refresh-baseline", "--klt", klt(repo))
         check("a failing runner mints nothing: no record, no artifact directory",
-              code == 1 and "exitted 1" in out and "nothing minted" in out
+              code == 1 and "exited 1" in out and "nothing minted" in out
               and new_baseline(repo) == []
               and not (repo / "verification/records/signoff-baseline/artifacts").exists(), out, failures)
 
@@ -905,9 +906,15 @@ def refresh_baseline_cases(failures: list) -> None:
               code == 1 and "ONE executable" in out and new_baseline(repo) == [], out, failures)
         code, out = tool(repo, "--refresh-baseline", "--rerun", "--klt", klt(repo))
         check("--refresh-baseline and --rerun are mutually exclusive",
-              code == 2 and "mutually exclusive" in out, out, failures)
+              code == 2 and "not allowed with argument" in out, out, failures)
         code, out = tool(repo, "--refresh-baseline", "--only", "signoff-baseline", "--klt", klt(repo))
         check("--only conflicts with --refresh-baseline", code == 2 and "--only" in out, out, failures)
+        for modes in (("--refresh-baseline", "--collapse", "signoff-baseline"),
+                      ("--collapse", "signoff-baseline", "--refresh-baseline")):
+            code, out = tool(repo, *modes, "--klt", klt(repo))
+            check("refresh and collapse cannot be combined in either order",
+                  code == 2 and "not allowed with argument" in out
+                  and new_baseline(repo) == [], out, failures)
 
     with fixture_repo(build_baseline, leaves=2, make_stale=True) as repo:
         code, out = tool(repo)
@@ -920,6 +927,101 @@ def refresh_baseline_cases(failures: list) -> None:
         check("a repeat refresh points at the pending draft and mints nothing",
               code == 0 and code2 == 1 and "already pending" in out2 and first
               and new_baseline(repo) == first, out2, failures)
+
+    with fixture_repo(build_baseline) as repo:
+        # A formerly tracked file has an identical, untracked working copy.
+        T._git(repo, "rm", "--cached", "rtl/dut.v")
+        T._git(repo, "commit", "-m", "remove tracked input")
+        code, out = tool(repo, "--refresh-baseline", "--klt", klt(repo))
+        check("untracked working copy cannot supply a pinned input",
+              code == 1 and "not tracked by git" in out and not new_baseline(repo)
+              and not baseline_artifacts(repo, "").exists(), out, failures)
+
+    with fixture_repo(build_baseline) as repo:
+        outside = repo.parent / "outside.v"
+        outside.write_text(T.DUMMY_RTL, encoding="utf-8")
+        (repo / "rtl/dut.v").unlink()
+        (repo / "rtl/dut.v").symlink_to(outside)
+        T._commit(repo, "input symlink escapes the repository")
+        code, out = tool(repo, "--refresh-baseline", "--klt", klt(repo))
+        check("a tracked input resolving outside the repository is refused",
+              code == 1 and "resolves outside the repo" in out and not new_baseline(repo),
+              out, failures)
+
+    with fixture_repo(build_baseline) as repo:
+        path_bin = repo / "path-bin"
+        path_bin.mkdir()
+        other = path_bin / "klt"
+        other.write_text(BASE_KLT.replace("9.9.9", "8.8.8"), encoding="utf-8")
+        other.chmod(0o755)
+        with patch.dict(os.environ, {"KLT_BIN": klt(repo),
+                                    "PATH": str(path_bin) + os.pathsep + os.environ["PATH"]}):
+            code, out = tool(repo, "--refresh-baseline")
+            new = new_baseline(repo)
+            check("omitted --klt honors KLT_BIN before PATH",
+                  code == 0 and len(new) == 1
+                  and json.loads((baseline_artifacts(repo, new[0]) / "klt-version.json")
+                                 .read_text())["version"] == "9.9.9", out, failures)
+            T._commit(repo, "first grader refresh")
+            code, out = tool(repo, "--refresh-baseline", "--klt", str(other))
+            later = [r for r in new_baseline(repo) if r not in new]
+            check("explicit --klt takes precedence over inherited KLT_BIN",
+                  code == 0 and len(later) == 1
+                  and json.loads((baseline_artifacts(repo, later[0]) / "klt-version.json")
+                                 .read_text())["version"] == "8.8.8", out, failures)
+
+    # Pause the runner after it has read the graded input. This makes both
+    # the revision race and the overlap reproducible, without timing guesses.
+    blocking_runner = BASE_RUNNER.replace(
+        'case $? in 0|3) exit 0 ;; *) exit 1 ;; esac',
+        '''case $? in 0|3) ;; *) exit 1 ;; esac
+cat rtl/dut.v > "$READ_INPUT"
+printf '%s' "$PWD" > "$READY"
+while [ ! -f "$RELEASE" ]; do sleep 0.02; done
+exit 0
+''')
+    for change in ("commit", "dirty", "overlap"):
+        with fixture_repo(build_baseline, runner=blocking_runner) as repo:
+            ready, release, read_input = (repo / n for n in ("ready", "release", "read-input"))
+            env = dict(os.environ, READY=str(ready), RELEASE=str(release),
+                       READ_INPUT=str(read_input))
+            proc = subprocess.Popen(
+                [sys.executable, str(repo / "verification/remint_records.py"),
+                 "--refresh-baseline", "--klt", klt(repo)], cwd=repo, env=env,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            reached = False
+            other_code, other_out = None, ""
+            try:
+                deadline = time.monotonic() + 20
+                while not ready.exists() and proc.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                reached = ready.exists()
+                if reached and change == "overlap":
+                    other_code, other_out = tool(repo, "--refresh-baseline", "--klt", klt(repo))
+                elif reached:
+                    (repo / "rtl/dut.v").write_text(NEW_RTL, encoding="utf-8")
+                    if change == "commit":
+                        T._git(repo, "add", "rtl/dut.v")
+                        T._git(repo, "commit", "-m", "move HEAD during grading")
+            finally:
+                release.touch()
+                out, _ = proc.communicate(timeout=30)
+            check(f"{change}: runner read the pinned snapshot, in an independent checkout",
+                  reached and read_input.read_text() == T.DUMMY_RTL
+                  and Path(ready.read_text()) != repo, out, failures)
+            new = new_baseline(repo)
+            if change == "overlap":
+                check("overlapping refreshes publish exactly one successor",
+                      proc.returncode == 0 and other_code == 1
+                      and "another baseline mint is in progress" in other_out
+                      and len(new) == 1, out + other_out, failures)
+                T._commit(repo, "commit the sole refresh draft")
+                check("overlapping refresh leaves a lintable tree",
+                      lint(repo).returncode == 0, out, failures)
+            else:
+                check(f"{change}: checkout change during grading refuses publication",
+                      proc.returncode == 1 and "checkout changed" in out and not new
+                      and not baseline_artifacts(repo, "").exists(), out, failures)
 
 
 def results_xml_cases(failures: list) -> None:

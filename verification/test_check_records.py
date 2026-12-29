@@ -411,6 +411,18 @@ def _write_pathspec_pair(repo: Path) -> None:
     _write_record(repo, "20260103-000000-abc1234", inputs=inputs)
 
 
+def case_archive_export_rule(repo: Path) -> None:
+    (repo / ".gitattributes").write_text(
+        "verification/records/demo/records/*.md export-ignore\n", encoding="utf-8")
+    _commit(repo, "fixture: archive would hide evidence records")
+
+
+def case_dot_input_path(repo: Path) -> None:
+    """A valid spelling containing a leading `./` must use Git's answer."""
+    _commit_record(repo, inputs=[("./rtl/dut.v", _sha256_text(DUMMY_RTL))],
+                   msg="fixture: dot-prefixed input")
+
+
 def case_pathspec_input_two_records(repo: Path) -> None:
     """Two live records cite the pathspec-sensitive spelling `:notes.txt`
     (a committed regular file) with its correct hash (#723)."""
@@ -1469,17 +1481,18 @@ def pathspec_scenarios(template: Path) -> list[tuple[str, list[str], str]]:
 
 # --- #1081: the merge-tree check's tree has no .git --------------------------
 # `loom-daemon merge-pr tree-checks` extracts the trial merge with
-# `git archive` into a plain directory: every file there is a tracked file,
-# and there is no index to ask. The linter must see the same records it
-# would in a git work tree; only the append-only diff, which needs a base
-# to diff against, has nothing to say and prints its SKIP.
+# `git archive` into a plain directory. The linter builds an inventory index
+# and must see the same records and accept the same input pathspecs as in a
+# checkout. Only the append-only diff has no base and prints its SKIP.
 
 
 def _extract(repo: Path, dest: Path) -> Path:
     """`repo`'s tree as an archive extract: every file on disk, no `.git`."""
     tree = dest / "tree"
-    shutil.copytree(repo, tree, symlinks=True,
-                    ignore=shutil.ignore_patterns(".git"))
+    tree.mkdir()
+    archive = subprocess.run(["git", "archive", "HEAD"], cwd=repo, check=True,
+                             capture_output=True).stdout
+    subprocess.run(["tar", "-xf", "-", "-C", str(tree)], input=archive, check=True)
     return tree
 
 
@@ -1496,11 +1509,24 @@ def tree_extract_scenarios(template: Path) -> list[tuple[str, list[str], str]]:
          ("== linting 4 record(s) ==", "SKIP: append-only check", "PASS: all records valid")),
         ("tree extract: a symlinked record file is still refused by its mode",
          case_symlinked_record_file, 1, ("== linting 2 record(s) ==", "is a symlink")),
+        ("tree extract: nested records selected with the same Git pathspec",
+         case_nested_below_inner_records_dir, 1,
+         ("demo/records/subdir/20260101-000000-abc1234.md: record must sit at",)),
+        ("tree extract: archive gitlink directory retains its forbidden mode",
+         case_gitlink_record, 1, ("has git mode 160000",)),
+        ("tree extract: dot-prefixed input path is accepted as in Git",
+         case_dot_input_path, 0, ("PASS: all records valid",)),
+        ("tree extract: pathspec-sensitive input is still untracked",
+         case_pathspec_input_two_records, 1,
+         ("input `:notes.txt` is not tracked by git",)),
+        ("tree extract: a lossy archive is refused in both modes",
+         case_archive_export_rule, 1, ("a lossless archive is required",)),
     )
     for name, mutate, expected_exit, expected in plan:
         with tempfile.TemporaryDirectory(prefix="record-linter-selftest-") as tmpdir:
             repo = _clone_fixture(Path(tmpdir), template)
             mutate(repo)
+            checkout_code, checkout_output = run_linter(repo)
             tree = _extract(repo, Path(tmpdir))
             assert not (tree / ".git").exists()
             result = subprocess.run(
@@ -1508,9 +1534,12 @@ def tree_extract_scenarios(template: Path) -> list[tuple[str, list[str], str]]:
                 cwd=tree, capture_output=True, text=True)
             output = result.stdout + result.stderr
             problems = _linter_problems(result.returncode, output, expected_exit)
+            problems.extend(_linter_problems(checkout_code, checkout_output, expected_exit))
             for text in expected:
                 if text not in output:
                     problems.append(f"output missing {text!r}")
+                if not text.startswith("SKIP:") and text not in checkout_output:
+                    problems.append(f"checkout output missing {text!r}")
             results.append((name, problems, output))
     return results
 
@@ -1535,7 +1564,7 @@ def main() -> int:
     )
     diff_modes = [(), ("--append-only",)]
     total = (len(stale_cases) + len(CASES) + len(diff_modes) * len(STRICT_DIFF_CASES)
-             + 2 + 3)
+             + 2 + 8)
     failures = 0
 
     print(f"== check_records.py self-test ({total} cases) ==")
