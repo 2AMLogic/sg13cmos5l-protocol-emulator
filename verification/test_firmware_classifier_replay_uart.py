@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: 2026 2AMLogic
 # SPDX-License-Identifier: Apache-2.0
-"""Deterministic Icarus cocotb RTL bench for Engine 0 zero-loss UART replay.
+"""Deterministic Icarus cocotb RTL bench for Engine 0 UART replay.
 
 Engines 1..3 run unmodified (`edge_capture.hex`, `classifier_measure.hex`,
 `classifier_decide.hex`). Engine 0 runs `classifier_replay.hex` (4 pages,
-1,022 words). Every test checks `uio_oe == 0` and `uio_out == 0` on every clock
+1,021 words). Every test checks `uio_oe == 0` and `uio_out == 0` on every clock
 cycle, and verifies byte #0..last-byte recovery or explicit `LOST` reporting on
 `UO_OUT`.
 """
@@ -288,6 +288,23 @@ async def test_condition3_no_1t_pulse_and_self_aliasing_unsure(dut):
 
 
 @cocotb.test()
+async def test_reader_keeps_up_across_two_ring_wraps(dut):
+    """A writer crossing page three with a nearby reader must keep streaming."""
+    cocotb.start_soon(Clock(dut.clk, NS, unit="ns").start())
+    rng = random.Random(92011)
+    payload = [rng.randrange(32, 127) for _ in range(180)]
+    tr = replay_uart_exam.make_uart_trace(payload, 115200, gap_bits=1.0)
+    first, events = replay_uart_exam.trace_to_sim_events(tr, start_offset=5)
+    assert len(events) > 2 * 512
+    # Keep listening after byte 180 to catch spurious trailing data.
+    result = await run_trace_on_dut(
+        dut, first, events, settle=replay_uart_exam.settle_cycles_for_baud(tr.bit_time_ns)
+    )
+    assert result["code"] == 2, result
+    assert result["bytes"] == payload, result
+
+
+@cocotb.test()
 async def test_non_uart_forwarding_and_fault_codes(dut):
     """Verify non-UART forwarding (SPI -> code 6) and LOST reason codes 0x01 (lap), 0x02 (race), 0x03 (stop bit)."""
     cocotb.start_soon(Clock(dut.clk, NS, unit="ns").start())
@@ -298,15 +315,17 @@ async def test_non_uart_forwarding_and_fault_codes(dut):
     res_spi = await run_trace_on_dut(dut, flv_spi, ev_spi, settle=120_000)
     assert res_spi["code"] == 6 and res_spi["bytes"] == [], res_spi
 
-    # 2. Buffer lap (> 384 buffered edges -> LOST 0x01).
+    # 2. A fast producer outruns replay. The prefix must still be correct.
+    lap_payload = [0x3C] * 4 + TAIL + [0x55] * 60
     tr_lap = replay_uart_exam.make_uart_trace(
-        [0x3C] * 4 + TAIL + [0x55] * 60,
+        lap_payload,
         460800,
         gap_bits=[1.0, 1.0, 1.0, 38.0] + TAIL_GAPS + [1.0] * 60,
     )
     flv_lap, ev_lap = replay_uart_exam.trace_to_sim_events(tr_lap, start_offset=5)
     res_lap = await run_trace_on_dut(dut, flv_lap, ev_lap, settle=180_000)
     assert res_lap["code"] == 1 and res_lap["bytes"][-1] == 0x01, res_lap
+    assert res_lap["bytes"][:-1] == lap_payload[:len(res_lap["bytes"]) - 1], res_lap
 
     # 3. Framing violation (bad stop bit 0 on byte #12 -> prefix bytes 0..11 match, then LOST 0x03).
     stop_payload = [0x3C] * 10 + TAIL[:4]

@@ -24,10 +24,15 @@ pull_edge:
         RCTL  R2, BUF_RLO
         XOR   R0, R2
         RCTL  R2, BUF_RHI
-        XOR   R2, R3
-        OR    R0, R2
+; The 512-edge ring has four pages of 128 edges each. The reader can
+; follow the writer through any page, including 3 and the wrap to 0.
+; Stop when the writer is three pages ahead (257..511 edges pending).
+; During the initial handoff the unread prefix still starts at zero.
+        SUB   R3, R2            ; write page - read page
+        OR    R0, R3
         BZ    pe_live
 pe_chk: LDI   R2, 3
+        AND   R3, R2            ; modulo 4, valid across BUF_W wrap
         SUB   R3, R2
         BZ    go_lap1
 
@@ -224,8 +229,7 @@ unwrap_rec:
         AND   R3, R2
         BZ    uw_got
         RCTL  R0, PM_DATA_LO
-uw_got: LDI   R2, 1
-        XOR   R0, R2
+uw_got: XOR   R0, R2            ; R2 is still 1 on both paths
         AND   R2, R0
         SHF   R0, RIGHT
         LDI   R3, 0x80
