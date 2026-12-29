@@ -22,7 +22,8 @@ stuck at 0 (sampling timing) and `uio_oe[3]` stuck at 0 (report enable).
 non-zero (no silent zero-delay fallback) and before the observe point.
 
 Environment: `KLT_BIN` (a klt whose interpreter has cocotb 2.1), `PDK_ROOT`
-(default ~/share/pdk). Writes `flow/post-layout-sdf/usb-ls-rx/<mode>[-<corner>]/`
+(default ~/share/pdk; use IHP-Open-PDK e73adb4045731ddec21634146d536380057f6a26
+for the cell models from gds run 48902157729). Writes `flow/post-layout-sdf/usb-ls-rx/<mode>[-<corner>]/`
 (git-ignored); `--out DIR` additionally freezes the publishable artifacts.
 Exit 0 only if every run is as required.
 """
@@ -135,7 +136,8 @@ def prepare(run_dir: Path, pdk: Path, corners) -> dict:
     return {"doc": doc, "sim": sim, "wrapper": wrapper, "stdcell": stdcell, "udp": udp}
 
 
-def grade(kind: str, envelope: dict, rc: int, report: dict | None) -> list[str]:
+def grade(kind: str, envelope: dict, rc: int, report: dict | None,
+          sdf_sha256: str | None) -> list[str]:
     """Reasons a run is not as required (empty = as required). `kind` is
     `gates`, `sdf` or `control`."""
     reasons = []
@@ -157,10 +159,12 @@ def grade(kind: str, envelope: dict, rc: int, report: dict | None) -> list[str]:
         sdf = (envelope.get("environment") or {}).get("sdf") or {}
         if sdf.get("annotated") is not True:
             reasons.append("environment.sdf.annotated is not true")
+        if not sdf_sha256 or (sdf.get("file") or {}).get("sha256") != sdf_sha256:
+            reasons.append("annotated file digest differs from the selected corner's normalized SDF")
         if not report:
             return reasons + ["no pin-delay report"]
-        if report.get("captures", 0) < 1:
-            reasons.append("no captures")
+        if report.get("captured_cycles", 0) < 1:
+            reasons.append("no sampled receive cycles")
         if report.get("contract_violation_count") != 0:
             reasons.append(f"{report.get('contract_violation_count')} late output transitions")
         for pin in ("uo_out", "uio_out"):
@@ -209,7 +213,8 @@ def run_one(name: str, kind: str, run_dir: Path, netlist: Path, prep: dict, corn
     except ValueError:
         envelope = {}
     report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() else None
-    reasons = grade(kind, envelope, rc, report)
+    sdf_sha256 = prep["doc"]["sdf"][corner]["normalized_sha256"] if kind == "sdf" else None
+    reasons = grade(kind, envelope, rc, report, sdf_sha256)
     entry = {"run": name, "kind": kind, "corner": corner, "rc": rc, "elapsed_s": elapsed,
              "as_required": not reasons, "reasons": reasons,
              "netlist_sha256": sha(netlist),

@@ -54,7 +54,7 @@ if align.ALIGNMENT is not None:
             rep = await _run_waveform(dut, wave, *args, **kwargs)
         finally:
             monitor.stop()
-            REPORT.add_capture(0, monitor)
+        REPORT.add_capture(rep.cycles, monitor)
         assert not monitor.violations, (
             f"{len(monitor.violations)} output transition(s) not before the observe point: "
             f"{monitor.violations[:5]}")
