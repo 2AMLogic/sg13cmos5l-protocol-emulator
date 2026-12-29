@@ -171,7 +171,7 @@
         "role": "testbench",
         "path": "flow/usb_ls_rx_netlist.py",
         "passed": true,
-        "content_hash": "sha256:70806b6733c957e882c9a8bff4831a8ea1144b3b1a404402fbb9a8609e61eba8"
+        "content_hash": "sha256:566be65e3548b92810d9c10163c1372e8b6265fc747e15eb65091c13ff08687e"
       },
       {
         "check": "present",
@@ -2089,7 +2089,7 @@
         "role": "testbench",
         "path": "verification/usb_ls_rx_pins.py",
         "passed": true,
-        "content_hash": "sha256:9b0174c687a97f0d2b545a009d09a3c9bf949d531fb6585417d76dc56acfd880"
+        "content_hash": "sha256:6775a88d2788b78eea36f5095ccdaec2e46151594e42f7a52f13b8dbac6a5006"
       },
       {
         "check": "present",
