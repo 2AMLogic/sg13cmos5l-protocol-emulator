@@ -27,8 +27,15 @@ The several-wire tables also train on I2C addresses that nobody acknowledges
 (`unanswered` in `on_chip_train.py`). The study's I2C signals always have a
 target; on the boards Board B only listens, and those addresses stayed unnamed.
 
-Seeds `small-fit`, `small-fit-i`, `small-cal` and `small-val` were used to train,
-set limits and choose between variants; results on them are not an exam. Nor are
-those on `chip-exam-1` and `chip-exam-2`: they led to changes. `chip-exam-3` is the
-exam of this version. The committed test set (seed 864002) has not been used for
-this classifier.
+`generate.py` pauses 0 to 40 bits after every UART byte. The first version of the
+tables was trained and examined on that alone, and it took bytes sent one after
+another, the usual way, for CAN or an unknown signal. `steady_uart.py` makes such
+messages; this version trains on them as well. To learn both, the 12 one-wire
+tables with 32 leaves became 22 with 16, in the same memory.
+
+Seeds `small-fit`, `small-fit-i`, `small-cal`, `small-val`, `val-steady` and those
+that start with `dev-` were used to train, set limits and choose between variants;
+results on them are not an exam. Nor are those on `chip-exam-1` to `chip-exam-3`:
+they belong to earlier versions. `chip-exam-4` and `steady-exam-1` are the exams of
+this version, each run once after the tables were committed. The committed test set
+(seed 864002) has not been used for this classifier.

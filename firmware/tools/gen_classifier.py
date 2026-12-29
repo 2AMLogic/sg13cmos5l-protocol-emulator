@@ -9,7 +9,7 @@ trained tables and limits). Outputs: firmware/build/classifier_measure.hex for
 engine 2, classifier_decide.hex for engine 3, and classifier_listen.hex, an
 engine 0 program that starts the other three again after every pause.
 
-Two directives are filled in here: `.tables` becomes a page's data words, `.tests 5` becomes five copies of the table test.
+Two directives are filled in here: `.tables` becomes a page's data words, `.tests 4` becomes four copies of the table test.
 """
 import json
 import sys
@@ -22,7 +22,8 @@ import pages  # noqa: E402
 
 ASM, BUILD = ROOT / "firmware/asm/classifier", ROOT / "firmware/build"
 TABLES = ROOT / "verification/classifier/on_chip_tables.json"
-ROW1, ROW3, END = 233, 249, 222
+ROW1, ROW3, END, FIRST = 233, 249, 222, 2
+DEPTH, PER_PAGE = 4, 11
 CODES = {"uart": 0x02, "can": 0x04, "i2c": 0x05, "spi": 0x06, "ws2812": 0x80, "unknown": 0xC0}
 BASE = on_chip.SHORTEST
 
@@ -62,7 +63,7 @@ def measure_pages():
     return [*text.items(), ("log", words(log))]
 
 
-def table_words(trees, row, depth):
+def table_words(trees, row, depth=DEPTH):
     out = []
     for features, limits, leaves in trees:
         assert len(features) == depth and len(leaves) == 1 << depth
@@ -97,21 +98,21 @@ def settings(tables, classes, page, leaves, row, first):
 
 def decide_pages(tables):
     single, multi = tables["single"], tables["multi"]
-    assert (len(single["trees"]), len(multi["trees"])) == (12, 9)
+    assert (len(single["trees"]), len(multi["trees"])) == (2 * PER_PAGE, 9)
     check_range(single["trees"])
     check_range(multi["trees"])
-    body = "".join(TEST.replace("{i}", str(i)) for i in range(5))
-    out = [("decide", (ASM / "decide.asm").read_text().replace(".tests 5\n", body))]
-    for i in (0, 6):
-        w = table_words(single["trees"][i:i + 6], ROW1, 5)
+    body = "".join(TEST.replace("{i}", str(i)) for i in range(DEPTH))
+    out = [("decide", (ASM / "decide.asm").read_text().replace(".tests 4\n", body))]
+    for i in (0, PER_PAGE):
+        w = [0] * FIRST + table_words(single["trees"][i:i + PER_PAGE], ROW1)
         assert len(w) == END
-        out.append((f"one{i // 6 + 1}", words(w)))
+        out.append((f"one{i // PER_PAGE + 1}", words(w)))
     answer = (ASM / "answer.asm").read_text()
-    w = table_words(multi["trees"], ROW3, 4)
+    w = table_words(multi["trees"], ROW3)
     first = END - len(w)
     code = len(pages.link([out[0], ("answer", answer.replace(".tables\n", ""))])[1]["answer"].words)
     w = [0] * (first - code) + w
-    w += settings(single, on_chip.SINGLE_CLASSES, 1, 32, ROW1, 0)
+    w += settings(single, on_chip.SINGLE_CLASSES, 1, 16, ROW1, FIRST)
     w += settings(multi, on_chip.MULTI_CLASSES, 3, 16, ROW3, first)
     return [*out, ("answer", answer.replace(".tables\n", words(w)))]
 

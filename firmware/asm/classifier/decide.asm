@@ -5,14 +5,15 @@
 ; code to engine 0 and stops. Codes: uart 0x02, can 0x04, i2c 0x05, spi 0x06,
 ; ws2812 0x80, and 0xC0 for unknown after the last look.
 ;
-; Pages 1 and 2: six one-wire tables each, 5 tests {address of the measurement,
-; 127 - limit} and 32 leaves {c[5:3], a[4:0], b[4:0], c[2:0]}: a score for each of
-; three protocols, with an offset so that none is negative. Page 3: nine tables of
-; 4 tests and 16 leaves for several wires. Each page ends with a copy of its row.
+; A table is 4 tests {address of the measurement, 127 - limit} and 16 leaves
+; {c[5:3], a[4:0], b[4:0], c[2:0]}: a score for each of three protocols, with an
+; offset so that none is negative. Pages 1 and 2 hold eleven tables each for one
+; wire, page 3 nine for several wires. Each page ends with a copy of its row.
 ; gen_classifier.py writes them and proves that no total leaves a signed byte.
 
 .equ END     222    ; first address after the tables in every page
 ; page 3, after the tables: what differs between one wire and several
+.equ FIRST   2      ; first table in pages 1 and 2
 .equ ONE     222    ; {first page, leaves}, {row address, first table},
 .equ SEVERAL 230    ;   {start of totals a and b, of c}, {limit, -}, 4 codes
 .equ TOTALS  238    ; the three totals, twice over
@@ -85,11 +86,7 @@ take:   RCTL  R0, MBOX_STATUS
         WCTL  PM_PAGE, R2
 
 table:  LDI   R0, 0
-        RCTL  R1, LINE_CFG
-        LDI   R2, 16
-        XOR   R1, R2
-        BZ    test1                 ; 16 leaves: one test fewer
-.tests 5
+.tests 4
         ADD   R0, R3                ; the leaf
         WCTL  PM_ADDR, R0
         RCTL  R1, LINE_CFG
@@ -130,7 +127,7 @@ table:  LDI   R0, 0
         BNZ   added
         LDI   R1, 2
         WCTL  PM_PAGE, R1
-        LDI   R3, 0
+        LDI   R3, FIRST
         JMP   table
 
 ; ---- does one lead 0 ("unknown") and both others by the limit? --------------

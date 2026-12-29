@@ -8,7 +8,9 @@
 Signals come from generate.py's test mixture under seeds of their own; the
 committed training and test sets are not touched. Each signal is captured and
 measured by on_chip.py at every list length in LOOKS. generate.py's I2C addresses
-are always acknowledged; `unanswered` adds buses where nobody answers. Two sets of oblivious
+are always acknowledged; `unanswered` adds buses where nobody answers. Its UART
+pauses up to 40 bits after every byte; `steady` adds messages without such pauses,
+which is how UART is mostly sent. Two sets of oblivious
 trees are fitted, for one moving wire and for several, their leaves rounded to
 what firmware/tools/gen_classifier.py packs. The limits are the smallest at
 which the calibration signals get a wrong name no more often than WRONG allows.
@@ -29,18 +31,21 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 import on_chip  # noqa: E402
 from classifier import channel, generate  # noqa: E402
+from classifier.steady_uart import steady  # noqa: E402
 
 OUT = HERE / "on_chip_tables.json"
 MIX = generate.COMPOSITION[generate.TEST]
 # (seed, times the mixture, include the independent encoders)
-FIT = (("small-fit", 10, False), ("small-fit-i", 6, True))
-CALIBRATE = (("small-cal", 6, True),)
-SHAPES = {"single": (12, 5, on_chip.SINGLE_CLASSES), "multi": (9, 4, on_chip.MULTI_CLASSES)}
-IGNORED = {"single": [12], "multi": []}    # low pulses of the longest class: training did better without
-WRONG = {"single": 0.25, "multi": 0.2}    # percent of all calibration signals
-
-
-UNANSWERED = 50     # signals per unit of the mixture
+FIT = {"single": (("small-fit", 20, False), ("small-fit-i", 20, True)), "multi": (("small-fit", 10, False), ("small-fit-i", 6, True))}
+CALIBRATE = {"single": (("small-cal", 10, True),), "multi": (("small-cal", 6, True),)}
+# extra signals per unit of the mixture
+EXTRA = {"single": {"steady": 400}, "multi": {"unanswered": 50}}
+CALIBRATE_EXTRA = {"single": {"steady": 300}, "multi": {"unanswered": 50}}
+SHAPES = {"single": (22, 4, on_chip.SINGLE_CLASSES), "multi": (9, 4, on_chip.MULTI_CLASSES)}
+# learning rate, l2_leaf_reg, seed, share of the leaves that must fit 5 bits; found by a search on "small-val" and "val-steady"
+SETTINGS = {"single": (0.9, 10, 3, 0.99), "multi": (0.5, 3, 1, 0.995)}
+WEIGHT = {"single": {"steady": 0.7, "can": 4}, "multi": {}}
+WRONG = {"single": 0.35, "multi": 0.2}    # percent of all calibration signals
 
 
 def unanswered(rng):
@@ -77,9 +82,9 @@ def rows(job):
     """(label, [(kind, row) at each look]) of one signal."""
     seed, kind, i, independent = job
     source, rng = generate.source_for(generate.TEST, kind, i) if independent else generate.GENERATOR, random.Random(f"{seed}/{kind}/{i}")
-    if kind == "unanswered":
-        raw = unanswered(rng)
-        tr = channel.finish(raw, rng, generate.impairments(generate.TEST, raw), f"unanswered-{i}", source)
+    if kind in ("unanswered", "steady"):
+        raw = {"unanswered": unanswered, "steady": steady}[kind](rng)
+        tr = channel.finish(raw, rng, generate.impairments(generate.TEST, raw), f"{kind}-{i}", source)
     else:
         tr = generate.one(generate.TEST, kind, rng, source, i)
     phase = random.Random(f"phase/{seed}/{kind}/{i}").randrange(3)
@@ -88,24 +93,24 @@ def rows(job):
     return tr.label, [on_chip.look(kept[:j]) for j in on_chip.LOOKS if j <= len(kept)]
 
 
-def signals(pool, sets):
-    """{kind of tables: signals}; unanswered addresses move two wires, so they are for the second kind only."""
-    jobs = [(seed, k, i, ind) for seed, times, ind in sets for k, c in [*MIX.items(), ("unanswered", UNANSWERED)] for i in range(c * times)]
-    every = list(pool.map(rows, jobs, chunksize=20))
-    return {"single": [r for j, r in zip(jobs, every) if j[1] != "unanswered"], "multi": every}
+def signals(pool, sets, extra):
+    """[(kind of signal, label, looks)]"""
+    jobs = [(seed, k, i, ind) for seed, times, ind in sets for k, c in [*MIX.items(), *extra.items()] for i in range(c * times)]
+    return [(j[1], *r) for j, r in zip(jobs, pool.map(rows, jobs, chunksize=20))]
 
 
 def fit(kind, data):
     n, depth, classes = SHAPES[kind]
+    rate, l2, seed, fits = SETTINGS[kind]
     x, y, w = [], [], []
-    for label, looks in data:
+    for what, label, looks in data:
         for k, row in looks:
             if k == kind:
                 x.append(row)
                 y.append(classes.index(label) if label in classes else len(classes) - 1)
-                w.append(len(looks) ** -0.5)
-    model = CatBoostClassifier(iterations=n, depth=depth, learning_rate=min(0.5, 6 / n), l2_leaf_reg=3, loss_function="MultiClass",
-                               border_count=64, ignored_features=IGNORED[kind], random_seed=1, thread_count=4, verbose=False, allow_writing_files=False)
+                w.append(len(looks) ** -0.5 * WEIGHT[kind].get(what, 1))
+    model = CatBoostClassifier(iterations=n, depth=depth, learning_rate=rate, l2_leaf_reg=l2, loss_function="MultiClass",
+                               border_count=64, random_seed=seed, thread_count=4, verbose=False, allow_writing_files=False)
     model.fit(Pool(np.array(x, int), np.array(y), weight=np.array(w)))
     with tempfile.TemporaryDirectory() as d:
         model.save_model(os.path.join(d, "m.json"), format="json")
@@ -115,15 +120,15 @@ def fit(kind, data):
         leaves = np.array(t["leaf_values"]).reshape(-1, len(classes))
         trees.append(([s["float_feature_index"] for s in t["splits"]], [math.floor(s["border"]) for s in t["splits"]],
                       (leaves - leaves[:, -1:])[:, :-1]))
-    # one scale: no reachable total above 120, and all but the largest 0.5 % of leaves within 5 bits
+    # one scale: no reachable total above 120, and all but the largest leaves within 5 bits
     reach = max(max(-sum(v[:, c].min() for *_, v in trees), sum(v[:, c].max() for *_, v in trees)) for c in range(len(classes) - 1))
-    scale = min(120 / reach, 15 / np.quantile(np.concatenate([np.abs(v).ravel() for *_, v in trees]), 0.995))
+    scale = min(120 / reach, 15 / np.quantile(np.concatenate([np.abs(v).ravel() for *_, v in trees]), fits))
     return [[f, t, np.clip(np.rint(v * scale), -16, 15).astype(int).tolist()] for f, t, v in trees]
 
 
 def limit(kind, trees, data):
     classes = SHAPES[kind][2]
-    looks = [(label, [on_chip.scores(trees, row) for k, row in every if k == kind]) for label, every in data]
+    looks = [(label, [on_chip.scores(trees, row) for k, row in every if k == kind]) for _, label, every in data]
 
     def wrong(value):
         bad = 0
@@ -137,7 +142,8 @@ def limit(kind, trees, data):
 
 def main():
     with ProcessPoolExecutor() as pool:
-        train, calibrate = signals(pool, FIT), signals(pool, CALIBRATE)
+        train = {k: signals(pool, FIT[k], EXTRA[k]) for k in SHAPES}
+        calibrate = {k: signals(pool, CALIBRATE[k], CALIBRATE_EXTRA[k]) for k in SHAPES}
     out = {}
     for kind in SHAPES:
         trees = fit(kind, train[kind])
