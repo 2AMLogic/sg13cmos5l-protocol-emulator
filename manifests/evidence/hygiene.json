@@ -24,7 +24,7 @@
         "role": "hygiene",
         "path": ".github/workflows/fpga.yaml",
         "passed": true,
-        "content_hash": "sha256:37bdcb205c01ed7773a87a77dfb7c20cd6429982697afef6c42bd1f21984582c"
+        "content_hash": "sha256:4dbf537b8b14dfd52aff4c6cb0cc78b47e848547c323e3760fbd5dcb6948bd67"
       },
       {
         "check": "present",
@@ -52,7 +52,7 @@
         "role": "hygiene",
         "path": "README.md",
         "passed": true,
-        "content_hash": "sha256:d3f45ee6028951113b54dce2e234bf8ae28fa14a223b010a2797679491c3d8ad"
+        "content_hash": "sha256:03ecaf5cf31ef360e528e8ab5e802bc113c5c70e1259d70531e2b6eac4572eea"
       },
       {
         "check": "present",
