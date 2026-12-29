@@ -549,8 +549,10 @@ def test_track5_multicorner_sta_setup_hold_and_classification(summary_path: Path
     expected_ff_count = doc["tracks"]["track4_sram_pin_cap_slew_and_buffering"]["netlist_buffer_audit"][
         "sequential_dfrbpq_1_count"
     ]
-    assert t5["target_clock_mhz"] == 50.0
-    assert t5["target_clock_period_ns"] == 20.0
+    # The final layout was built and checked at 60 MHz, a fifth faster than the 50 MHz the chip runs at.
+    assert t5["target_clock_mhz"] == 60.0
+    assert t5["target_clock_period_ns"] == 16.6667
+    assert t5["io_delay_ns"] == 3.3333
     assert t5["total_setup_violations_all_corners"] == 0
     assert t5["total_hold_violations_all_corners"] == 0
 
