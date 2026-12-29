@@ -254,7 +254,7 @@ The table pairs each top-level [assembly source](../firmware/asm) with its
 [`pages.py`](../firmware/tools/pages.py). The
 [SWD target](../verification/records/firmware-swd-target/records/20261228-164610-5ab103e.md)
 occupies 1,009 words across four pages. The
-[on-chip classifier](../verification/records/classifier-chip-exam/records/20261229-014000-e69275b.md)
+[on-chip classifier](../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md)
 splits the work across three engines. Candidate
 protocols beyond the built set — every seed protocol ranked by sourced
 demand and fit — are cataloged in [`protocols.md`](protocols.md).
