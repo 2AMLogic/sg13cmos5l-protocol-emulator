@@ -21,7 +21,7 @@ Both boards ran our design over a three-wire link. The SWD clock was
 |---|---|
 | [SWD target in RTL](../../verification/records/firmware-swd-target/records/20261228-164610-5ab103e.md) | Five tests passed on a 1,009-word image, linked across four pages and loaded through the serial pins. |
 | [Two Icepi Zero boards](../../verification/records/fpga-twoboard-host-txn/records/20261228-172516-cc21d40.md) | Four I²C and eight SWD cases passed, including clock stretching, WAIT and FAULT. A decoder reconstructed requests, replies and data from the pins. All 37 damaged traces failed as intended. |
-| [Single board and logic analyzer](../../verification/records/fpga-16-protocol-saleae/records/20261228-234500-af2423f.md) | At 50 MHz all 16 internal traces passed their checks. Eight external Saleae captures passed at 100 MS/s. The NEC infrared capture filled the internal trace memory after 30 of 32 bits. The external analyzer captured all 32. Regrading includes 92 damaged or mismatched traces, all rejected. |
+| [Single board and logic analyzer](../../verification/records/fpga-16-protocol-saleae/records/20261229-001600-776211c.md) | At 50 MHz all 16 internal traces passed their checks. Eight external Saleae captures passed at 100 MS/s. The NEC infrared capture filled the internal trace memory after 30 of 32 bits. The external analyzer captured all 32. Regrading includes 92 damaged or mismatched traces, all rejected. |
 | [Classifier at the RTL pins](../../verification/records/classifier-chip-exam/records/20261228-125000-02a0f10.md) | It named 95.23% of 3,000 signals from five protocols and assigned 15 wrong names across 4,200 inputs including noise. Median recognition time was 111 µs. This test asks the chip to identify traffic, a different task from generating the 16 protocols above. |
 
 The FPGA tests establish behavior between our own implementations.
@@ -516,7 +516,7 @@ added four complementary verification layers:
    | Board B follows Board A's random protocol switches, 1,024-word design | 30,601 of 30,601 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20261228-232500](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md) |
    | Same, earlier 256-word design | 20,000 of 20,000 named | same record |
    | CAN 2.0A frames between two boards | 1,042 of 1,043 acknowledged | [fpga-can-handshake 20261228-051900](../../verification/records/fpga-can-handshake/records/20261228-051900-a891540.md) |
-   | Example protocol library at 50 MHz | all 150 cases pass on each of two boards | [fpga-program-library 20261228-233900](../../verification/records/fpga-program-library/records/20261228-233900-c3d5db5.md) |
+   | Example protocol library at 50 MHz | all 150 cases pass on each of two boards | [fpga-program-library 20261229-001700](../../verification/records/fpga-program-library/records/20261229-001700-776211c.md) |
    | One board tracks held-out signals, 1,040 segments, 256-word design | 0 wrong names on known protocols; 21 of 140 changes to UART missed | [fpga-protocol-tracking 20261228-234600](../../verification/records/fpga-protocol-tracking/records/20261228-234600-af2423f.md) |
 
    In the two-board demo the link between the boards stretches pulses shorter
