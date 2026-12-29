@@ -1543,7 +1543,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_can_peer.py",
         "passed": true,
-        "content_hash": "sha256:8e9dacf764e108deab979522e323b5798ecbd3a849d6c446bcc36464a1515c3a"
+        "content_hash": "sha256:689803f59d435e3726e9d62e69623d6ecb234a56ef30505384a4e09193d2c96a"
       },
       {
         "check": "present",
