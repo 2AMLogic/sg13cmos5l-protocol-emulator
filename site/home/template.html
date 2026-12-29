@@ -10,7 +10,7 @@ section{padding:clamp(32px,4.5vw,64px) max(5vw,16px)}section>*{max-width:1180px;
 .up{background:var(--up)}
 h1{font-size:clamp(36px,5.4vw,60px);line-height:1.04;font-weight:700;letter-spacing:-.02em;margin:0 0 18px;text-wrap:balance}
 h2{font-size:clamp(26px,3.2vw,36px);line-height:1.12;font-weight:700;letter-spacing:-.01em;margin-block:0 16px}
-h3{font-size:19px;margin:0 0 4px}p{margin:0 0 14px}p,li{max-width:66ch}.dim{color:var(--dim)}a{color:var(--cy)}
+h3{font-size:19px;margin-block:0 4px}p{margin:0 0 14px}p,li{max-width:66ch}.dim{color:var(--dim)}a{color:var(--cy)}
 .wide{max-width:1180px}.wide>*{max-width:66ch}
 .hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 56px;align-items:center}
 .hero img{width:100%;height:auto;display:block}.hero figure{margin:0}figcaption{color:var(--dim);font-size:15px;margin-top:8px}
@@ -20,28 +20,33 @@ svg text{fill:var(--ink);font:700 15px "Helvetica Neue",Helvetica,Arial,sans-ser
 #tip{position:absolute;pointer-events:none;background:#eef2f6;color:#0b0e13;padding:4px 9px;border-radius:4px;font-size:14px;white-space:nowrap;visibility:hidden}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:28px 40px}
 .grid b{display:block;font-size:clamp(28px,3vw,36px);line-height:1.15}
-table{border-collapse:collapse;width:100%;max-width:720px}th,td{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:400;font-size:15px}
+table{border-collapse:collapse;width:100%}details table{max-width:720px}
+section>table td{vertical-align:top}
+th,td{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:400;font-size:15px}
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--cy)}summary:focus-visible,a:focus-visible{outline:2px solid var(--or);outline-offset:3px}
 .docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 40px}.docs a{display:block;padding:14px 0;border-top:1px solid var(--line);text-decoration:none}.docs a b{display:block;font-size:19px}.docs a span{color:var(--dim)}.docs a:hover b{text-decoration:underline}
 ul{margin-block:0;padding-left:20px}li{margin-bottom:8px}
 nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:0 max(5vw,16px)}nav div{max-width:1180px;margin-inline:auto;display:flex;gap:4px 24px;overflow-x:auto;scrollbar-width:none;padding-right:28px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}nav a{color:var(--ink);text-decoration:none;font-size:15px;white-space:nowrap;flex:none;min-height:46px;display:flex;align-items:center}nav a:hover{color:var(--cy)}
 section{scroll-margin-top:47px}html{scroll-behavior:smooth}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overflow-x:auto;font:15px/1.6 ui-monospace,Menlo,Consolas,monospace}pre .dim{color:var(--dim)}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 56px;align-items:start}.full{max-width:none}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 56px;align-items:start}
 .list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 40px;margin-top:20px}.list a{display:block;padding:12px 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}.list b,.list span{display:block}.list span{color:var(--dim);font-size:15px}.list a:hover b{text-decoration:underline}
 @media(max-width:600px){td,th{font-size:14px;padding-right:8px}}
-</style></head><body>
-<nav aria-label="On this page"><div><a href="#entry">The entry</a><a href="#results">Results</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="#design">Design</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
+</style>
+<link rel="stylesheet" href="die-art/art.css">
+<script defer src="die-art/art.js"></script>
+</head><body>
+<nav aria-label="On this page"><div><a href="#entry">The entry</a><a href="#results">Results</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="#design">Design</a><a href="#die-art">Die art</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
 <section><div class="hero"><div>
 <h1>One chip. You pick the protocol.</h1>
 <p>The 2AMPE4 has no UART, SPI or CAN block inside. It has four small processors that move pins at exactly the right clock cycle. Load a program and the pins speak your protocol.</p>
 <p class="dim">Our entry in the <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Jane Street Protocol Emulator ASIC Competition</a>, for an 8×4 Tiny Tapeout slot on the open IHP SG13CMOS5L process. It comes with <a href="#product">workbench-io</a>, an instrument designed around it.</p>
 <div class="go"><a href="datasheet.pdf">Read the datasheet</a><a href="@@REL@@">Latest release</a><a href="@@REPO@@">Source on GitHub</a></div>
-</div><figure><img src="die.jpg" width="1800" height="755" alt="Routed layout of the chip: a wide rectangle of logic with four memory blocks and an owl drawn in metal at the right."><figcaption>The routed layout, 1.72 × 0.71 mm. Not manufactured yet.</figcaption></figure></div></section>
+</div><figure class="die-entry"><a href="#die-art"><span class="die-photo"><img src="die.jpg" width="1800" height="755" alt="Routed layout of the chip: a wide rectangle of logic with four memory blocks and an owl drawn in metal at the right."></span><span class="die-label"><span>Layout · @@DIE@@ · Awaiting fabrication</span><strong>Explore the owl in color →</strong></span></a></figure></div></section>
 
 <section class="up" id="entry"><h2>The entry, item by item</h2>
 <div class="wide"><p>What the competition asks for, and where to find it.</p></div>
-<table class="full"><tbody>
+<table><tbody>
 <tr><td>Layout that passes the Tiny Tapeout checks<td><a href="@@RUN@@">Build and precheck run</a> of the committed layout, and the <a href="@@VIEW@@">3D view</a>
 <tr><td>Architecture and instruction set<td><a href="@@B@@docs/submission/architecture.md">Architecture</a> and the <a href="datasheet.pdf">datasheet</a>
 <tr><td>Assembler and example programs<td><a href="@@B@@firmware/README.md">Firmware guide</a> and the <a href="programming-guide.pdf">programming guide</a>
@@ -100,13 +105,15 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <div><h3>Four engines run at once</h3><p>Each has its own memory and its own pins. One can load a new protocol while the others keep talking.</p></div>
 </div>
 <h3 style="margin-top:36px">The chip in numbers</h3>
-<table class="full"><tbody>
+<table><tbody>
 <tr><td>Size<td>@@DIE@@
 <tr><td>Engines<td>4, each with 256 words of program memory
 <tr><td>Instructions<td>16, frozen before the last protocols were written
 <tr><td>Logic cells<td>@@CELLS@@, plus 4 memory blocks
 <tr><td>Clock target<td>50 MHz, with @@SLACK@@ ns of the 20 ns cycle to spare in the worst case (Tiny Tapeout flow, after routing)
 </tbody></table></section>
+
+@@ART@@
 
 <section id="checks"><h2>How we checked it</h2><div class="grid">
 <div><b>@@THM@@</b>theorems, checked by the Lean proof assistant. They include the rule that data never changes an instruction's timing. <span class="dim"><a href="@@B@@docs/formal-proofs.md">Proofs</a></span></div>
