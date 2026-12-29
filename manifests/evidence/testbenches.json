@@ -528,7 +528,7 @@
         "role": "testbench",
         "path": "scripts/test_fpga_turnkey_suites.py",
         "passed": true,
-        "content_hash": "sha256:08e891704d006a1bf5d45795520d767fe852466a7d54ae52455d9d600161bfc4"
+        "content_hash": "sha256:89601dcbe1d9ef76dd1944ec7469bc5076afeac6a899a673c8d9e220c0a69837"
       },
       {
         "check": "present",

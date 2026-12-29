@@ -73,7 +73,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p>One Icepi Zero wrote <code>0xCAFEBABE</code> to the other board’s shared memory and read it back. A 156.25 kHz SWD probe program sent the signals through a three-wire serial link. The test used the larger design with 1,024 words per engine.</p>
 <p><a href="@@V@@fpga-twoboard-host-txn/records/20261229-003818-10fbb5c.md">See the four I²C and eight SWD tests</a></p></div>
 <div><h2>What reached the pins</h2><p>On a single board, all 16 internal traces passed their checks, including one partial capture. A separate logic analyzer recorded eight of those signals at 100 million samples per second. It caught all 32 bits of the infrared command when the internal trace memory filled after 30.</p>
-<p><a href="@@V@@fpga-16-protocol-saleae/records/20261229-001600-776211c.md">Inspect the board and analyzer traces</a></p></div></div></section>
+<p><a href="@@V@@fpga-16-protocol-saleae/records/20261229-184738-a3dd07b.md">Inspect the board and analyzer traces</a></p></div></div></section>
 
 <section class="up" id="results"><h2>Board B recognized all @@N@@ protocol switches</h2>
 <div class="wide"><p>Two Icepi Zero boards ran the design with 1,024 words per engine. Board A chose at random among UART, CAN, I²C, SPI and WS2812. Board B had no advance notice. It had to identify the signal from the edges arriving over a three-wire link.</p>
