@@ -263,8 +263,8 @@ amendment are still needed for that demo. Replies and enumeration belong to
 | Leg | Coverage | Evidence |
 |---|---|---|
 | RTL | Full suite, including engine ownership, mailbox overrun and shortest EOP/idle checks | [12/12 passed](../../verification/records/firmware-usb-ls-rx/records/20261229-221950-081f96d.md) |
-| Zero-delay routed gates | Full suite with external byte, verdict and enable grading. Two injected faults exercise E1 timing and the status output enable. | [Gate results](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-021946-583fbf8/gates/results.json) |
-| Routed SDF | One load and eight waveform captures per corner on the four-engine LibreLane netlist from gds run 48902157729 | [Typical](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-021946-583fbf8/typ/results.json), [slow](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-021946-583fbf8/slow/results.json), [fast](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-021946-583fbf8/fast/results.json) |
+| Zero-delay routed gates | Full suite with external byte, verdict and enable grading. Two injected faults exercise E1 timing and the status output enable. | [Gate results](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-222256-75edcfb/gates/results.json) |
+| Routed SDF | One load and eight waveform captures per corner on the four-engine LibreLane netlist from gds run 48902157729 | [Typical](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-222256-75edcfb/typ/results.json), [slow](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-222256-75edcfb/slow/results.json), [fast](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-222256-75edcfb/fast/results.json) |
 
 Of the twelve RTL and zero-delay tests, ten exercise the DUT, one reassembles
 the banks, and one grades the host waveforms with the independent receiver.
@@ -277,7 +277,7 @@ EOP-return, SE1, trailing-transition and PID-table tests run on RTL and
 zero-delay gates. Each corner sampled 73,491 receive clocks. The latest data transitions were
 1.76 ns (typical), 2.78 ns (slow) and 1.17 ns (fast) after the clock edge.
 Every measured data and status/strobe transition preceded the 3 ns observe
-point. The record includes the SDF digests and model revisions. [Routed receive record](../../verification/records/firmware-usb-ls-rx/records/20261229-021946-583fbf8.md).
+point. The enable monitor recorded zero transitions during all 24 captures. The record includes the SDF digests and model revisions. [Routed receive record](../../verification/records/firmware-usb-ls-rx/records/20261229-222256-75edcfb.md).
 
 The envelope in §4 excludes the paired-edge case. Icarus applies partial SDF
 annotation with conditional arcs dropped or unapplied and timing checks
