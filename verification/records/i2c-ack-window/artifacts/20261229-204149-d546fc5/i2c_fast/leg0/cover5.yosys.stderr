@@ -1,0 +1,11 @@
+Warning: Replacing memory \regs with list of registers. See <repo>/rtl/protocol_core.v:620
+Warning: Treating undriven bit formal_top_i2c_ack.\ui_in [0] like $anyseq.
+Warning: Treating undriven bit formal_top_i2c_ack.\ui_in [1] like $anyseq.
+Warning: Treating undriven bit formal_top_i2c_ack.\ui_in [2] like $anyseq.
+Warning: Treating undriven bit formal_top_i2c_ack.\ui_in [3] like $anyseq.
+Warning: Treating undriven bit formal_top_i2c_ack.\ui_in [4] like $anyseq.
+Warning: Treating undriven bit formal_top_i2c_ack.\ui_in [5] like $anyseq.
+Warning: Treating undriven bit formal_top_i2c_ack.\ui_in [6] like $anyseq.
+Warning: Treating undriven bit formal_top_i2c_ack.\ui_in [7] like $anyseq.
+Warning: Treating undriven bit formal_top_i2c_ack.\ack_raw like $anyseq.
+Warning: Treating a total of 9 undriven bits in formal_top_i2c_ack like $anyseq.
