@@ -165,7 +165,7 @@ failing `.asm` byte for byte.
 |---|---|---|---|---|---|
 | The directed firmware benches (UART TX 3, UART RX 11, SPI 5, I2C 4, I2C Sr 5), control space (10), boot ROM (7), SPI boot (6), primitives (11), UART boot (8, pin-only) and load integrity (9, pin-only) pass on the 8x4 routed netlist; each of the eleven modules fails on its own stuck-at fault (and the SPI/I2C modules on a `uio_oe[3]` stuck-at-0) | The same oracles as RTL | **Zero-delay**, LibreLane 8x4 netlist of gds run 48902157729 (`5566c9eb5`) | [firmware-gate-level 20261213-222450](../../verification/records/firmware-gate-level/records/20261213-222450-046eb56.md): 25 rows, `as_required` on every row | `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.sh --full --control-space --boot-rom --boot-spi --primitives --boot-uart --load-integrity` | `test_boot_uart` is pin-only on gates (white-box reads and two long runs are skipped). No SDF, no SRAM timing, no pad characterization. Not the constrained-random regression. |
 | The core bench (12 pin-observing tests, 1 skipped) and the five-offset reset-release sweep (15/15) pass at all three corners with real post-route delay | Same bench file, drive/sample aligned to the SDC (`verification/sdf_alignment.py`) | **SDF-annotated**, LibreLane 8x4 netlist + SDF | [post-layout-sdf-regression 20261213-135200](../../verification/records/post-layout-sdf-regression/records/20261213-135200-1e8d71c.md): 12 passed, 0 failed, 1 skipped at each corner; 15/15 reset-release offsets | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --from <download>`, where `<download>` is the `GDS_logs` and `tt_submission` artifacts of gds run 48902157729 | Section 5. The skipped test is white-box and is *skipped, not passed*. |
-| UART TX (6 rates), UART RX (3 rates), SPI modes 0-3 and I2C write / repeated START / read / clock stretch (70/55 Fast-mode `t_LOW`) pass in all twelve (corner, protocol) cells with real post-route delay; the SPI timing negative control fails in 20/20 re-grades | `reference_models/{uart,spi,i2c}.py` through the SDF wrappers | **SDF-annotated**, LibreLane 8x4 netlist + SDF of gds run 48902157729 | [post-layout-sdf-regression 20261213-173254](../../verification/records/post-layout-sdf-regression/records/20261213-173254-9e864d7.md): runner exit 0, twelve of twelve cells pass (UART TX 5/5 across 6 rates, UART RX 12/12 across 3 rates, SPI 5/5, I2C Sr 5/5) | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --suite protocols --from <download>` | See section 5 for the klt and silicon-assurance suites. The constrained-random regression has no SDF run. |
+| UART TX (6 rates), UART RX (3 rates), SPI modes 0-3 and I2C write / repeated START / read / clock stretch (70/55 Fast-mode `t_LOW`) pass in all twelve (corner, protocol) cells with real post-route delay; the SPI timing negative control fails in 20/20 re-grades | `reference_models/{uart,spi,i2c}.py` through the SDF wrappers | **SDF-annotated**, LibreLane 8x4 netlist + SDF of gds run 48902157729 | [post-layout-sdf-regression 20261229-031014](../../verification/records/post-layout-sdf-regression/records/20261229-031014-c0f585f.md): runner exit 0, twelve of twelve cells pass (UART TX 5/5 across 6 rates, UART RX 12/12 across 3 rates, SPI 5/5, I2C Sr 5/5) | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --suite protocols --from <download>` | See section 5 for the klt and silicon-assurance suites. The constrained-random regression has no SDF run. |
 
 The `5566c9eb5` 8x4 4-engine (`DR 0027`) + 2AM owl emblem + buffered-`A_DOUT` netlist is current for the design (gds run 48902157729,
 `tiles: "8x4"`, DR 0026, DR 0027, and the #261 SRAM `A_DOUT` max-capacitance buffers): all
@@ -212,7 +212,7 @@ by side; a mismatch is a finding, not a figure to choose between.
 
 ## 5. SDF-annotated run: what the annotation does and does not cover
 
-From [`post-layout-sdf-regression 20261213-173254`](../../verification/records/post-layout-sdf-regression/records/20261213-173254-9e864d7.md)
+From [`post-layout-sdf-regression 20261229-031014`](../../verification/records/post-layout-sdf-regression/records/20261229-031014-c0f585f.md)
 (8x4 4-engine + owl emblem + buffered-`A_DOUT` routed protocol suite) and the
 header of `flow/run-post-layout-sdf.sh`. This run uses the submission PDK (`e73adb404573`).
 
@@ -231,7 +231,7 @@ header of `flow/run-post-layout-sdf.sh`. This run uses the submission PDK (`e73a
   ([20261213-135200](../../verification/records/post-layout-sdf-regression/records/20261213-135200-1e8d71c.md)),
   and four protocol benches, UART TX (6 rates), UART RX (3 rates), SPI and I2C
   repeated-START firmware
-  ([20261213-173254](../../verification/records/post-layout-sdf-regression/records/20261213-173254-9e864d7.md),
+  ([20261229-031014](../../verification/records/post-layout-sdf-regression/records/20261229-031014-c0f585f.md),
   #217 / #655 harness; twelve of twelve (corner, protocol) cells).
 
   The silicon-assurance run has two tracks for SDF simulation
