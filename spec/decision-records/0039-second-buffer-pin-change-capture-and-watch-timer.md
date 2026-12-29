@@ -1,0 +1,126 @@
+# 0039: Second Shared Buffer, Hardware Pin-Change Capture and Response-Window Timer
+
+Status: Proposed (S.6 prototype on isolated branch `feature/s6-dual-channel-archive-gemini`)
+Date: 2026-12-29
+
+**Numbering note.** DR 0037 added four program pages per engine, the first
+1,024-word shared buffer (`0x21..0x27`), and the 16-bit cycle counter
+(`0x28..0x29`). DR 0038 covers the one-step roster candidate. This record is
+0039.
+
+## Context
+
+- In the S.5 layout (`222e0d44c`), the passive `tt_2am_owl_emblem` macro
+  occupies `288.0 x 264.6 um` (`76,204.8 um^2`) — 95.6 % of the area of an
+  entire `RM_IHPSG13_1P_1024x16_c2_bm_bist` (`236.8 x 336.46 um` =
+  `79,673.7 um^2`). Shrinking the passive emblem to a compact `86.4 x 83.16 um`
+  (`7,185.0 um^2`) top-right corner crest frees the single-row `44.96 um` PDN
+  lattice slot at `(1440.0, 37.8)` for a **sixth `1,024 x 16` SRAM macro**
+  (`12 KB` total on-chip SRAM across six identical single-port macros) while
+  adding less than `1.1 %` of net macro area relative to S.5.
+- In S.5, recording input edges into the shared buffer requires dedicating an
+  entire `protocol_core` engine to `edge_capture.asm`, whose software polling
+  loop has a `3`-cycle (`60 ns`) idle sampling period and an `11`-cycle
+  (`220 ns`) post-edge blind window. That consumes one of the four engines and
+  limits gapless high-rate capture.
+- Using a single 1,024-word shared buffer forces firmware to choose between
+  live waveform capture/replay, two independent concurrent channels, or
+  retaining a history of past received messages.
+- Probing an unknown peer across candidate protocols ("send a message via
+  different protocols until it gets through properly") benefits from a
+  protocol-neutral cycle countdown that detects whether a masked pin transition
+  or active-low acknowledgement arrives within a response window, and whether a
+  push-pull output contended with an external driver.
+
+## Decision
+
+1. **`rtl/protocol_core.v` and `rtl/protocol_program_memory.v` do not change.**
+   All new state lives in `rtl/protocol_extension.v`, decoded at control
+   indices `0x2A..0x3B` by widening `CTL_EXT_MAX` in
+   `rtl/protocol_engine_shim.v` from `0x2F` to `0x3F`. Every new `WCTL` and
+   `RCTL` retires in **1 clock cycle** with zero stalls.
+2. **A sixth `1,024 x 16` SRAM macro (`u_ext.u_sram_b`) backs a second shared
+   buffer (`BUF2_*`, `0x31..0x37`)** with the exact same single-port
+   even-write / odd-read fixed-latency contract as `BUF_*` (`0x21..0x27`), plus
+   an 8-bit message/record commit counter (`MSG_COUNT`, `0x39`) and bits
+   `[23:16]` of the extended 24-bit free-running cycle counter (`CYC_TOP`,
+   `0x38`, latched on `RCTL CYC_LO`).
+3. **Two protocol-neutral hardware pin-change timestamp writers (`CAP_*` at
+   `0x2A..0x2B` for Buffer 1; `CAP2_*` at `0x3A..0x3B` for Buffer 2)** sample
+   `uio_in` or `ui_in` on every clock cycle (`20 ns` at 50 MHz) when enabled by
+   Engine 0 and write masked pin changes into their buffer's even-cycle write
+   slot in either:
+   - **Mode `01` (2-word full-timestamp mode, `80 ns` sustained):** writes the
+     exact two-word record format of `edge_capture.asm` (`{cyc[7:0], cyc[15:8]}`
+     followed by `{pins[7:0], changed_mask[7:0]}`), advancing the visible write
+     pointer atomically by `+2` when word 1 enters the macro; or
+   - **Mode `10` (1-word fast mode, `40 ns` / 2-cycle sustained):** writes
+     `{pins[7:0], cyc[7:0]}` on every even cycle (`1,024` edges per buffer).
+   At reset both capture writers are off (`00`), leaving `BUF_*` and `BUF2_*`
+   under pure software control.
+4. **A protocol-neutral 16-bit prescaled response-window and bus-contention
+   monitor (`WATCH_*`, `0x2C..0x2F`)** counts down at `1x`, `16x`, or `256x`
+   clock prescale (up to `16.78M` cycles = `335.5 ms` at 50 MHz), latching
+   `GOT_REPLY` on any masked input transition (or active-low ACK level),
+   `TIMED_OUT` if the window expires with no reply, and `CONTEND` if a masked
+   push-pull `uio` output disagrees with `uio_in` for two consecutive cycles.
+
+None of these primitives knows about any protocol: framing, decoding, archive
+formatting, protocol probing, and channel bridging remain firmware on
+`protocol_core`.
+
+### Registers (`0x2A..0x3B`, all 1-cycle WCTL / 1-cycle RCTL)
+
+| Index | Name | Write | Read |
+|---|---|---|---|
+| `0x2A` | `CAP_CFG` | Engine 0: `[1:0]` mode (`00` off, `01` 2-word, `10` 1-word), `[2]` `1`=`ui_in` / `0`=`uio_in` | `[7]` busy, `[6]` coalesced overflow, `[2]` src, `[1:0]` mode |
+| `0x2B` | `CAP_MASK` | Engine 0: 8-bit pin mask for Buffer-1 capture | the same |
+| `0x2C` | `WATCH_CFG` | `[1:0]` prescale (`00`=1, `01`=16, `10`=256, `11`=disarm), `[2]` `ui_in`, `[4]` freeze on reply, `[5]` active-low level sense | `[6:4]` cfg `[5,4,2]`, `[3]` `CONTEND`, `[2]` `TIMED_OUT`, `[1]` `GOT_REPLY`, `[0]` `ARMED` |
+| `0x2D` | `WATCH_MASK` | 8-bit pin mask for reply & contention sense | the same |
+| `0x2E` | `WATCH_LO` | reload low byte (updates counter when disarmed) | counter low byte, and holds counter high byte |
+| `0x2F` | `WATCH_HI` | reload high byte (updates counter when disarmed) | held counter high byte |
+| `0x31` | `BUF2_CFG` | Engine 0: `[1:0]` writing engine, `[5:4]` reading engine (clears `BUF2_HI` and `MSG_COUNT`) | the same |
+| `0x32` | `BUF2_WLO` | writing engine: Buffer-2 write pointer low byte | low byte, and holds bits `9:8` |
+| `0x33` | `BUF2_WHI` | writing engine: Buffer-2 write pointer bits `9:8` | held bits `9:8` |
+| `0x34` | `BUF2_RLO` | reading engine: Buffer-2 read pointer low byte | low byte, and holds bits `9:8` |
+| `0x35` | `BUF2_RHI` | reading engine: Buffer-2 read pointer bits `9:8` | held bits `9:8` |
+| `0x36` | `BUF2_HI` | writing engine: high byte of next Buffer-2 word | high byte at Buffer-2 read pointer |
+| `0x37` | `BUF2_LO` | writing engine: stores word to Buffer-2, `wptr2 + 1` | low byte; for reading engine, `rptr2 + 1` |
+| `0x38` | `CYC_TOP` | none | bits `[23:16]` of cycle counter held by `CYC_LO` |
+| `0x39` | `MSG_COUNT` | Buffer-2 writing engine: increments 8-bit message counter by 1 | 8-bit message counter |
+| `0x3A` | `CAP2_CFG` | Engine 0: Buffer-2 hardware capture mode & source | `[7]` busy, `[6]` coalesced overflow, `[2]` src, `[1:0]` mode |
+| `0x3B` | `CAP2_MASK` | Engine 0: 8-bit pin mask for Buffer-2 capture | the same |
+
+`0x30` and `0x3C..0x3F` stay unassigned: writes do nothing and reads return `0`.
+All registers reset to `0`.
+
+## Alternatives considered
+
+- **`RM_IHPSG13_1P_4096x8_c3_bm_bist` (`236.8 x 618.3 um`) as the sixth macro.**
+  Its `618.3 um` height spans `88 %` of the `703.08 um` core height, severing
+  horizontal routing channels in the upper half of the die and introducing a
+  second SRAM timing model (`c3` vs `c2`). Using a sixth identical
+  `1024x16_c2` macro keeps all six memories at `y in [37.8, 374.26]`, leaving
+  the entire upper half of the die open for standard cells and the corner
+  artwork crest.
+- **Dedicated UART/SPI/I2C hardware receivers or auto-negotiators.** Rejected
+  per `CLAUDE.md` ("The ISA is the product; do not build fixed-function
+  peripherals"). Hardware records only pin transitions, cycle counts, and
+  driver contention.
+- **Keep S.5 (`5 x 1024x16`).** Remains the tagged baseline fallback under the
+  release ratchet if S.6 fails physical sign-off or misses the `2027-01-12`
+  freeze.
+
+## Consequences
+
+- `rtl/protocol_core.v` and `rtl/protocol_program_memory.v` remain byte-for-byte
+  unchanged.
+- The pinned files listed in `spec/isa-freeze.json` have amendments under DR 0017
+  with this number: `rtl/protocol_extension.v`, `rtl/protocol_engine_shim.v`,
+  `src/tt_um_2amlogic_protocol_emulator.v`, `firmware/tools/asm.py`, and
+  `verification/reference_models/isa.py`.
+- Every existing S.5 program (using `0x00..0x29` only, with `CAP_CFG = 0` and
+  `CAP2_CFG = 0` at reset) executes cycle-for-cycle and bit-for-bit identically.
+- `Lean 4` Layer 6 (`isaWordCycles`) requires zero changes because every
+  `0x2A..0x3F` `WCTL` and `RCTL` retires in 1 cycle, matching the universal
+  1-cycle control latency outside `{0x03, 0x04, 0x05, 0x14}`.

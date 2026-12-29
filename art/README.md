@@ -1,6 +1,6 @@
 # Two images in the metal
 
-The passive `tt_2am_owl_emblem` macro fits a 288 × 264.6 µm rectangle on IHP SG13CMOS5L. Its vertical Metal3 gratings draw the Two AM Logic owl. Horizontal Metal2 gratings below them spell **2AM LOGIC** in two rows. There are no devices, terminals or vias.
+The passive `tt_2am_owl_emblem` macro fits a compact 86.4 × 83.16 µm corner crest (7,185.02 µm², 90.6% smaller than the S.5 288 × 264.6 µm macro so six 1,024 × 16 SRAM macros fit in one horizontal row) on IHP SG13CMOS5L. Its vertical Metal3 gratings draw the Two AM Logic owl. Horizontal Metal2 gratings below them spell **2AM LOGIC** in two rows. There are no devices, terminals or vias.
 
 The optical model predicts a different image when the light moves a quarter turn around the chip. With the camera overhead and illumination 13.5° from vertical along +X, the first diffraction order of a 2.1 µm grating peaks near 490 nm. The 2.5 µm and 2.8 µm pitches give gold and red. Along +Y the model selects the wordmark. Double-pitch gratings soften the outline of the owl. Half-duty background lines suppress the second order. Actual color and legibility depend on the optics, the dielectric stack and the power straps overhead. They have yet to be measured on silicon.
 
@@ -22,10 +22,10 @@ The first command writes the GDS, LEF and Verilog stub to a scratch directory. T
 
 | Layer | Drawing | Fill marker | Rectangles | Area | Density | Quadrant range |
 |---|---|---|---:|---:|---:|---:|
-| Metal2 | 10/0 | 10/23 | 857 | 35,094.06 µm² | 46.05% | 45.28–46.82% |
-| Metal3 | 30/0 | 30/23 | 910 | 32,699.85 µm² | 42.91% | 42.57–43.33% |
+| Metal2 | 10/0 | 10/23 | 205 | 2,860.42 µm² | 39.81% | 38.56–41.77% |
+| Metal3 | 30/0 | 30/23 | 214 | 2,826.02 µm² | 39.33% | 38.23–40.42% |
 
-The boundary on 189/4 spans 600 × 70 CoreSites. All vertices use a 100 nm grid. Width and spacing are at least 1 µm. Metal stays at least 2.3 µm inside the boundary. The LEF blocks only Metal2 and Metal3, leaving Metal1 and Metal4 clear for power routing.
+The boundary on 189/4 spans 180 × 22 CoreSites. All vertices use a 100 nm grid. Width and spacing are at least 1 µm. Metal stays at least 2.1 µm inside the boundary. The LEF blocks only Metal2 and Metal3, leaving Metal1 and Metal4 clear for power routing.
 
 ## Source and rights
 

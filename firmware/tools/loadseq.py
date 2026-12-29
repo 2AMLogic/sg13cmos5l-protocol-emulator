@@ -298,8 +298,11 @@ def to_python(words, steps):
                encode_steps(steps)))
 
 
-def check_image(path):
-    """Read-only validation of one image; returns a list of problems."""
+def check_image(path, uart=False):
+    """Read-only validation of one image; returns a list of problems.
+
+    `uart=True` selects the UART transport: an image the boot frame cannot
+    carry raises LoadSeqError, as emitting it would."""
     words = parse_words(Path(path).read_text(encoding="utf-8"), str(path))
     steps = generate_steps(words)
     problems = []
@@ -315,7 +318,7 @@ def check_image(path):
             problems.append("model replay loads different words")
     except LoadSeqError as exc:
         problems.append("model replay: %s" % exc)
-    if len(words) > UART_MAX_WORDS:         # pin load only
+    if len(words) > UART_MAX_WORDS and not uart:    # pin load only
         return problems
     frame = uart_frame(words)
     if (len(frame) != 2 * len(words) + 5 or frame[0] != UART_MAGIC or frame[1] != len(words) - 1
@@ -339,7 +342,7 @@ def main(argv=None):
         if args.check:
             bad = 0
             for img in args.images:
-                for p in check_image(img):
+                for p in check_image(img, uart=args.uart):
                     print("FAIL %s: %s" % (img, p))
                     bad += 1
             print("loadseq --check: %d image(s), %d problem(s)" % (len(args.images), bad))

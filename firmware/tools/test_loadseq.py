@@ -269,6 +269,30 @@ class UartFrame(unittest.TestCase):
             self.assertIn("add --uart", err.getvalue())
             self.assertEqual(loadseq.main(["--check", str(src)]), 0)
 
+    def test_check_and_emission_agree_on_the_page_limit(self):
+        def run(*args):
+            return subprocess.run(
+                [sys.executable, str(TOOLS / "loadseq.py"), *args],
+                capture_output=True,
+                text=True,
+            )
+
+        with tempfile.TemporaryDirectory() as d:
+            for n, uart_rc in ((256, 0), (257, 2), (1024, 2)):
+                hexf = Path(d) / ("%d.hex" % n)
+                hexf.write_text("0001\n" * n, encoding="utf-8")
+                out = Path(d) / ("%d.bin" % n)
+                checked = run("--check", "--uart", str(hexf))
+                emitted = run(str(hexf), "--uart", "-o", str(out))
+                self.assertEqual(
+                    (checked.returncode, emitted.returncode),
+                    (uart_rc, uart_rc),
+                    checked.stderr + emitted.stderr,
+                )
+                self.assertEqual(out.exists(), uart_rc == 0)
+                self.assertEqual(run("--check", str(hexf)).returncode, 0)
+                self.assertEqual(run(str(hexf)).returncode, 0)
+
 
 class MultiBank(unittest.TestCase):
     """DR 0027 multi-engine banked MODE=1 serial load (`ui_in[3:2]`)."""
