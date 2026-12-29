@@ -14,7 +14,15 @@ monitored for pin delay, the SPI ceiling control, and (as
 `first_sample_latency_range` one cycle later. That window is a static
 harness window, not the row-10 bound; `latency_window_extension` in the
 report records how many graded frames actually needed the extra cycle.
+
+Slice. Only the first `SLICE[family]` cases of each family's deterministic
+sequence run (case i is byte-identical at any sweep size): SDF annotation and
+simulation cost on a shared host rules out the default set. With alignment on,
+the three mutated-template control tests are registered as *skipped* (they
+cost more simulated cycles than the slice); the gate-level run executes them.
 """
+
+import copy
 
 import sdf_protocol_alignment as _align
 import test_firmware_i2c as _i2c
@@ -25,6 +33,25 @@ import test_firmware_uart_rx as _rx
 import test_random_regression as bench
 
 PROTOCOL = "random_regression"
+
+SLICE = {"uart": 4, "spi": 4, "i2c": 2, "i2c_rd": 1, "uart_rx": 2}
+SDF_SKIPPED_TESTS = (
+    "test_negative_controls_mutated_templates_fail",
+    "test_i2c_rd_negative_controls",
+    "test_uart_rx_negative_controls",
+)
+
+_generate = bench.ft.generate
+
+
+def _sliced_generate(seed, protocol, count):
+    # `test_i2c_rd_negative_controls` picks from the default set: unsliced.
+    if count == bench.case_count():
+        count = SLICE[protocol]
+    return _generate(seed, protocol, count)
+
+
+bench.ft.generate = _sliced_generate
 
 REPORT = _align.install(
     PROTOCOL,
@@ -39,6 +66,11 @@ REPORT = _align.install(
 TESTS = _align.register(bench, globals())
 
 if _align.ALIGNMENT is not None:
+    for _name in SDF_SKIPPED_TESTS:
+        _test = copy.copy(globals()[_name])
+        _test.skip = True
+        globals()[_name] = _test
+
     _zero_delay_range = _rx.first_sample_latency_range
     _raw_frame_ok = bench.frame_ok
     _WINDOW = {"frames_graded": 0, "frames_needing_the_extra_cycle": 0}

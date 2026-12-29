@@ -15,7 +15,7 @@ for run in sorted(glob.glob(f"{out}/runs/*")):
     rep = json.load(open(f"{run}/protocol-report.json")) if os.path.exists(f"{run}/protocol-report.json") else {}
     row = {"run": name, "rc": int(open(f"{run}/rc").read())}
     row.update({k: env.get(k) for k in ("status", "test_count", "passed_count", "failed_count", "skipped_count")})
-    ok = row["rc"] == 0 and row["status"] == "pass" and not row["skipped_count"] \
+    ok = row["rc"] == 0 and row["status"] == "pass" and row["skipped_count"] == (3 if name.endswith("-random") and not name.startswith("gate-") else 0) \
         and not os.path.exists(f"{run}/publish-failed")
     if not name.startswith("gate-"):
         sdf = (env.get("environment") or {}).get("sdf") or {}

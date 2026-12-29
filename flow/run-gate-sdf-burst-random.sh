@@ -18,7 +18,8 @@
 # publish outside it); flow/post-layout-sdf/<name> is gitignored.
 # Toolchain: klt and cocotb as the existing records name them (KLT_BIN);
 # the wrappers need cocotb >= 2.1.
-# Env: RANDOM_REGRESSION_CASES (default: the bench's 20), JOBS (default 2).
+# Env: JOBS (default 2). The random-regression slice is fixed in
+# verification/sdf_protocol_random.py.
 # Results: <scratch-dir>/runs/<config>-<bench>/{request.json,
 # klt-functional-verification.json,results_icarus.xml,protocol-report.json,
 # random/}, and <scratch-dir>/summary.json. Exit 0 only if every run passed.
