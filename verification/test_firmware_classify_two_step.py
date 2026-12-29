@@ -249,7 +249,9 @@ async def test_two_step_every_trace(dut) -> None:
 
     use(step_one_names)
     await load_banked_programs(dut, {0: shim, 1: image()})
-    for tr in trace_set:
+    for done, tr in enumerate(trace_set):
+        if done % 50 == 0:
+            dut._log.info(f"step one: {done}/{len(trace_set)}")
         want = models[tr.trace_id]
         got = await replay_waveform_on_rtl(dut, two_step.step_one_view(tr.waveform()), mbox)
         verdict = None if want.one_ns is None else (want.family or traces.UNKNOWN)
@@ -258,6 +260,7 @@ async def test_two_step_every_trace(dut) -> None:
     use(table)
     final = {t: (g.answer, g.commit_ns) for t, g in models.items() if g.family is None}
     for family in two_step.FAMILIES:
+        dut._log.info(f"step two: {family}")
         await load_banked_programs(dut, {0: shim, 1: image(family)})
         for tr in trace_set:
             want = models[tr.trace_id]

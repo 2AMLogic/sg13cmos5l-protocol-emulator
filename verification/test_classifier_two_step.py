@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Tests of the two-step classifier's host side (issue #891): the repeating
+bus, step one's load commands, the images and the hand-over.  The RTL bench is
+`test_firmware_classify_two_step.py`; the refit check is
+`classifier/train_two_step.py --check`."""
+
+from __future__ import annotations
+
+import json
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "firmware" / "tools"))
+
+import gen_classify_two_step  # noqa: E402
+from classifier import answers, roster, roster_tree, traces, two_step  # noqa: E402
+
+
+def wave(edges, duration=1_000, initial=1):
+    return traces.Waveform((traces.Wire(initial, tuple(edges)),), duration)
+
+
+class RepeatingBus(unittest.TestCase):
+    def test_a_copy_returns_to_idle_and_repeats_after_the_gap(self):
+        period = 1_000 + two_step.GAP_NS
+        got = two_step.view(wave([(100, 0)]), 0, 2 * period)
+        self.assertEqual(got.wires[0].initial, 1)
+        self.assertEqual(got.wires[0].edges,
+                         ((100, 0), (1_020, 1), (period + 100, 0), (period + 1_020, 1)))
+
+    def test_a_late_listener_starts_at_the_level_of_that_instant(self):
+        got = two_step.view(wave([(100, 0), (300, 1)]), 200, 500)
+        self.assertEqual(got.wires[0].initial, 0)
+        self.assertEqual(got.wires[0].edges, ((100, 1),))
+        self.assertEqual(got.duration_ns, 500)
+
+    def test_an_edge_at_the_start_is_the_level_not_an_edge(self):
+        got = two_step.view(wave([(100, 0)]), 100, 300)
+        self.assertEqual((got.wires[0].initial, got.wires[0].edges), (0, ()))
+
+
+class HandOver(unittest.TestCase):
+    def test_step_one_bytes_are_engine1_loads_of_distinct_free_slots(self):
+        layout = json.loads((HERE.parent / "firmware" / "flash_layout.json").read_text())
+        for index, family in enumerate(two_step.FAMILIES):
+            byte = two_step.step_one_byte(family)
+            self.assertEqual(byte & 0xC0, 0x40, "cmd[7:6] = 01 selects Engine 1")
+            self.assertEqual(byte & 0x3F, two_step.FIRST_SLOT + index)
+            self.assertGreaterEqual(byte & 0x3F, len(layout["slots"]))
+            self.assertGreater(byte & 0x3F, max(b for b in roster_tree.BYTE_TO_ANSWER if b < 0x40))
+        self.assertEqual(two_step.step_one_byte(None), answers.UNKNOWN_BYTE)
+        self.assertEqual(set(two_step.FAMILIES), set(roster.FAMILIES))
+
+    def test_images_answer_their_own_vocabulary_only(self):
+        trees = two_step.load_trees()
+        leaves = lambda text: {int(line.split()[1], 16) & 0xFF for line in text.splitlines()
+                               if line.strip().startswith(".word") and int(line.split()[1], 16) >> 8 == 0}
+        self.assertEqual(leaves(gen_classify_two_step.render(trees)),
+                         {two_step.step_one_byte(f) for f in two_step.FAMILIES + (None,)})
+        for family in two_step.FAMILIES:
+            want = {roster_tree.ANSWER_BYTES[m] for m in roster.MEMBERS if roster.FAMILY[m] == family}
+            want.add(answers.UNKNOWN_BYTE)
+            self.assertEqual(leaves(gen_classify_two_step.render(trees, family)), want, family)
+
+    def test_step_two_starts_one_load_after_step_one(self):
+        trees = two_step.load_trees()
+        trace = next(t for t in roster.generate_roster(7) if t.label == "i2c")
+        got = two_step.classify(trace.waveform(), trees)
+        self.assertEqual(got.family, "clocked")
+        self.assertEqual(got.start_ns - got.one_ns, two_step.LOAD_CYCLES["clocked"] * two_step.CLK_NS)
+        self.assertGreater(got.commit_ns, got.start_ns)
+
+    def test_a_silent_bus_gets_no_load_and_no_answer(self):
+        got = two_step.classify(wave([], duration=10_000), two_step.load_trees())
+        self.assertEqual(got, two_step.TwoStep(None, None, None, None, None))
+
+
+class Committed(unittest.TestCase):
+    def test_images_are_up_to_date(self):
+        self.assertEqual(gen_classify_two_step.main(["--check"]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

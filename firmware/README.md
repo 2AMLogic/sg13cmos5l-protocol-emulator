@@ -2368,6 +2368,28 @@ klt functional-verification verification/request-firmware-classify-roster-tree.j
 The tree is generated data: change the model
 (`verification/classifier/roster_tree.json`), not the `.asm`.
 
+## Two-step classifier candidate (`asm/two_step/`, issue #891)
+
+Step one (flash slot 1, Engine 1) names the family and posts the load command
+for that family's step-two image (slot `0x20`..`0x24`). The unchanged
+`supervisor.asm` loads it from flash into Engine 1, and step two names the
+member. All six images run `classify_roster.asm`'s code with their own tree.
+The hand-over takes 52,487 to 52,490 cycles, so the bus must repeat its
+message for step two to hear it.
+
+It does better than one step and **still fails DR 0036's test** (DR 0038):
+6.8 % wrong names, and `spi` named exactly on 18 of 50 traces. The images are
+not in `flash_layout.json`, and no peer program has been shown to stay passive
+behind them.
+
+```bash
+python3 verification/classifier/train_two_step.py --check   # refit, minutes
+python3 firmware/tools/gen_classify_two_step.py --check
+python3 verification/test_classifier_two_step.py
+python3 verification/classifier/two_step.py --check
+klt functional-verification verification/request-firmware-classify-two-step.json --format json
+```
+
 ## Protocol-hopping roster (`firmware/roster.json`, issue #890)
 
 [`firmware/roster.json`](roster.json) is the machine-readable inventory read by

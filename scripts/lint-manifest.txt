@@ -55,6 +55,7 @@ python3 verification/test_classifier_traces.py
 python3 verification/test_classifier_roster.py
 python3 verification/test_classifier_roster_tree.py
 python3 firmware/tools/gen_classify_roster.py --check
+python3 verification/test_classifier_two_step.py
 python3 verification/test_classifier_score.py
 python3 verification/test_classifier_rules.py
 python3 verification/test_classifier_learned.py
