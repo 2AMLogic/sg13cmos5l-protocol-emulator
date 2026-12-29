@@ -224,8 +224,8 @@ class IcepiZeroFpgaTests(unittest.TestCase):
 
         summary = metrics["summary"]
         self.assertEqual(summary["latch_count"], 0)
-        # 4 engine SRAMs + 1 shared buffer + 1 boot ROM + 4 staging BRAMs + 5 RLE trace BRAMs + 8 16 KiB flash BRAMs
-        self.assertEqual(summary["dp16kd_ebr"], 23)
+        # 4 engine SRAMs + 2 shared buffers (DR 0039) + 1 boot ROM + 4 staging BRAMs + 5 RLE trace BRAMs + 8 16 KiB flash BRAMs
+        self.assertEqual(summary["dp16kd_ebr"], 24)
         self.assertTrue((FPGA_DIR / "pre_place.py").exists(), "missing East-wing EBR floorplan pre_place.py")
         self.assertGreater(summary["lut4"], 3000)
         self.assertGreater(summary["trellis_ff"], 1000)
