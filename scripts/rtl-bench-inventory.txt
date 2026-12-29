@@ -77,3 +77,4 @@ include multi-engine-eth-10bt
 include multi-engine-bridge
 include multi-engine-loopback
 exclude firmware-can-pair-sweep :: evidence-only clock-mismatch sweep of firmware-can-pair (126 two-chip sessions, about 17 min with Icarus); the edges it measured are pinned by firmware-can-pair's test_clock_mismatch_bounds
+exclude firmware-classify-roster-tree :: #891 one-step candidate, which fails DR 0036's test (DR 0037) and is not shipped; its 1,000-trace replay is ~375M cycles and needs Verilator. Run by hand; result in verification/records/firmware-classify-roster-tree/.

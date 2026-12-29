@@ -18,6 +18,24 @@
       "file": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-lvs-klt-netlist.json",
       "content_hash": "sha256:38069a65e14f0a8e52dd065222c9b95dba4935f71592e106d058dd6bcb1925a4"
     },
+    "5": [
+      {
+        "file": "verification/records/sta-corner-sweep/artifacts/20261212-021630-420f513/sta-post-route-output-slow_1p08V_125C.json",
+        "content_hash": "sha256:959cfd9aa27df743301ec660f9ffb212d357f2609c873951ddcd40d938770dfa"
+      },
+      {
+        "file": "verification/records/sta-corner-sweep/artifacts/20261212-021630-420f513/sta-post-route-output-typ_1p20V_25C.json",
+        "content_hash": "sha256:959cfd9aa27df743301ec660f9ffb212d357f2609c873951ddcd40d938770dfa"
+      },
+      {
+        "file": "verification/records/sta-corner-sweep/artifacts/20261212-021630-420f513/sta-post-route-output-fast_1p32V_m40C.json",
+        "content_hash": "sha256:959cfd9aa27df743301ec660f9ffb212d357f2609c873951ddcd40d938770dfa"
+      },
+      {
+        "file": "verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513/klt-functional-verification-nom_typ_1p20V_25C.json",
+        "content_hash": "sha256:f9db3a3298f6bfc1b671d8ea4d9b74b33fed2ef0f175d11c94c552f1a2ac4d7a"
+      }
+    ],
     "6": {
       "not_applicable": {
         "spec": {
@@ -36,11 +54,11 @@
     },
     "8": {
       "file": "manifests/evidence/characterization.json",
-      "content_hash": "sha256:1008326632cb0750bc4c90a79a9bcc08a2f0eb22c087325e901e704c17754143"
+      "content_hash": "sha256:289574df9a5891000c48084b4c33b82a6e285f49b49e50819aa7b4e784d54430"
     },
     "9": {
       "file": "manifests/evidence/testbenches.json",
-      "content_hash": "sha256:324c50184dab8535a8667bffe62bdd768b2cc8f29b619907313d39cdcab3b0c1"
+      "content_hash": "sha256:0681d868ad2b4b5b50105dc0e32ee0716fd01294edef7e57e46605e65e2412d6"
     },
     "10": {
       "file": "manifests/evidence/hygiene.json",

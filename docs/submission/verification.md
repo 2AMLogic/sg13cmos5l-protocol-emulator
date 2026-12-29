@@ -281,12 +281,16 @@ header of `flow/run-post-layout-sdf.sh`:
   is the pre-place-and-route netlist and the layout is routed; the
   compare against the run's own post-route netlist is `match`
   ([librelane-gds-signoff-check 20261212-021600](../../verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md)).
-- The T1 verdict of record is `tier: null`, **5 of 11 items met** (items 1, 2, 7, 9, 10) and **1 `not_applicable`**, graded by klt `0.10.0`
+- The T1 verdict of record is `tier: null`, **6 of 11 items met** (items 1, 2, 5, 7, 9, 10) and **1 `not_applicable`**, most recently graded by klt `0.10.14`
   (the latest [`signoff-baseline`](../../verification/records/signoff-baseline/records/) record, the one
   `scripts/signoff-report.sh --check-latest` verifies).
   Item 3 moved from met to unmet at the klt `0.8.0` deck (`klt-pin: historical`) and remains `unmet` pending upstream sub-cell foundry-exception grading ([DR 0023](../../spec/decision-records/0023-sram-macro-nwell-drc-findings.md)); item 7
   moved to met at klt `0.9.0` because the grader gained a way to verify its citation's bytes
   (klayout-tools#4893), not because new evidence was produced — see that record's Result.
+  Item 5 moved to met once DR 0028 ratified the row-4 corner set (DR 0007) and the manifest cited the
+  three post-route `klt sta` corner envelopes with the bit-exact SDF regression ([sta-corner-sweep 20261212-021630](../../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md),
+  [post-layout-sdf-regression 20261212-022000](../../verification/records/post-layout-sdf-regression/records/20261212-022000-420f513.md));
+  the caveats that record carries (one nominal-RC SPEF shared across corners, the fast-corner macro temperature pairing) still stand.
   Item 6 is `not_applicable` under the hash-bound statement covering **all 14 ratified rows (1–14)** (`spec/statistical-claims-na.md`, #348 and DR 0028).
 - The template's `gl_test` job checks results with `! grep failure results.xml`
   on the `ihp-cmos5l` branch, which would not match an `<error>` element. The
@@ -324,7 +328,7 @@ header of `flow/run-post-layout-sdf.sh`:
   ([firmware-ws2812-gate-level 20261222-101101](../../verification/records/firmware-ws2812-gate-level/records/20261222-101101-e1840b6.md): 6/6, wait-counter stuck-at fails 5 of 6).
   Its only SDF-annotated run is the silicon-assurance run (section 5).
   `ws2812.asm` itself has not run on a board; a separate WS2812 sender has, in
-  the [two-board demo](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md). There is no video. Stretch column, a PS/2
+  the [two-board demo](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md). There is no video. Stretch column, a PS/2
   device on two open-drain lines (#235, closed; [`row13-ps2.md`](row13-ps2.md)),
   passes an independent host model at RTL
   ([firmware-ps2 20261224-095006](../../verification/records/firmware-ps2/records/20261224-095006-7a106c4.md): 18/18)
@@ -419,7 +423,7 @@ added four complementary verification layers:
 
    | Test | Result | Record |
    |---|---|---|
-   | Board B follows Board A's random protocol switches, unattended | 1,024 of 1,024 switches named, 0 wrong; CAN dropped twice while playing | [fpga-follow-demo 20261227-211016](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md) |
+   | Board B follows Board A's random protocol switches, unattended | 1,024 of 1,024 switches named, 0 wrong; CAN dropped twice while playing | [fpga-follow-demo 20261228-222846](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md) |
    | Same, about one switch per second | 3,000 of 3,000 named, 0 wrong, 0 dropped | same record |
    | UART and CAN only, about two hours per pair | 480 of 480 named; pair 1 dropped CAN 16 times, pair 2 never | same record |
    | CAN 2.0A frames between two boards | 1,042 of 1,043 acknowledged | [fpga-can-handshake 20261228-051900](../../verification/records/fpga-can-handshake/records/20261228-051900-a891540.md) |
