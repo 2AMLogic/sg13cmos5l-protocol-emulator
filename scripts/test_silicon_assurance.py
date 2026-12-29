@@ -403,7 +403,7 @@ def test_i2c_timing_summaries(summary_path: Path = SUMMARY_JSON) -> None:
     track = _load_summary(summary_path)["tracks"]["track1_post_pnr_sdf_protocols"]
     suite = next(row for row in track["canonical_protocols"] if row["protocol_id"] == "i2c_controller")
     images = {image["image"]: image for image in track["firmware_images"]}
-    assert set(suite["verified_images"]) == {p.stem for p in (REPO_ROOT / "firmware/build").glob("i2c_*.hex")}
+    assert set(suite["verified_images"]) == {name for name, family in rsa.IMAGE_TO_PROTOCOL_SUITE.items() if family == "i2c_controller"}
     assert suite["primary_image"] in suite["verified_images"]
     for name in suite["verified_images"]:
         image = images[name]
@@ -537,6 +537,19 @@ def test_track3_spice_pad_audit_cross_consistency(summary_path: Path = SUMMARY_J
     assert i2c_m["legacy_62_63_fail_count_on_valid_loads"] == 6
     assert i2c_m["legacy_62_63_fail_ratio_on_valid_loads"] == "6/9"
     assert i2c_m["standard_mode_100khz_258_242_pass_ratio"] == "12/15"
+    standard = t3["i2c_standard_mode_100khz"]
+    assert standard == rsa.build_track3_summary(SPICE_JSON)["i2c_standard_mode_100khz"]
+    assert (standard["loads_swept"], standard["rise_time_qualified"], standard["qualified_passing"]) == (15, 14, 12)
+    misses = {(s["r_pu_ohm"], s["c_bus_pf"], s["corner"]): s["t_high_ns"] for s in standard["scl_high_misses"]}
+    assert misses == {
+        (2200, 400, "slow"): 3819.211, (2200, 400, "typ"): 3804.561, (2200, 400, "fast"): 3797.125,
+        (4700, 200, "slow"): 3726.517, (4700, 200, "typ"): 3719.106, (4700, 200, "fast"): 3715.338,
+    }
+    rendered = rsa.render_silicon_assurance_markdown(doc)
+    for (_, _, corner), high in misses.items():
+        measurement = f"{high:,.1f} ns ({corner})"
+        assert measurement in rendered and measurement in AUDIT_MD.read_text(encoding="utf-8")
+
     assert i2c_m["onewire_15p4kbps_pass_ratio"] == "15/15"
 
     dr20 = t3["dr0020_open_drain_glitch_audit"]

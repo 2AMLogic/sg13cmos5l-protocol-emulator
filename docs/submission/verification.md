@@ -458,7 +458,7 @@ added four complementary verification layers:
 - **Fabricated silicon characterization (March 2027 `ttihp27a` shuttle):**
   Measure real wall-clock oscillator frequency, load/readback, and pad edge
   rates on physical silicon (`measurements/`, tracked in #530).
-- **I²C firmware timing (row 12, unmet).** Track 1 sampled all six images
+- **I²C firmware timing (row 12, unmet).** Track 1 sampled all six controller images
   with ideal pull-ups at a nominal 20 ns core period. For the fixed-count
   repeated-START images, setup measured 600 ns in Fast mode and 4,700 ns in
   Standard mode, exactly the respective minima. The Standard write and
@@ -468,9 +468,9 @@ added four complementary verification layers:
   Track 3 drove the submission I/O pad with periodic SCL waveforms in
   ngspice. For the Standard 258/242-cycle clock, 14 of the 15 resistor/load
   pairs met the 1,000 ns rise-time limit across all three corners. Of those,
-  two missed the 4,000 ns SCL-high minimum (2.2 kΩ / 400 pF and
-  4.7 kΩ / 200 pF). At the latter load and the slow corner, the rise time
-  was 797.3 ns and SCL high was 3,726.5 ns. For the Fast 70/55-cycle clock,
+  two missed the 4,000 ns SCL-high minimum at **each** corner. SCL high was
+  3,797.1–3,819.2 ns at 2.2 kΩ / 400 pF and 3,715.3–3,726.5 ns at
+  4.7 kΩ / 200 pF. The fast corner gave the shortest time at both loads. For the Fast 70/55-cycle clock,
   all nine pairs within the 300 ns rise-time limit passed the checked
   high and low times across the three corners. [Pad audit](../data/spice_pad_audit.json#L1320)
 

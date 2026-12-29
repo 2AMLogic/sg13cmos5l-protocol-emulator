@@ -5750,6 +5750,19 @@ def build_track3_summary(spice_path: Path) -> dict[str, Any]:
 
     env_s = s1["envelope_summary"]
     total_tr_le_300 = sum(1 for e in s1["operating_envelope_3corner"] if e["worst_t_r_ns"] <= 300.0)
+    limits = s1["um10204_table10_limits"]["standard_mode"]
+    qualified = {
+        (load["r_pu_ohm"], load["c_bus_pf"]): load
+        for load in s1["operating_envelope_3corner"]
+        if load["worst_t_r_ns"] <= limits["t_r_max_ns"]
+    }
+    short_high = [
+        {key: sample[key] for key in ("r_pu_ohm", "c_bus_pf", "corner")}
+        | {"t_high_ns": sample["i2c_std_258_242"]["t_high_bus_ns"]}
+        for sample in s1["measurements"]
+        if (sample["r_pu_ohm"], sample["c_bus_pf"]) in qualified
+        and sample["i2c_std_258_242"]["t_high_bus_ns"] < limits["t_high_min_ns"]
+    ]
     pass_70_55 = env_s["fast_mode_70_55_pass_count"]
     pass_62_63 = env_s["fast_mode_legacy_62_63_pass_count"]
     fail_62_63_on_valid_loads = total_tr_le_300 - pass_62_63
@@ -5774,6 +5787,12 @@ def build_track3_summary(spice_path: Path) -> dict[str, Any]:
         "simulator": doc["pdk_provenance"]["simulator"],
         "pdk_commit": doc["pdk_provenance"]["pdk_commit"],
         "pad_cells_audited": doc["padframe_provenance"]["instantiated_pad_cells"],
+        "i2c_standard_mode_100khz": {
+            "loads_swept": len(s1["operating_envelope_3corner"]),
+            "rise_time_qualified": len(qualified),
+            "qualified_passing": sum(load["std_mode_258_242_all_corners_pass"] for load in qualified.values()),
+            "scl_high_misses": short_high,
+        },
         "i2c_fast_mode_400khz_um10204": {
             "um10204_valid_rc_loads_tr_le_300ns": total_tr_le_300,
             "firmware_70_55_pass_count": pass_70_55,
@@ -6187,6 +6206,21 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
     t1 = doc["tracks"]["track1_post_pnr_sdf_protocols"]
     t2 = doc["tracks"]["track2_boot_straps_and_reset_offsets"]
     t3 = doc["tracks"]["track3_spice_pad_audit"]
+    # Older summary files record only the pass ratio over the entire sweep.
+    std_ratio = t3["i2c_fast_mode_400khz_um10204"]["standard_mode_100khz_258_242_pass_ratio"]
+    std_result = f"The Standard-mode 258/242-cycle clock passed at {std_ratio} swept loads."
+    if standard := t3.get("i2c_standard_mode_100khz"):
+        std_result = (
+            f"For Standard mode (258 low / 242 high cycles), {standard['rise_time_qualified']} of "
+            f"{standard['loads_swept']} loads met the 1,000 ns rise-time limit at all three corners. "
+            f"Of those, {standard['qualified_passing']} passed the clock timing checks."
+        )
+        misses = {}
+        for sample in standard["scl_high_misses"]:
+            load = (sample["r_pu_ohm"], sample["c_bus_pf"])
+            misses.setdefault(load, []).append(f"{sample['t_high_ns']:,.1f} ns ({sample['corner']})")
+        for (ohms, pf), samples in sorted(misses.items()):
+            std_result += f" At {ohms / 1000:g} kΩ / {pf} pF, SCL high fell below 4,000 ns at " + ", ".join(samples) + "."
     t4 = doc["tracks"]["track4_sram_pin_cap_slew_and_buffering"]
     t5 = doc["tracks"]["track5_multicorner_sta_setup_and_hold"]
     t6 = doc["tracks"]["track6_pdn_irdrop_lvs_and_drc_signoff"]
@@ -6266,7 +6300,7 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
         "uart_rx": "8N1 RX stimulus on `ui_in[1]` -> published `0x5A`, `0xA5` on `uo_out`",
         "spi_controller": "`spi.check_burst` + `grade_mosi_timing` + `DeviceConversation` (`f_clk/4 = 12.5 MHz` controller ceiling, `34` cyc/bit bus-row device modes 0..3, MOSI setup/hold, MISO tri-state)",
         "i2c_controller": "`i2c.check_transfer` (UM10204 `400 kHz` & `100 kHz`, repeated-START read `0xB4`, clock stretching, `0` `1 ps` DR 0020 high drives)",
-        "ws2812": "`ws2812.Ws2812Decoder` (8-pixel GRB stream + `> 50 µs` latch) & `ws2812_rx` (`1 ps` one-hot `uio[7:5]` GRB strobes)",
+        "ws2812": "`ws2812.Ws2812Decoder` (8 GRB pixels, 24 bits each, zero reported pulse-timing violations) & `ws2812_rx` (`1 ps` one-hot `uio[7:5]` GRB strobes)",
         "dmx512": "`dmx512.Dmx512Receiver`: complete 513-slot `250 kbaud` universe (`92.18 µs` BREAK, MAB, `0x00` start code)",
         "i2s_tx": "`i2s.I2sReceiver`: `34` 16-bit stereo PCM words at `16` cyc/BCLK (`3.125 MHz`)",
         "nec_ir": "`nec_ir.NecIrDecoder`: `38 kHz` carrier-modulated 32-bit frame (`addr=0xA5`, `cmd=0x3C`, latched)",
@@ -6714,10 +6748,12 @@ Digital gate-level simulation stops at the core macro pins (`uo_out`, `uio_out`,
 
 ### Key Analog & Protocol Pad Findings
 
-1. **UM10204 Table 10 Fast-Mode I2C (`400 kHz`) Asymmetric `70/55` Firmware Budget Confirmed:**
+1. **UM10204 Rev. 7.0 Table 11 Fast-Mode I2C (`400 kHz`) Asymmetric `70/55` Firmware Budget Confirmed:**
    - Across the `15` `(R_pu ∈ {{1.5 kΩ, 2.2 kΩ, 4.7 kΩ}}) × (C_bus ∈ {{15, 50, 100, 200, 400 pF}})` combinations, exactly **`9` RC loads** satisfy UM10204's physical Fast-Mode bus rise-time requirement `t_r(30% -> 70%) <= 300 ns` (`1.5 kΩ` up to `200 pF`, `2.2 kΩ` up to `100 pF`, `4.7 kΩ` up to `50 pF`).
    - Because active 30 mA NMOS pull-down discharges the bus in `2.24 .. 4.70 ns` while passive pull-up `R_pu * C_bus` delays `V_IL -> V_IH` threshold crossing by `60 .. 310 ns`, a naive symmetric `62/63` (`1,240 ns / 1,260 ns`) cycle split **violates UM10204 `t_LOW >= 1,300 ns` on `6/9` valid Fast-Mode RC loads**.
-   - The shipped firmware's asymmetric **`70/55` (`1,400 ns / 1,100 ns`)** cycle split **passes `{t3['i2c_fast_mode_400khz_um10204']['firmware_70_55_pass_ratio']}` (`100%`) valid UM10204 Fast-Mode RC loads across all 3 PVT corners** with positive `t_LOW` and `t_HIGH` margins (`V_OL <= 0.123 V << 0.4 V`). Standard-Mode I2C (`100 kHz`, `258/242`) passes **`12/12` (`100%`)** valid UM10204 `t_r <= 1,000 ns` RC loads (`{t3['i2c_fast_mode_400khz_um10204']['standard_mode_100khz_258_242_pass_ratio']}` swept pairs) and 1-Wire (`15.4 kbps`) passes **`{t3['i2c_fast_mode_400khz_um10204']['onewire_15p4kbps_pass_ratio']}` (`100%`)** loads up to `4.7 kΩ × 400 pF`.
+   - The shipped firmware's asymmetric **`70/55` (`1,400 ns / 1,100 ns`)** cycle split **passes `{t3['i2c_fast_mode_400khz_um10204']['firmware_70_55_pass_ratio']}` (`100%`) valid UM10204 Fast-Mode RC loads across all 3 PVT corners** with positive `t_LOW` and `t_HIGH` margins (`V_OL <= 0.123 V << 0.4 V`).
+   - {std_result} [Pad measurements](data/spice_pad_audit.json)
+   - 1-Wire (`15.4 kbps`) passes **`{t3['i2c_fast_mode_400khz_um10204']['onewire_15p4kbps_pass_ratio']}` (`100%`)** loads up to `4.7 kΩ × 400 pF`.
 2. **DR 0020 Open-Drain Glitch Elimination (`0.0 mA` HV PMOS Contention):**
    - Holding `uio_out = 0` (`c2p = 0`) permanently during open-drain toggling ([`spec/decision-records/0020-open-drain-pad-data-tied-low.md`](../spec/decision-records/0020-open-drain-pad-data-tied-low.md)) keeps the 3.3 V HV PMOS gate of `sg13cmos5l_IOPadInOut30mA` completely cut off across all 3 corners (`0` PMOS turn-on events, `0.0 mA` contention current; `<= {t3['dr0020_open_drain_glitch_audit']['dr0020_max_capacitive_iovdd_current_30mA_ma']:.2f} mA` purely capacitive charging, `<= {t3['dr0020_open_drain_glitch_audit']['dr0020_max_pad_voltage_spike_mv']:.2f} mV` pad bounce).
    - By contrast, an unpatched naive mux toggling `{{uio_out, uio_oe}}` simultaneously with `1,200 ps` of `tt-multiplexer` routing skew (`c2p` rising `1.2 ns` ahead of `c2p_en` release) produces a **`{t3['dr0020_open_drain_glitch_audit']['naive_unpatched_1200ps_mux_skew_peak_current_ma']:.2f} mA` HV PMOS `iovdd` current spike** and a **`{t3['dr0020_open_drain_glitch_audit']['naive_unpatched_1200ps_mux_skew_pad_spike_mv']:.1f} mV` voltage glitch** on the open-drain bus at `fast` (`3.60 V, -40 °C`).

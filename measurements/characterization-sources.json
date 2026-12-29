@@ -4,7 +4,7 @@
   "rows": {
     "1": {
       "target": "UART, SPI modes 0-3, I2C Standard+Fast as firmware",
-      "measured": "Firmware passes the independent reference models at RTL, seeded constrained-random, zero-delay gate level, and 3-corner 4-state SDF (UART RX included; SPICE-calibrated finite-slew pad model + ngspice-47 PSP103 pad audit recorded, closing #304); fixed-count I2C margin under worst-case external t_r (#821) and taped-out silicon measurement (#530) remain open",
+      "measured": "Firmware passes the independent reference models at RTL, seeded constrained-random, zero-delay gate level, and 3-corner 4-state SDF (UART RX included; SPICE-calibrated finite-slew pad model + ngspice-47 PSP103 pad audit recorded, closing #304); rise-time margin padding for three fixed-count I2C images (i2c_std, i2c_std_sr and i2c_fast_sr, #821) and taped-out silicon measurement (#530) remain open",
       "conditions": "RTL / zero-delay gate level / 3-corner 4-state SDF, 50 MHz SDC clock",
       "evidence": [
         {
@@ -219,8 +219,8 @@
     },
     "12": {
       "target": "I2C Standard and Fast-mode minimum timings",
-      "measured": "With ideal pull-ups, all six I2C images passed the applicable digital timing checks. Fixed-count repeated-START setup equaled the minimum in both modes (600 ns Fast, 4,700 ns Standard). In the separate pad simulation, the Standard 258/242-cycle clock held SCL high for 3,726.5 ns against the 4,000 ns minimum. [Digital measurements](../docs/data/silicon_assurance_summary.json) · [Pad measurements](../docs/data/spice_pad_audit.json#L1320)",
-      "conditions": "Track 1 sampled the RTL reference and three SDF corners at a nominal 50 MHz. The ngspice-47 pad result uses a periodic clock, slow corner, 4.7 kΩ pull-up and 200 pF load. The 30%–70% rise time was 797.3 ns (Standard-mode limit 1,000 ns). Four-engine per-image threshold measurements remain open under #821.",
+      "measured": "With ideal pull-ups, all six I2C controller images passed the applicable digital timing checks. Fixed-count repeated-START setup equaled the minimum in both modes (600 ns Fast, 4,700 ns Standard). Of the 14 loads within the Standard-mode rise-time limit, 12 passed. The 258/242-cycle clock missed the 4,000 ns SCL-high minimum at all three corners on two loads. SCL high measured 3,726.5 / 3,719.1 / 3,715.3 ns at 4.7 kΩ / 200 pF and 3,819.2 / 3,804.6 / 3,797.1 ns at 2.2 kΩ / 400 pF (slow / typical / fast). The Fast-mode 70/55 clock passed all nine rise-time-qualified loads at all three corners. [Digital measurements](../docs/data/silicon_assurance_summary.json) · [Pad measurements](../docs/data/spice_pad_audit.json#L1320)",
+      "conditions": "Track 1 sampled the RTL reference and three SDF corners at a nominal 50 MHz. Track 3 drove the pad with a periodic clock at 15 resistor/capacitance pairs per corner. The two failing Standard loads rose in about 797 ns and 746 ns respectively. The 30%–70% rise-time limits are 1,000 ns Standard and 300 ns Fast. Per-image timing closure remains open under #821.",
       "evidence": [
         {
           "experiment": "firmware-i2c"

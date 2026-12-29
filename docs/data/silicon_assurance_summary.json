@@ -8051,6 +8051,49 @@
           "chip_pads": "41..50"
         }
       },
+      "i2c_standard_mode_100khz": {
+        "loads_swept": 15,
+        "rise_time_qualified": 14,
+        "qualified_passing": 12,
+        "scl_high_misses": [
+          {
+            "r_pu_ohm": 2200,
+            "c_bus_pf": 400,
+            "corner": "slow",
+            "t_high_ns": 3819.211
+          },
+          {
+            "r_pu_ohm": 4700,
+            "c_bus_pf": 200,
+            "corner": "slow",
+            "t_high_ns": 3726.517
+          },
+          {
+            "r_pu_ohm": 2200,
+            "c_bus_pf": 400,
+            "corner": "typ",
+            "t_high_ns": 3804.561
+          },
+          {
+            "r_pu_ohm": 4700,
+            "c_bus_pf": 200,
+            "corner": "typ",
+            "t_high_ns": 3719.106
+          },
+          {
+            "r_pu_ohm": 2200,
+            "c_bus_pf": 400,
+            "corner": "fast",
+            "t_high_ns": 3797.125
+          },
+          {
+            "r_pu_ohm": 4700,
+            "c_bus_pf": 200,
+            "corner": "fast",
+            "t_high_ns": 3715.338
+          }
+        ]
+      },
       "i2c_fast_mode_400khz_um10204": {
         "um10204_valid_rc_loads_tr_le_300ns": 9,
         "firmware_70_55_pass_count": 9,

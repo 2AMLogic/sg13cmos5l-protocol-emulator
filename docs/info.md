@@ -413,9 +413,11 @@ Notes, all from the cited records:
   image).
 
   Row 12 remains unmet. In the ngspice pad audit, the Standard-mode
-  258-low/242-high clock at 50 MHz gave 3,726.5 ns of SCL high against the
-  4,000 ns minimum (slow corner, 4.7 kΩ pull-up, 200 pF load). The 30%–70%
-  rise time was 797.3 ns, within the 1,000 ns limit. This simulation drove
+  258-low/242-high clock at 50 MHz missed the 4,000 ns SCL-high minimum
+  at slow, typical and fast corners on two loads within the 1,000 ns rise-time
+  limit: 3,715.3–3,726.5 ns at 4.7 kΩ / 200 pF and 3,797.1–3,819.2 ns at
+  2.2 kΩ / 400 pF. The Fast-mode 70/55 clock passed all nine loads within
+  its 300 ns rise-time limit at all three corners. This simulation drove
   the pad with a periodic clock. Per-image START, STOP and clock margins on
   the four-engine submission with finite rise and fall times remain open.
   [Pad audit](data/spice_pad_audit.json#L1320) · [Firmware timing follow-up (#821)](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)
