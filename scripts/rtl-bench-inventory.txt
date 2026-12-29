@@ -64,6 +64,7 @@ include loadseq
 include control-space
 include memory-expansion
 include s6-dr0039
+include capture-watch-model
 include firmware-edge-capture
 include protocol-examples
 include firmware-classifier
