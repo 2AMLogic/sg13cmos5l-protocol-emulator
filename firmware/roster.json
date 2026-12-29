@@ -1812,28 +1812,28 @@
       "protocol_has_wire_reply": false,
       "demo_mode": "excluded",
       "counts_as_conversation": false,
-      "exclusion_reason": "Transmit-only today (firmware/asm/usb_ls_tx.asm at 33 cycles/bit); Low-Speed USB receive is deferred by ratified DR 0015 (edge-locked sampler P4 not admitted) and gated on #858's multi-engine feasibility go/no-go study.",
-      "conditional_on_issue": 858,
+      "exclusion_reason": "Both halves are one-way: firmware/asm/usb_ls_tx.asm transmits one fixed transaction and the four-engine receiver of DR 0035 (verification/cocotb/usb_ls_rx/) receives and CRC-checks packets from a modelled, directly-connected host but never replies. A receive-only model is not evidence of a two-board conversation: TX-to-RX between two cores, any reply and enumeration (#914) are unproven, and the receive-only amendment of DR 0015 (DR 0035 s.8) is not ratified.",
+      "conditional_on_issue": 913,
       "success_criterion": {
         "kind": "none",
         "meets_value_dependent_reply": false,
-        "summary": "Excluded unless #858's Step 1 cycle budget yields a 'go' and Step 2 follow-up firmware lands (joining as one-way decoded packet match if receive-only fits at 33 cycles/bit, or conversation if multi-engine device turnaround/enumeration also closes).",
-        "initiator_limitation": "usb_ls_tx.asm transmits one fixed SETUP + DATA0 GET_DESCRIPTOR transaction and halts without sampling D+/D-; neither host RX nor device RX/turnaround exists on main."
+        "summary": "Excluded: the receiver (DR 0035) has no two-board evidence. It would join as a one-way decoded packet match once TX-to-RX between two cores is shown and DR 0015's amendment is ratified, or as a conversation if device turnaround/enumeration (#914) closes.",
+        "initiator_limitation": "usb_ls_tx.asm transmits one fixed SETUP + DATA0 GET_DESCRIPTOR transaction and halts without sampling D+/D-; the DR 0035 receiver decodes a modelled host and never drives D+/D-."
       },
       "implementation_order_rank": 16,
-      "order_rationale": "33 core cycles/bit at 50 MHz leaves minimal budget for software edge recovery, NRZI decode, unstuffing, SE0 detect, and USB turnaround without P4; strictly gated on #858's written go/no-go.",
+      "order_rationale": "33 core cycles/bit at 50 MHz needs all four engines to receive (DR 0035); turnaround and enumeration (#914) are not built.",
       "lanes_a_to_b": 2,
       "lanes_b_to_a": 0,
       "fits_4x4_lanes": true,
       "shared_wire_mode": "none",
-      "lane_wrapper_note": "2 push-pull lanes A -> B today (USB_DP uo_out[0], USB_DM uo_out[1]; Low-Speed idle J is D-=1, D+=0, SE0 is 0/0). Even if #858 Step 2 bidirectional device enumeration lands on shared D+/D- uio pairs, 2/2 lanes still fit #887's 4x4 lane cap.",
+      "lane_wrapper_note": "2 push-pull lanes A -> B (A: USB_DP uo_out[0], USB_DM uo_out[1]; B: uio[0], uio[1] inputs; Low-Speed idle J is D-=1, D+=0, SE0 is 0/0). The receiver's report pins (uo_out[7:0], uio[4:3]) are local and are not lanes.",
       "carrier_bridge_note": null,
       "board_a": {
         "role": "low_speed_transmitter",
         "image": "firmware/asm/usb_ls_tx.asm",
         "alternate_images": [],
         "words": 247,
-        "tracking_issue": 858,
+        "tracking_issue": 913,
         "parent_tracking_issue": null,
         "engine": "engine_1_or_2",
         "engine_constraints": [
@@ -1869,41 +1869,85 @@
           "payload": "fixed",
           "summary": "Sends one SETUP token (ADDR 0x3F, ENDP 0) and one 8-byte DATA0 GET_DESCRIPTOR packet from packet_table, restores Low-Speed idle J, and executes HALT."
         },
-        "changes_needed_for_demo": "Wait on #858 go/no-go; on a go, loop packet transmission (or add host handshake RX on a sibling engine if full enumeration is attempted)."
+        "changes_needed_for_demo": "Loop packet transmission; show this transmitter received by the DR 0035 receiver on a second core (not yet tested)."
       },
       "board_b": {
-        "role": "low_speed_receiver_or_device",
-        "image": null,
+        "role": "low_speed_receive_only",
+        "image": "verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.asm",
         "alternate_images": [],
-        "words": null,
-        "tracking_issue": 858,
+        "words": 162,
+        "tracking_issue": 913,
         "parent_tracking_issue": null,
-        "engine": "engine_2_and_engine_3 (multi-engine RX + turnaround candidate evaluated by #858)",
+        "engine": "all four (bank 0 supervisor, 1 line/SE0 filter, 2 de-stuff/assembly, 3 CRC/report)",
         "engine_constraints": [
-          "33 cycles/bit at 50 MHz must cover pin sampling, edge resync, NRZI decode, unstuffing, SE0 EOP, and mailbox handoff without RTL/ISA changes (#858)."
+          "Four banks loaded over the DR 0027 path A; Engine 3 owns uo_out[7:0] and uio[4:3], Engines 1 and 2 drive no pin.",
+          "33 cycles/bit at 50 MHz; host rate offset +/-1.5 % and +/-71 ns edge jitter modelled (DR 0035 s.4). Paired-edge (D+/D- skew) limitation per DR 0035 s.5."
         ],
         "pins": [
           {
-            "signal": "USB_DP",
-            "pin": "ui_in[0]",
+            "signal": "RX_DP",
+            "pin": "uio[0]",
             "direction": "in",
             "electrical": "input"
           },
           {
-            "signal": "USB_DM",
-            "pin": "ui_in[1]",
+            "signal": "RX_DM",
+            "pin": "uio[1]",
             "direction": "in",
             "electrical": "input"
+          },
+          {
+            "signal": "RX_STATUS",
+            "pin": "uio[3]",
+            "direction": "out",
+            "electrical": "push_pull"
+          },
+          {
+            "signal": "RX_STROBE",
+            "pin": "uio[4]",
+            "direction": "out",
+            "electrical": "push_pull"
           }
         ],
-        "result_pins": null,
+        "result_pins": "uo_out[7:0]: received bytes and packet verdicts, qualified by the RX_STROBE toggle and RX_STATUS",
         "lanes": [],
         "speed_cycles_per_bit": 33,
         "speed_unit": "cycles_per_bit",
-        "speed_detail": "33 cycles/bit at 50 MHz (40 cycles/bit only at 60 MHz, which exceeds Icepi Zero's 52.98 MHz fmax).",
+        "speed_detail": "33 cycles/bit at 50 MHz; four engines.",
         "nominal_rate_at_50mhz": "1.50 Mbit/s nominal Low-Speed USB (at unconfirmed 50 MHz clock)",
-        "current_behavior": null,
-        "changes_needed_for_demo": "Complete #858 Step 1 feasibility study; build receiver/device firmware only if Step 1 proves cycle closure on the frozen ISA at <= 50 MHz."
+        "current_behavior": {
+          "halts": false,
+          "loops": true,
+          "payload": "receiver_only",
+          "summary": "Decodes NRZI and bit stuffing, checks CRC-5/CRC-16 and reports each packet's bytes and verdict; never drives D+/D-."
+        },
+        "changes_needed_for_demo": "Two-board TX-to-RX evidence and DR 0015 amendment ratification; a reply needs #914.",
+        "bank_images": [
+          {
+            "bank": 0,
+            "image": "verification/cocotb/usb_ls_rx/usb_ls_rx_e0_supervisor.asm",
+            "words": 9,
+            "halts": true
+          },
+          {
+            "bank": 1,
+            "image": "verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.asm",
+            "words": 162,
+            "halts": false
+          },
+          {
+            "bank": 2,
+            "image": "verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.asm",
+            "words": 79,
+            "halts": false
+          },
+          {
+            "bank": 3,
+            "image": "verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.asm",
+            "words": 250,
+            "halts": false
+          }
+        ]
       }
     },
     {

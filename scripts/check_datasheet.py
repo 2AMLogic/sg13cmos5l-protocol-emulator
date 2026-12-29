@@ -16,7 +16,8 @@ with the repository.
   3. every relative link in a row (source, bench, record) must resolve to an
      existing file, and the row's source link must point at its own .asm.
 
-`firmware/protocol_catalog.json` vs `firmware/asm/*.asm` & `firmware/roster.json`:
+`firmware/protocol_catalog.json` vs `firmware/asm/*.asm` (plus the banked bench-local
+sets) & `firmware/roster.json`:
 
   4. every committed `firmware/asm/<stem>.asm` has an entry in
      `protocol_catalog.json`, and its `direction`, `uses_p1_crc`, `uses_p2_line`,
@@ -66,6 +67,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from assurance_coverage import track1_coverage_errors  # noqa: E402
 
+#: Banked image sets kept beside their bench (same list as check_roster.py).
+BANKED_IMAGE_DIRS = ("verification/cocotb/usb_ls_rx",)
 BEGIN = "<!-- firmware-images:begin -->"
 END = "<!-- firmware-images:end -->"
 LINK = re.compile(r"\]\(([^)]+)\)")
@@ -168,8 +171,14 @@ def check_protocol_catalog(root: Path) -> list:
 
     asm_dir = root / "firmware" / "asm"
     asm_files = {p.stem: p for p in sorted(asm_dir.glob("*.asm"))} if asm_dir.is_dir() else {}
+    for directory in BANKED_IMAGE_DIRS:
+        for p in sorted((root / directory).glob("*.asm")):
+            if p.stem in asm_files:
+                errs.append(f"{directory}/{p.name}: duplicates the image name in firmware/asm/")
+            asm_files[p.stem] = p
     for stem in sorted(set(asm_files) - set(img_specs)):
-        errs.append(f"firmware/protocol_catalog.json: missing image entry for `{stem}.asm`")
+        rel = asm_files[stem].relative_to(root).as_posix()
+        errs.append(f"firmware/protocol_catalog.json: missing image entry for `{stem}.asm` ({rel})")
     for stem in sorted(set(img_specs) - set(asm_files)):
         errs.append(f"firmware/protocol_catalog.json: lists `{stem}` with no `firmware/asm/{stem}.asm`")
 
@@ -240,6 +249,12 @@ def check_protocol_catalog(root: Path) -> list:
             for end_key in ("board_a", "board_b"):
                 end = fam.get(end_key) or {}
                 alts = end.get("alternate_images") or []
+                for bank in end.get("bank_images") or []:
+                    if Path(bank.get("image", "")).stem not in img_specs:
+                        errs.append(
+                            f"firmware/protocol_catalog.json: roster.json bank image "
+                            f"{bank.get('image')!r} has no catalog entry"
+                        )
                 if end.get("image") and not alts:
                     stem = Path(end["image"]).stem
                     spec = img_specs.get(stem)

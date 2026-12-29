@@ -11,6 +11,7 @@ assembly image under firmware/asm/, plus negative controls that must fail:
     from the assembled `i2s_rx.asm` word count (#907),
   - a misreported `halts` flag against `.asm` CFG reachability (including
     unreachable data-table `HALT` markers in ws2812.asm / nec_ir.asm),
+  - drift in the low-speed USB receiver's four bank images (#913),
   - claiming `meets_value_dependent_reply` on 1-Wire / SWD while their
     committed initiators send fixed values, and
   - a missing required field on an end descriptor.
@@ -69,6 +70,9 @@ class CheckRosterTests(unittest.TestCase):
                         target.write_text(asm_overrides[rel], encoding="utf-8")
                     else:
                         target.symlink_to(src_asm)
+                for directory in check_roster.BANKED_IMAGE_DIRS:
+                    (root / directory).parent.mkdir(parents=True, exist_ok=True)
+                    (root / directory).symlink_to(REPO_ROOT / directory)
                 dr0010 = "spec/decision-records/0010-protocol-pin-roles.md"
                 (root / dr0010).symlink_to(REPO_ROOT / dr0010)
                 dr0030 = "spec/decision-records/0030-emulator-pin-map-and-flash-layout.md"
@@ -371,6 +375,22 @@ class CheckRosterTests(unittest.TestCase):
         rc, output = self.run_checker_on_data(mutated)
         self.assertEqual(rc, 1, output)
         self.assertIn("classify_rules.asm", output)
+
+    def test_usb_ls_rx_bank_set_drift_fails(self) -> None:
+        """DR 0035 (#913): the four bank images are checked as one set."""
+        cases = (
+            ("words", lambda b: b["bank_images"][3].update(words=249), "declares words=249"),
+            ("dropped bank", lambda b: b["bank_images"].pop(), "is not listed"),
+            ("bank order", lambda b: b["bank_images"][1].update(bank=2), "expected 1"),
+            ("pin", lambda b: b["pins"][0].update(pin="uio[2]"), "do not match"),
+        )
+        for name, mutate, needle in cases:
+            with self.subTest(name):
+                mutated = copy.deepcopy(self.base_roster)
+                mutate(self.family_by_id(mutated, "usb_ls")["board_b"])
+                rc, output = self.run_checker_on_data(mutated)
+                self.assertEqual(rc, 1, output)
+                self.assertIn(needle, output)
 
 
 if __name__ == "__main__":
