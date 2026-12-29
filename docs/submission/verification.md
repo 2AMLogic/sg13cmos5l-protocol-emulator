@@ -483,4 +483,4 @@ added four complementary verification layers:
   and `i2c_fast` passed the sampled zero-fall cases. A separate Fast-mode
   write control with 120 ns rise and fall measured 1,280 ns SCL low
   against 1,300 ns. Per-image timing on the four-engine submission with
-  finite pad edges remains open. [Archived RTL sweep](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/1dbec072987ec75d12d55333e7a46cae19ff478a/verification/records/i2c-rise-time/records/20261212-051818-5ec7ce1.md#L174) · [Firmware timing follow-up (#821)](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)
+  finite pad edges remains open. [Row 12 characterization and sources](../../measurements/characterization.md#spec-rows) · [Firmware timing follow-up (#821)](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)
