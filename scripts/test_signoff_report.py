@@ -7,7 +7,8 @@ pass (issue #779) -- and --diff-vs baseline selection and output protection
 responses are scripted per case and which logs every `klt signoff` argv, so
 a test can count grading passes; the repo's own latest committed
 signoff-baseline record supplies the --check target (the fixture ignores
-it). Standard library only.
+it). Also checks the committed testbench attestation's release provenance.
+Standard library only.
 """
 
 import json
@@ -113,6 +114,18 @@ def grading_passes(res):
     """(checks, standalone renders): the grading passes the wrapper ran."""
     checks = sum(1 for argv in res.signoff_calls if "--check" in argv)
     return checks, len(res.signoff_calls) - checks
+
+
+class AttestationProvenanceTests(unittest.TestCase):
+    def test_testbench_attestation_can_be_regenerated_from_a_release(self):
+        manifest_path = REPO_ROOT / "manifests/sg13cmos5l-protocol-emulator.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        attestation_path = REPO_ROOT / manifest["evidence"]["9"]["file"]
+        provenance = json.loads(attestation_path.read_text(encoding="utf-8"))["provenance"]
+
+        version = provenance["klt_version"]
+        self.assertRegex(version, r"^[0-9]+\.[0-9]+\.[0-9]+$")
+        self.assertEqual(provenance["klt_reinstall_spec"], f"klayout-tools=={version}")
 
 
 class CheckLatestTests(unittest.TestCase):

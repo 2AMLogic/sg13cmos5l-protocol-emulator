@@ -39,18 +39,21 @@ directory — see "The vendored tiers doc" below for why it was retired.
 scripts/signoff-report.sh --check-latest
 ```
 
-When minting a baseline on a worker with a development build, take the
-release version from the signoff job's “Print the provisioned klt version”
-step. Set `ci_klt_version` to that version before opening an isolated shell.
+When refreshing the testbench attestation or minting a baseline on a
+worker with a development build, take the release version from the signoff
+job's “Print the provisioned klt version” step. Set `ci_klt_version` to that
+version before opening an isolated shell.
 
 ```bash
 uv run --isolated --no-project --with "klayout-tools==${ci_klt_version:?}" bash --norc
 ```
 
 In that shell, compare `klt version --format json`'s `grading_ruleset_id`
-with the job log. Use that grader for both `scripts/signoff-report.sh --out FILE`
-and the subsequent `--check-latest`. Two builds can agree on every T1 verdict
-while recording different exit statuses for the same cited evidence.
+with the job log. Use that grader for `klt signoff --attest 9`,
+`scripts/signoff-report.sh --out FILE` and the subsequent `--check-latest`.
+The testbench envelope records the release's reinstall spec. Two builds can
+agree on every T1 verdict while recording different exit statuses for the
+same cited evidence.
 
 `scripts/signoff-report.sh` (run it from anywhere; it `cd`s to the repo root
 itself — **evidence paths inside the manifest are cwd-relative**, which is
