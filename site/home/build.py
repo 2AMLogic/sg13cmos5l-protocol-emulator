@@ -39,6 +39,7 @@ import performance
 ROOT = Path(__file__).resolve().parents[2]
 RECORDS = ROOT / "verification" / "records"
 sys.path.insert(0, str(ROOT / "fpga/icepi_zero"))
+import check_s6_record  # noqa: E402
 import follow_demo  # noqa: E402
 from bundle import check as check_recognition  # noqa: E402
 from autoscan import report  # noqa: E402
@@ -235,12 +236,81 @@ def page(measured, records) -> str:
     fill["CHANGES"] = str(sum(len(r["records"])-1 for r in traces))
     fill["BEFORE"] = str(sum(t <= r["tick"] for r in traces for t, _, _ in r["records"][1:]))
     fill.update(entry())
+    fill["PULSEPAIRS"] = recorder_preview()
+    fill["SCORES"] = recognition_scores()
     home = Path(__file__).parent
     fill["ART_STATUS"] = art_status(home)
     html = (home / "template.html").read_text(encoding="utf-8")
     html = html.replace("@@ART@@", (home / "die-art.html").read_text(encoding="utf-8"))
     html = re.sub(r"@@([A-Z0-9_]+)@@", lambda m: fill[m[1]], html)
     return html.rstrip() + END + "\n"
+
+
+def recorder_preview() -> str:
+    """Render three equal-scale windows from the first recorded output enables."""
+    source = check_s6_record.ARTIFACTS / "board-A.jsonl"
+    first = json.loads(source.read_text(encoding="utf-8").splitlines()[0])
+    levels = [oe for length, oe, _, _ in first["trace"] for _ in range(length)]
+    starts = [i for i, oe in enumerate(levels) if oe and not levels[i - 1]]
+    if len(starts) != 3:
+        raise ValueError("expected three isolated pulse pairs")
+    svg = ['<svg viewBox="0 0 428 96" role="img" aria-label="Pin drive with idle gaps removed, 20 ns per clock">']
+    for j, start in enumerate(starts):
+        x = 21 + j * 139
+        points = []
+        for label, bit, y, color in (("A", 16, 8, "var(--cy)"), ("B", 64, 39, "var(--or)")):
+            path = f"M{x} {y}"
+            for i in range(36):
+                t = start - 4 + i
+                if levels[t] & bit and not levels[t - 1] & bit:
+                    points.append(t)
+                if (levels[t] ^ levels[t - 1]) & bit:
+                    path += f"H{x + 3.5 * i}V{y + (17 if levels[t] & bit else 0)}"
+            if j == 0:
+                svg.append(f'<text x="0" y="{y + 14}" fill="{color}">{label}</text>')
+            svg.append(f'<path d="{path}H{x + 126}" stroke="{color}" stroke-width="2.3" fill="none"/>')
+        a, b = points
+        caption = f"+{b - a}" if b > a else str(b - a).replace("-", "−")
+        svg.append(f'<text x="{x + 63}" y="84" text-anchor="middle" fill="currentColor">{caption} clocks</text>')
+    return "".join(svg) + "</svg>"
+
+
+def recognition_scores() -> str:
+    """Show all trials, including unknowns and transport errors."""
+    directory = RECORDS / "fpga-chip-classifier/artifacts/20261229-221710-551b4ae"
+    cards = []
+    for run, title in (("framed", "Framed signals"), ("gapless", "UART without pauses")):
+        text = (directory / f"{run}-report.md").read_text(encoding="utf-8")
+        counts = find(r"^Signals (\d+), named (\d+), wrong name (\d+), unknown (\d+), no answer (\d+);.*link errors (\d+)$", text)
+        total, good, wrong, unknown, missing, errors = map(int, counts)
+        if good + wrong + unknown != total or not total or missing:
+            raise ValueError(f"review signal counts for {run}")
+        cards.append(
+            f'<div class="scoreline"><strong>{title}</strong><span>{good:,} / {total:,} correct</span></div>'
+            f'<div class="scale" aria-hidden="true"><span style="width:{100 * good / total:.3f}%"></span></div>'
+            f'<p class="dim">{unknown} unknown · {wrong} wrong · {errors} link error{"s" if errors != 1 else ""}</p>'
+        )
+    return "".join(cards)
+
+
+def recorder_page() -> str:
+    """Regrade the two boards, then embed only the public trace fields."""
+    check_s6_record.main()
+    folder = check_s6_record.ARTIFACTS
+    record = folder.parent.parent / "records" / f"{folder.name}.md"
+    if not record.is_file():
+        raise ValueError(f"missing recorder evidence {record}")
+    rows = []
+    for board in "AB":
+        for line in (folder / f"board-{board}.jsonl").read_text(encoding="utf-8").splitlines():
+            row = json.loads(line)
+            rows.append({key: row[key] for key in ("run", "board", "trace", "expected_crc", "hw_crc", "utc")})
+    template = Path(__file__).with_name("recorder.html").read_text(encoding="utf-8")
+    if template.count("@@ROWS@@") != 1 or template.count("@@RECORD@@") != 1:
+        raise ValueError("recorder replay needs its trace data and evidence link")
+    url = f"{REPO}/blob/main/{record.relative_to(ROOT).as_posix()}"
+    data = json.dumps(rows, separators=(",", ":")).replace("<", "\\u003c")
+    return template.replace("@@RECORD@@", url).replace("@@ROWS@@", data)
 
 
 def check(html: str) -> list[str]:
@@ -255,7 +325,7 @@ def check(html: str) -> list[str]:
             bad.append(f"broken link to {path}")
     for name in re.findall(r'(?:href|src)="([^":#]+)"', html):
         if name not in {*FILES, "demo/", "demo/captures.html", "demo/recognition.html",
-                        "demo/identify.html", "black-page.html", "tinytapeout.gds", "protocols.html"}:
+                        "demo/identify.html", "recorder.html", "black-page.html", "tinytapeout.gds", "protocols.html"}:
             bad.append(f"link to a file the site does not have: {name}")
     for anchor in re.findall(r'href="#([^"]+)"', html):
         if f'id="{anchor}"' not in html:
@@ -285,6 +355,7 @@ def main() -> int:
     replay = ROOT / "site/sample/recognition.json"
     records = check_recognition(replay)
     html = page(measured, records)
+    recorder = recorder_page()
     timing = performance.render(performance.load())
     programs = explorer.render(PROTOCOLS, REPO, measured)
     def pack(name, contents):
@@ -312,6 +383,7 @@ def main() -> int:
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "index.html").write_text(html, encoding="utf-8")
+        (args.out / "recorder.html").write_text(recorder, encoding="utf-8")
         (args.out / "black-page.html").write_text(timing, encoding="utf-8")
         shutil.copyfile(performance.SUMMARY, args.out / "percussion.json")
         (args.out / "protocols.html").write_text(programs, encoding="utf-8")
