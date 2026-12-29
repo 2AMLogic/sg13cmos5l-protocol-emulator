@@ -288,9 +288,14 @@ endmodule
         self.assertGreaterEqual(len(records), 1)
         latest_rec = records[-1]
         rec_id = latest_rec.stem
-        art_dir = art_root / rec_id
-        summary_path = art_dir / "logic-optimization-study-summary.json"
-        self.assertTrue(summary_path.is_file(), f"missing {summary_path}")
+        # A later record may keep the measurements of an earlier run; it must then link to them.
+        summary_name = "logic-optimization-study-summary.json"
+        measured = [r.stem for r in records if (art_root / r.stem / summary_name).is_file()]
+        self.assertTrue(measured, f"no record has {summary_name}")
+        if measured[-1] != rec_id:
+            self.assertIn(f"artifacts/{measured[-1]}", latest_rec.read_text(encoding="utf-8"))
+        art_dir = art_root / measured[-1]
+        summary_path = art_dir / summary_name
 
         raw_summary = summary_path.read_text(encoding="utf-8")
         rlos.assert_public_hygiene(raw_summary)
