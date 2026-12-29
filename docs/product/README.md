@@ -10,6 +10,8 @@
 
 The [project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/) carries the same three PDFs. The [submission guide](../submission/README.md) lists everything the competition asks for.
 
+The S.6 candidate adds a second buffer, pin-change recorders and a reply timer. The routed image, timing table and board results still describe S.5.
+
 There is no silicon yet. Each document says so once, in a disclaimer box at the end. Values nobody has established are marked TBD.
 
 ## Building

@@ -1,11 +1,14 @@
 # Architecture and instruction set
 
-Updated 28 December 2026 for the 1,024-word design. This is submission
+Updated 29 December 2026 for the S.6 candidate. This is submission
 [deliverable D2](../../docs/submission/README.md). The design keeps the 16-opcode core frozen by
 [DR 0017](../../spec/decision-records/0017-submission-isa-freeze.md) and the
 four-engine allocation of [DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md).
 [DR 0037](../../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md)
-describes the memory expansion and is ratified. See
+describes the ratified S.5 memory expansion.
+[DR 0039](../../spec/decision-records/0039-second-buffer-pin-change-capture-and-watch-timer.md)
+proposes a second shared buffer, pin-change capture and a reply timer for S.6.
+The timing and board results for S.5 apply to that revision only. See
 [the verification report](verification.md) for the evidence by revision
 and [the decision history](../../docs/submission/ai-use.md) for the scope of ratification.
 
@@ -32,7 +35,7 @@ from the program text along any given execution path.
 - A control space of named registers, reached through two operand
   combinations that were 1-cycle no-ops in the original ISA (`WCTL`, `RCTL`).
   It holds the runtime `uio` direction, program-memory access, a load CRC,
-  status and two protocol-neutral primitives.
+  status, CRC and line coding, mailboxes, buffer controls and timers.
 - 1,024 × 16-bit program memory per engine, in four pages of 256 words (four
   dedicated `RM_IHPSG13_1P_1024x16_c2_bm_bist` foundry SRAM macros across four concurrent
   `protocol_core` instances on the `8×4` die,
@@ -42,18 +45,20 @@ from the program text along any given execution path.
   Engines 1–3), or by any running program through the control space. At reset,
   Engine 0 owns all pins (`0xFF`) and Engines 1–3 are halted with `0x00` masks,
   so every single-engine program executes bit- and cycle-identically.
-- One 1,024 × 16-bit buffer in a fifth macro, written by one engine and read by
-  one engine, and a free-running 16-bit cycle counter that every engine can read
-  ([DR 0037](../../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md),
-  Proposed).
+- Two independent 1,024 × 16-bit shared buffers. Together with the four
+  program memories these give 12 KiB in six macros. A pin-change recorder
+  can take over either buffer's write port while a program reads it.
+- One shared 24-bit clock count and one 16-bit response timer. Firmware
+  chooses the pins, timing, record format and interpretation.
 - No private data memory, no stack, no calls, no interrupts.
 
 ## Block diagram
 
 This view follows Engine 0, the only engine with the boot ROM. Each
 of the three other engines has its own program SRAM and execution path.
-The extension routes page selections, the shared buffer and the cycle
-counter to all four engines.
+The extension routes page selections, both shared buffers and the counters
+to all four engines. Both capture units and the response timer can sample
+either input bank.
 
 ```
           ui_in[7:0]                                   uio_in[7:0]
@@ -95,11 +100,11 @@ The RTL is [`rtl/protocol_core.v`](../../rtl/protocol_core.v) (the frozen
 single-engine core, control space `0x00..0x19`, and P1/P2 primitives — byte-identical
 across all four engine instances),
 [`rtl/protocol_engine_shim.v`](../../rtl/protocol_engine_shim.v) (zero-touch
-1-cycle `0x1A..0x1F` multi-engine control-space intercept shim),
+1-cycle multi-engine and extension control-space intercepts at `0x1A..0x3F`),
 [`rtl/protocol_program_memory.v`](../../rtl/protocol_program_memory.v)
 (paged SRAM macro wrapper, port arbitration, serial load, `PM_CRC`),
 [`rtl/protocol_extension.v`](../../rtl/protocol_extension.v) (page registers,
-shared buffer, cycle counter: control space `0x20..0x29`),
+shared buffers, capture and timers at `0x20..0x3B`, except `0x30`),
 [`rtl/protocol_boot_rom.v`](../../rtl/protocol_boot_rom.v) (generated from the
 committed 232-word boot image) and the Tiny Tapeout top
 [`src/tt_um_2amlogic_protocol_emulator.v`](../../src/tt_um_2amlogic_protocol_emulator.v)
@@ -286,8 +291,8 @@ that direction (see [Reserved encodings](#reserved-encodings)).
 | `0x25` | `BUF_RHI` | yes | yes | 1 | 1 | DR 0037: reader sets read pointer bits 9:8. Read returns latched bits |
 | `0x26` | `BUF_HI` | yes | yes | 1 | 1 | DR 0037: stage high byte for store or read high byte at read pointer |
 | `0x27` | `BUF_LO` | yes | yes | 1 | 1 | DR 0037: store word and advance write pointer or read low byte and advance reader |
-| `0x28` | `CYC_LO` | no | yes | reserved | 1 | DR 0037: read cycle count low byte and latch high byte |
-| `0x29` | `CYC_HI` | no | yes | reserved | 1 | DR 0037: read latched high byte of cycle count |
+| `0x28` | `CYC_LO` | no | yes | reserved | 1 | DR 0037: read cycle count low byte and latch all upper bits |
+| `0x29` | `CYC_HI` | no | yes | reserved | 1 | DR 0037: read latched bits 15:8 of cycle count |
 | `0x2A` | `CAP_CFG` | yes | yes | 1 | 1 | DR 0039: Engine 0 configures Buffer-1 hardware pin-change capture mode and source |
 | `0x2B` | `CAP_MASK` | yes | yes | 1 | 1 | DR 0039: Engine 0 8-bit pin mask for Buffer-1 pin-change capture |
 | `0x2C` | `WATCH_CFG` | yes | yes | 1 | 1 | DR 0039: prescaled response-window and push-pull contention monitor configuration and status |
@@ -313,7 +318,7 @@ that direction (see [Reserved encodings](#reserved-encodings)).
 P1 and P2 is in the datasheet, [`docs/info.md`](../info.md) § How it works,
 and in [DR 0015](../../spec/decision-records/0015-stretch-protocols-with-neutral-primitives.md).
 
-### Program pages, the shared buffer and the cycle counter
+### Program pages, shared buffers and timestamps
 
 Each engine starts in page 0. Branches use the eight-bit address in the
 current page. To enter page 2 at address 7, write `0x20` to `PM_PAGE`, then
@@ -323,7 +328,8 @@ uses a 1,009-word image linked across all four pages. Serial load reaches
 all 1,024 words per engine. UART boot loads up to 256 words. SPI flash and
 warm start use 255 words plus a CRC. The ROM checks only page 0.
 
-Engine 0 assigns one writer and one reader to the shared buffer. They can
+Engine 0 assigns a writer and a reader to each buffer independently.
+`BUF_CFG` selects them for buffer 1 and `BUF2_CFG` for buffer 2. They can
 be the same engine. The writer gets even cycles and the reader gets odd
 cycles. Each register access takes one cycle. Software must space `BUF_LO`
 stores at least two cycles apart and allow at least four cycles after the
@@ -332,8 +338,86 @@ the selected reader advances the pointer on `BUF_LO`. If the reader is
 already waiting at a word, allow two cycles after observing the write
 pointer advance before reading the word.
 
-For a consistent timestamp, read `CYC_LO`, then `CYC_HI`. The low-byte read
-saves the upper eight bits for that engine, even if the counter rolls over.
+Apply the same schedule to `BUF2_*`. The pointers are word addresses modulo
+1,024. Read a pointer's low byte before its high two bits. Writing
+`BUF2_CFG` clears the staged high byte and `MSG_COUNT`. Each write to
+`MSG_COUNT` by the assigned buffer 2 writer increments it modulo 256,
+regardless of the data byte. Publish the count after the last store of
+a message. The counter does not track free space or increment on capture.
+
+For a consistent 24-bit time, read `CYC_LO`, `CYC_HI`, then `CYC_TOP`.
+The first read snapshots both upper bytes for that engine. S.5 firmware
+reading only the first two bytes still gets the low 16 bits. At 50 MHz
+the full count wraps every 335.54432 ms.
+
+### Capturing a stream while another engine reads it
+
+Engine 0 sets `CAP_MASK` to the bits of interest, then writes `CAP_CFG`.
+Bit 2 selects `ui_in` when set and `uio_in` when clear. The second recorder
+uses `CAP2_MASK` and `CAP2_CFG` and writes only buffer 2. Each recorder
+samples once per clock. A change on several selected pins in the same
+sample gives one record. The pin byte holds the whole bank. A mask write
+applies to the next sample. Enabling a steady pin creates no edge, even
+if its level changed while masked. Select mode `00` to disable capture.
+The reserved mode `11` also disables it.
+
+| Mode bits 1:0 | Words in address order, high byte first | Records per ring | Minimum sustained spacing at 50 MHz |
+|---|---|---:|---:|
+| `01` | `{time[7:0], time[15:8]}`, then `{pins, changed_mask}` | 512 | 4 clocks (80 ns) |
+| `10` | `{pins, time[7:0]}` | 1,024 | 2 clocks (40 ns) |
+
+For example, a change on bit 4 to pin value `0x90` at count `0x1234`
+writes `0x3412`, `0x9010` in mode `01`, or `0x9034` in mode `10`.
+Subtract timestamps modulo 65,536 or 256. A gap of one full period is
+indistinguishable from zero. The fast format wraps in 5.12 µs at 50 MHz.
+
+Use an even start address for two-word records. To stop, write mode `00`
+and wait for status bit 7 (busy) to clear before reusing the writer or
+taking the final pointer snapshot. A started pair finishes as a unit.
+Check bit 6 (overflow) before rearming. An edge while the writer cannot
+accept a new record sets this flag, even if the pins return to the old
+level before the next free slot. If a new level persists, the first free
+slot records it with the later time. The change mask reflects the last
+recorded values of the selected pins. Treat the timing of such a stream
+as incomplete. The ring can overwrite unread data without setting overflow.
+Bound the acquisition
+length or keep the reader within one lap of the writer.
+
+### Waiting for a reply
+
+The four engines share one timer. Give it one software owner. Concurrent
+writes to the same watch register favor the lowest engine number. Set
+`WATCH_MASK`, write the reload bytes `WATCH_LO` and `WATCH_HI`, then write
+`WATCH_CFG`. The mask selects reply pins. It does not limit contention detection.
+
+| `WATCH_CFG` bits | Write | Read |
+|---|---|---|
+| 1:0 | `00` every clock, `01` every 16, `10` every 256, `11` disarm | Bit 0 armed, bit 1 reply seen |
+| 2 | Input bank as for capture | Timed out |
+| 3 | Ignored | Push-pull contention detected |
+| 4 | Freeze on first reply | Selected input bank |
+| 5 | Any masked pin low instead of a transition | Freeze enabled |
+| 6 | Ignored | Low level enabled |
+
+A zero reload times out immediately. Prescaling divides the countdown
+only. The monitor checks for a reply every clock, including the final
+tick. A reply on that tick wins. Without freeze the counter keeps running
+to zero after a reply. Read `WATCH_LO` before `WATCH_HI` for a coherent
+remaining count. For example, `WATCH_CFG = 0x30` freezes on a low level
+at a selected `uio_in` pin with no prescaling. Recheck status before
+starting a new window, which clears the previous result.
+
+The capture and watch inputs use two sampling registers in series. Allow
+two clocks for the sampled input to reach the monitor, including at the
+deadline. The ordinary `IN` instruction still samples the raw port.
+Contention detection checks readback on each push-pull output after its
+drive state has held steady for five clocks. Toggling another pin leaves
+this check active. Released and open-drain pins are excluded. This is a diagnostic after
+driving a pin. Use a fixture with known, compatible pin assignments.
+
+[Four example programs](../../firmware/examples/s6/README.md) exercise the two
+recorders concurrently, store messages for playback and try a sequence
+of protocol exchanges. Firmware decides which replies to accept.
 
 ### Runtime pin direction and open drain
 
@@ -656,7 +740,8 @@ record.
   `rtl/protocol_core.v` retains its exact freeze hash (`d4bab243a80a…`); DR 0027
   added indices `0x1A..0x1F` via `rtl/protocol_engine_shim.v` and top-level
   crossbar/mailbox logic. The DR 0037 implementation adds `0x20..0x29`
-  outside the core as well.
+  outside the core. DR 0039 extends the same interface through `0x3B`
+  while reserving `0x30`.
 - **#244**, the routed open-drain release glitch (above): fixed by ratified
   DR 0020 and formally proved glitch-free under arbitrary path skew in Lean 4,
   Yosys/SMT, and 3-corner SDF GLS.

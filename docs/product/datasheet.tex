@@ -1,5 +1,5 @@
 \documentclass{twoam}
-\renewcommand{\dockind}{Datasheet}\renewcommand{\docrev}{0.3}\renewcommand{\docnum}{2AMPE4-DS}
+\renewcommand{\dockind}{Datasheet}\renewcommand{\docrev}{0.4}\renewcommand{\docnum}{2AMPE4-DS}
 \begin{document}
 \cover{2AMPE4}{Four-engine protocol emulator with fixed-cycle timing}
 
@@ -43,7 +43,7 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Product preview\\
 
 \begin{figblock}\begin{center}\begin{tikzpicture}[font=\footnotesize,>={Latex[length=5pt]},b/.style={draw=ink,fill=white,minimum height=0.6cm,align=center},e/.style={b,fill=zebra,minimum width=3.05cm,minimum height=1.75cm}]
 \foreach \i in {0,...,3}{\node[e] (e\i) at (\i*3.35,0) {\textbf{Engine \i}\\[2pt]4 registers, 16 opcodes\\CRC and line coding\\[1pt]\textcolor{teal}{1,024 $\times$ 16 SRAM}};}
-\node[b,minimum width=13.1cm] (mb) at (5.025,-1.75) {Engine control, mailboxes, 1,024-word shared buffer and cycle counter};
+\node[b,minimum width=13.1cm] (mb) at (5.025,-1.75) {Engine control, mailboxes, two 1,024-word buffers, capture and timers};
 \foreach \i in {0,...,3}{\draw[<->] (e\i.south)--(e\i.south|-mb.north);}
 \node[b,minimum width=13.1cm,fill=orange!14] (xb) at (5.025,1.95) {Pin ownership and pin mode: each output pin follows exactly one engine};
 \foreach \i in {0,...,3}{\draw[<->] (e\i.north)--(e\i.north|-xb.south);}
@@ -59,7 +59,7 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Product preview\\
 
 \section{Revision history}
 \begin{tabularx}{\textwidth}{@{}YYY@{}}
-\hd\hc{Revision}&\hc{Date}&\hc{Change}\\ 0.1&December 2026&First release, product preview\\ \rowcolor{zebra}0.2&December 2026&Added FPGA evaluation results (Table 19)\\ 0.3&December 2026&Paged memory, shared buffer, timing and FPGA tests\\\bottomrule\end{tabularx}
+\hd\hc{Revision}&\hc{Date}&\hc{Change}\\ 0.1&December 2026&First release, product preview\\ \rowcolor{zebra}0.2&December 2026&Added FPGA evaluation results (Table 19)\\ 0.3&December 2026&Paged memory, shared buffer, timing and FPGA tests\\ \rowcolor{zebra}0.4&December 2026&S.6 candidate with two buffers, capture and timers\\\bottomrule\end{tabularx}
 
 \clearpage
 \section{Pin configuration and functions}
@@ -142,7 +142,7 @@ Setup / hold at \sig{clk} rising, MIN*&&16 / 4&ns\\
 \rowcolor{zebra}Output valid after \sig{clk} rising, MAX*&&16&ns\\
 \bottomrule\end{tabularx}}
 
-\tabletitle{Table 6. Clock closure after routing (LibreLane flow, static timing analysis)}
+\tabletitle{Table 6. S.5 layout 222e0d44c, LibreLane static timing after routing}
 {\small\begin{tabularx}{\textwidth}{@{}YZZl@{}}
 \hd\hc{Parameter}&\hc{Worst corner}&\hc{Value}&\hc{Unit}\\
 Setup slack at 50 MHz&Slow&+3.4288&ns\\
@@ -206,7 +206,7 @@ Engine~0 assigns each output pin to one engine. Giving a pin to one engine takes
 \subsection{Sharing data}
 Each engine has a one-byte inbox. A write takes one cycle and sets the receiver's valid flag. A second write before the first is read replaces it, so programs check the flag before sending.
 
-Engine~0 selects a writer and a reader for a shared 1,024-word, 16-bit buffer. They use alternate cycles. All four engines can read the same free-running 16-bit cycle counter. See the programming guide for access timing.
+The S.6 candidate has two shared buffers of 1,024 words each. Engine~0 assigns a writer and a reader for each. They use alternate cycles. Either buffer can record pin changes while its reader runs. All engines share a 24-bit cycle count and one reply timer. See the programming guide for access timing.
 
 \subsection{CRC and line-coding assists}
 Two small units save cycles without knowing any protocol. The first computes a CRC with any polynomial from 1 to 32~bits. The second handles NRZI coding and bit stuffing. Programs build the frames.
@@ -224,6 +224,19 @@ Two small units save cycles without knowing any protocol. The first computes a C
 \smallskip
 The boot ROM runs an image only if its CRC-16 matches. With the supplied supervisor program, Engine~0 can load a new program from flash into a stopped engine while the others keep running.
 
+\subsection{Pin-change capture and reply timer}
+Each recorder samples one input bank and can watch any subset of its eight pins. A change on several selected pins in the same clock produces one record. The two recorders can run at the same time while the engines continue executing.
+
+\tabletitle{Capture capacity per buffer at 50 MHz (S.6 design)}
+{\small\begin{tabularx}{\textwidth}{@{}Ylll@{}}
+\hd\hc{Record format}&\hc{Records}&\hc{Sustained spacing}&\hc{Timestamp period}\\
+Pins and 8-bit time&1,024&40 ns&5.12 µs\\
+\rowcolor{zebra}Pins, change mask and 16-bit time&512&80 ns&1.31072 ms\\
+\bottomrule\end{tabularx}}
+
+Read the overflow flag after stopping the recorder. It flags lost changes and delayed timestamps. Programs must track ring wrap separately. The timer can watch for a transition or a low level for up to 65,535 ticks, with 1, 16 or 256 clocks per tick.
+
+\clearpage
 \section{Program library}
 \tabletitle{Table 10. Supplied programs}
 {\input{gen/library}}
@@ -316,7 +329,7 @@ An open-drain bus needs external pull-ups to 3.3~V. For 400~kHz I²C, choose a c
 On a slow bus use \texttt{i2c\_fast}, \texttt{i2c\_fast\_sr\_poll} or \texttt{i2c\_std\_sr\_poll}. See Section~\ref{sec:limits}.
 
 \subsection{Asynchronous inputs}
-Inputs reach the registers without a synchronizer. A signal that changes near the clock edge can be read as either level. Sample away from expected edges, and confirm a level with a second read before you act on it.
+\texttt{IN} samples pins directly. The S.6 capture and reply logic uses a two-stage synchronizer. A signal that changes near the clock edge can be read as either level. Sample away from expected edges, and confirm a level with a second read before you act on it.
 
 \subsection{Voltage levels}
 The I/O is 3.3~V. Use a level shifter for other voltages, a transceiver for CAN, RS-485 and DALI, and magnetics for Ethernet.
@@ -496,7 +509,7 @@ Cleaning&\tbd&\tbd&Do not use ultrasonic cleaning, which can damage bond wires\\
 Ship and store in a sealed waffle pack, in dry nitrogen or a dry cabinet. Handle only in a clean area with a vacuum tool. Storage life is \tbd.
 
 \section{FPGA evaluation results}
-These tests ran the design on Icepi Zero FPGA boards at 50 MHz.
+These tests ran the five-memory S.5 design on Icepi Zero boards at 50 MHz. S.6 board results are pending.
 
 \tabletitle{Table 19. Results on FPGA boards}
 {\small\begin{tabularx}{\textwidth}{@{}YlY@{}}

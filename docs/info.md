@@ -10,10 +10,10 @@ You can also include images in this folder and reference them in the markdown. E
 ## How it works
 
 Four programmable engines share the pins. Load UART on one engine, SPI
-on another and use a third to watch for input changes. Each engine
+on another and record pin changes while both run. Each engine
 has its own 1,024-word program memory. The engines can exchange bytes
-through mailboxes or pass longer messages through a shared 1,024-word
-buffer. Firmware determines the protocol.
+through mailboxes or pass longer messages through two shared 1,024-word
+buffers in the S.6 candidate. Firmware determines the protocol.
 
 The core (`rtl/protocol_core.v`) has four 8-bit registers `R0`–`R3`, a 2-bit
 `{Z, C}` flag register, and 16 opcodes in a fixed 16-bit word
@@ -60,7 +60,14 @@ to port `00`) writes one and `RCTL Rd, k` (`IN` from port `10`) reads one.
 | `0x22`, `0x23` | `BUF_WLO`, `BUF_WHI` | R/W | 1 | Write pointer, low byte then high two bits |
 | `0x24`, `0x25` | `BUF_RLO`, `BUF_RHI` | R/W | 1 | Read pointer, low byte then high two bits |
 | `0x26`, `0x27` | `BUF_HI`, `BUF_LO` | R/W | 1 | Transfer high byte first. The writer commits or reader advances on the low byte |
-| `0x28`, `0x29` | `CYC_LO`, `CYC_HI` | R | 1 | Reading the low byte of the cycle count saves its high byte |
+| `0x28`, `0x29` | `CYC_LO`, `CYC_HI` | R | 1 | Bits 7:0 and 15:8 of the cycle count. Reading the low byte snapshots both upper bytes |
+| `0x2A`, `0x2B` | `CAP_CFG`, `CAP_MASK` | R/W | 1 | Engine 0 selects capture mode, source and pins for buffer 1 |
+| `0x2C`, `0x2D` | `WATCH_CFG`, `WATCH_MASK` | R/W | 1 | Arm or disarm the reply timer, read status and select reply pins |
+| `0x2E`, `0x2F` | `WATCH_LO`, `WATCH_HI` | R/W | 1 | Write reload or read remaining count, low byte first |
+| `0x31`–`0x37` | `BUF2_CFG` through `BUF2_LO` | R/W | 1 | Buffer 2 mirrors the controls at `0x21`–`0x27` |
+| `0x38` | `CYC_TOP` | R | 1 | Bits 23:16 saved by reading `CYC_LO` |
+| `0x39` | `MSG_COUNT` | R/W | 1 | Buffer 2 writer increments on write, modulo 256. Writing `BUF2_CFG` clears it |
+| `0x3A`, `0x3B` | `CAP2_CFG`, `CAP2_MASK` | R/W | 1 | Engine 0 selects capture mode, source and pins for buffer 2 |
 
 `0x10`–`0x19` implement DR 0015's protocol-neutral primitives, **P1**,
 a CRC / LFSR step with a programmable polynomial, and **P2**, NRZI coding
@@ -70,7 +77,7 @@ against the published CRC catalogue values (CRC-5/USB, CRC-16/USB, CRC-32,
 CRC-8/MAXIM, CRC-15/CAN), a PRBS7 sequence, and an independent USB / HDLC /
 CAN line decoder (`verification/test_primitives.py`).
 
-Indices `0x0A`–`0x0F` and `0x2A`–`0xFF` are reserved. Writes do nothing
+Indices `0x0A`–`0x0F`, `0x30` and `0x3C`–`0xFF` are reserved. Writes do nothing
 and reads return zero in one cycle. The assembler requires `--allow-reserved`
 for these indices. At reset Engine 0 owns all pins and runs alone. Mailbox
 destinations form a ring and the new page, buffer and counter registers
@@ -94,11 +101,13 @@ Each engine's programs live in its own 1,024×16-bit SRAM macro, in four pages
 of 256 words, and are loaded serially over two pins. A program stays inside
 one page until it writes the next page to `PM_PAGE[5:4]` and then the
 entry address to `RUN`. Bits `[1:0]` select the data page
-([DR 0037](../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md),
-Proposed). A fifth 1,024×16-bit macro is a buffer that one engine writes and
-one engine reads, and a free-running 16-bit cycle counter can be read by all
-four. Read `CYC_LO` before `CYC_HI` for a consistent timestamp.
-The [programming guide](product/programming-guide.pdf) covers buffer scheduling.
+([DR 0037](../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md)).
+The proposed [S.6 extension](../spec/decision-records/0039-second-buffer-pin-change-capture-and-watch-timer.md)
+gives each shared buffer one writer and one reader. The writer may be a
+pin-change recorder. Read `CYC_LO`, `CYC_HI`, then `CYC_TOP` for one 24-bit
+timestamp. The [programming guide](product/programming-guide.pdf) covers
+buffer scheduling and the [architecture guide](submission/architecture.md#capturing-a-stream-while-another-engine-reads-it)
+gives the record formats, overflow limits and reply timer settings.
 
 Hold `ui_in[7]` (MODE) high across the release of `rst_n` to enter
 **load phase**: each clock edge shifts one bit from `ui_in[0]`, MSB first,
@@ -685,7 +694,10 @@ join the bus is on the pins above and needs a bus-row variant (DR 0030,
 section 6). Nothing of this has been simulated; what exists is the map, the
 checker's `emulator-map` result and the flash layout's tool.
 
-## Layout and hardware evidence
+## S.5 layout and hardware evidence
+
+These measurements cover the five-memory S.5 design. Separate physical
+and board checks are required for S.6.
 
 The [Tiny Tapeout run for `222e0d44c`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000)
 passed GDS generation, hosted precheck and the gate-level test. The
