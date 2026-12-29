@@ -37,7 +37,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -103,11 +102,6 @@ PROFILE_TO_PHASE = {
     "can": "can",
     "modbus": "modbus",
     "usb_ls_tx": "usb_ls_tx",
-    # DR 0035: the four banks of the low-speed USB receiver share one bus phase
-    "usb_ls_rx_sup": "usb_ls_rx",
-    "usb_ls_rx_line": "usb_ls_rx",
-    "usb_ls_rx_proto": "usb_ls_rx",
-    "usb_ls_rx_report": "usb_ls_rx",
     "jtag": "jtag",
 }
 
@@ -165,9 +159,6 @@ END_KEYS = (
 )
 
 ID_RE = re.compile(r"^[a-z0-9_]+$")
-#: Banked (multi-engine) image sets kept beside their bench instead of under
-#: `firmware/asm/`; each directory is one set, loaded one image per bank.
-BANKED_IMAGE_DIRS = ("verification/cocotb/usb_ls_rx",)
 PIN_RE = re.compile(r"^(ui_in|uo_out|uio)\[([0-7])\]$")
 
 
@@ -674,11 +665,7 @@ def validate_image_against_source_and_dr0010(
     referenced_asm: set[str],
     errors: list[str],
 ) -> None:
-    if (
-        not isinstance(image, str)
-        or not image.startswith(tuple(f"{d}/" for d in ("firmware/asm", *BANKED_IMAGE_DIRS)))
-        or not image.endswith(".asm")
-    ):
+    if not isinstance(image, str) or not image.startswith("firmware/asm/") or not image.endswith(".asm"):
         errors.append(f"{where}: image {image!r} must be 'firmware/asm/<name>.asm' or null")
         return
     asm_path = root / image
@@ -757,7 +744,6 @@ def validate_end(
     if missing:
         errors.append(f"{ewhere}: missing required fields {missing}")
         return
-    extra = [k for k in extra if k != "bank_images"]
     if extra:
         errors.append(f"{ewhere}: unexpected fields {extra}")
 
@@ -928,58 +914,6 @@ def validate_end(
                 referenced_asm=referenced_asm,
                 errors=errors,
             )
-
-    if "bank_images" in end:
-        validate_bank_images(
-            root=root, dr_table=dr_table, dr_inv=dr_inv, emu_table=emu_table,
-            emu_inv=emu_inv, end=end, where=ewhere,
-            referenced_asm=referenced_asm, errors=errors,
-        )
-
-
-def validate_bank_images(*, root, dr_table, dr_inv, emu_table, emu_inv, end, where,
-                         referenced_asm, errors) -> None:
-    """A multi-engine end: one image per bank, all on the end's pins, the set
-    complete against its directory, and `image` one of them."""
-    banks = end["bank_images"]
-    if not isinstance(banks, list) or not banks or not all(isinstance(b, dict) for b in banks):
-        errors.append(f"{where}.bank_images: must be a non-empty list of objects")
-        return
-    images = []
-    for idx, bank in enumerate(banks):
-        bwhere = f"{where}.bank_images[{idx}]"
-        missing = [k for k in ("bank", "image", "words", "halts") if k not in bank]
-        if missing:
-            errors.append(f"{bwhere}: missing {missing}")
-            continue
-        if not is_int(bank["bank"]) or bank["bank"] != idx:
-            errors.append(f"{bwhere}.bank: expected {idx}, got {bank['bank']!r}")
-        images.append(str(bank["image"]))
-        validate_image_against_source_and_dr0010(
-            root=root, dr_table=dr_table, dr_inv=dr_inv, emu_table=emu_table,
-            emu_inv=emu_inv, image=bank["image"], declared_words=bank["words"],
-            declared_halts=bank["halts"], declared_pins=end["pins"], where=bwhere,
-            referenced_asm=referenced_asm, errors=errors,
-        )
-    # the committed hex and cycle listing beside each source must be current
-    for rel in images:
-        src = root / rel
-        if not src.is_file():
-            continue
-        run = subprocess.run(
-            [sys.executable, str(DEFAULT_ROOT / "firmware" / "tools" / "asm.py"), str(src),
-             "--out-dir", str(src.parent), "--check"],
-            capture_output=True, text=True, check=False,
-        )
-        if run.returncode != 0:
-            errors.append(f"{where}.bank_images: {rel}: hex/cycle listing is stale")
-    if end.get("image") not in images:
-        errors.append(f"{where}.image: {end.get('image')!r} is not one of bank_images")
-    for directory in sorted({str(Path(i).parent.as_posix()) for i in images}):
-        if directory in BANKED_IMAGE_DIRS:
-            present = {f"{directory}/{p.name}" for p in (root / directory).glob("*.asm")}
-            for rel in sorted(present - set(images)):
-                errors.append(f"{where}.bank_images: {rel} is not listed")
 
 
 def main(argv: list[str] | None = None) -> int:

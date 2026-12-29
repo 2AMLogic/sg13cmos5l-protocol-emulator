@@ -67,7 +67,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from assurance_coverage import track1_coverage_errors  # noqa: E402
 
-#: Banked image sets kept beside their bench (same list as check_roster.py).
+#: Banked (multi-engine) image sets kept beside their bench, one image per bank.
 BANKED_IMAGE_DIRS = ("verification/cocotb/usb_ls_rx",)
 BEGIN = "<!-- firmware-images:begin -->"
 END = "<!-- firmware-images:end -->"
@@ -249,12 +249,6 @@ def check_protocol_catalog(root: Path) -> list:
             for end_key in ("board_a", "board_b"):
                 end = fam.get(end_key) or {}
                 alts = end.get("alternate_images") or []
-                for bank in end.get("bank_images") or []:
-                    if Path(bank.get("image", "")).stem not in img_specs:
-                        errs.append(
-                            f"firmware/protocol_catalog.json: roster.json bank image "
-                            f"{bank.get('image')!r} has no catalog entry"
-                        )
                 if end.get("image") and not alts:
                     stem = Path(end["image"]).stem
                     spec = img_specs.get(stem)
