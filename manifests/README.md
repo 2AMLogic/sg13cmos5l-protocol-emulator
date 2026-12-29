@@ -947,6 +947,14 @@ capture, PVT corner sweeps, or Monte Carlo.
   under issue #1080 below. Every T1 status and reason agrees with the
   #1080 leaf, `20261229-063843-e53cadb`.
 
+  A later review of the same PR closed three gaps: the refresh pins the
+  inputs of the envelope each citation's JSON Pointer selects; check 9 also
+  fails on zero live baselines when the tree carries the block manifest; and
+  the refresh stages its files and removes what it published if it is
+  interrupted by an exception or Ctrl-C (not by `SIGKILL` or `SIGTERM`).
+  Items 9 and 10 were re-attested with `--skip-local-only` and the baseline
+  refreshed, both at klt `0.10.14`.
+
 - **Every citation pins a `content_hash`**, and what it is the hash of
   depends on the cited envelope (clarified 2026-10-10, issue #168; the
   manifests on `main` have always followed this, the sentence here did
