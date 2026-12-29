@@ -203,23 +203,39 @@ def test_i2c_um10204_fast_mode_70_55_vs_legacy_62_63_and_1wire() -> None:
         > s1["envelope_summary"]["fast_mode_legacy_62_63_pass_count"]
     )
 
-    # Standard-Mode (100 kHz, 258/242 = 5160/4840 ns) passes 12/15 points across all
-    # 3 corners: every point where release-to-0.7*IOVDD (~1.204*R*C) <= 840 ns slack!
-    # Notably (2200, 400) and (4700, 200) have t_r ~ 746..797 ns <= 1000 ns, yet their
-    # 0->70% IOVDD delay (~1060..1130 ns) exceeds 242-cycle (4840 ns) 840 ns t_HIGH slack!
-    assert s1["envelope_summary"]["standard_mode_258_242_pass_count"] == 12
-    assert env[(1500, 400)]["std_mode_258_242_all_corners_pass"] is True
-    assert env[(2200, 200)]["std_mode_258_242_all_corners_pass"] is True
-    assert env[(4700, 100)]["std_mode_258_242_all_corners_pass"] is True
-    assert env[(2200, 400)]["std_mode_258_242_all_corners_pass"] is False
-    assert env[(4700, 200)]["std_mode_258_242_all_corners_pass"] is False
-    assert env[(4700, 400)]["worst_t_r_ns"] > 1000.0
-    assert env[(4700, 400)]["std_mode_258_242_all_corners_pass"] is False
-
     # 1-Wire (15.4 kbps) passes all 15/15 (R_pu, C_bus) points across all 3 corners
     assert s1["envelope_summary"]["onewire_15p4kbps_pass_count"] == 15
     for c_bus in audit.C_BUS_PF:
         assert env[(4700, c_bus)]["onewire_15p4kbps_all_corners_pass"] is True
+
+
+def test_standard_mode_scl_high_at_rise_time_qualified_loads() -> None:
+    s1 = _load_doc()["suites"]["open_drain_i2c_1wire"]
+    env = {(e["r_pu_ohm"], e["c_bus_pf"]): e for e in s1["operating_envelope_3corner"]}
+
+    # Recompute the qualified Standard-mode SCL-high failures at the bus
+    # thresholds. A load can meet the rise-time limit and still miss t_HIGH.
+    limits = s1["um10204_table10_limits"]["standard_mode"]
+    assert limits["t_r_max_ns"] == 1000.0 and limits["t_high_min_ns"] == 4000.0
+    qualified = {pair for pair, load in env.items() if load["worst_t_r_ns"] <= 1000.0}
+    assert set(env) - qualified == {(4700, 400)}
+    short_high = set()
+    for sample in s1["measurements"]:
+        pair = (sample["r_pu_ohm"], sample["c_bus_pf"])
+        if pair not in qualified:
+            continue
+        pulse = sample["i2c_std_258_242"]
+        margin = round(pulse["t_high_bus_ns"] - 4000.0, 3)
+        assert pulse["t_high_margin_ns"] == margin, (pair, sample["corner"])
+        if margin < 0:
+            assert not pulse["um10204_std_mode_pass"]
+            short_high.add((pair, sample["corner"]))
+    assert short_high == {
+        (pair, corner) for pair in [(2200, 400), (4700, 200)] for corner in ("slow", "typ", "fast")
+    }
+    passing = {pair for pair, load in env.items() if load["std_mode_258_242_all_corners_pass"]}
+    assert passing == qualified - {pair for pair, _ in short_high}
+    assert s1["envelope_summary"]["standard_mode_258_242_pass_count"] == len(passing) == 12
 
 
 def test_dr0020_open_drain_glitch_freedom() -> None:

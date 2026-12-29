@@ -292,7 +292,7 @@ header of `flow/run-post-layout-sdf.sh`. This run uses the submission PDK (`e73a
   reports LVS `match` against the run's post-route reference. LVS against the
   pre-place-and-route klt/Yosys reference reports `mismatch` with 94 layout
   errors, graded `unmet / check_failed`.
-- The T1 verdict of record is `tier: null`, **5 of 11 items met** (items 1, 2, 7, 9, 10) and **1 `not_applicable`**, graded by klt `0.10.0`
+- The T1 verdict of record is `tier: null`, **6 of 11 items met** (items 1, 2, 5, 7, 9, 10) and **1 `not_applicable`**, most recently graded by klt `0.10.14`
   (the latest [`signoff-baseline`](../../verification/records/signoff-baseline/records/) record, the one
   `scripts/signoff-report.sh --check-latest` verifies).
   Item 3 is **unmet** on the submission GDS. The klt `0.8.0` deck
@@ -300,6 +300,11 @@ header of `flow/run-post-layout-sdf.sh`. This run uses the submission PDK (`e73a
   ([DR 0023](../../spec/decision-records/0023-sram-macro-nwell-drc-findings.md)).
   Item 7 moved to met at klt `0.9.0` because the grader gained a way to verify its citation's bytes
   (klayout-tools#4893), not because new evidence was produced — see that record's Result.
+  For item 5, DR 0028 ratified the three row-4 PVT corners in DR 0007.
+  The manifest pairs post-route STA at those corners with the typical-corner
+  bit-exact SDF result. The STA runs share one nominal-RC SPEF, and the
+  fast-corner result uses the macro temperature pairing recorded in the sweep.
+  [STA sweep](../../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md) · [Core SDF results and archived inputs](../../verification/records/post-layout-sdf-regression/records/20261213-135200-1e8d71c.md)
   Item 6 is `not_applicable` under the hash-bound statement covering **all 14 ratified rows (1–14)** (`spec/statistical-claims-na.md`, #348 and DR 0028).
 - The template's `gl_test` check on the `ihp-cmos5l` branch searches
   `results.xml` for `failure`. The repository-owned results gate also checks

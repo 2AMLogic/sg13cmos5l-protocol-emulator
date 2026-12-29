@@ -124,9 +124,9 @@ reference core. [Placement record](verification/records/die-area-baseline/record
 
 ## Limits
 
-- **There is no silicon yet.** Everything here is simulation, formal proof or
-  static analysis. The FPGA build produces a bitstream, but no board result is
-  recorded.
+- **ASIC connector timing awaits silicon.** The routed simulations measure
+  core signals. The [two-board FPGA tests](verification/records/fpga-follow-demo/records/20261228-222846-a900051.md)
+  measured protocol recognition on the FPGA link.
 - **Three fixed-count I²C images miss timing limits with finite rise time.**
   The modeled Standard clock missed the 4.0 µs SCL-high minimum at all
   three corners on two loads within the Standard-mode rise-time limit.
@@ -144,11 +144,11 @@ extracted delays at three corners.
 
 | # | Protocol | Firmware Image(s) | Words (`/256`) | Nominal Rate / Window (`@ 50 MHz`) | Independent Oracle | Verification Coverage |
 |---:|---|---|---:|---|---|---|
-| 1 | **UART 8N1 TX** | `uart_tx.asm`, `uart_tx_115200.asm`, `uart_tx_9600.asm` | `34–177` | `1 Mbaud` (`50` cyc/bit), `115.2 kbaud` (`434` cyc/bit), `9600 baud` (`5,208` cyc/bit), 8N1 (`0.003%` worst SDF drift vs `2%` bound) | `reference_models/uart.py` | RTL, Seeded Random, GL, **3-Corner 4-State SDF**, SPICE |
-| 2 | **UART 8N1 RX** | `uart_rx.asm`, `uart_rx_115200.asm`, `uart_rx_9600.asm` | `132–168` | `1 Mbaud` (`50` cyc/bit), `115.2 kbaud` (`434` cyc/bit), `9600 baud` (`5,208` cyc/bit), 8N1 (`±2%` sender skew, `0 ps` cumulative drift) | `reference_models/uart.py` | RTL, Seeded Random, GL, **3-Corner 4-State SDF**, HIL |
-| 3 | **SPI Controller (Modes 0–3 + Burst)** | `spi_mode0.asm`, `spi_mode1.asm`, `spi_mode2.asm`, `spi_mode3.asm`, `spi_mode0_burst3.asm` | `113–142` | `12.5 MHz` (`4` cyc/bit, `f_clk/4`) ceiling burst; `5.0 MHz` (`10` cyc/bit, `f_clk/10`) full-duplex RX-retaining | `reference_models/spi.py` + `spi_mosi_timing.py` | RTL, Seeded Random, GL, **3-Corner 4-State SDF**, SPICE, HIL |
+| 1 | **UART 8N1 TX** | `uart_tx.asm`, `uart_tx_115200.asm`, `uart_tx_9600.asm` | `34–177` | `1 Mbaud` (`50` cyc/bit), `115.2 kbaud` (`434` cyc/bit), `9600 baud` (`5,208` cyc/bit), 8N1 (worst SDF last-edge drift per frame was `0.0030%` of the programmed bit period, against a `2%` limit) | `reference_models/uart.py` | RTL, Seeded Random, GL, **3-Corner 4-State SDF**, SPICE |
+| 2 | **UART 8N1 RX** | `uart_rx.asm`, `uart_rx_115200.asm`, `uart_rx_9600.asm` | `132–168` | `1 Mbaud` (`50` cyc/bit), `115.2 kbaud` (`434` cyc/bit), `9600 baud` (`5,208` cyc/bit), 8N1 (`±2%` sender skew, `0 ps` cumulative SDF sample drift per frame relative to the programmed bit period) | `reference_models/uart.py` | RTL, Seeded Random, GL, **3-Corner 4-State SDF**, HIL |
+| 3 | **SPI Controller (Modes 0–3 + Burst)** | `spi_mode0.asm`, `spi_mode1.asm`, `spi_mode2.asm`, `spi_mode3.asm`, `spi_mode0_burst3.asm` | `113–142` | `12.5 MHz` (`4` cyc/bit, `f_clk/4`) transmit ceiling, `5.0 MHz` (`10` cyc/bit, `f_clk/10`) full-duplex RX-retaining | `reference_models/spi.py` + `spi_mosi_timing.py` | RTL, Seeded Random, GL, **3-Corner 4-State SDF**, SPICE, HIL |
 | 4 | **I²C Controller (Std + Fast + Sr/Stretch)** | `i2c_std.asm`, `i2c_fast.asm`, `i2c_std_sr.asm`, `i2c_std_sr_poll.asm`, `i2c_fast_sr.asm`, `i2c_fast_sr_poll.asm` | `152–245` | Fixed-count SCL uses 500 cycles at 100 kHz Standard (258/242 low/high) or 125 cycles at 400 kHz Fast (70/55 low/high). With ideal pull-ups and no clock stretching, SCL polling takes 502 or 127 cycles respectively. 7-bit addressing with ACK/NACK. | `reference_models/i2c.py` (UM10204 Rev. 6 Table 10) | RTL, Bounded Formal ACK, Random, GL, **3-Corner SDF**, SPICE, HIL |
-| 5 | **WS2812B RGB LED TX** *(Row 13 primary)* | `ws2812.asm` | `60` | `793.7 kbit/s` (`63` cyc/bit: `T0H 20`/`400 ns`, `T1H 40`/`800 ns` inside `800 kbit/s` `±150 ns` window), 24-bit GRB | `reference_models/ws2812.py` | RTL, GL, **3-Corner 4-State SDF**, SPICE, HIL |
+| 5 | **WS2812B RGB LED TX** *(Row 13 primary)* | `ws2812.asm` | `60` | `793.7 kbit/s` (`63` cyc/bit: `T0H 20`/`400 ns`, `T1H 40`/`800 ns` inside `800 kbit/s` `±150 ns` window), 24-bit GRB. The SDF decoder read eight pixels from routed core output `uo_out[7]` at each corner. | `reference_models/ws2812.py` | RTL, GL, **3-Corner 4-State SDF**, SPICE, HIL |
 | 6 | **PS/2 Device (Bidirectional Open-Drain)** *(Row 13 stretch)* | `ps2_device.asm` | `213` | `12.2–12.4 kHz` (`4,041–4,090` cyc/CLK) device-generated open-drain CLK, 11-bit odd-parity TX/RX, host inhibit & request-to-send | `reference_models/ps2.py` | RTL, GL, **3-Corner 4-State SDF**, SPICE |
 | 7 | **ARM SWD Debug Probe** *(Row 13 post-freeze)* | `swd_probe.asm` | `256` | `5.56 MHz` (`9` cyc/SWCLK) request/write, `12.5 MHz` (`4` cyc) line reset; 5-transaction DP/MEM-AP `0xCAFEF00D` read w/ turnaround & parity | `reference_models/swd.py` (`MemAp`) | RTL, **3-Corner 4-State SDF**, SPICE |
 | 8 | **Low-Speed USB 1.1 Packet TX** *(DR 0015 P1+P2)* | `usb_ls_tx.asm` | `247` | `1.515 Mbit/s` (`33` cyc/bit, `+1.01%`), P1 `CRC-5`/`CRC-16` + P2 `NRZI` + 6-ones bit-stuffing | `reference_models/usb_ls.py` | RTL, **3-Corner 4-State SDF**, SPICE differential crossover |
