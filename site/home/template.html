@@ -115,10 +115,11 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 
 <section class="up" id="replay"><div class="two">
 <div><h2>Can it recover the first byte?</h2>
-<p>When the chip recognized UART, it had already seen 19 of the 28 changes on the wire. A second engine had been recording since the start. The chip read the buffer from the beginning and the host decoded all four bytes.</p>
-<p><a href="demo/recognition.html">Pause at the verdict and follow the first edge →</a></p></div>
+<p>In this FPGA trace, the chip recognized UART after 19 of the 28 changes on the wire. A second engine had been recording since the start. The chip read the buffer from the beginning and the host decoded all four bytes.</p>
+<p><a href="demo/recognition.html">Pause at the verdict and follow the first edge →</a></p>
+<p>In a separate <a href="@@V@@firmware-classifier-replay-uart/records/20261229-232117-04528d4.md">S.6 simulation of 800 UART messages</a>, the firmware recovered 431 in full. It flagged 239 as lost and missed the UART identification on 130. Every payload byte it returned matched the input.</p></div>
 <div><h3>@@BEFORE@@ changes before identification</h3>
-<p>In five separate tests on each board, the chip returned all @@CHANGES@@ changes in order, including those @@BEFORE@@ early ones. We checked the first message for UART, CAN, I²C, SPI and WS2812. Very short pulses can escape sampling. A guard stops long bursts before the buffer wraps.</p>
+<p>In five tests on each S.5 board, the chip returned all @@CHANGES@@ changes in order, including those @@BEFORE@@ early ones. We checked the first message for UART, CAN, I²C, SPI and WS2812. Very short pulses can escape sampling. A guard stops long bursts before the buffer wraps.</p>
 <p><a href="@@B@@docs/classifier-flowchart.md">Decision rules and limits</a> · <a href="@@V@@fpga-program-library/records/20261229-231710-22157b7.md">S.5 board captures and S.6 simulation</a></p></div>
 </div></section>
 
