@@ -56,24 +56,27 @@ story is scripted. It has no classifier scores, because there are none to show.
 
 ## What the scene shows, and what it never invents
 
-- **Board B's state** is a step function over the events. `talking` until the first edge of the new
+- **Board B's state** follows the events. In the opening conversation B is `talking` until the first edge of the new
   protocol on an A→B lane after A's switch; `rejecting` from that first edge until B's `rejected`;
   `listening` until B's `accepted`; `loading` from `accepted` (or `load_start`) until B's `load_end`;
   then `talking` again. An acceptance with no B load event before the next switch or verdict goes
-  straight to `talking`, and the first edge of a new switch leaves any state for `rejecting`. A load
+  straight to `talking`. In the browser simulation B starts in reset. A's first transmit edge
+  starts the clock while B continues loading its supervisor. B listens once its classifier runs. A load
   with no `load_end` in the log shows no percentage. A
   rejection with no switch in front of it (a false rejection) moves B to `listening` the same way.
 - **The three times** start at the first edge of the new protocol, never at A's marker. Rejection ends
   at `rejected`, acceptance at the first `accepted` with the *correct* name, conversation at A's first
   `round_trip` with `ok: true`. While the playhead is inside an interval the value counts up from the
-  first edge; after the end event it freezes at the logged difference. A time the log does not reach is
-  shown as *not reached*, never as zero. The initial conversation has no switch, so no times.
+  first edge. At a live progress update it keeps counting. The end event freezes the value at the
+  logged difference. A switch or the end of the run closes the interval and marks any unfinished
+  measurement as *not reached*. The initial conversation has no switch, so no times.
 - **Wrong names** (`accepted` with another name) are counted and listed, and do not end acceptance.
 - **Evidence while listening** is the latest logged `score` per protocol within the current switch.
   A log without `score` events shows the sentence *This log has no classifier scores* and no bars.
 - **Wires** carry the last 40 µs of each lane as logged, newest at the sending end. Boxes are the
   `byte` events. The source label from the header is always in the badge.
-- **Loading** fills Engine 2's 256-word memory in step with the board's own `load_start`/`load_end`.
+- **Loading** fills the engine named by the board's `load_start`/`load_end` events. The browser
+  simulation loads board A's sender into E0 and highlights that engine when it starts running.
 
 Controls: play/pause (Space), scrub, speed ×0.25 to ×16 around 1 s = 20 µs, next switch (N, with a
 20 µs lead), protocol pair (switches between that ordered pair only; pairs with no recording are not

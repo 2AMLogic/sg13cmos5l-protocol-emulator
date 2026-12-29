@@ -1,6 +1,6 @@
 import { DIRS } from "./runlog.js";
 
-export const STATES = ["talking", "rejecting", "listening", "loading"];
+export const STATES = ["reset", "booting", "talking", "rejecting", "listening", "loading"];
 export const MEASURES = ["rejection", "acceptance", "conversation"];
 export const END_OF = { rejection: "tRejected", acceptance: "tAccepted", conversation: "tReply" };
 export const LOAD_ENGINE = 2;
@@ -110,7 +110,7 @@ function makeEpisode(index, from, to, markerEvent, start, end, events) {
   return episode;
 }
 
-export function buildStates(episodes, events) {
+export function buildStates(episodes, events, startsInReset = false) {
   const transitions = episodes
     .filter((episode) => episode.tFirstEdge !== null)
     .map((episode) => ({
@@ -124,8 +124,9 @@ export function buildStates(episodes, events) {
     if (isStatus || isLoad || event.kind === "switch") transitions.push(event);
   }
   transitions.sort((a, b) => a.t - b.t);
-  const steps = [{ t: events.length ? events[0].t : 0, state: "talking" }];
-  let state = "talking";
+  let booting = startsInReset;
+  let state = booting ? "reset" : "talking";
+  const steps = [{ t: booting ? 0 : (events[0]?.t ?? 0), state }];
   const set = (t, next) => {
     if (next !== state) {
       state = next;
@@ -140,13 +141,18 @@ export function buildStates(episodes, events) {
     }
     return false;
   };
-  transitions.forEach(({ t, kind, responderRunning }, index) => {
-    if (kind === "first_edge") set(t, "rejecting");
-    if (kind === "cold_edge") set(t, "listening");
+  transitions.forEach(({ t, kind, responderRunning, classifierRunning }, index) => {
+    // A's traffic starts the measurements even while B is still booting.
+    if (kind === "first_edge" && !booting) set(t, "rejecting");
+    if (kind === "cold_edge" && !booting) set(t, "listening");
     if (kind === "rejected") set(t, "listening");
     if (kind === "accepted") set(t, (responderRunning ?? !loadFollows(index)) ? "talking" : "loading");
     if (kind === "load_start") set(t, "loading");
-    if (kind === "load_end" && state === "loading") set(t, responderRunning === false ? "listening" : "talking");
+    if (kind === "load_end" && state === "loading") {
+      booting = booting && classifierRunning === false && responderRunning === false;
+      if (booting) set(t, "booting");
+      else set(t, responderRunning === false ? "listening" : "talking");
+    }
   });
   return steps;
 }
@@ -207,11 +213,11 @@ export function bProgramAt(timeline, t) {
   return program;
 }
 
-export function buildTimeline(log) {
+export function buildTimeline(log, { durationNs = 0, live = false } = {}) {
   const events = log.events;
   const markers = events.filter((event) => event.kind === "switch");
-  const start = events.length ? events[0].t : 0;
-  const end = events.length ? events[events.length - 1].t : 0;
+  const start = log.startsInReset ? 0 : (events[0]?.t ?? 0);
+  const end = Math.max(events.at(-1)?.t ?? 0, durationNs);
   const episodes = [];
   const bounds = [{ marker: null, t: start }, ...markers.map((marker) => ({ marker, t: marker.t }))];
   let sliceStart = 0;
@@ -220,7 +226,7 @@ export function buildTimeline(log) {
     const from = marker ? marker.from : (markers[0]?.from ?? "unknown");
     const to = marker ? marker.to : null;
     const next = bounds[i + 1]?.t;
-    const episodeEnd = next ?? end;
+    const episodeEnd = next ?? (live ? null : end);
     let sliceEnd = events.length;
     if (next !== undefined) {
       sliceEnd = sliceStart;
@@ -230,7 +236,7 @@ export function buildTimeline(log) {
     episodes.push(makeEpisode(i, from, to, marker, episodeStart, episodeEnd, slice));
     sliceStart = sliceEnd;
   }
-  const states = buildStates(episodes, events);
+  const states = buildStates(episodes, events, log.startsInReset);
   const lanes = {};
   for (const dir of DIRS) {
     const own = events.filter((event) => event.kind === "edge" && event.dir === dir);
@@ -275,13 +281,14 @@ export function buildTimeline(log) {
 
 export function measureAt(episode, measure, t) {
   const first = episode.tFirstEdge;
-  if (first === null || (episode.applicable && !episode.applicable[measure])) return { status: "none", value: null };
+  if (episode.marker === null || (episode.applicable && !episode.applicable[measure])) return { status: "none", value: null };
+  if (first === null) return { status: episode.tEnd === null ? "waiting" : "none", value: null };
   const final = episode.times[measure];
   if (t < first) return { status: "waiting", value: null };
   if (final !== null) {
     return t < first + final ? { status: "counting", value: t - first } : { status: "frozen", value: final };
   }
-  if (t < episode.tEnd) return { status: "counting", value: t - first };
+  if (episode.tEnd === null || t < episode.tEnd) return { status: "counting", value: t - first };
   return { status: "missed", value: null };
 }
 
@@ -311,6 +318,9 @@ export function seenUpTo(episode, t) {
 
 export function viewAt(timeline, t) {
   const episode = episodeAt(timeline, t);
+  const aLoad = loadAt(timeline, "A", t);
+  const aSenderEngine = aLoad ? (aLoad.loading ? null : aLoad.engine)
+    : (timeline.log.startsInReset ? null : LOAD_ENGINE);
   return {
     t,
     episode,
@@ -321,7 +331,8 @@ export function viewAt(timeline, t) {
     times: Object.fromEntries(MEASURES.map((measure) => [measure, measureAt(episode, measure, t)])),
     scores: scoresAt(timeline, t),
     lanes: DIRS.flatMap((dir) => timeline.lanes[dir].map((lane, index) => ({ dir, lane: index, level: levelAt(lane, t) }))),
-    aLoad: loadAt(timeline, "A", t),
+    aLoad,
+    aSenderEngine,
     bLoad: loadAt(timeline, "B", t),
   };
 }

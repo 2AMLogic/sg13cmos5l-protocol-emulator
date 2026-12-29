@@ -22,8 +22,8 @@ export function createObserver(program, loadCycles) {
   const runStart = loadCycles - 1;
   const loadStart = (RESET_CYCLES + 1) * NS_PER_CYCLE;
   const events = [
+    { t: RESET_CYCLES * NS_PER_CYCLE, kind: "load_start", board: "B", engine: 0, program: "supervisor", by: "sim" },
     { t: loadStart, kind: "load_start", board: "A", engine: 0, program, by: "a_log" },
-    { t: loadStart, kind: "load_start", board: "B", engine: 0, program: "supervisor", by: "sim" },
   ];
   const facts = {
     a: { uo: 0, good: 0, failed: 0, firstFailureAt: null },
@@ -37,6 +37,7 @@ export function createObserver(program, loadCycles) {
     const t = cycle * NS_PER_CYCLE;
     // Board B's conversation engine (E2) needs both its run bit and a loaded SRAM.
     const responderRunning = Boolean((obB.runMask & 4) && (obB.eng2Loaded || (obB.secLoaded & 4)));
+    const classifierRunning = Boolean(obB.runMask & 2);
     /* A sample is taken at every pin change, and MODE dropping is not one: stamp these at run-phase edge 0. */
     if (!switched && cycle >= runStart) {
       switched = true;
@@ -70,7 +71,7 @@ export function createObserver(program, loadCycles) {
     if (cycle > RESET_CYCLES && obB.eng0FetchRom === 0) {
       if (!booted) {
         booted = true;
-        events.push({ t, kind: "load_end", board: "B", engine: 0, program: "supervisor", responderRunning, by: "sim" });
+        events.push({ t, kind: "load_end", board: "B", engine: 0, program: "supervisor", responderRunning, classifierRunning, by: "sim" });
       }
       facts.b.runMask = obB.runMask;
       if (b.uo !== facts.b.status) {
@@ -94,7 +95,7 @@ export function createObserver(program, loadCycles) {
     }
     for (const [engine, name] of pendingLoads) {
       if (obB.runMask & (1 << engine)) {
-        events.push({ t, kind: "load_end", board: "B", engine, program: name, responderRunning, by: "sim" });
+        events.push({ t, kind: "load_end", board: "B", engine, program: name, responderRunning, classifierRunning, by: "sim" });
         pendingLoads.delete(engine);
       }
     }
@@ -104,6 +105,7 @@ export function createObserver(program, loadCycles) {
   const log = (label, date) => ({
     header: { source: "simulation", label, seed: null, commit: null, date },
     source: "simulation",
+    startsInReset: true,
     lanes: { a_to_b: 4, b_to_a: 4 },
     events,
     warnings: [],

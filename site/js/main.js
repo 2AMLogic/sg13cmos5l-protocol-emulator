@@ -7,6 +7,8 @@ import { createScene } from "./scene.js";
 const DEFAULT_LOG = "sample/handmade-log.json";
 const SWITCH_LEAD_NS = 20000;
 const STATE_TEXT = {
+  reset: "Reset",
+  booting: "Booting",
   talking: "Talking",
   rejecting: "Rejecting",
   listening: "Listening",
@@ -17,7 +19,7 @@ const MEASURE_STATUS = {
   waiting: "waiting for the first edge",
   counting: "counting",
   frozen: "frozen at this switch",
-  missed: "not reached before the next switch",
+  missed: "not reached in this episode",
 };
 const PROVENANCE = {
   wire: "on the wire",
@@ -52,18 +54,11 @@ function fillSelect(select, entries) {
   }
 }
 
-function sourceTimeline({ log, durationNs }) {
-  const timeline = buildTimeline(log);
-  timeline.duration = Math.max(timeline.duration, durationNs ?? 0);
-  timeline.episodes.at(-1).tEnd = timeline.duration;
-  return timeline;
-}
-
 const sourceLocation = (source) => source.logUrl ?? (source.live ? "running" : "run complete");
 
 function mountViewer(source) {
   const { log } = source;
-  let timeline = sourceTimeline(source);
+  let timeline = buildTimeline(log, source);
   const badge = $("#source-badge");
   const pair = $("#pair");
   const showSource = ({ header, source }, where) => {
@@ -118,10 +113,12 @@ function mountViewer(source) {
     const view = viewAt(timeline, time);
     document.body.dataset.state = view.bState;
     elements.stateName.textContent = STATE_TEXT[view.bState];
-    elements.aLine.textContent = view.aLoad && view.aLoad.loading
-      ? loadText(view.aLoad)
-      : `speaks ${view.aProtocol}`;
+    if (view.aLoad?.loading) elements.aLine.textContent = loadText(view.aLoad);
+    else if (view.aSenderEngine === null) elements.aLine.textContent = view.bState === "reset" ? "in reset" : "waiting for sender";
+    else elements.aLine.textContent = `speaks ${view.aProtocol}` + (view.aLoad ? ` on E${view.aSenderEngine}` : "");
     elements.bLine.textContent = {
+      reset: "in reset",
+      booting: "supervisor running · starting the classifier",
       talking: `answers as ${view.bProgram}`,
       rejecting: `still runs ${view.bProgram}, which no longer fits`,
       listening: view.episode.priorProtocol === null
@@ -138,7 +135,7 @@ function mountViewer(source) {
     }
     const episode = view.episode;
     if (episode.marker === null) {
-      elements.switchTitle.textContent = "Opening conversation";
+      elements.switchTitle.textContent = timeline.log.startsInReset ? "Board startup" : "Opening conversation";
       elements.switchDetail.textContent = `${episode.roundTrips.ok} correct replies, ${episode.roundTrips.failed} failed, before the first switch.`;
     } else {
       const lead = episode.tFirstEdge !== null ? formatDuration(episode.tFirstEdge - episode.marker) : "no new edge";
@@ -259,7 +256,7 @@ function mountViewer(source) {
   return (next) => {
     if (timeline.events !== next.log.events) following = true;
     const { time, playing, speed: rate } = playback;
-    timeline = sourceTimeline(next);
+    timeline = buildTimeline(next.log, next);
     showSource(next.log, sourceLocation(next));
     scene?.setTimeline(timeline);
     lastKey = "";

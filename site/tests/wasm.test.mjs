@@ -211,9 +211,44 @@ test("CAN: the worker reports what the per-cycle reference shows, and the timeli
     assert.deepEqual(timeline.lanes[dir][0].levels, changes.map((e) => e[tx]));
   }
   const samples = events.map(({ cycle, pins, obA, obB }) => decode(cycle, pins, obA, obB));
+  const at = (cycle) => viewAt(timeline, cycle * NS_PER_CYCLE);
+  assert.equal(at(0).bState, "reset");
+  assert.equal(at(0).aSenderEngine, null);
+  assert.equal(at(message.load.length - 2).aSenderEngine, null);
+  const firstEdge = timeline.episodes[1].tFirstEdge / NS_PER_CYCLE;
+  const bootEnd = samples.find(({ cycle, obB }) => cycle > 10 && !obB.eng0FetchRom).cycle;
+  assert.deepEqual([firstEdge, bootEnd], [8_846, 58_804]);
+  for (const cycle of [firstEdge - 1, firstEdge, 15_000, bootEnd - 1]) {
+    const view = at(cycle);
+    assert.equal(view.bState, "loading");
+    assert.equal(view.bLoad.program, "supervisor");
+    assert.equal(view.bLoad.loading, true);
+    const { obA, obB } = samples.findLast((sample) => sample.cycle <= cycle);
+    assert.equal(obB.eng0FetchRom, 1);
+    assert.equal(view.aSenderEngine, 0);
+    assert.equal(obA.runMask, 1 << view.aSenderEngine);
+    assert.equal(obA.eng2Loaded, 0);
+  }
+  assert.equal(at(bootEnd).bState, "booting", "the supervisor runs before the classifier is ready");
+
+  // Publish only the events that have arrived. Progress may follow the last event.
+  const snapshot = (t, live) => viewAt(buildTimeline(
+    { ...log, events: log.events.filter((event) => event.t <= t) }, { durationNs: t, live }), t);
+  const beforeEdge = snapshot((firstEdge - 1) * NS_PER_CYCLE, true);
+  assert.equal(beforeEdge.times.acceptance.status, "waiting");
+  const progress = 40_000 * NS_PER_CYCLE;
+  const running = snapshot(progress, true);
+  const stopped = snapshot(progress, false);
+  for (const measure of ["acceptance", "conversation"]) {
+    assert.deepEqual(running.times[measure], { status: "counting", value: progress - firstEdge * NS_PER_CYCLE });
+    assert.deepEqual(stopped.times[measure], { status: "missed", value: null });
+    assert.equal(view.times[measure].status, "frozen");
+  }
   const acceptance = b.acceptedAt * NS_PER_CYCLE;
-  const partial = buildTimeline({ ...log, events: log.events.filter((event) => event.t <= acceptance) });
-  assert.equal(viewAt(partial, acceptance).bState, "loading", "a live acceptance precedes E2's load");
+  const accepted = snapshot(acceptance, true);
+  assert.equal(accepted.bState, "loading", "a live acceptance precedes E2's load");
+  assert.equal(accepted.times.acceptance.status, "frozen");
+  assert.equal(accepted.times.conversation.status, "counting");
   for (const engine of [1, 2]) {
     const writes = samples.filter(({ obB }) => obB.writeEngine === engine);
     assert.deepEqual(writes.map(({ obB }) => obB.writeAddr), Array.from({ length: 256 }, (_, i) => i));

@@ -109,7 +109,7 @@ export function createScene(canvas, timeline, { reducedMotion = false } = {}) {
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
   let fit = 1;
   const poseFor = (state) => {
-    const goal = CAMERA_BY_STATE[state];
+    const goal = CAMERA_BY_STATE[state] ?? CAMERA_BY_STATE.talking;
     const target = new THREE.Vector3(...goal.target);
     return { target, position: target.clone().add(new THREE.Vector3(...goal.position).sub(target).multiplyScalar(fit)) };
   };
@@ -152,6 +152,7 @@ export function createScene(canvas, timeline, { reducedMotion = false } = {}) {
       const x = (index - 1.5) * 1.05;
       const material = new THREE.MeshStandardMaterial({ color: ENGINE_COLORS[index], roughness: 0.45, metalness: 0.3 });
       const engine = new THREE.Mesh(new THREE.BoxGeometry(LAYOUT.engine, 0.22, LAYOUT.engine), material);
+      engine.name = `${name}-engine-${index}`;
       engine.position.set(x, 0.19, LAYOUT.engineZ);
       group.add(engine);
       engines.push(engine);
@@ -170,7 +171,7 @@ export function createScene(canvas, timeline, { reducedMotion = false } = {}) {
       cells.instanceColor.needsUpdate = true;
       group.add(cells);
       memories.push(cells);
-      anchor(`${name}-engine-${index}`, sign * LAYOUT.boardX + x, 0.3, LAYOUT.engineZ);
+      anchor(engine.name, sign * LAYOUT.boardX + x, 0.3, LAYOUT.engineZ);
     }
     scene.add(group);
     boards[name] = { group, engines, memories, sign };
@@ -366,6 +367,11 @@ export function createScene(canvas, timeline, { reducedMotion = false } = {}) {
   const paintedEngine = { A: 2, B: 2 };
   const lit = new THREE.Color(ENGINE_COLORS[2]);
   const dark = new THREE.Color(COLORS.slateDark);
+  const showActive = (engine, index, active) => {
+    engine.scale.y = active ? 1 : 0.35;
+    engine.position.y = active ? 0.19 : 0.13;
+    engine.material.color.set(active ? ENGINE_COLORS[index] : 0x94a3b8);
+  };
   const paintMemory = (board, engine, progress) => {
     const cells = boards[board].memories[engine];
     const limit = Math.round(progress * 256);
@@ -412,12 +418,8 @@ export function createScene(canvas, timeline, { reducedMotion = false } = {}) {
       paintedEngine[board] = engine;
       paintMemory(board, engine, cells / 256);
     }
-    for (const [board, active] of [["A", !(aLoad && aLoad.loading)], ["B", bState === "talking"]]) {
-      const engine = boards[board].engines[2];
-      engine.scale.y = active ? 1 : 0.35;
-      engine.position.y = active ? 0.19 : 0.13;
-      engine.material.color.set(active ? ENGINE_COLORS[2] : 0x94a3b8);
-    }
+    boards.A.engines.forEach((engine, index) => showActive(engine, index, index === view.aSenderEngine));
+    showActive(boards.B.engines[2], 2, bState === "talking");
     boards.B.engines[1].scale.y = bState === "listening" ? 1 + 0.5 * Math.sin(clock * 6) : 1;
     boards.B.engines[1].position.y = 0.19 * boards.B.engines[1].scale.y;
     emblem.visible = true;
