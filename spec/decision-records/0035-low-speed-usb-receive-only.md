@@ -317,6 +317,14 @@ python3 flow/usb_ls_rx_netlist.py gates
 python3 flow/usb_ls_rx_netlist.py sdf
 ```
 
-Each command checks its results and writes them under
+To repeat the D+ enable regression, run
+`USB_LS_RX_ROUTED_TEST=1 python3 flow/test_usb_ls_rx_netlist.py` with the same
+PDK and simulator. It injects a 1 ns pulse after a report strobe and checks
+both transition times and the receive assertion.
+
+Each netlist command checks its results and writes them under
 `flow/post-layout-sdf/usb-ls-rx/`. Use `--out` with a fresh directory inside
-the repository to publish the envelopes, JUnit XML and timing reports.
+the repository to publish the envelopes, JUnit XML and timing reports. The
+RTL record links its published envelope. To retrieve its JUnit report from
+a checkout, run `python3 verification/results_report.py copy --envelope
+PATH/TO/klt-functional-verification.json DEST.xml`.

@@ -3,7 +3,9 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest import mock
@@ -50,6 +52,17 @@ class ReceiveGrading(unittest.TestCase):
                 env["tests"][0]["error_message"] = "bank 0 PM_CRC 0x0000 != 0x1315"
                 self.assertTrue(runner.grade("control", env, 3, None, None, name=name))
 
+    def test_cited_rtl_envelope_resolves_published_junit(self):
+        decision = runner.REPO / "spec/decision-records/0035-low-speed-usb-receive-only.md"
+        rtl_row = next(line for line in decision.read_text().splitlines() if line.startswith("| RTL |"))
+        record = decision.parent / re.search(r"\]\(([^)]+\.md)\)", rtl_row)[1]
+        link = re.search(r"\]\(([^)]+/klt-functional-verification\.json)\)", record.read_text())
+        envelope = (record.parent / link[1]).resolve()
+        results = read(envelope)["environment"]["results_xml"]
+        xml = runner.results_report.resolve_results_xml(results)
+        self.assertEqual(xml, envelope.parent / "results_icarus.xml")
+        self.assertEqual(runner.sha(xml), results["sha256"])
+
     def test_publication_preserves_previous_run(self):
         with tempfile.TemporaryDirectory(dir=runner.REPO) as tmp:
             out = Path(tmp)
@@ -64,6 +77,45 @@ class ReceiveGrading(unittest.TestCase):
                 prepare.assert_not_called()
             self.assertEqual(previous.read_text(), original)
             self.assertEqual(list(out.iterdir()), [previous.parent])
+
+
+@unittest.skipUnless(os.environ.get("USB_LS_RX_ROUTED_TEST") == "1",
+                     "set USB_LS_RX_ROUTED_TEST=1 with the route-matched PDK to simulate the pulse")
+class RoutedEnablePulse(unittest.TestCase):
+    def test_d_plus_pulse_between_edge_and_sample(self):
+        corner = runner.CORNERS[0]
+        pdk = Path(os.environ.get("PDK_ROOT") or Path.home() / "share/pdk")
+        runner.SCRATCH.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=runner.SCRATCH) as tmp:
+            run = Path(tmp)
+            prep = runner.prepare(run, pdk, [corner])
+            # Wait for a report strobe after handoff so the pulse falls
+            # inside a receive capture, independent of serial load length.
+            fault = """
+ initial begin
+   wait (uio_oe === 8'h18);
+   @(posedge uio_out[4]);
+   @(posedge clk);
+   #1 force uio_oe[0] = 1'b1;
+   #1 release uio_oe[0];
+ end
+"""
+            text = prep["sim"].read_text()
+            mutant = run / "pulse.v"
+            mutant.write_text("`timescale 1ns/1ps\n" + text.replace("endmodule", fault + "endmodule", 1))
+            result = runner.run_one("pulse", "sdf", run, mutant, prep, corner, None)
+            self.assertFalse(result["as_required"])
+            self.assertEqual(result["rc"], 3)
+            env = read(run / "pulse/klt.json")
+            failure, = env["tests"]
+            self.assertEqual(failure["name"], "test_receive_envelope")
+            self.assertEqual(failure["error_type"], "AssertionError")
+            self.assertEqual(failure["error_message"].splitlines()[0],
+                             "uio_oe changed 2 time(s) during receive capture")
+            report = read(run / "pulse/protocol-report.json")
+            self.assertEqual(report["contract_violation_count"], 0)
+            self.assertEqual(report["pin_events"]["uio_oe"],
+                             dict(count=2, zero_delay=0, min_delay_ps=1000, max_delay_ps=2000))
 
 
 if __name__ == "__main__":
