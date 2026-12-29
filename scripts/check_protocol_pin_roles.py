@@ -141,7 +141,14 @@ PIN_MODE_PROFILES = {
     # image drives a runtime pin (`uio[0]`, push-pull); the TD+ image drives a
     # dedicated output and has no entry.
     "eth_10bt_n": ("eth_10bt",),
+    # DR 0035 (issue #913): of the four low-speed USB receive images only
+    # Engine 3's reporter drives runtime pins (RX_STROBE, RX_STATUS).
+    "usb_ls_rx_report": ("usb_ls_rx",),
 }
+# Profiles whose driven pins idle LOW, which is `uio_out`'s reset value: there
+# is no idle image to write before enabling the driver (their handler requires
+# the program's first `OUT UIO_OUT` to write 0).
+IDLE_ZERO_PROFILES = frozenset({"usb_ls_rx_report"})
 PIN_MODE_REGS = ("uio_dir", "uio_od")
 # DR 0012 control registers the WCTL checks name, by index: the slice of
 # `firmware/tools/asm.py`'s CTL_REGS that a `WCTL` site is matched on, with
@@ -161,13 +168,15 @@ LOAD_ROLE_PORT = {"PROG_SER": "ui_in", "PROG_MODE": "ui_in",
 DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
             "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM", "TD+", "TD-",
              "CH1_STB", "CH2_STB", "CH3_STB", "L_HI_STB", "L_LO_STB", "R_HI_STB", "R_LO_STB",
-             "G_STB", "R_STB", "B_STB", "RESULT_STB", "TMS", "TDI", "TCK"} | {f"RESULT[{i}]" for i in range(8)}
+             "G_STB", "R_STB", "B_STB", "RESULT_STB", "TMS", "TDI", "TCK",
+             "RX_STATUS", "RX_STROBE"} | {f"RESULT[{i}]" for i in range(8)}
 DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
 # DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
 CAN_UIO_DIR_WRITE_SITES = 7
 CAN_UIO_DIR_SETUP = 0x05
 
-SAMPLE = {"MISO", "RX", "IR_RX", "SWDIO", "CAN_RXD", "RX_WS", "RX_BCLK", "RX_SD", "TDO"}
+SAMPLE = {"MISO", "RX", "IR_RX", "SWDIO", "CAN_RXD", "RX_WS", "RX_BCLK", "RX_SD", "TDO",
+          "RX_DP", "RX_DM"}
 
 # Phase role vocabulary (the record's `phases` object must match exactly).
 PHASE_VOCAB = {
@@ -231,6 +240,12 @@ PHASE_VOCAB = {
     # DR 0015 P1 + P2 end-to-end: Low-Speed USB 1.1 differential transmitter
     # on dedicated push-pull outputs (USB_DP = D+, USB_DM = D-).
     "usb_ls_tx": {"USB_DP", "USB_DM"},
+    # DR 0035 (issue #913): the Low-Speed USB receive-only path on the four
+    # engines. The host's pair is sampled on uio[0] (D+) and uio[1] (D-);
+    # Engine 3 reports bytes and verdicts on uo_out with a toggle strobe and
+    # a verdict flag on uio.
+    "usb_ls_rx": {"RX_DP", "RX_DM", "RX_STATUS", "RX_STROBE"},
+    "usb_ls_rx_result": {f"RESULT[{i}]" for i in range(8)},
     # DR 0027 Engine 0 live UART host-command supervisor (issue #944):
     # Tiny Tapeout USB-UART Option B (RX = ui_in[1], TX = uo_out[0]).
     "host_supervisor": {"RX", "TX"},
@@ -303,6 +318,11 @@ PATTERNS = {
     "bench_can",            # TX_PIN/TX_BIT + RX_BIT = port, n, n
     "usb_ls_images",        # usb_ls_tx.asm: Low-Speed idle-J, LINE_OUT pair, SE0, LINE_CFG polarity
     "bench_usb_ls",         # DP_PIN/DP_BIT + DM_PIN/DM_BIT = "port", n
+    "usb_ls_rx_handoff",    # usb_ls_rx_e0: PIN_UIO_MASK = STROBE|STATUS, PIN_UO_MASK = 0xFF, no IN/OUT/pin mode
+    "usb_ls_rx_pair",       # usb_ls_rx_e1: R3/R2/R1 = DP|DM / DP (K) / DM (J); each IN UIO_IN is followed by AND Rx, R3
+    "usb_ls_rx_nopins",     # usb_ls_rx_e2: no IN, OUT, pin mask or pin mode
+    "usb_ls_rx_report_images", # usb_ls_rx_e3: UIO_DIR = STROBE|STATUS, first OUT UIO_OUT writes 0, strobe = status mask << 1
+    "bench_usb_ls_rx",      # one `<ROLE>_BIT = n` line each for RX_DP, RX_DM, RX_STROBE, RX_STATUS
     "jtag_images",          # jtag_probe.asm: idle TMS preload, UIO_DIR=TMS|TDI|TCK, no UIO_OD, output images within TMS|TDI|TCK
     "jtag_sample",          # jtag_probe.asm: each IN UIO_IN masked immediately by AND Rx, R0 with R0 == TDO mask
     "bench_jtag",           # TMS_BIT, TDI_BIT, TDO_BIT, TCK_BIT = n0, n1, n2, n3
@@ -3024,6 +3044,120 @@ class Checker:
         self.check_bench_pin(rel, text, "usb_ls_tx", "USB_DP", "DP")
         self.check_bench_pin(rel, text, "usb_ls_tx", "USB_DM", "DM")
 
+    # ------------------------------------------------ profiles: usb_ls_rx (#913)
+    def usb_ls_rx_no_pin_modes(self, rel, ins: list[dict], regs=("UIO_DIR", "UIO_OD")) -> None:
+        for i in ins:
+            if i["m"] != "WCTL":
+                continue
+            name = ctl_reg_name(i["ops"][0])
+            if name in regs:
+                self.concrete.sites += 1
+                self.concrete.err(f"{rel}:{i['no']}: writes {name}, which this "
+                                  "low-speed USB receive image must not")
+
+    def usb_ls_rx_ldi(self, rel, ins: list[dict], idx: int, reg: str, want: int, what: str) -> None:
+        """The nearest write of `reg` before `ins[idx]` must be `LDI reg, want`."""
+        _j, w = self.prev_write(ins, idx, reg)
+        val = self.imm(w["ops"][1]) if w and w["m"] == "LDI" else None
+        self.concrete.sites += 1
+        if val != want:
+            self.concrete.err(f"{rel}:{ins[idx]['no']}: {what} is "
+                              f"{'unresolved' if val is None else f'0x{val:02X}'}, table wants 0x{want:02X}")
+
+    def usb_ls_rx_report_mask(self) -> int:
+        return (self.mask_of("usb_ls_rx", "RX_STROBE")
+                | self.mask_of("usb_ls_rx", "RX_STATUS"))
+
+    def prof_usb_ls_rx_sup(self, rel, ent, text):
+        """Engine 0 hands the report pins to Engine 3 and drives nothing."""
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, set(), set())
+        self.usb_ls_rx_no_pin_modes(rel, ins)
+        want = {"PIN_UIO_MASK": self.usb_ls_rx_report_mask(), "PIN_UO_MASK": 0xFF}
+        seen = set()
+        for idx, i in enumerate(ins):
+            if i["m"] != "WCTL":
+                continue
+            name = ctl_reg_name(i["ops"][0])
+            if name in want:
+                seen.add(name)
+                self.usb_ls_rx_ldi(rel, ins, idx, i["ops"][1], want[name], f"WCTL {name}")
+        for name in sorted(set(want) - seen):
+            self.concrete.err(f"{rel}: no `WCTL {name}`: the report pins are never handed to Engine 3")
+
+    def prof_usb_ls_rx_line(self, rel, ent, text):
+        """Engine 1 samples the pair on uio[1:0] and drives no pin."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, set(), self.phase_ports("usb_ls_rx", ["RX_DP", "RX_DM"], "in"))
+        self.usb_ls_rx_no_pin_modes(rel, ins, ("UIO_DIR", "UIO_OD", "PIN_UO_MASK", "PIN_UIO_MASK"))
+        dp = self.mask_of("usb_ls_rx", "RX_DP")
+        dm = self.mask_of("usb_ls_rx", "RX_DM")
+        for reg, want, what in (("R3", dp | dm, "D+/D- sample mask"),
+                                ("R2", dp, "Low-Speed K level"),
+                                ("R1", dm, "Low-Speed J level")):
+            first = next((i for i in ins if i["m"] == "LDI" and i["ops"][0] == reg), None)
+            c.sites += 1
+            if first is None or self.imm(first["ops"][1]) != want:
+                c.err(f"{rel}: the first `LDI {reg}` ({what}) is not 0x{want:02X}")
+        sample_masks(c, rel, ins, "UIO_IN", "R3", f"the D+/D- mask 0x{dp | dm:02X}")
+
+    def prof_usb_ls_rx_proto(self, rel, ent, text):
+        """Engine 2 works on mailbox messages only: no pin at all."""
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, set(), set())
+        self.usb_ls_rx_no_pin_modes(rel, ins, ("UIO_DIR", "UIO_OD", "PIN_UO_MASK", "PIN_UIO_MASK"))
+
+    def prof_usb_ls_rx_report(self, rel, ent, text):
+        """Engine 3 reports on uo_out[7:0], RX_STATUS and RX_STROBE."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        outs = (self.phase_ports("usb_ls_rx", ["RX_STROBE", "RX_STATUS"], "out")
+                | self.phase_ports("usb_ls_rx_result", [f"RESULT[{i}]" for i in range(8)], "out"))
+        self.check_ports(rel, ins, outs, set())
+        self.usb_ls_rx_no_pin_modes(rel, ins, ("UIO_OD",))
+        mask = self.usb_ls_rx_report_mask()
+        status = self.mask_of("usb_ls_rx", "RX_STATUS")
+        strobe = self.mask_of("usb_ls_rx", "RX_STROBE")
+        c.sites += 1
+        if strobe != status << 1:
+            c.err(f"{rel}: the program derives the strobe image as the status mask shifted "
+                  f"left once, but the table places them at 0x{strobe:02X} / 0x{status:02X}")
+        dirs = [k for k, i in enumerate(ins)
+                if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_DIR"]
+        c.sites += 1
+        if len(dirs) != 1:
+            c.err(f"{rel}: expected exactly one `WCTL UIO_DIR`, found {len(dirs)}")
+        else:
+            self.usb_ls_rx_ldi(rel, ins, dirs[0], ins[dirs[0]]["ops"][1], mask, "WCTL UIO_DIR")
+        sites = [k for k, i in enumerate(ins) if i["m"] == "OUT" and i["ops"][0] == "UIO_OUT"]
+        for n, k in enumerate(sites):
+            reg = ins[k]["ops"][1]
+            _j, w = self.prev_write(ins, k, reg)
+            c.sites += 1
+            if n == 0:
+                if not (w and w["m"] == "XOR" and w["ops"][0] == w["ops"][1] == reg):
+                    c.err(f"{rel}:{ins[k]['no']}: the first OUT UIO_OUT must write 0 (`XOR R, R`)")
+                continue
+            if not (w and ((w["m"] == "SHF" and w["ops"][1] == "LEFT") or w["m"] == "OR")):
+                c.err(f"{rel}:{ins[k]['no']}: OUT UIO_OUT is not fed by the strobe shift "
+                      "or the status OR")
+                continue
+            ldi = next((i for i in reversed(ins[:k]) if i["m"] == "LDI" and i["ops"][0] == "R0"), None)
+            if ldi is None or self.imm(ldi["ops"][1]) != status:
+                c.err(f"{rel}:{ins[k]['no']}: the strobe/status mask before this OUT UIO_OUT "
+                      f"is not 0x{status:02X} (RX_STATUS)")
+
+    def prof_bench_usb_ls_rx(self, rel, ent, text):
+        c = self.concrete
+        for role in ("RX_DP", "RX_DM", "RX_STROBE", "RX_STATUS"):
+            found = re.findall(rf"^{role}_BIT = (\d+)$", text, re.M)
+            pb = self.role_pin("usb_ls_rx", role)
+            c.sites += 1
+            if pb is None or found != [str(pb[1])]:
+                c.err(f"{rel}: {role}_BIT is {found or 'missing'}; the table places {role} on "
+                      f"{'no pin' if pb is None else f'uio[{pb[1]}]'}")
+
     # ------------------------------------------ profile: host_supervisor (#944)
     def prof_host_supervisor(self, rel, ent, text):
         """Engine 0 live UART host-command supervisor (#944, DR 0027):
@@ -3787,7 +3921,8 @@ class Checker:
                     self.unwired.append(
                         f"{rel}: `WCTL {name}` writes {val if val is None else hex(val)}, "
                         f"table {kind} mask is 0x{want:02X}")
-                released = any(x["m"] == "OUT" and x["ops"][0] == "UIO_OUT" for x in ins[:site])
+                released = prof in IDLE_ZERO_PROFILES or any(
+                    x["m"] == "OUT" and x["ops"][0] == "UIO_OUT" for x in ins[:site])
                 if not released:
                     self.unwired.append(
                         f"{rel}: `WCTL {name}` precedes the first `OUT UIO_OUT` (uio_out resets to 0: "
