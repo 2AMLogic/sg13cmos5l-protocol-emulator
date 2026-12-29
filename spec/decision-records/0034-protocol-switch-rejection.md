@@ -261,6 +261,8 @@ before measuring the reverse direction with `uart_peer` installed.
 rejection with the bus row released, CAN acceptance and the CAN-peer load,
 with `uart_peer_watch` installed. Step 4 exercises the loaded peer with XOR exchanges,
 including `0x80` followed by 48 `0xFC` requests with starts 50 µs apart.
+From 2026-12-29 W2 is also pulled low across the end of the first request's
+stop bit: that reply is dropped and every later one is returned.
 
 ## 5. Results
 
@@ -327,7 +329,7 @@ rejections. Its measured wrong-name rate exceeds the DR 0033 1% gate.
 Classifier, supervisor and host model are those of commit `612753fde`; the
 model has no conversation peer in it, so section 7 does not change it.
 Word counts: `classify_watch` 236 of 256, `supervisor_watch` 254 of 255,
-`uart_peer_watch` 107.
+`uart_peer_watch` 134.
 
 **Host model**, 120 seeded switches per ordered pair. "Held" counts the
 switches at which the old name was on the pins, the only ones a rejection
@@ -344,7 +346,10 @@ rate-change traces, with no drop of a correctly held name). The misses are
 large. The seeded traces are milliseconds long, so these counts do not say
 how often a switch is detected on traffic that keeps running.
 
-**Steady traffic**, seed 886002, clean channel, 10 traces of 60 s per rate:
+**Steady traffic**, seed 886002, clean channel, 10 traces of 60 s per rate.
+The CAN rows were remeasured on 2026-12-29 with fully stuffed frames; the
+earlier generator omitted a final stuff bit on some of them. The switch
+corpus keeps its recorded encoding.
 
 | Protocol | Rates (baud) | Simulated hours | Drops of a correctly held name |
 |---|---|---:|---:|
@@ -359,17 +364,18 @@ contradict or explain that.
 ### 5.6 Both directions on the RTL (2026-12-28)
 
 One observation per direction, from the first edge of the new protocol on
-W2, `klt functional-verification` with Icarus 12.0 at the 20 ns clock:
+W2, `klt functional-verification` with Icarus 13.0 at the 20 ns clock
+(2026-12-29):
 
 | Switch | Rejection µs | Acceptance µs |
 |---|---:|---:|
 | CAN to UART | 197.9 | 373.6 |
-| UART to CAN | 1435.1 | 2004.0 |
+| UART to CAN | 1421.4 | 2006.1 |
 
-The installed peer returned all 53 XOR replies while the status pins held
-UART. Across both handoffs the pins showed `0x44, 0x80, 0x42, 0x80, 0x44`.
+With the first request's stop bit disturbed, the installed peer dropped
+that reply and returned the other 52 while the status pins held UART. Across both handoffs the pins showed `0x44, 0x80, 0x42, 0x80, 0x44`.
 Each transition was within one clock of the model on the captured wires.
-[Record](../../verification/records/firmware-end-to-end/records/20261228-210136-c549f1a.md)
+[Record](../../verification/records/firmware-end-to-end/records/20261229-034500-b0e5d5a.md)
 
 The CAN node sends three frames per step. A probe with twelve queued frames
 from cold boot, with no switch, ended in repeated node bit errors after
@@ -415,31 +421,45 @@ dominant bit the chip drives on W1.
 After a good stop bit, `uart_peer_watch.asm` starts the XOR reply on the
 same clock as `uart_peer.asm`. It samples W2 halfway through the reply's
 start bit, 25 clocks after driving W1 low. If W2 is high it completes the
-reply. If W2 is low it returns W1 high after 29 clocks (0.58 µs) and listens.
-It resumes polling for UART starts after 256 consecutive high samples
-spaced 1 µs apart. The recessive gaps between attempts by the bench's
-125 kbit/s CAN node are shorter, so the classifier sees the subsequent CAN
-traffic on W2. The supervisor still requires two contrary verdicts to reject.
+reply. If W2 is low it returns W1 high after 29 clocks (0.58 µs).
+
+One low sample can also be line noise, so the first collision drops only
+that reply: after 5 µs of idle the peer answers again, which the shipped
+sender's immediate retry meets. A second collision with no clean echo in
+between is treated as a transceiver. The peer then stays silent until 256
+consecutive high samples spaced 1 µs apart, longer than the recessive gaps
+between attempts by the bench's 125 kbit/s CAN node, so the classifier sees
+the CAN traffic on W2. A UART sender never leaves that gap, so the silence
+is also bounded: after 128 low episodes the peer tries one reply again, and
+a single further collision silences it again. The strike is kept in the
+engine's `PM_ADDR`, which resets to 0. The supervisor still requires two
+contrary verdicts to reject.
 
 The ISA tests compare the transmit edges for all 256 byte values to the
 original peer and run the shipped sender through a full cycle of values,
-including a run with one lost reply. On 20 seeded three-frame CAN traces,
-each with transceiver feedback, W1 carries a single pulse shorter than a
-UART start bit. A separate test checks that a UART request after collision
-and idle receives its XOR reply.
+including a run with one lost reply, and with RXD disturbed across the end
+of one request's stop bit (or two in a row). On 20 seeded three-frame CAN
+traces, each with transceiver feedback, W1 carries two pulses shorter than a
+UART start bit. A separate test checks the one-strike and two-strike
+behaviour.
 
 **Limits.** The check depends on transceiver feedback reaching W2 within
 the 25-clock sampling interval. A sender driving W2 low during the reply
-can trigger the same wait on a UART connection. A CAN node returning after a long idle may see
-another partial start bit. The reverse handoff measurement covers the
+can trigger the same wait on a UART connection; two disturbed replies in a
+row cost the sender up to 128 unanswered low episodes. A CAN bus that stays
+busy draws one short pulse per 128 low episodes, and one returning after a
+long idle may see another. The reverse handoff measurement covers the
 125 kbit/s transceiver configuration of section 5.6.
 
 **Revision history (2026-12-28).** The first watch peer suppressed every
 lone-pulse byte and stalled the shipped sender at `0x80`. Its successor
 used a payload flag and a retry window. A valid `0x80` then suppressed
 all 48 following `0xFC` requests at 50 µs spacing, and the chip accepted
-CAN while the CAN node was disconnected. This revision bases the reply
-decision on W2 during the sender's agreed idle period.
+CAN while the CAN node was disconnected. The third based the reply decision
+on W2 during the sender's agreed idle period, but went silent after one low
+sample: a single corrupted stop bit then locked out a sender retrying at its
+normal cadence, and the chip accepted CAN. This revision (2026-12-29) adds
+the second strike and the bounded silence.
 
 ## Not decided here
 
