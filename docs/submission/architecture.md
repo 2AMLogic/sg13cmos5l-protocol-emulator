@@ -461,9 +461,13 @@ a v2 respin:
      `SCK`-to-`clk` CDC logic and cycle-stealing bus-arbitration jitter on the
      four single-port `RM_IHPSG13_1P_1024x16_c2_bm_bist` program SRAMs.
 2. **Quantified v1 runtime trade-offs (frozen DR 0027 hardware):** As of
-   `2026-12-24`, the flash-slot loader (#866, `firmware/asm/supervisor.asm`) is
-   committed. It takes commands from the inter-engine mailbox. See also the
-   [host-command supervisor](../../firmware/asm/host_supervisor.asm). Rates here and below are
+   `2026-12-29`, two separate `Engine 0` programs are committed: the flash-slot
+   loader (#866, `firmware/asm/supervisor.asm`), which takes commands from the
+   inter-engine mailbox, and the live host-command supervisor (#944,
+   [`firmware/asm/host_supervisor.asm`](../../firmware/asm/host_supervisor.asm)),
+   which takes framed UART commands on `ui_in[1]` and replies on `uo_out[0]`
+   to stop, hot-load, re-mask, message and restart `Engines 1..3` without
+   `rst_n` (see [`firmware/README.md`](../../firmware/README.md)). Rates here and below are
    arithmetic at a nominal `50 MHz` `clk`, not measurements: target-spec row 4
    is **unmet** (the LibreLane and klt flows both close it post-route at DR
    0007's 3 corners, but from a single nominal-RC SPEF; min/max-RC corners and
@@ -473,8 +477,10 @@ a v2 respin:
      writes (`0x1A..0x1C`, `0x1F`) decode on `Engine 0` only, live non-reset
      external host control requires `Engine 0` to remain resident as supervisor,
      leaving **`3` protocol engines (`Engines 1..3`) instead of `4`** and
-     ingesting commands/images at software-polled firmware rates (e.g. `434`
-     cycles/bit UART or `14`–`17` cycles/bit SPI in `boot_rom.asm`) rather than
+     ingesting commands/images at software-polled firmware rates
+     (`host_supervisor.asm`: `50` cycles/bit UART, `1,000,000` baud by
+     arithmetic at the unmet `50 MHz`, one command at a time; `boot_rom.asm`, at
+     boot: `434` cycles/bit UART or `14`–`17` cycles/bit SPI) rather than
      the `25`–`50 MHz` shift clock of an unbuilt hardware SPI slave block (an
      unbuilt reference estimate).
      The `4`-engine case is always initiated by `Engine 0` firmware: the run
@@ -485,6 +491,8 @@ a v2 respin:
      has 255 instruction words on that page, or 256 via UART. Serial load
      can fill all four pages. Once `RUN` leaves the boot ROM, `rom_exit`
      remains set until `rst_n`.
+     `host_supervisor.asm` is `248` words, keeps scratch data in words
+     `0xFC..0xFE` and leaves word `255` free for the signature.
    - *Stopped secondary-bank `PM_CRC` and readback limits:* While a secondary
      engine `j in 1..3` is stopped (`eng_run_mask[j] == 0`), `u_eng<j>_pm` ties
      `pm_re` to `1'b0` (`Engine 0` cannot read secondary SRAM back) and ties
@@ -496,7 +504,9 @@ a v2 respin:
      `PM_CRC` while running: its own `PM_DATA` writes also advance the CRC,
      unseen by `Engine 0`, which must then recover the seed (DR 0032 § 2(c))
      before the byte means anything. The 8-bit `RCTL SEC_PM_LO` readback is the sole hardware check
-     of what was committed to the secondary SRAM.
+     of what was committed to the secondary SRAM. `host_supervisor.asm` checks
+     the CRC-16 of the received frame and returns that byte to the host after a
+     load; it does not itself compare it with an expected residue.
 3. **Deferred v2 silicon enhancement (out of scope for frozen v1 RTL; open issue
    #946, `loom:frozen`):** For a post-submission v2 tapeout, an **unsynthesized
    architectural estimate of `~650`–`1,000` NAND2-equivalents** (component

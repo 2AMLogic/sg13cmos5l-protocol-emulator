@@ -18,6 +18,24 @@
       "file": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/klt-lvs-klt-netlist.json",
       "content_hash": "sha256:0e3be692843c3867de916979b1400a26a7dc3586c302aa299479ef0cc3c144b9"
     },
+    "5": [
+      {
+        "file": "verification/records/sta-corner-sweep/artifacts/20261228-203300-222e0d4/slow_1p08V_125C-sta-output.json",
+        "content_hash": "sha256:ba2a750b7bfdebe2b31fad9ba92892e255c83d966f76f09b3751d950e9674e64"
+      },
+      {
+        "file": "verification/records/sta-corner-sweep/artifacts/20261228-203300-222e0d4/typ_1p20V_25C-sta-output.json",
+        "content_hash": "sha256:ba2a750b7bfdebe2b31fad9ba92892e255c83d966f76f09b3751d950e9674e64"
+      },
+      {
+        "file": "verification/records/sta-corner-sweep/artifacts/20261228-203300-222e0d4/fast_1p32V_m40C-sta-output.json",
+        "content_hash": "sha256:ba2a750b7bfdebe2b31fad9ba92892e255c83d966f76f09b3751d950e9674e64"
+      },
+      {
+        "file": "verification/records/post-layout-sdf-regression/artifacts/20261228-204500-222e0d4/klt-functional-verification-nom_typ_1p20V_25C.json",
+        "content_hash": "sha256:1db896b552df0f1bf2657ba5b6c616477925ed00b385be4292906ed563068294"
+      }
+    ],
     "6": {
       "not_applicable": {
         "spec": {

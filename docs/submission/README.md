@@ -94,6 +94,29 @@ The dated updates below preserve the earlier design history. Use the
 candidate results above for the 1,024-word design. On its final layout,
 `224/224` Track 1 runs passed (`168` post-route SDF corner runs and `56` 4-state RTL runs); see the [silicon assurance audit](../silicon-assurance-audit.md).
 
+### D6 dated update, 2026-12-29 (issue #875)
+
+Reviewed commit: `main` @ `635820dcb`. The D6 row is left as written; this
+update adds the demo write-up and changes no state.
+
+- **The demo write-up and script exist:** [`demo.md`](demo.md). It has a
+  116 s hardware shot list (boards first, five switches at 10 s each, then
+  the explanation) and a 117 s simulation-only shot list that stands on its
+  own. Every scene is labelled hardware or simulation, the hopping scene
+  shows the drop, name and first-reply times, and the rules-versus-learning
+  table with each approach's errors is copied from
+  [`classifier-contest.md`](classifier-contest.md): neither qualified.
+- **No video exists.** Filming, editing and publishing need a person with
+  the boards, and #875 stays open for that step. The filer's dates are a
+  simulation-only cut by 2027-01-14 and the final cut by 2027-01-17.
+- **Which CAN sender a take runs.** The hardware record
+  ([`20261228-222846-a900051`](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md)) <!-- superseded-ok: names the sender the earlier record measured -->
+  measured the stepped CAN sender of revision `8298d1a52`. The
+  regenerated one from #1074 was measured later the same day: 6,000 of 6,000
+  switches named ([`20261229-043000-ba2e5e0`](../../verification/records/fpga-follow-demo/records/20261229-043000-ba2e5e0.md)). The
+  write-up's filming check names both by SHA-256 so a take is not captioned
+  with figures it did not produce.
+
 ### D4 and D6 dated update, 2026-12-27 (issues #873, #874, #886)
 
 The unmodified design has now run on physical FPGA boards (Icepi Zero, Lattice
