@@ -10,7 +10,8 @@ committed training and test sets are not touched. Each signal is captured and
 measured by on_chip.py at every list length in LOOKS. generate.py's I2C addresses
 are always acknowledged; `unanswered` adds buses where nobody answers. Its UART
 pauses up to 40 bits after every byte; `steady` adds messages without such pauses,
-which is how UART is mostly sent. Two sets of oblivious
+which is how UART is mostly sent, and `repeated.py` CAN and WS2812 devices that
+send the same few messages. Two sets of oblivious
 trees are fitted, for one moving wire and for several, their leaves rounded to
 what firmware/tools/gen_classifier.py packs. The limits are the smallest at
 which the calibration signals get a wrong name no more often than WRONG allows.
@@ -31,20 +32,22 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 import on_chip  # noqa: E402
 from classifier import channel, generate  # noqa: E402
+from classifier.repeated import can as repeated_can, leds as repeated_leds  # noqa: E402
 from classifier.steady_uart import steady  # noqa: E402
 
 OUT = HERE / "on_chip_tables.json"
 MIX = generate.COMPOSITION[generate.TEST]
 # (seed, times the mixture, include the independent encoders)
-FIT = {"single": (("small-fit", 20, False), ("small-fit-i", 20, True)), "multi": (("small-fit", 10, False), ("small-fit-i", 6, True))}
-CALIBRATE = {"single": (("small-cal", 10, True),), "multi": (("small-cal", 6, True),)}
+FIT = {"single": (("small-fit", 14, False), ("small-fit-i", 14, True)), "multi": (("small-fit", 10, False), ("small-fit-i", 6, True))}
+CALIBRATE = {"single": (("small-cal", 8, True),), "multi": (("small-cal", 6, True),)}
 # extra signals per unit of the mixture
-EXTRA = {"single": {"steady": 400}, "multi": {"unanswered": 50}}
-CALIBRATE_EXTRA = {"single": {"steady": 300}, "multi": {"unanswered": 50}}
+OTHERS = {"steady": 400, "repeated_can": 250, "repeated_leds": 150}
+EXTRA = {"single": OTHERS, "multi": {"unanswered": 50}}
+CALIBRATE_EXTRA = {"single": OTHERS, "multi": {"unanswered": 50}}
 SHAPES = {"single": (22, 4, on_chip.SINGLE_CLASSES), "multi": (9, 4, on_chip.MULTI_CLASSES)}
-# learning rate, l2_leaf_reg, seed, share of the leaves that must fit 5 bits; found by a search on "small-val" and "val-steady"
-SETTINGS = {"single": (0.9, 10, 3, 0.99), "multi": (0.5, 3, 1, 0.995)}
-WEIGHT = {"single": {"steady": 0.7, "can": 4}, "multi": {}}
+# learning rate, l2_leaf_reg, seed, share of the leaves that must fit 5 bits; found by a search on "small-val" and the boards' own senders
+SETTINGS = {"single": (0.8, 20, 3, 0.97), "multi": (0.5, 3, 1, 0.995)}
+WEIGHT = {"single": {"steady": 1.5, "can": 1.5, "repeated_can": 2, "uart": 1.5}, "multi": {}}
 WRONG = {"single": 0.35, "multi": 0.2}    # percent of all calibration signals
 
 
@@ -78,12 +81,15 @@ def unanswered(rng):
     return channel.RawTraffic("i2c", [channel.from_signal(scl), channel.from_signal(sda)], period, lead, first, {"kind": "i2c", "scl_hz": hz})
 
 
+SOURCES = {"unanswered": unanswered, "steady": steady, "repeated_can": repeated_can, "repeated_leds": repeated_leds}
+
+
 def rows(job):
     """(label, [(kind, row) at each look]) of one signal."""
     seed, kind, i, independent = job
     source, rng = generate.source_for(generate.TEST, kind, i) if independent else generate.GENERATOR, random.Random(f"{seed}/{kind}/{i}")
-    if kind in ("unanswered", "steady"):
-        raw = {"unanswered": unanswered, "steady": steady}[kind](rng)
+    if kind in SOURCES:
+        raw = SOURCES[kind](rng)
         tr = channel.finish(raw, rng, generate.impairments(generate.TEST, raw), f"{kind}-{i}", source)
     else:
         tr = generate.one(generate.TEST, kind, rng, source, i)

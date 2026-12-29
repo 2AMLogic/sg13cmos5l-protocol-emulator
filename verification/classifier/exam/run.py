@@ -3,13 +3,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """Accuracy and speed of the on-chip classifier, measured at the chip's pins.
 
-    python3 verification/classifier/exam/run.py SEED [--out DIR] [--scale N] [--listen] [--steady]
+    python3 verification/classifier/exam/run.py SEED [--out DIR] [--scale N] [--listen] [--steady | --repeated]
 
 Builds the RTL with Verilator, generates the test mixture (generate.py: rates the
 training set did not list, half the messages from independent encoders) from SEED,
 plays every signal into a freshly loaded chip and reads the answer from UO_OUT.
 With --steady the signals are UART messages without long pauses instead
-(steady_uart.py), 400 of each payload. Writes answers.jsonl and summary.json. A seed used to choose or tune anything is not
+(steady_uart.py), 400 of each payload; with --repeated they are 600 CAN and 600
+WS2812 devices that send the same few messages (repeated.py). Writes answers.jsonl and summary.json. A seed used to choose or tune anything is not
 a fair exam; the record says which seeds were.
 """
 import argparse
@@ -29,7 +30,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path[:0] = [str(ROOT / "verification"), str(ROOT / "firmware/tools")]
 import asm  # noqa: E402
-from classifier import channel, generate, steady_uart, traces  # noqa: E402
+from classifier import channel, generate, repeated, steady_uart, traces  # noqa: E402
 
 CODES = {0: None, 0x02: "uart", 0x04: "can", 0x05: "i2c", 0x06: "spi", 0x80: "ws2812", 0xC0: "unknown"}
 NS = 20
@@ -40,6 +41,7 @@ PROGRAMS = ("edge_capture", "classifier_measure", "classifier_decide")
 PAUSE = 1_100_000   # cycles; listen.asm starts over after about 850,000 quiet ones
 LISTEN = {0: None, 2: "uart", 3: "ws2812", 4: "can", 5: "i2c", 6: "spi", 7: "unknown"}
 
+REPEATED = {"repeated_can": repeated.can, "repeated_leds": repeated.leds}
 
 def images(listen=False):
     show = asm.assemble_text((ROOT / "firmware/asm/classifier/show.asm").read_text(), "show").words
@@ -62,8 +64,8 @@ def signal(job):
     """(line for exam.cpp, facts) of one signal; pins change on whole cycles from a random phase."""
     seed, kind, i = job
     rng = random.Random(f"{seed}/{kind}/{i}")
-    if kind in steady_uart.PAYLOADS:
-        raw = steady_uart.steady(rng, kind)
+    if kind in steady_uart.PAYLOADS or kind in REPEATED:
+        raw = REPEATED[kind](rng) if kind in REPEATED else steady_uart.steady(rng, kind)
         tr = channel.finish(raw, rng, generate.impairments(generate.TEST, raw), f"{kind}-{i}", generate.GENERATOR)
     else:
         tr = generate.one(generate.TEST, kind, rng, generate.source_for(generate.TEST, kind, i), i)
@@ -116,13 +118,14 @@ def main():
     p.add_argument("--scale", type=int, default=1)
     p.add_argument("--listen", action="store_true", help="one load, no reset: every signal follows another after a pause (listen.asm)")
     p.add_argument("--steady", action="store_true", help="UART messages without long pauses instead of the test mixture")
+    p.add_argument("--repeated", action="store_true", help="CAN and WS2812 devices that repeat themselves instead of the test mixture")
     a = p.parse_args()
     out = a.out or Path(tempfile.mkdtemp())
     out.mkdir(parents=True, exist_ok=True)
     engines = images(a.listen)
     (out / "images.txt").write_text("".join(" ".join(f"{w:04X}" for w in e) + "\n" for e in engines))
     exam = build(out)
-    mixture = dict.fromkeys(steady_uart.PAYLOADS, 400) if a.steady else generate.COMPOSITION[generate.TEST]
+    mixture = dict.fromkeys(steady_uart.PAYLOADS, 400) if a.steady else dict.fromkeys(REPEATED, 600) if a.repeated else generate.COMPOSITION[generate.TEST]
     jobs = [(a.seed, k, i) for k, c in mixture.items() for i in range(c * a.scale)]
     workers = max(1, (os.cpu_count() or 4) - 2)
     with ProcessPoolExecutor(workers) as pool:
@@ -149,7 +152,7 @@ def main():
         answer, cycle = answers[f["id"]]
         rows.append({**f, "answer": answer, "us": round((cycle - f["start"]) * NS / 1000, 2) if answer else None})
     (out / "answers.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
-    s = {"seed": a.seed, "listen": a.listen, "steady": a.steady, "signals_sha256": digest, "images_sha256": hashlib.sha256((out / "images.txt").read_bytes()).hexdigest(), **summary(rows)}
+    s = {"seed": a.seed, "listen": a.listen, "steady": a.steady, "repeated": a.repeated, "signals_sha256": digest, "images_sha256": hashlib.sha256((out / "images.txt").read_bytes()).hexdigest(), **summary(rows)}
     (out / "summary.json").write_text(json.dumps(s, indent=1) + "\n")
     print(json.dumps(s, indent=1))
 
