@@ -57,7 +57,7 @@ rise. The timing and power figures are pre-silicon estimates.
 the chip starts from power-up, hears a CAN node it was not told about, loads the
 CAN program from flash and acknowledges the frame. With UART traffic it loads
 the UART program instead. All six cases pass at all three corners
-([end to end](../../verification/records/post-layout-sdf-regression/records/20261229-002700-222e0d4.md)).
+([end to end](../../verification/records/post-layout-sdf-regression/records/20261229-033100-ba2e5e0.md)).
 The [core and reset benches](../../verification/records/post-layout-sdf-regression/records/20261228-204500-222e0d4.md)
 and the [UART, SPI and I²C benches](../../verification/records/post-layout-sdf-regression/records/20261228-204700-222e0d4.md)
 pass there too. An earlier CAN run failed because the simulated SRAM had no
