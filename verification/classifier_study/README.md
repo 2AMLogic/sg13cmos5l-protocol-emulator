@@ -309,7 +309,9 @@ non-deterministic CPU/wall clock times separate in `timing.json`).
 | `compress.py` | Phase 1 large ceiling model, modular compression steps, rule enumerator, direct-with-rules control, and distillation (#918) |
 | `phase1_step_log.json` | Committed plain-data step-by-step size and validation-score log (`--seed 918001 --config tiny`) |
 | `phase1_rules.json` | Committed plain-data rule manifest with `replaced_part` and `"exact"`/`"approximate"` enumeration results |
+| `pilot.py`, `pilot_kernel.py`, `pilot_report.py`, `PILOT_PLAN.md` | #910 pilot: `python3 verification/classifier_study/pilot.py --config study --workers 2 --out DIR` reproduces the results table and plot |
 | `second_task/` | UCI HAR (`UCI 240`) second-task selection, `second-task-split 1` format, and importer (#920) |
 | `README.md` | One-command invocation and study rules |
+| `../test_classifier_study.py` | Pilot kernel, report and same-seed self-test (`npm run lint`) |
 | `../test_study_harness.py` | Standard-library harness self-test (`npm run lint`) |
 | `../test_classifier_compress.py` | Standard-library Phase 1 compression, rule-exactness, control, and distillation self-test (`npm run lint`) |
