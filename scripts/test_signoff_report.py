@@ -151,14 +151,17 @@ class CheckLatestTests(unittest.TestCase):
                 {"field": "items.0.text", "committed": "a", "fresh": "b"},
             ],
             "drift": [
-                {"field": "t1_met_count", "committed": 1, "fresh": 2},
+                {"field": "items.2.detail.cited_evidence.exit_status",
+                 "committed": 3, "fresh": 0},
+                {"field": "items.3.detail.cited_evidence.exit_status",
+                 "committed": 3, "fresh": 0},
             ],
         }
         res = run_wrapper(envelope, check_rc=3)
         self.assertEqual(res.returncode, 1, res.stderr)
         self.assertIn("no longer reproduces", res.stderr)
-        self.assertIn(
-            "drifted: t1_met_count: committed=1 fresh=2", res.stderr)
+        for entry in envelope["drift"]:
+            self.assertIn(f"drifted: {entry['field']}: committed=3 fresh=0", res.stderr)
         self.assert_doc_entry(res.stderr, "items.0.text", "a", "b")
 
     def test_graded_only_drift_without_optional_keys_keeps_diagnostic(self):
