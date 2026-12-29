@@ -1,7 +1,7 @@
 # 0037: Program Pages, a Shared Buffer and a Cycle Counter
 
-Status: **Proposed 2026-12-28.** Not ratified; that takes the two `RATIFY-KEY`
-reviews (`docs/ratification-gate.md`). It relaxes no ratified text and makes no
+Status: **Ratified 2026-12-29** — two RATIFY-KEY reviews on PR #1089
+(`docs/ratification-gate.md`). It relaxes no ratified text and makes no
 target-spec row met.
 Date: 2026-12-28
 

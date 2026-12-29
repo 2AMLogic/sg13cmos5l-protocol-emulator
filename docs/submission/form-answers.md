@@ -229,7 +229,7 @@ Start with docs/product/product-brief.pdf. The datasheet and programming guide i
 Architecture and instruction set
 - docs/submission/architecture.md gives every encoding, instruction cost, control register and pin-ownership rule. Run python3 scripts/check_architecture.py to compare the tables with the tools.
 - spec/decision-records/0027-multi-engine-8x4-architecture.md describes the four engines and mailboxes.
-- spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md describes the implementation of program pages, buffer scheduling and timestamps. The decision remains proposed.
+- spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md describes the implementation of program pages, buffer scheduling and timestamps.
 
 Build and load a protocol
 - firmware/README.md and firmware/asm/demo_roundtrip.asm are the starting points. firmware/tools/proto_dsl.py balances timing across branches.
