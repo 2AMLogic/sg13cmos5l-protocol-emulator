@@ -42,15 +42,21 @@ SDF_SKIPPED_TESTS = (
 )
 
 _generate = bench.ft.generate
+_case_count = bench.case_count
+
+
+class _RegressionCount(int):
+    """Marks the regression's own `case_count()`. A plain `DEFAULT_CASES`
+    (how `test_i2c_rd_negative_controls` asks) is equal but not sliced."""
 
 
 def _sliced_generate(seed, protocol, count):
-    # `test_i2c_rd_negative_controls` picks from the default set: unsliced.
-    if count == bench.case_count():
+    if isinstance(count, _RegressionCount):
         count = SLICE[protocol]
     return _generate(seed, protocol, count)
 
 
+bench.case_count = lambda: _RegressionCount(_case_count())
 bench.ft.generate = _sliced_generate
 
 REPORT = _align.install(

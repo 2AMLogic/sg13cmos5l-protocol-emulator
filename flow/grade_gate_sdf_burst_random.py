@@ -7,6 +7,8 @@ nonzero pin delay and have no pin-contract violation.
 """
 
 import glob, json, os, sys
+SDF_SKIPPED = {"test_negative_controls_mutated_templates_fail",
+               "test_i2c_rd_negative_controls", "test_uart_rx_negative_controls"}
 out = sys.argv[1]
 rows, ok_all = [], True
 for run in sorted(glob.glob(f"{out}/runs/*")):
@@ -15,7 +17,10 @@ for run in sorted(glob.glob(f"{out}/runs/*")):
     rep = json.load(open(f"{run}/protocol-report.json")) if os.path.exists(f"{run}/protocol-report.json") else {}
     row = {"run": name, "rc": int(open(f"{run}/rc").read())}
     row.update({k: env.get(k) for k in ("status", "test_count", "passed_count", "failed_count", "skipped_count")})
-    ok = row["rc"] == 0 and row["status"] == "pass" and row["skipped_count"] == (3 if name.endswith("-random") and not name.startswith("gate-") else 0) \
+    # By name: the envelope may list one skipped test twice (the wrapper keeps
+    # a second module-level reference to the last skipped copy).
+    skipped = {t["name"] for t in env.get("tests", []) if t["status"] == "skipped"}
+    ok = row["rc"] == 0 and row["status"] == "pass" and skipped == (SDF_SKIPPED if name.endswith("-random") and not name.startswith("gate-") else set()) \
         and not os.path.exists(f"{run}/publish-failed")
     if not name.startswith("gate-"):
         sdf = (env.get("environment") or {}).get("sdf") or {}
