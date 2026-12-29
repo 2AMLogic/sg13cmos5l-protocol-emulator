@@ -52,7 +52,7 @@
         "role": "testbench",
         "path": "firmware/tools/test_loadseq.py",
         "passed": true,
-        "content_hash": "sha256:1442c1d3b28b0f345c6f742030963e6147ae3e07562570c661d72a0ed0d66215"
+        "content_hash": "sha256:30eb870defdf8cd9d8b079ac5fa70e3ffed8f9fab171f8db2c3bda0dc5bbcfa8"
       },
       {
         "check": "present",

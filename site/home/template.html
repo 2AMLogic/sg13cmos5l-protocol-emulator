@@ -102,7 +102,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p><a href="demo/recognition.html">Pause at the verdict and follow the first edge →</a></p></div>
 <div><h3>@@BEFORE@@ changes before identification</h3>
 <p>In five separate tests on each board, the chip returned all @@CHANGES@@ changes in order, including those @@BEFORE@@ early ones. We checked the first message for UART, CAN, I²C, SPI and WS2812. Very short pulses can escape sampling. A guard stops long bursts before the buffer wraps.</p>
-<p><a href="@@B@@docs/classifier-flowchart.md">Decision rules and limits</a> · <a href="@@V@@fpga-program-library/records/20261229-001700-776211c.md">Raw board evidence</a></p></div>
+<p><a href="@@B@@docs/classifier-flowchart.md">Decision rules and limits</a> · <a href="@@V@@fpga-program-library/records/20261229-160335-95e4c65.md">Raw board evidence</a></p></div>
 </div></section>
 
 <section id="product"><div class="hero"><div>
@@ -167,7 +167,7 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <p>The full four-engine design ran the library at 50 MHz. A separate build with one engine and a fixed program ran at 60 MHz on both boards. <a href="demo/recognition.html#clock">Inspect the 24 measured WS2812 pulses</a> and the timing comparison with the ASIC.</p>
 <h3>Signals after routing</h3>
 <p>We simulated the 1,024-word layout with the delays extracted from its wiring and memories. At 50 MHz, <a href="@@V@@post-layout-sdf-regression/records/20261228-204700-222e0d4.md">UART, all four SPI modes and I²C</a> passed at the slow, typical and fast corners.</p>
-<p>At 60 MHz, two engines drove the two complementary lines for a <a href="@@V@@post-layout-sdf-regression/records/20261228-204600-222e0d4.md">10BASE-T Ethernet frame</a>. A receiver model decoded it at all three corners. The two outputs switched within 275 picoseconds of each other at the tile boundary. This test stops before the pads, package and transformer.</p></div>
+<p>At 60 MHz, two engines drove the two complementary lines for a <a href="@@V@@post-layout-sdf-regression/records/20261229-161105-95e4c65.md">10BASE-T Ethernet frame</a>. A receiver model decoded it at all three corners. The two outputs switched within 275 picoseconds of each other at the tile boundary. This test stops before the pads, package and transformer.</p></div>
 <div class="grid">
 <div><b>@@THM@@</b>theorems, checked by the Lean proof assistant. They include the rule that data never changes an instruction's timing. <span class="dim"><a href="@@B@@docs/formal-proofs.md">Proofs</a></span></div>
 <div><b>@@LEC@@</b>groups of outputs and memory pins matched the source design in equivalence checks of the earlier four-SRAM layout. <span class="dim"><a href="@@B@@docs/formal-verification.md">Method</a></span></div>
