@@ -47,23 +47,65 @@ Date: 2026-12-29
    `0x38`, latched on `RCTL CYC_LO`).
 3. **Two protocol-neutral hardware pin-change timestamp writers (`CAP_*` at
    `0x2A..0x2B` for Buffer 1; `CAP2_*` at `0x3A..0x3B` for Buffer 2)** sample
-   `uio_in` or `ui_in` on every clock cycle (`20 ns` at 50 MHz) when enabled by
-   Engine 0 and write masked pin changes into their buffer's even-cycle write
-   slot in either:
-   - **Mode `01` (2-word full-timestamp mode, `80 ns` sustained):** writes the
-     exact two-word record format of `edge_capture.asm` (`{cyc[7:0], cyc[15:8]}`
-     followed by `{pins[7:0], changed_mask[7:0]}`), advancing the visible write
-     pointer atomically by `+2` when word 1 enters the macro; or
+   a dedicated 2-FF input synchronizer (`sync_uio` or `sync_ui`, 32 flip-flops
+   in `protocol_extension.v`) on every clock cycle (`20 ns` at 50 MHz) when
+   enabled by Engine 0 and write masked pin changes into their buffer's
+   even-cycle write slot in either:
+   - **Mode `01` (2-word full-timestamp mode, `80 ns` / 4-cycle sustained):**
+     writes the exact two-word record format of `edge_capture.asm`
+     (`{cyc[7:0], cyc[15:8]}` followed by `{pins[7:0], changed_mask[7:0]}`),
+     holding the visible write pointer (`BUF_WLO`/`BUF_WHI`) at the record's
+     starting slot until word 1 commits to SRAM so `wptr` advances atomically
+     by `+2`. Writing `CAP_CFG` / `CAP2_CFG` to stop capture while a record is
+     in flight drains the started record to completion before advancing the
+     public write pointer (no rollback over valid ring data; `CAP_CFG[7]`
+     `busy` stays `1` and software `BUF_*` writes are gated until committed,
+     and `CAP_CFG[6]` `ovf` stays latched across stop and clears on re-arm); or
    - **Mode `10` (1-word fast mode, `40 ns` / 2-cycle sustained):** writes
-     `{pins[7:0], cyc[7:0]}` on every even cycle (`1,024` edges per buffer).
+     `{pins[7:0], cyc[7:0]}` (`1,024` edges per buffer), draining any started
+     word on stop before advancing `wptr`. Because the timestamp carries only
+     `cyc[7:0]`, inter-edge gaps exceeding `255` cycles (`5.10 us` at 50 MHz)
+     wrap modulo `256` and require Mode `01` (or external framing) to
+     disambiguate.
+   - **Why DR 0021 does not cover `CAP_*` / `WATCH_*`:** DR 0021 permits raw
+     pin sampling for `OP_IN` only because each pin bit feeds a single
+     destination register bit with zero control fan-out. In `protocol_extension`,
+     one pin bit drives pointer increments (`wnext`), write strobes, previous-pin
+     snapshots, and `WATCH_*` state; without the 2-FF synchronizer, an edge
+     inside the setup aperture could update `cap_prev` without writing a record
+     or corrupt `wnext`. The synchronizer adds a constant `+2`-cycle pipeline
+     latency while leaving all inter-edge timestamp deltas (`dt`) unchanged and
+     keeping `OP_IN` unchanged.
+   - **Overflow and circular wrap semantics:** Capture tracks both the last
+     recorded pin snapshot (`cap_prev`, refreshing unmasked bits `(cap_prev &
+     cap_mask) | (cap_pins & ~cap_mask)` each cycle so unmasking an already-moved
+     pin on an idle bus causes no phantom record, while every Mode `01` record's
+     `changed_mask` equals `(pins ^ prev_record_pins) & cap_mask`) and the
+     previous cycle's synchronized sample (`cap_seen`). If a masked pin
+     transition arrives while the capture writer is busy (e.g. `< 4` cycles
+     after a Mode `01` edge or `< 2` cycles after an odd-cycle Mode `10` edge),
+     `CAP_CFG[6]` (`ovf`) latches `1` immediately, flagging both lost pulses
+     (`A -> B -> A`) and coalesced/late-timestamped transitions (`A -> B -> C`,
+     which record the new steady state once the writer frees up while keeping
+     `changed_mask` accurate relative to `cap_prev`). Both buffers operate as
+     circular `1,024`-word rings (`wptr` wraps `1023 -> 0` without stalling or
+     comparing against `rptr`; software bounds capture windows or checks
+     `BUF_WLO`/`BUF_WHI` so the writer does not lap the reader).
    At reset both capture writers are off (`00`), leaving `BUF_*` and `BUF2_*`
    under pure software control.
 4. **A protocol-neutral 16-bit prescaled response-window and bus-contention
    monitor (`WATCH_*`, `0x2C..0x2F`)** counts down at `1x`, `16x`, or `256x`
    clock prescale (up to `16.78M` cycles = `335.5 ms` at 50 MHz), latching
-   `GOT_REPLY` on any masked input transition (or active-low ACK level),
-   `TIMED_OUT` if the window expires with no reply, and `CONTEND` if a masked
-   push-pull `uio` output disagrees with `uio_in` for two consecutive cycles.
+   `GOT_REPLY` on any masked synchronized input transition relative to the
+   immediately preceding cycle (updating `watch_base` each cycle in transition
+   mode so changes occurring while a bit is masked out do not fire a false
+   reply when later unmasked; or sensing active-low ACK level when
+   `WATCH_CFG[5] = 1`), `TIMED_OUT` if the window expires with no reply, and
+   `CONTEND` if any non-open-drain push-pull `uio` output (`uio_oe & ~uio_od`)
+   has held the same `(oe, od, out)` drive state continuously for at least `5`
+   prior clock cycles (absorbing pad round-trip plus the 2-FF input
+   synchronizer latency and ignoring fast pin toggling) yet still disagrees
+   with `sync_uio`.
 
 None of these primitives knows about any protocol: framing, decoding, archive
 formatting, protocol probing, and channel bridging remain firmware on
@@ -76,7 +118,7 @@ formatting, protocol probing, and channel bridging remain firmware on
 | `0x2A` | `CAP_CFG` | Engine 0: `[1:0]` mode (`00` off, `01` 2-word, `10` 1-word), `[2]` `1`=`ui_in` / `0`=`uio_in` | `[7]` busy, `[6]` coalesced overflow, `[2]` src, `[1:0]` mode |
 | `0x2B` | `CAP_MASK` | Engine 0: 8-bit pin mask for Buffer-1 capture | the same |
 | `0x2C` | `WATCH_CFG` | `[1:0]` prescale (`00`=1, `01`=16, `10`=256, `11`=disarm), `[2]` `ui_in`, `[4]` freeze on reply, `[5]` active-low level sense | `[6:4]` cfg `[5,4,2]`, `[3]` `CONTEND`, `[2]` `TIMED_OUT`, `[1]` `GOT_REPLY`, `[0]` `ARMED` |
-| `0x2D` | `WATCH_MASK` | 8-bit pin mask for reply & contention sense | the same |
+| `0x2D` | `WATCH_MASK` | 8-bit pin mask for reply sense (`CONTEND` checks all push-pull `uio` pins) | the same |
 | `0x2E` | `WATCH_LO` | reload low byte (updates counter when disarmed) | counter low byte, and holds counter high byte |
 | `0x2F` | `WATCH_HI` | reload high byte (updates counter when disarmed) | held counter high byte |
 | `0x31` | `BUF2_CFG` | Engine 0: `[1:0]` writing engine, `[5:4]` reading engine (clears `BUF2_HI` and `MSG_COUNT`) | the same |

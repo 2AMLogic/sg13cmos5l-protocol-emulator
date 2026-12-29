@@ -341,7 +341,7 @@
       "kind": "isa-change",
       "invalidates_row13_evidence": false,
       "sha256_before": "6fef58f68c8dd9374dbc73fad962575327a9c0b30dfa46ec563a297b50966691",
-      "sha256_after": "4bd4f99fe745340dd16cb30c76bf328e493e4a4ca2c82d2d7068f2f3d0053c2e",
+      "sha256_after": "bcbc59bc984b15e94848f2101fe4804b2e691c8a24fe1094b5705acb924e4e6e",
       "dr": 39,
       "summary": "DR 0039 adds the second 1,024-word shared buffer (`u_sram_b`, `BUF2_*`, `MSG_COUNT`), 24-bit `CYC_TOP`, dual hardware pin-change timestamp capture (`CAP_*`, `CAP2_*`, off at reset), and the prescaled response-window / bus-contention monitor (`WATCH_*`, disarmed at reset) at 1-cycle indices 0x2A..0x3B; row 13 and DR 0037 programs use none of 0x2A..0x3B and execute identically"
     },
@@ -381,7 +381,7 @@
       "kind": "isa-change",
       "invalidates_row13_evidence": false,
       "sha256_before": "30c0e2d06d3c3c737980ace1087311f70a0d2f996e5b3b5f91a6e8e115c29fd2",
-      "sha256_after": "8cd7141710284820a15aff60925806050c35d1340a1b546ee69419872647ebd3",
+      "sha256_after": "ab0c4e054ddf400210ffc39394c9f44d55127c1d3367c48000ead993e9ef333c",
       "dr": 39,
       "summary": "DR 0039 models Buffer 2 (`BUF2_*`, `MSG_COUNT`), 24-bit `CYC_TOP`, dual pin-change capture (`CAP_*`, `CAP2_*`), and `WATCH_*` in `Extension`; unchanged results for programs that do not use 0x2A..0x3B"
     }

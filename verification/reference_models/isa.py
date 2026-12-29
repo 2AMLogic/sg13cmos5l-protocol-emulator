@@ -350,9 +350,10 @@ class _SharedBufferState:
         self.cap_src = 0
         self.cap_w1_due = False
         self.cap_ovf = False
-        self.cap_trans = False
+        self.cap_drain = False
         self.cap_mask = 0
         self.cap_prev = 0
+        self.cap_seen = 0
         self.cap_w1_word = 0
         self.cap_rec_addr = 0
         self.msg_count = 0
@@ -363,7 +364,7 @@ class _SharedBufferState:
     @property
     def wptr(self):
         if self.pending and not self.moved:
-            return self.cap_rec_addr if self.cap_mode == 1 else self.pending[0]
+            return self.cap_rec_addr if self.cap_drain else self.pending[0]
         return self.wnext
 
     @property
@@ -387,6 +388,10 @@ class _SharedBufferState:
 class Extension:
     def __init__(self, cyc=0):
         self.t = cyc               # edges since reset; 24-bit counter is its low 24 bits
+        self.sync_ui_s1 = 0
+        self.sync_ui = 0
+        self.sync_uio_s1 = 0
+        self.sync_uio = 0
         self.data_page = [0] * 4
         self.run_page = [0] * 4
         self.fetch_page = [0] * 4
@@ -406,7 +411,9 @@ class Extension:
         self.watch_got_reply = False
         self.watch_timed_out = False
         self.watch_contend = False
-        self.watch_pp_d = False
+        self.pp_en_prev = 0
+        self.pp_out_prev = 0
+        self.pp_stable_cnt = [0] * 8
         self.watch_mask = 0
         self.watch_base = 0
         self.watch_reload_lo = 0
@@ -449,26 +456,35 @@ class Extension:
                 | (int(self.watch_contend) << 3) | (int(self.watch_timed_out) << 2)
                 | (int(self.watch_got_reply) << 1) | int(self.watch_armed))
 
-    def _clock_buf(self, b: _SharedBufferState, prefix: str, ops, running, ui_in, uio_in):
+    def _clock_buf(self, b: _SharedBufferState, prefix: str, ops, running, sync_ui, sync_uio):
         writer, reader = b.writer, b.reader
+        old_mask = b.cap_mask
+        was_draining = b.cap_drain
         mem_wen = bool(b.pending) and (self.t % 2 == 0)
         if mem_wen:
             b.mem[b.pending[0]] = (b.pending[1], self.t)
             b.pending = None
+            b.cap_drain = False
+            if b.cap_w1_due:
+                b.pending = (b.wnext, b.cap_w1_word)
+                b.wnext = (b.wnext + 1) & 0x3FF
+                b.cap_w1_due = False
+                b.cap_drain = True
+
         clear_hi = not running[writer]
-        cap_cfg_val = None
+        cap_cfg_val = next((v & 0xFF for e, k, v in ops if e == 0 and k == prefix + "cap_cfg"), None)
+        configuring = any(e == 0 and k == prefix + "cfg" for e, k, v in ops)
+        software_write = not was_draining and b.cap_mode == 0 and cap_cfg_val is None
         for eng, kind, v in ops:
             if kind == prefix + "cfg" and eng == 0:
                 b.writer, b.reader, clear_hi = v & 3, (v >> 4) & 3, True
                 if prefix == "b2_":
                     b.msg_count = 0
-            elif kind == prefix + "msg" and prefix == "b2_" and eng == writer:
+            elif kind == prefix + "msg" and prefix == "b2_" and eng == writer and not configuring:
                 b.msg_count = (b.msg_count + 1) & 0xFF
             elif kind == prefix + "cap_mask" and eng == 0:
                 b.cap_mask = v & 0xFF
-            elif kind == prefix + "cap_cfg" and eng == 0:
-                cap_cfg_val = v & 0xFF
-            elif b.cap_mode == 0 and kind in (prefix + "wlo", prefix + "whi", prefix + "hi", prefix + "store"):
+            elif software_write and kind in (prefix + "wlo", prefix + "whi", prefix + "hi", prefix + "store"):
                 if eng != writer:
                     continue
                 if kind == prefix + "wlo":
@@ -495,55 +511,35 @@ class Extension:
             mode = cap_cfg_val & 3
             b.cap_mode = 0 if mode == 3 else mode
             b.cap_src = (cap_cfg_val >> 2) & 1
-            b.cap_prev = ui_in if b.cap_src else uio_in
-            b.cap_w1_due = False
-            b.cap_ovf = False
-            b.cap_trans = False
+            init_pins = sync_ui if b.cap_src else sync_uio
+            b.cap_prev = init_pins
+            b.cap_seen = init_pins
+            if b.cap_mode:
+                b.cap_ovf = False
         elif b.cap_mode != 0:
-            pins = ui_in if b.cap_src else uio_in
-            diff = (pins ^ b.cap_prev) & b.cap_mask
-            if b.cap_w1_due:
-                if mem_wen:
-                    b.pending = (b.wnext, b.cap_w1_word)
-                    b.wnext = (b.wnext + 1) & 0x3FF
-                    b.moved = False
-                    b.cap_w1_due = False
-                    if b.cap_trans and diff == 0:
-                        b.cap_ovf = True
-                        b.cap_trans = False
-                elif diff != 0:
-                    b.cap_trans = True
-                elif b.cap_trans:
+            pins = sync_ui if b.cap_src else sync_uio
+            rec_diff = (pins ^ b.cap_prev) & old_mask
+            step_diff = (pins ^ b.cap_seen) & old_mask
+            b.cap_seen = pins
+            b.cap_prev = ((b.cap_prev & old_mask) | (pins & ~old_mask)) & 0xFF
+            if b.pending is not None:
+                if step_diff != 0:
                     b.cap_ovf = True
-                    b.cap_trans = False
-            elif b.pending is None:  # (!wr_pending || mem_wen) is True since mem_wen cleared pending above
-                if diff != 0:
-                    if b.cap_mode == 1:
-                        w0 = ((self.t & 0xFF) << 8) | ((self.t >> 8) & 0xFF)
-                        b.cap_rec_addr = b.wnext
-                        b.pending = (b.wnext, w0)
-                        b.wnext = (b.wnext + 1) & 0x3FF
-                        b.moved = False
-                        b.cap_w1_word = (pins << 8) | diff
-                        b.cap_w1_due = True
-                        b.cap_prev = pins
-                        b.cap_trans = False
-                    else:
-                        w0 = (pins << 8) | (self.t & 0xFF)
-                        b.pending = (b.wnext, w0)
-                        b.wnext = (b.wnext + 1) & 0x3FF
-                        b.moved = False
-                        b.cap_prev = pins
-                        b.cap_trans = False
-                elif b.cap_trans:
+            elif rec_diff != 0:
+                if step_diff == 0:
                     b.cap_ovf = True
-                    b.cap_trans = False
-            else:
-                if diff != 0:
-                    b.cap_trans = True
-                elif b.cap_trans:
-                    b.cap_ovf = True
-                    b.cap_trans = False
+                b.cap_rec_addr = b.wnext
+                b.cap_drain = True
+                b.cap_prev = pins
+                if b.cap_mode == 1:
+                    w0 = ((self.t & 0xFF) << 8) | ((self.t >> 8) & 0xFF)
+                    b.cap_w1_word = (pins << 8) | rec_diff
+                    b.cap_w1_due = True
+                else:
+                    w0 = (pins << 8) | (self.t & 0xFF)
+                b.pending = (b.wnext, w0)
+                b.wnext = (b.wnext + 1) & 0x3FF
+                b.moved = False
 
         if clear_hi:
             b.hi = 0
@@ -551,8 +547,21 @@ class Extension:
     def clock(self, ops=(), running=(True,) * 4, ui_in=0, uio_in=0, uio_out=0, uio_oe=0, uio_od=0):
         """`ops`: (engine, kind, value) of the instructions that end on this edge."""
         ui_b, uio_b = ui_in & 0xFF, uio_in & 0xFF
-        self._clock_buf(self.buf1, "", ops, running, ui_b, uio_b)
-        self._clock_buf(self.buf2, "b2_", ops, running, ui_b, uio_b)
+        sync_ui_cur, sync_uio_cur = self.sync_ui, self.sync_uio
+        self._clock_buf(self.buf1, "", ops, running, sync_ui_cur, sync_uio_cur)
+        self._clock_buf(self.buf2, "b2_", ops, running, sync_ui_cur, sync_uio_cur)
+
+        pp_en_now = (uio_oe & ~uio_od) & 0xFF
+        uio_out_b = uio_out & 0xFF
+        contend_now = False
+        for pb in range(8):
+            en_now = (pp_en_now >> pb) & 1
+            en_prv = (self.pp_en_prev >> pb) & 1
+            out_now = (uio_out_b >> pb) & 1
+            out_prv = (self.pp_out_prev >> pb) & 1
+            in_sync = (sync_uio_cur >> pb) & 1
+            if en_now and en_prv and (out_now == out_prv) and self.pp_stable_cnt[pb] >= 5 and (in_sync != out_now):
+                contend_now = True
 
         watch_cfg_w = watch_mask_w = watch_lo_w = watch_hi_w = None
         for eng, kind, v in sorted(ops, key=lambda item: item[0], reverse=True):
@@ -577,6 +586,7 @@ class Extension:
                 self.held[kind[-1]][eng] = v
 
         pre_armed = self.watch_armed
+        pre_mask = self.watch_mask
         if watch_mask_w is not None:
             self.watch_mask = watch_mask_w
         if watch_lo_w is not None:
@@ -594,13 +604,12 @@ class Extension:
                 self.watch_got_reply = False
                 self.watch_timed_out = False
                 self.watch_contend = False
-                self.watch_pp_d = False
             else:
                 self.watch_ps = watch_cfg_w & 3
                 self.watch_src = (watch_cfg_w >> 2) & 1
                 self.watch_freeze = (watch_cfg_w >> 4) & 1
                 self.watch_lvl_low = (watch_cfg_w >> 5) & 1
-                self.watch_base = 0xFF if self.watch_lvl_low else (ui_b if self.watch_src else uio_b)
+                self.watch_base = 0xFF if self.watch_lvl_low else (sync_ui_cur if self.watch_src else sync_uio_cur)
                 rhi = watch_hi_w if watch_hi_w is not None else self.watch_reload_hi
                 rlo = watch_lo_w if watch_lo_w is not None else self.watch_reload_lo
                 reload_v = ((rhi & 0xFF) << 8) | (rlo & 0xFF)
@@ -610,14 +619,13 @@ class Extension:
                 self.watch_got_reply = False
                 self.watch_timed_out = reload_v == 0
                 self.watch_contend = False
-                self.watch_pp_d = False
         elif pre_armed:
-            wpins = ui_b if self.watch_src else uio_b
-            whit = (((wpins ^ self.watch_base) & self.watch_mask) != 0)
-            wpp = ((((uio_oe & ~uio_od) & (uio_out ^ uio_b)) & 0xFF) != 0)
-            if self.watch_pp_d and wpp:
+            wpins = sync_ui_cur if self.watch_src else sync_uio_cur
+            whit = (((wpins ^ self.watch_base) & pre_mask) != 0)
+            if not self.watch_lvl_low:
+                self.watch_base = wpins
+            if contend_now:
                 self.watch_contend = True
-            self.watch_pp_d = wpp
             if whit:
                 self.watch_got_reply = True
                 if self.watch_freeze:
@@ -637,6 +645,25 @@ class Extension:
                             self.watch_timed_out = True
                     else:
                         self.watch_cnt = (self.watch_cnt - 1) & 0xFFFF
+
+        for sb in range(8):
+            en_now = (pp_en_now >> sb) & 1
+            en_prv = (self.pp_en_prev >> sb) & 1
+            out_now = (uio_out_b >> sb) & 1
+            out_prv = (self.pp_out_prev >> sb) & 1
+            if not en_now:
+                self.pp_stable_cnt[sb] = 0
+            elif (not en_prv) or (out_now != out_prv):
+                self.pp_stable_cnt[sb] = 1
+            elif self.pp_stable_cnt[sb] != 6:
+                self.pp_stable_cnt[sb] += 1
+        self.pp_en_prev = pp_en_now
+        self.pp_out_prev = uio_out_b
+
+        self.sync_ui = self.sync_ui_s1
+        self.sync_ui_s1 = ui_b
+        self.sync_uio = self.sync_uio_s1
+        self.sync_uio_s1 = uio_b
 
         for eng in range(4):
             if not running[eng]:

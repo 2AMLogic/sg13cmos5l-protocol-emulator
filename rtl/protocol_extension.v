@@ -70,6 +70,16 @@ module protocol_extension (
   reg [23:0] cyc;
 
   // ------------------------------------------------------------------
+  // 2-FF input synchronizer (32 flops) for all multi-fanout extension
+  // sampling (CAP_*, CAP2_*, WATCH_*, CONTEND). `protocol_core` OP_IN
+  // keeps raw pins per DR 0021 (single destination flop); here one pin
+  // bit fans out to pointer increments, pending flags, and records, so
+  // synchronizing prevents setup-window fanout disagreement.
+  // ------------------------------------------------------------------
+  reg [7:0] sync_ui_s1, sync_ui;
+  reg [7:0] sync_uio_s1, sync_uio;
+
+  // ------------------------------------------------------------------
   // Shared Buffer 1 (`u_sram`, 0x21..0x27) + Capture 1 (0x2A..0x2B)
   // ------------------------------------------------------------------
   reg [1:0]  wr_eng, rd_eng;
@@ -80,25 +90,26 @@ module protocol_extension (
   wire [15:0] mem_dout;
 
   reg [1:0]  cap_mode;
-  reg        cap_src, cap_w1_due, cap_ovf, cap_trans;
-  reg [7:0]  cap_mask, cap_prev;
+  reg        cap_src, cap_w1_due, cap_ovf, cap_drain;
+  reg [7:0]  cap_mask, cap_prev, cap_seen;
   reg [15:0] cap_w1_word;
 
   wire       w_ctl  = wctl[wr_eng], r_wctl = wctl[rd_eng], r_rctl = rctl[rd_eng];
   wire [7:0] w_addr = addr[8*wr_eng +: 8], r_addr = addr[8*rd_eng +: 8];
   wire [7:0] w_data = wdata[8*wr_eng +: 8], r_data = wdata[8*rd_eng +: 8];
 
-  wire       mem_wen  = !cyc[0] && wr_pending;
-  wire       mem_ren  = cyc[0] && stored;
-  wire       mem_men  = mem_wen || mem_ren;
-  wire [9:0] mem_addr = cyc[0] ? rptr : wr_addr;
-  wire [9:0] wptr     = (wr_pending && !wr_moved)
-                      ? ((cap_mode == 2'b01) ? cap_rec_addr : wr_addr)
-                      : wnext;
+  wire       cap_cfg_wr    = wctl[0] && (addr[7:0] == CAP_CFG);
+  wire       mem_wen       = !cyc[0] && wr_pending;
+  wire       mem_ren       = cyc[0] && stored;
+  wire       mem_men       = mem_wen || mem_ren;
+  wire [9:0] mem_addr      = cyc[0] ? rptr : wr_addr;
+  wire [9:0] wptr          = (wr_pending && !wr_moved)
+                           ? (cap_drain ? cap_rec_addr : wr_addr)
+                           : wnext;
 
-  wire [7:0] cap_pins = cap_src ? pin_ui_in : pin_uio_in;
-  wire [7:0] cap_diff = (cap_pins ^ cap_prev) & cap_mask;
-  wire       cap_cfg_wr = wctl[0] && (addr[7:0] == CAP_CFG);
+  wire [7:0] cap_pins      = cap_src ? sync_ui : sync_uio;
+  wire [7:0] cap_rec_diff  = (cap_pins ^ cap_prev) & cap_mask;
+  wire [7:0] cap_step_diff = (cap_pins ^ cap_seen) & cap_mask;
 
   // ------------------------------------------------------------------
   // Shared Buffer 2 (`u_sram_b`, 0x31..0x37), MSG_COUNT (0x39), Capture 2 (0x3A..0x3B)
@@ -111,34 +122,55 @@ module protocol_extension (
   wire [15:0] mem2_dout;
 
   reg [1:0]  cap2_mode;
-  reg        cap2_src, cap2_w1_due, cap2_ovf, cap2_trans;
-  reg [7:0]  cap2_mask, cap2_prev;
+  reg        cap2_src, cap2_w1_due, cap2_ovf, cap2_drain;
+  reg [7:0]  cap2_mask, cap2_prev, cap2_seen;
   reg [15:0] cap2_w1_word;
 
   wire       w2_ctl  = wctl[wr2_eng], r2_wctl = wctl[rd2_eng], r2_rctl = rctl[rd2_eng];
   wire [7:0] w2_addr = addr[8*wr2_eng +: 8], r2_addr = addr[8*rd2_eng +: 8];
   wire [7:0] w2_data = wdata[8*wr2_eng +: 8], r2_data = wdata[8*rd2_eng +: 8];
 
-  wire       mem2_wen  = !cyc[0] && wr2_pending;
-  wire       mem2_ren  = cyc[0] && stored2;
-  wire       mem2_men  = mem2_wen || mem2_ren;
-  wire [9:0] mem2_addr = cyc[0] ? rptr2 : wr2_addr;
-  wire [9:0] wptr2     = (wr2_pending && !wr2_moved)
-                       ? ((cap2_mode == 2'b01) ? cap2_rec_addr : wr2_addr)
-                       : wnext2;
+  wire       cap2_cfg_wr    = wctl[0] && (addr[7:0] == CAP2_CFG);
+  wire       mem2_wen       = !cyc[0] && wr2_pending;
+  wire       mem2_ren       = cyc[0] && stored2;
+  wire       mem2_men       = mem2_wen || mem2_ren;
+  wire [9:0] mem2_addr      = cyc[0] ? rptr2 : wr2_addr;
+  wire [9:0] wptr2          = (wr2_pending && !wr2_moved)
+                            ? (cap2_drain ? cap2_rec_addr : wr2_addr)
+                            : wnext2;
 
-  wire [7:0] cap2_pins = cap2_src ? pin_ui_in : pin_uio_in;
-  wire [7:0] cap2_diff = (cap2_pins ^ cap2_prev) & cap2_mask;
-  wire       cap2_cfg_wr = wctl[0] && (addr[7:0] == CAP2_CFG);
+  wire [7:0] cap2_pins      = cap2_src ? sync_ui : sync_uio;
+  wire [7:0] cap2_rec_diff  = (cap2_pins ^ cap2_prev) & cap2_mask;
+  wire [7:0] cap2_step_diff = (cap2_pins ^ cap2_seen) & cap2_mask;
 
   // ------------------------------------------------------------------
   // Response-window & bus-contention monitor (`WATCH_*`, 0x2C..0x2F)
   // ------------------------------------------------------------------
   reg [1:0]  watch_ps;
   reg        watch_src, watch_freeze, watch_lvl_low;
-  reg        watch_armed, watch_got_reply, watch_timed_out, watch_contend, watch_pp_d;
+  reg        watch_armed, watch_got_reply, watch_timed_out, watch_contend;
   reg [7:0]  watch_mask, watch_base, watch_reload_lo, watch_reload_hi, watch_div;
   reg [15:0] watch_cnt;
+
+  // Per-pin push-pull drive stability filter for CONTEND: flag contention only
+  // when a push-pull uio output (`pin_uio_oe & ~pin_uio_od`) has held the same
+  // driven value continuously for >= 5 prior clock edges (absorbing up to 3
+  // cycles of pad round-trip delay + 2 cycles of input synchronizer latency and
+  // ignoring fast pin toggling) and still disagrees with `sync_uio`.
+  reg [7:0]  pp_en_prev, pp_out_prev;
+  reg [23:0] pp_stable_cnt;
+  wire [7:0] pp_en_now = pin_uio_oe & ~pin_uio_od;
+  reg        watch_pp_contend_now;
+  integer    pb;
+  always @(*) begin
+    watch_pp_contend_now = 1'b0;
+    for (pb = 0; pb < 8; pb = pb + 1) begin
+      if (pp_en_now[pb] && pp_en_prev[pb] && (pin_uio_out[pb] == pp_out_prev[pb]) &&
+          (pp_stable_cnt[3*pb +: 3] >= 3'd5) && (sync_uio[pb] != pin_uio_out[pb])) begin
+        watch_pp_contend_now = 1'b1;
+      end
+    end
+  end
 
   // Deterministic writer priority 0 > 1 > 2 > 3 for shared WATCH_* writes.
   reg        watch_wr_cfg, watch_wr_mask, watch_wr_lo, watch_wr_hi;
@@ -162,16 +194,20 @@ module protocol_extension (
     end
   end
 
-  wire [7:0] watch_pins   = watch_src ? pin_ui_in : pin_uio_in;
+  wire [7:0] watch_pins   = watch_src ? sync_ui : sync_uio;
   wire       watch_hit    = (((watch_pins ^ watch_base) & watch_mask) != 8'd0);
-  wire       watch_pp_bad = (((pin_uio_oe & ~pin_uio_od) & (pin_uio_out ^ pin_uio_in)) != 8'd0);
   wire       watch_tick   = (watch_ps == 2'b00) ? 1'b1 :
                             (watch_ps == 2'b01) ? (watch_div[3:0] == 4'hF) :
                                                   (watch_div == 8'hFF);
 
+  integer    sb;
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       cyc           <= 24'd0;
+      sync_ui_s1    <= 8'd0;
+      sync_ui       <= 8'd0;
+      sync_uio_s1   <= 8'd0;
+      sync_uio      <= 8'd0;
       // Buffer 1 + Capture 1
       wr_eng        <= 2'd0;
       rd_eng        <= 2'd0;
@@ -190,9 +226,10 @@ module protocol_extension (
       cap_src       <= 1'b0;
       cap_w1_due    <= 1'b0;
       cap_ovf       <= 1'b0;
-      cap_trans     <= 1'b0;
+      cap_drain     <= 1'b0;
       cap_mask      <= 8'd0;
       cap_prev      <= 8'd0;
+      cap_seen      <= 8'd0;
       cap_w1_word   <= 16'd0;
       // Buffer 2 + MSG_COUNT + Capture 2
       wr2_eng       <= 2'd0;
@@ -213,9 +250,10 @@ module protocol_extension (
       cap2_src      <= 1'b0;
       cap2_w1_due   <= 1'b0;
       cap2_ovf      <= 1'b0;
-      cap2_trans    <= 1'b0;
+      cap2_drain    <= 1'b0;
       cap2_mask     <= 8'd0;
       cap2_prev     <= 8'd0;
+      cap2_seen     <= 8'd0;
       cap2_w1_word  <= 16'd0;
       // Watch monitor
       watch_ps        <= 2'd0;
@@ -226,7 +264,9 @@ module protocol_extension (
       watch_got_reply <= 1'b0;
       watch_timed_out <= 1'b0;
       watch_contend   <= 1'b0;
-      watch_pp_d      <= 1'b0;
+      pp_en_prev      <= 8'd0;
+      pp_out_prev     <= 8'd0;
+      pp_stable_cnt   <= 24'd0;
       watch_mask      <= 8'd0;
       watch_base      <= 8'd0;
       watch_reload_lo <= 8'd0;
@@ -234,7 +274,23 @@ module protocol_extension (
       watch_div       <= 8'd0;
       watch_cnt       <= 16'd0;
     end else begin
-      cyc <= cyc + 24'd1;
+      cyc         <= cyc + 24'd1;
+      sync_ui_s1  <= pin_ui_in;
+      sync_ui     <= sync_ui_s1;
+      sync_uio_s1 <= pin_uio_in;
+      sync_uio    <= sync_uio_s1;
+
+      pp_en_prev  <= pp_en_now;
+      pp_out_prev <= pin_uio_out;
+      for (sb = 0; sb < 8; sb = sb + 1) begin
+        if (!pp_en_now[sb]) begin
+          pp_stable_cnt[3*sb +: 3] <= 3'd0;
+        end else if (!pp_en_prev[sb] || (pin_uio_out[sb] != pp_out_prev[sb])) begin
+          pp_stable_cnt[3*sb +: 3] <= 3'd1;
+        end else if (pp_stable_cnt[3*sb +: 3] != 3'd6) begin
+          pp_stable_cnt[3*sb +: 3] <= pp_stable_cnt[3*sb +: 3] + 3'd1;
+        end
+      end
 
       // ---------------- Buffer 1 & Capture 1 ----------------
       if (wctl[0] && addr[7:0] == BUF_CFG) begin
@@ -244,71 +300,52 @@ module protocol_extension (
       if (wctl[0] && addr[7:0] == CAP_MASK) begin
         cap_mask <= wdata[7:0];
       end
+      // A started capture record owns its write slots until committed to SRAM,
+      // even across a stop (`WCTL CAP_CFG, 0`): no rollback over ring data,
+      // `busy` stays 1 until done, and `wptr` publishes `cap_rec_addr` until
+      // the full record lands.
       if (mem_wen) begin
         wr_pending <= 1'b0;
         stored     <= 1'b1;
+        cap_drain  <= 1'b0;
+        if (cap_w1_due) begin
+          wr_word    <= cap_w1_word;
+          wr_addr    <= wnext;
+          wnext      <= wnext + 10'd1;
+          wr_pending <= 1'b1;
+          cap_drain  <= 1'b1;
+          cap_w1_due <= 1'b0;
+        end
       end
       if (cap_cfg_wr) begin
-        cap_mode   <= (wdata[1:0] == 2'b11) ? 2'b00 : wdata[1:0];
-        cap_src    <= wdata[2];
-        cap_prev   <= wdata[2] ? pin_ui_in : pin_uio_in;
-        cap_w1_due <= 1'b0;
-        cap_ovf    <= 1'b0;
-        cap_trans  <= 1'b0;
+        cap_mode <= (wdata[1:0] == 2'b11) ? 2'b00 : wdata[1:0];
+        cap_src  <= wdata[2];
+        cap_prev <= wdata[2] ? sync_ui : sync_uio;
+        cap_seen <= wdata[2] ? sync_ui : sync_uio;
+        if (^wdata[1:0]) cap_ovf <= 1'b0;
       end else if (cap_mode != 2'b00) begin
-        if (cap_w1_due) begin
-          if (mem_wen) begin
-            wr_word    <= cap_w1_word;
-            wr_addr    <= wnext;
-            wnext      <= wnext + 10'd1;
-            wr_pending <= 1'b1;
-            wr_moved   <= 1'b0;
-            cap_w1_due <= 1'b0;
-            if (cap_trans && (cap_diff == 8'd0)) begin
-              cap_ovf   <= 1'b1;
-              cap_trans <= 1'b0;
-            end
-          end else if (cap_diff != 8'd0) begin
-            cap_trans <= 1'b1;
-          end else if (cap_trans) begin
-            cap_ovf   <= 1'b1;
-            cap_trans <= 1'b0;
-          end
-        end else if (!wr_pending || mem_wen) begin
-          if (cap_diff != 8'd0) begin
-            if (cap_mode == 2'b01) begin
-              wr_word      <= {cyc[7:0], cyc[15:8]};
-              wr_addr      <= wnext;
-              cap_rec_addr <= wnext;
-              wnext        <= wnext + 10'd1;
-              wr_pending   <= 1'b1;
-              wr_moved     <= 1'b0;
-              cap_w1_word  <= {cap_pins, cap_diff};
-              cap_w1_due   <= 1'b1;
-              cap_prev     <= cap_pins;
-              cap_trans    <= 1'b0;
-            end else begin
-              wr_word    <= {cap_pins, cyc[7:0]};
-              wr_addr    <= wnext;
-              wnext      <= wnext + 10'd1;
-              wr_pending <= 1'b1;
-              wr_moved   <= 1'b0;
-              cap_prev   <= cap_pins;
-              cap_trans  <= 1'b0;
-            end
-          end else if (cap_trans) begin
-            cap_ovf   <= 1'b1;
-            cap_trans <= 1'b0;
-          end
-        end else begin
-          if (cap_diff != 8'd0) begin
-            cap_trans <= 1'b1;
-          end else if (cap_trans) begin
-            cap_ovf   <= 1'b1;
-            cap_trans <= 1'b0;
+        cap_seen <= cap_pins;
+        cap_prev <= (cap_prev & cap_mask) | (cap_pins & ~cap_mask);
+        if (cap_w1_due || (wr_pending && !mem_wen)) begin
+          if (cap_step_diff != 8'd0) cap_ovf <= 1'b1;
+        end else if (cap_rec_diff != 8'd0) begin
+          if (cap_step_diff == 8'd0) cap_ovf <= 1'b1;
+          cap_rec_addr <= wnext;
+          cap_drain    <= 1'b1;
+          wr_addr      <= wnext;
+          wnext        <= wnext + 10'd1;
+          wr_pending   <= 1'b1;
+          wr_moved     <= 1'b0;
+          cap_prev     <= cap_pins;
+          if (cap_mode == 2'b01) begin
+            wr_word     <= {cyc[7:0], cyc[15:8]};
+            cap_w1_word <= {cap_pins, cap_rec_diff};
+            cap_w1_due  <= 1'b1;
+          end else begin
+            wr_word <= {cap_pins, cyc[7:0]};
           end
         end
-      end else if (w_ctl) begin
+      end else if (!cap_drain && w_ctl) begin
         case (w_addr)
           BUF_WLO: begin
             wnext[7:0] <= w_data;
@@ -350,68 +387,45 @@ module protocol_extension (
       if (mem2_wen) begin
         wr2_pending <= 1'b0;
         stored2     <= 1'b1;
+        cap2_drain  <= 1'b0;
+        if (cap2_w1_due) begin
+          wr2_word    <= cap2_w1_word;
+          wr2_addr    <= wnext2;
+          wnext2      <= wnext2 + 10'd1;
+          wr2_pending <= 1'b1;
+          cap2_drain  <= 1'b1;
+          cap2_w1_due <= 1'b0;
+        end
       end
       if (cap2_cfg_wr) begin
-        cap2_mode   <= (wdata[1:0] == 2'b11) ? 2'b00 : wdata[1:0];
-        cap2_src    <= wdata[2];
-        cap2_prev   <= wdata[2] ? pin_ui_in : pin_uio_in;
-        cap2_w1_due <= 1'b0;
-        cap2_ovf    <= 1'b0;
-        cap2_trans  <= 1'b0;
+        cap2_mode <= (wdata[1:0] == 2'b11) ? 2'b00 : wdata[1:0];
+        cap2_src  <= wdata[2];
+        cap2_prev <= wdata[2] ? sync_ui : sync_uio;
+        cap2_seen <= wdata[2] ? sync_ui : sync_uio;
+        if (^wdata[1:0]) cap2_ovf <= 1'b0;
       end else if (cap2_mode != 2'b00) begin
-        if (cap2_w1_due) begin
-          if (mem2_wen) begin
-            wr2_word    <= cap2_w1_word;
-            wr2_addr    <= wnext2;
-            wnext2      <= wnext2 + 10'd1;
-            wr2_pending <= 1'b1;
-            wr2_moved   <= 1'b0;
-            cap2_w1_due <= 1'b0;
-            if (cap2_trans && (cap2_diff == 8'd0)) begin
-              cap2_ovf   <= 1'b1;
-              cap2_trans <= 1'b0;
-            end
-          end else if (cap2_diff != 8'd0) begin
-            cap2_trans <= 1'b1;
-          end else if (cap2_trans) begin
-            cap2_ovf   <= 1'b1;
-            cap2_trans <= 1'b0;
-          end
-        end else if (!wr2_pending || mem2_wen) begin
-          if (cap2_diff != 8'd0) begin
-            if (cap2_mode == 2'b01) begin
-              wr2_word      <= {cyc[7:0], cyc[15:8]};
-              wr2_addr      <= wnext2;
-              cap2_rec_addr <= wnext2;
-              wnext2        <= wnext2 + 10'd1;
-              wr2_pending   <= 1'b1;
-              wr2_moved     <= 1'b0;
-              cap2_w1_word  <= {cap2_pins, cap2_diff};
-              cap2_w1_due   <= 1'b1;
-              cap2_prev     <= cap2_pins;
-              cap2_trans    <= 1'b0;
-            end else begin
-              wr2_word    <= {cap2_pins, cyc[7:0]};
-              wr2_addr    <= wnext2;
-              wnext2      <= wnext2 + 10'd1;
-              wr2_pending <= 1'b1;
-              wr2_moved   <= 1'b0;
-              cap2_prev   <= cap2_pins;
-              cap2_trans  <= 1'b0;
-            end
-          end else if (cap2_trans) begin
-            cap2_ovf   <= 1'b1;
-            cap2_trans <= 1'b0;
-          end
-        end else begin
-          if (cap2_diff != 8'd0) begin
-            cap2_trans <= 1'b1;
-          end else if (cap2_trans) begin
-            cap2_ovf   <= 1'b1;
-            cap2_trans <= 1'b0;
+        cap2_seen <= cap2_pins;
+        cap2_prev <= (cap2_prev & cap2_mask) | (cap2_pins & ~cap2_mask);
+        if (cap2_w1_due || (wr2_pending && !mem2_wen)) begin
+          if (cap2_step_diff != 8'd0) cap2_ovf <= 1'b1;
+        end else if (cap2_rec_diff != 8'd0) begin
+          if (cap2_step_diff == 8'd0) cap2_ovf <= 1'b1;
+          cap2_rec_addr <= wnext2;
+          cap2_drain    <= 1'b1;
+          wr2_addr      <= wnext2;
+          wnext2        <= wnext2 + 10'd1;
+          wr2_pending   <= 1'b1;
+          wr2_moved     <= 1'b0;
+          cap2_prev     <= cap2_pins;
+          if (cap2_mode == 2'b01) begin
+            wr2_word     <= {cyc[7:0], cyc[15:8]};
+            cap2_w1_word <= {cap2_pins, cap2_rec_diff};
+            cap2_w1_due  <= 1'b1;
+          end else begin
+            wr2_word <= {cap2_pins, cyc[7:0]};
           end
         end
-      end else if (w2_ctl) begin
+      end else if (!cap2_drain && w2_ctl) begin
         case (w2_addr)
           BUF2_WLO: begin
             wnext2[7:0] <= w2_data;
@@ -455,13 +469,12 @@ module protocol_extension (
           watch_got_reply <= 1'b0;
           watch_timed_out <= 1'b0;
           watch_contend   <= 1'b0;
-          watch_pp_d      <= 1'b0;
         end else begin
           watch_ps        <= watch_cfg_d[1:0];
           watch_src       <= watch_cfg_d[2];
           watch_freeze    <= watch_cfg_d[4];
           watch_lvl_low   <= watch_cfg_d[5];
-          watch_base      <= watch_cfg_d[5] ? 8'hFF : (watch_cfg_d[2] ? pin_ui_in : pin_uio_in);
+          watch_base      <= watch_cfg_d[5] ? 8'hFF : (watch_cfg_d[2] ? sync_ui : sync_uio);
           watch_cnt       <= {watch_wr_hi ? watch_hi_d : watch_reload_hi,
                               watch_wr_lo ? watch_lo_d : watch_reload_lo};
           watch_div       <= 8'd0;
@@ -471,11 +484,10 @@ module protocol_extension (
           watch_timed_out <= ({watch_wr_hi ? watch_hi_d : watch_reload_hi,
                                watch_wr_lo ? watch_lo_d : watch_reload_lo} == 16'd0);
           watch_contend   <= 1'b0;
-          watch_pp_d      <= 1'b0;
         end
       end else if (watch_armed) begin
-        watch_pp_d <= watch_pp_bad;
-        if (watch_pp_d && watch_pp_bad) watch_contend <= 1'b1;
+        if (!watch_lvl_low) watch_base <= watch_pins;
+        if (watch_pp_contend_now) watch_contend <= 1'b1;
         if (watch_hit) begin
           watch_got_reply <= 1'b1;
           if (watch_freeze) watch_armed <= 1'b0;
