@@ -2,6 +2,13 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Refreshed 2026-12-28 for the memory expansion (DR 0037: 1,024-word program
+# memories, a shared 1,024-word buffer and a cycle counter; final layout gds run
+# 52359005000 at 222e0d44c). Twelve experiment lines are added at the end of this
+# file: the new RTL and gate-level benches, the formal run, and the runs on the
+# Icepi Zero FPGA boards. Board runs are FPGA evidence, not silicon. The cold
+# start for a board run needs the boards; its offline regrading does not.
+#
 # Refreshed 2026-12-26 for issue #928 (the 10BASE-T transmit frame of DR 0029
 # recovered by a second, separately designed receiver on its own clock): an
 # `eth-10bt-crosscheck` experiment line is added
@@ -529,3 +536,18 @@ experiment  uio-pad-model  verification/test_uio_pads.py + verification/uio_pads
 # and the formal properties, whose records' hashed inputs did not change.
 # Tools as in the #208 section above.
 experiment  firmware-end-to-end  verification/test_firmware_end_to_end.py + reference_models/{can_node,can_2a,spi_flash}.py + firmware/flash_layout_end_to_end.json; `klt functional-verification verification/request-firmware-end-to-end.json --format json`; node-model self-test `python3 verification/test_can_node_model.py` (in `npm run lint`); cold power-up, hear CAN or UART, load the named program, ACK a retried CAN frame; wrong-image and early-bus-drive negative controls and the unknown-noise-named-CAN counterexample are tests in the bench (issue #870, epic #862 phase 3)
+
+## Memory expansion (2026-12-28): DR 0037, final layout and FPGA boards
+
+experiment  memory-expansion  verification/test_memory_expansion.py; `klt functional-verification verification/request-memory-expansion.json --format json`
+experiment  firmware-edge-capture  verification/test_firmware_edge_capture.py + firmware/asm/edge_capture.asm; `klt functional-verification verification/request-firmware-edge-capture.json --format json`
+experiment  firmware-swd-target  verification/test_firmware_swd_target.py + firmware/asm/swd_target/; `klt functional-verification verification/request-firmware-swd-target.json --format json`
+experiment  firmware-swd-target-gate-level  verification/test_firmware_swd_target.py on the routed netlist; `flow/run-swd-target-gate-level.sh`
+experiment  lockstep-gate-level  flow/run_lockstep_gate_level.py: the RTL benches with the routed netlist compared every clock cycle; `python3 flow/run_lockstep_gate_level.py --netlist <netlist>`
+experiment  classifier-chip-exam  verification/classifier/exam/run.py: 4,200 signals into the RTL pins, answers read from the pins; `python3 verification/classifier/exam/run.py <name> --scale 3`
+experiment  formal-spine  formal/verify_spine.py + verification/formal/run-serial-load-shift-in.sh; `python3 formal/verify_spine.py; verification/formal/run-serial-load-shift-in.sh`
+experiment  fpga-chip-classifier  fpga/icepi_zero/chip_classifier.py, two Icepi Zero boards; `python3 fpga/icepi_zero/chip_classifier.py (needs two boards)`
+experiment  fpga-timing-tolerance  fpga/icepi_zero/timing_sweep.py, two Icepi Zero boards; `python3 fpga/icepi_zero/timing_sweep.py (needs two boards; --build rebuilds the variants offline)`
+experiment  fpga-16-protocol-saleae  fpga/icepi_zero/run_fpga_host_txn.py + fpga/icepi_zero/grade_all_16_protocols.py; self-test scripts/test_fpga_turnkey_suites.py; `python3 fpga/icepi_zero/grade_all_16_protocols.py --regrade-traces <traces>`
+experiment  fpga-twoboard-host-txn  fpga/icepi_zero/run_fpga_twoboard_txn.py; self-test scripts/test_fpga_twoboard_txn.py; `python3 fpga/icepi_zero/run_fpga_twoboard_txn.py --regrade-traces <traces> --protocol all --out <report>`
+experiment  fpga-program-library  fpga/icepi_zero/examples/{flow_cases,capture_examples,recognize,bundle}.py; self-tests test_flow_cases.py and test_recognition.py; `python3 fpga/icepi_zero/examples/test_flow_cases.py; python3 fpga/icepi_zero/examples/test_recognition.py (offline); fpga/icepi_zero/examples/README.md for the boards`
