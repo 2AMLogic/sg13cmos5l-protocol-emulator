@@ -46,7 +46,7 @@ The boards come first; the explanation starts at 1:00. Each switch gets 10 s.
 | H1 | 0:00 | 5 s | `hardware` | Wide shot: two boards on the bench, three jumpers between them, two USB leads to a laptop. | "A protocol emulator that recognises a bus and joins it." |
 | H2 | 0:05 | 5 s | `hardware` | Close-up of the three jumpers, then the laptop's two-column readout. | "Three wires join them. Board A changes protocol at random. Board B is told nothing: it listens, names the protocol, loads the matching program and answers." |
 | H3 | 0:10 | 50 s | `hardware` | The hopping demo: boards in frame, with a screen capture of the readout beside or over them. Five switches, 10 s each. | The readout line (§ The hopping demo) and three callouts: **drop**, **name**, **first reply**. |
-| H4 | 1:00 | 10 s | `hardware` | Card over the boards: the measured table (§ Measured on the boards). | "Measured on these boards, 4.16 h unattended: 1,024 of 1,024 changes named, none wrong." |
+| H4 | 1:00 | 10 s | `hardware` | Card over the boards: the measured table (§ Measured on the boards). | "Dec 27 bench runs · two FPGA pairs · 238-word CAN sender · 4.16 h unattended · 1,024/1,024 changes named, none wrong." |
 | H5 | 1:10 | 10 s | `hardware` | Card over the boards: "What this does not show". | The three lines of § What this does not show. |
 | H6 | 1:20 | 18 s | `simulation` | Card: rules versus learning (§ The contest). | "Neither qualified: the limit was 1% wrong names." |
 | H7 | 1:38 | 14 s | `simulation` | Card: what each approach got wrong (§ What each approach got wrong). | Two columns, one per approach. |
@@ -62,7 +62,7 @@ simulation. Each switch gets 10 s, as in the hardware cut.
 |---|---|---|---|---|---|
 | S1 | 0:00 | 8 s | `simulation` | Title card. | "SIMULATION. Our chip design's RTL in Icarus Verilog, two boards. There is no hardware in this video." |
 | S2 | 0:08 | 5 s | `simulation` | Block diagram: Board A, three wires, Board B. | "Board A changes protocol at random. Board B is told nothing: it listens, names the protocol, loads the matching program and answers." |
-| S3 | 0:13 | 50 s | `simulation` | The hopping demo in simulation: a screen capture of the `follow_demo.py --sim` output, one row revealed every 10 s, the three times highlighted. Five switches. | The row's three columns (**drop**, **name**, **reply**) and the same three callouts as H3. |
+| S3 | 0:13 | 50 s | `simulation` | The hopping demo in simulation: a screen capture of five rows of an archived simulation run (§ Before filming, step 3), one row revealed every 10 s, the three times highlighted. Five switches. | The row's three times (**drop**, **name**, **reply**), the same three callouts as H3, and "Excerpts from an archived run. Each slot: 25 ms of simulated time, held 10 s on screen. Noise and silence slots left out." |
 | S4 | 1:03 | 8 s | `simulation` | Card: the simulation table (§ The same firmware in simulation). | "Recorded in simulation: 156 of 156 changes named, none wrong." |
 | S5 | 1:11 | 10 s | `simulation` | Card: "What this does not show". | The three lines of § What this does not show. |
 | S6 | 1:21 | 18 s | `simulation` | Card: rules versus learning (§ The contest). | "Neither qualified: the limit was 1% wrong names." |
@@ -103,11 +103,12 @@ Everything else is read, not spoken.
 | H1 | "This is our chip design, running on two FPGA boards. Not silicon." |
 | H3, over the first switch | "Board A changes protocol every ten seconds. Board B is told nothing. Watch the drop, the name and the first reply." |
 | H3, over the WS2812 switch | "WS2812 is one way, so there is no reply." |
-| H4 | "In four hours of unattended runs, the boards named all 1,024 changes, none wrongly." |
+| H4 | "On December 27, two board pairs ran unattended, four hours in total, and named all 1,024 changes, none wrongly." |
 | H6 | "We tried two ways to name a protocol: rules written by hand, and a small learned model. Both are firmware on our instruction set. In the contest, neither met the one percent limit on wrong names." |
 | H7 | "The rules misread UART and noise. The learned one called unknown traffic WS2812 21 times, and gave up more often." |
 | S1 | "This video is a simulation: the RTL of our chip design, two boards, in Icarus Verilog. There is no hardware in it." |
-| S3, over the first switch | As H3. |
+| S3, over the first switch | "Each switch here is 25 milliseconds of simulation, shown for ten seconds. Watch the drop, name and first reply." |
+| S3, over the WS2812 switch | As H3. |
 | S4 | "In simulation, 156 changes were named, none wrongly." |
 
 ## What this does not show (scenes H5 and S5)
@@ -121,8 +122,8 @@ the third line's number was measured:
    themselves. It stretches the WS2812 "0" pulse from 400 to about 480 ns, so
    Board B did not see true WS2812 timing.
 3. The senders are **our own firmware at fixed rates**. On held-out signals
-   the classifier missed 21 of 140 changes to UART. (S5 adds: "measured on
-   the FPGA boards".) Record
+   the classifier missed 21 of 140 changes to UART, in a separate
+   single-board tracking run. (S5 adds: "measured on an FPGA board".) Record
    [`20261227-053900-582146c`](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md).
 
 The write-up adds what the card has no room for (§ Limits).
@@ -185,8 +186,9 @@ one named 10 of 65 with 2 of 76 wrong.
 ## Figures, and the records they come from
 
 The H4 card carries the hardware figures and the S4 card the simulation
-figures. The third line of the H5 and S5 cards quotes one figure measured on
-the boards, and the S5 card says so. Each is copied from the record named
+figures. The third line of the H5 and S5 cards quotes one figure from a
+separate tracking run on a single FPGA board, and the S5 card says it was
+measured on a board. Each is copied from the record named
 with it.
 
 ### Measured on the boards (card of scene H4)
@@ -252,9 +254,12 @@ The write-up states what the cards have no room for:
   400 to about 480 ns.
 - One pair of boards is noisier: in a two-hour UART and CAN test it dropped
   CAN 16 times and the other pair never did. The wires and the boards were
-  not told apart.
+  not told apart. See the two "Hold test" sections of the
+  [report on every run](../../verification/records/fpga-follow-demo/artifacts/20261227-211016-b43805c/report.md), <!-- superseded-ok: archived artifacts that the live record a900051 recounts --> recounted by record
+  [`20261228-222846-a900051`](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md).
 - The two boards' clocks differ by under 0.5 ppm, so the runs show no
-  tolerance to a clock mismatch.
+  tolerance to a clock mismatch (record
+  [`20261227-155204-7687939`](../../verification/records/fpga-clock-difference/records/20261227-155204-7687939.md)).
 - The input synchroniser is in the FPGA wrapper, not in the chip (DR 0021).
 - There is no logic analyser capture of both boards together; the times come
   from Board A's own event log, one 20 ns clock for both boards.
@@ -278,11 +283,20 @@ The write-up states what the cards have no room for:
    [FPGA README](../../fpga/icepi_zero/README.md). The draw follows the seed,
    so rehearse seeds until one visits all five protocols in five consecutive
    slots after the first, and film that seed. Trim each switch to 10 s.
-3. **Simulation cut.** `python3 fpga/icepi_zero/follow_demo.py --sim --slots
-   uart,can,i2c,spi,ws2812 --slot-ms 25 --out rows.json` prints one row per
-   slot with the same three times. The two-board RTL simulation is slow; the
-   committed test cases are 3 to 4 slots. Screen-capture the rows and reveal
-   one every 10 s. No renderer for a timeline picture is in the repository.
+3. **Simulation cut.** Scene S3 shows excerpts from the archived run
+   `simulation/sim901.json`, made with the measured CAN sender. Zero-based
+   rows 2, 3, 5, 6 and 7 are the switches to I2C, UART, CAN, WS2812 and SPI,
+   each with a drop and a name time, and all but WS2812 with a reply time.
+   This prints those five rows; screen-capture them and reveal one every 10 s:
+
+   ```bash
+   A=verification/records/fpga-follow-demo/artifacts/20261227-211016-b43805c  # <!-- superseded-ok: archived artifacts that the live record a900051 recounts -->
+   D=$(mktemp -d)
+   tar -xzf "$A/logs.tar.gz" -C "$D"
+   python3 -c 'import json,sys; sys.path.insert(0,"fpga/icepi_zero"); from follow_demo import show; r=json.load(open(sys.argv[1])); [print(show(r[i])) for i in (2,3,5,6,7)]' "$D/simulation/sim901.json"
+   ```
+
+   No renderer for a timeline picture is in the repository.
 4. **Labels.** The HARDWARE or SIMULATION tag on every scene, the FPGA line
    in H1 and H3, "simulation" in S1 and S8.
 5. **No link until it exists.** Add the video link here and in the D6 row of
@@ -291,13 +305,21 @@ The write-up states what the cards have no room for:
 
 ## Reproducing the figures
 
-Every figure in § Figures is recomputed from raw logs by the committed tool,
-not read from a stored summary:
+Run these from the repository root. The first recomputes the H4 table, pooled
+over both complete unattended runs, from their raw event logs:
 
 ```bash
-python3 fpga/icepi_zero/follow_demo.py --report <run>.jsonl   # per run
-python3 fpga/icepi_zero/follow_demo.py --sim --slots uart,can,i2c,spi --slot-ms 25
+A=verification/records/fpga-follow-demo/artifacts/20261227-211016-b43805c  # <!-- superseded-ok: archived artifacts that the live record a900051 recounts -->
+D=$(mktemp -d)
+tar -xzf "$A/logs.tar.gz" -C "$D"
+python3 fpga/icepi_zero/follow_demo.py --report "$D/formal2-pair1.jsonl" "$D/formal-pair2.jsonl"
+python3 "$A/sim_stats.py" "$D/simulation"
 python3 scripts/render_classifier_contest.py --check
 ```
 
-The archived logs and the recount commands are linked from the record.
+The second (`sim_stats.py`) produces the S4 table and its slot counts. It
+summarises the per-slot analysis fields stored in the archived
+`simulation/sim90*.json` files; it does not recompute them from raw event
+logs, and it does not rerun the simulation. The third checks the contest
+report. The single-board UART figure has its own commands in record
+[`20261227-053900-582146c`](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md).
