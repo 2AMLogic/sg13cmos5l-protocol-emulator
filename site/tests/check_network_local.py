@@ -31,8 +31,8 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
         return
 
 
-def serve() -> tuple[int, http.server.ThreadingHTTPServer]:
-    handler = functools.partial(QuietHandler, directory=str(SITE))
+def serve(directory: Path = SITE) -> tuple[int, http.server.ThreadingHTTPServer]:
+    handler = functools.partial(QuietHandler, directory=str(directory))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server.server_address[1], server
