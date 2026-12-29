@@ -191,8 +191,8 @@
     },
     "11": {
       "target": "SPI modes 0-3, SCLK <= f_clk/4",
-      "measured": "All four modes transmit at f_clk/4 and retain RX at f_clk/10 (12.5 MHz and 5 MHz at a 50 MHz core clock). In the ceiling and functional bursts of each single-byte program (spi_mode0 through spi_mode3), MOSI changes on the data edge -- the trailing edge for CPHA=0 (modes 0 and 2, issue #675), the leading edge for CPHA=1 (modes 1 and 3, issue #679) -- and is measured, from the captured waveform, stable for at least half the SCLK period before and after every sampling edge (2 core cycles on the 4-cycle ceiling burst, 5 on the 10-cycle functional burst; the minimum the independent model's own encoder emits), the same rows at RTL, on the zero-delay 8x4 gate-level netlist and under SDF at 3 corners; the MOSI level stable at the edges decodes the payload and the earlier zero-setup programs are rejected by the grade; the constrained-random SPI template carries the same timing at every SCLK period it sweeps and its bench grades it (issue #679); the mode-0 three-byte burst under one CS (`spi_mode0_burst3`, issue #286) moves MOSI on the trailing edge the same way and is graded at every one of its 24 sampling edges at RTL, its byte-boundary SCLK gap measured at [2, 2] cycles; ngspice-47 PSP103 quantifies sg13cmos5l_io push-pull slew (t_r = 0.728..1.258 ns), while pad-instantiated netlist SDF and silicon clock remain post-tape-out",
-      "conditions": "Cycle counts: four single-byte programs at RTL, zero-delay 8x4 gate level and SDF at three corners. Three-byte mode-0 burst at RTL only",
+      "measured": "All four modes transmit at f_clk/4 and retain RX at f_clk/10 (12.5 MHz and 5 MHz at a 50 MHz core clock). The single-byte benches grade MOSI setup and hold at every sampled SCLK edge. Each margin is at least two sampled core cycles in the four-cycle TX ceiling bursts and five in the ten-cycle functional bursts, across RTL, zero-delay gate level and three SDF corners. MOSI changes on the trailing edge for CPHA=0 (modes 0 and 2, #675) and on the leading edge for CPHA=1 (modes 1 and 3, #679). The payload decodes and the zero-setup controls fail. The constrained-random SPI template uses the same cycle-based grade. The three-byte mode-0 RTL burst passes at all 24 sampling edges with two-cycle gaps at both byte boundaries (#286). The ngspice-47 PSP103 pad model gives 0.728–1.258 ns push-pull rise times.",
+      "conditions": "The grader compares core-cycle indices. The SDF alignment monitor checks settling before observation. Continuous-time MOSI/SCLK setup and hold at the routed pins, pad-instantiated SDF and silicon timing remain unmeasured.",
       "evidence": [
         {
           "experiment": "firmware-spi",
@@ -245,8 +245,8 @@
     },
     "13": {
       "target": "A protocol outside rows 1-2 as firmware",
-      "measured": "Ratified as a target (DR 0028 alongside DRs 0012, 0017, 0018): WS2812 and PS/2 device (plus SWD probe and NEC IR RX) pass independent reference models at RTL, zero-delay gate level, and 3-corner 4-state SDF on the 8x4 netlist; pre-silicon scope",
-      "conditions": "RTL / zero-delay gate level / 3-corner SDF on 8x4 netlist",
+      "measured": "WS2812 (primary), PS/2 device (stretch), SWD probe and NEC IR RX pass the Track 1 RTL reference and three SDF corners. WS2812 and PS/2 device also pass dedicated RTL and zero-delay gate-level benches.",
+      "conditions": "Track 1 RTL and three-corner 4-state SDF on the 8x4 submission netlist. [Track 1 results](../docs/data/silicon_assurance_summary.json)",
       "evidence": [
         {
           "experiment": "firmware-ws2812"

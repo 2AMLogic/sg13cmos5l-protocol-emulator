@@ -386,14 +386,12 @@ Notes, all from the cited records:
 - SPI: at a 50 MHz core clock, all four modes transmit at 12.5 MHz
   (4 cycles/bit) and retain the received byte at 5 MHz (10 cycles/bit).
   The independent model decoded both data streams byte-exactly. In every
-  burst of every program MOSI changes on the data edge -- the trailing edge
-  for CPHA=0 (modes 0 and 2, issue #675), the leading edge for CPHA=1
-  (modes 1 and 3, issue #679) -- and is measured, from the captured
-  waveform, stable for at least half the SCLK period before and after every
-  sampling edge: 2 cycles on the ceiling burst and 5 on the 10-cycle
-  functional burst, whose MOSI moved on its sampling edge in all four
-  modes until #679. The MOSI level stable at the edges decodes the payload;
-  the earlier programs, kept as fixtures, decode `0x00` there and are
+  burst of every program MOSI changes on the data edge. That is the trailing
+  edge for CPHA=0 (modes 0 and 2, issue #675) and the leading edge for CPHA=1
+  (modes 1 and 3, issue #679). At each sampled SCLK edge, both MOSI setup
+  and hold are at least two sampled core cycles in the ceiling burst and
+  five in the functional burst. The MOSI level at the edges decodes the payload.
+  The earlier programs, kept as fixtures, decode `0x00` there and are
   rejected by the grade. All four images are 141 or 142 words; the CPHA=0
   ones run 202 cycles, the CPHA=1 ones 199.
 - With ideal pull-ups and a nominal 20 ns clock period, the sampled I2C transfers

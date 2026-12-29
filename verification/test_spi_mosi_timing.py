@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from reference_models.spi import MODES, encode_burst  # noqa: E402
 from reference_models.waveform import Signal  # noqa: E402
 from spi_mosi_timing import (  # noqa: E402
+    CycleGridPin,
     captured_from_signal,
     grade_model_burst,
     model_burst,
@@ -116,6 +117,30 @@ def test_longer_period_minimum_scales():
     assert good.ok and good.min_setup == 5 and good.min_hold == 5, good
     assert [e.index for e in good.edges if e.setup == 5] == MOVING, good
     assert not grade_model_burst(PAYLOAD, MODES[0], 10, CLK, 5, -4).ok  # setup 4 < 5
+
+
+def test_cycle_grade_does_not_bound_routed_setup_time():
+    payload = [0xAA]
+    mode = MODES[0]
+    sclk, mosi, _, window = model_burst(payload, payload, mode, PERIOD, CLK)
+    delayed_sclk = Signal(mode.idle, "sclk")
+    delayed_mosi = Signal(0, "mosi")
+    # Both transitions still settle within their original observation cycles.
+    for time_ns, level in sclk.signal.transitions:
+        delayed_sclk.add(time_ns + 1, level)
+    for time_ns, level in mosi.signal.transitions:
+        delayed_mosi.add(time_ns + 2, level)
+
+    report = grade_mosi_timing(
+        CycleGridPin(delayed_sclk, sclk.transition_cycles),
+        CycleGridPin(delayed_mosi, mosi.transition_cycles),
+        mode, window, HALF,
+    )
+    first_sample_ns = delayed_sclk.transitions[0][0]
+    first_data_ns = delayed_mosi.transitions[0][0]
+    assert report.ok and report.mosi_bytes == payload, report
+    assert report.min_setup == report.min_hold == HALF, report
+    assert first_sample_ns - first_data_ns == 39 < HALF * CLK
 
 
 def _zero_setup_shape(mode, period_cycles):

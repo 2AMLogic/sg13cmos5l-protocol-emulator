@@ -408,8 +408,9 @@ PDK legs take `PDK_ROOT` at **`IHP-Open-PDK e73adb4045731ddec21634146d536380057f
 (matching `ttihp27a` and all live `8×4` `klt 0.10.0` records; 118 commits ahead
 of `klayout-tools`'s `f7bca32694fe` fetch-script pin, issue #290). To reproduce
 the archived SDF runs, set `KLT_BIN` to klt `0.10.0` (commit `9152898a`). The
-formal legs run via `python3 formal/verify_spine.py` using Lean 4 + the OSS CAD Suite
-release pinned in `.github/workflows/ci.yml`. The SDF and LibreLane legs start
+formal legs run via `python3 formal/verify_spine.py` using Lean 4 and the OSS CAD Suite.
+The [shared installer](../../scripts/install-oss-cad-suite.sh#L4-L5) pins the
+release date and archive SHA-256. The SDF and LibreLane legs start
 from a `gds` run's artifacts (`gh run download`), and the transistor-level pad
 and Pmod transient audit runs via `python3 scripts/run_spice_pad_audit.py`
 (`ngspice-47` PSP103, documented in [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md)).
