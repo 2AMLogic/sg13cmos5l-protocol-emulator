@@ -1,0 +1,7 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_live_hotswap_zero_jitter_and_rejection_controls" classname="test_firmware_host_supervisor" file="&lt;repo&gt;/verification/test_firmware_host_supervisor.py" lineno="280" time="25.30753517150879" sim_time_ns="4222120.0" ratio_time="166832.5252296107" />
+    <testcase name="test_256_word_boundary_running_load_refusal_and_mutant_control" classname="test_firmware_host_supervisor" file="&lt;repo&gt;/verification/test_firmware_host_supervisor.py" lineno="564" time="25.790700912475586" sim_time_ns="5875380.0" ratio_time="227810.01648380703" />
+  </testsuite>
+</testsuites>

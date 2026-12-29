@@ -1,0 +1,11 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_images" classname="test_firmware_uart_peer" file="&lt;repo&gt;/verification/test_firmware_uart_peer.py" lineno="289" time="0.0037975311279296875" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_peer_answers_scripted_frames" classname="test_firmware_uart_peer" file="&lt;repo&gt;/verification/test_firmware_uart_peer.py" lineno="304" time="0.7255902290344238" sim_time_ns="181684.0" ratio_time="250394.77204892246" />
+    <testcase name="test_sender_and_peer_hold_a_conversation" classname="test_firmware_uart_peer" file="&lt;repo&gt;/verification/test_firmware_uart_peer.py" lineno="348" time="1.6611404418945312" sim_time_ns="248304.99999999997" ratio_time="149478.63150981264" />
+    <testcase name="test_sender_pulses_fail_on_a_framing_error" classname="test_firmware_uart_peer" file="&lt;repo&gt;/verification/test_firmware_uart_peer.py" lineno="412" time="0.4280407428741455" sim_time_ns="102644.0" ratio_time="239799.6025116232" />
+    <testcase name="test_engine0_stops_the_peer_mid_frame" classname="test_firmware_uart_peer" file="&lt;repo&gt;/verification/test_firmware_uart_peer.py" lineno="436" time="1.6846976280212402" sim_time_ns="227105.0" ratio_time="134804.6060151138" />
+    <testcase name="test_model_rejects_broken_peers" classname="test_firmware_uart_peer" file="&lt;repo&gt;/verification/test_firmware_uart_peer.py" lineno="494" time="2.21819806098938" sim_time_ns="358783.9999999999" ratio_time="161745.70085052366" />
+  </testsuite>
+</testsuites>

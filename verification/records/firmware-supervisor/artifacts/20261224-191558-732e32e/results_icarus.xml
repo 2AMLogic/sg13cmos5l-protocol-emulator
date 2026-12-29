@@ -1,0 +1,10 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_static_budget_and_committed_layout" classname="test_firmware_supervisor" file="&lt;repo&gt;/verification/test_firmware_supervisor.py" lineno="337" time="0.008824348449707031" sim_time_ns="20.0" ratio_time="2266.456284448287" />
+    <testcase name="test_powerup_mailbox_load_starts_engine_and_drives_bus_pins_with_measured_cycles" classname="test_firmware_supervisor" file="&lt;repo&gt;/verification/test_firmware_supervisor.py" lineno="377" time="33.39578628540039" sim_time_ns="4576720.0" ratio_time="137044.83436584935" />
+    <testcase name="test_bad_crc_and_zero_crc_refused_and_recovered_by_good_load" classname="test_firmware_supervisor" file="&lt;repo&gt;/verification/test_firmware_supervisor.py" lineno="605" time="79.7411241531372" sim_time_ns="10200340.0" ratio_time="127918.18661110126" />
+    <testcase name="test_load_a_stop_and_reload_b_and_reject_corrupt_reload" classname="test_firmware_supervisor" file="&lt;repo&gt;/verification/test_firmware_supervisor.py" lineno="701" time="60.6017107963562" sim_time_ns="7604319.999999998" ratio_time="125480.28595353158" />
+    <testcase name="test_negative_controls_catch_supervisor_crc_and_mask_mutants" classname="test_firmware_supervisor" file="&lt;repo&gt;/verification/test_firmware_supervisor.py" lineno="826" time="88.94571042060852" sim_time_ns="11100720.0" ratio_time="124803.32044689576" />
+  </testsuite>
+</testsuites>

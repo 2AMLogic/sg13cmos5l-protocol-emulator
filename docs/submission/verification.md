@@ -152,9 +152,9 @@ failing `.asm` byte for byte.
 
 | Claim | Oracle | Record | Repro | Limits |
 |---|---|---|---|---|
-| Serial program-load path and loader pin sequence | CRC-16/XMODEM from `binascii`; loader generator tests | [firmware-loadseq 20261212-024841](../../verification/records/firmware-loadseq/records/20261212-024841-420f513.md): 6/6 and 3/3 | `... request-loadseq.json ...`, `... request-loadseq-top.json ...`; `python3 firmware/tools/test_loadseq.py` | The `PM_CRC` readout on `uo_out` (DR 0013 layer 1, #167 merged) is built and graded against `binascii.crc_hqx` by [load-integrity 20261212-034001](../../verification/records/load-integrity/records/20261212-034001-420f513.md): PASS 9/9, RTL (pin-only on gates in 3.5). |
+| Serial program-load path and loader pin sequence | CRC-16/XMODEM from `binascii`; loader generator tests | [firmware-loadseq 20261224-160830](../../verification/records/firmware-loadseq/records/20261224-160830-f32faa8.md): 6/6 and 3/3 | `... request-loadseq.json ...`, `... request-loadseq-top.json ...`; `python3 firmware/tools/test_loadseq.py` | The `PM_CRC` readout on `uo_out` (DR 0013 layer 1, #167 merged) is built and graded against `binascii.crc_hqx` by [load-integrity 20261212-034001](../../verification/records/load-integrity/records/20261212-034001-420f513.md): PASS 9/9, RTL (pin-only on gates in 3.5). |
 | Boot ROM: with `MODE` low the core runs the ROM and never decodes program memory unless a boot program verified the image; warm start refuses signature `0x0000` | Independent ISA prediction of the idle state; ROM mutants | [boot-rom 20261212-022152](../../verification/records/boot-rom/records/20261212-022152-420f513.md): PASS 7/7, 13 of 13 mutants caught | `... request-boot-rom.json ...`; `python3 verification/boot_rom_mutants.py --out <dir>` | RTL. Track 2 checks the routed boot paths (section 5). |
-| SPI-flash boot reads one clean mode-0 `0x03` transaction, runs only a signed image, blank/zero/corrupt flash never reaches `RUN` | `reference_models/spi_flash.py` | [boot-spi 20261212-022159](../../verification/records/boot-spi/records/20261212-022159-420f513.md): PASS 6/6, 12 of 12 mutants caught | `... request-boot-spi.json ...`; `python3 verification/boot_spi_mutants.py --out <dir>` | RTL. A model of one flash behaviour, not a part datasheet. |
+| SPI-flash boot reads one clean mode-0 `0x03` transaction, runs only a signed image, blank/zero/corrupt flash never reaches `RUN` | `reference_models/spi_flash.py` | [boot-spi 20261224-172701](../../verification/records/boot-spi/records/20261224-172701-c47f080.md): PASS 6/6, 12 of 12 mutants caught (the mutant run is the prior record's) | `... request-boot-spi.json ...`; `python3 verification/boot_spi_mutants.py --out <dir>` | RTL. A model of one flash behaviour, not a part datasheet. |
 | UART load at nominal rate and ±2 %, corrupted payloads, bad CRCs, a count whose complement does not match (#211) and a wrong magic never reach `RUN`; a loaded `uart_tx` program is graded by its own model | `uart_boot_host.py` | [boot-uart 20261212-022329](../../verification/records/boot-uart/records/20261212-022329-420f513.md): PASS 8/8, 8 of 8 ROM mutants caught (earlier frame: [20261010-132617](../../verification/records/boot-uart/records/20261010-132617-8372c57.md), 8/8, 7 of 7 <!-- superseded-ok: the pre-#211 frame, kept as history -->) | `... request-boot-uart.json ...`; `python3 verification/boot_uart_mutants.py --out <dir>` | Finding F8 and its residue: next row. |
 | DR 0013 finding F8, resolved by #211: the frame carries `~(N-1)` after the count and the loader checks it before committing a word; F8's single count-bit flip and every other single-bit flip of the count and complement bytes are answered `15 00 00` and never reach `RUN`; the valid frame still loads and runs | The bench asserts rejection (before #211 it pinned the acceptance, [20261010-164351](../../verification/records/boot-uart/records/20261010-164351-57c5c8c.md) <!-- superseded-ok: the pre-#211 acceptance bench, cited as history -->) | [boot-uart count alias 20261212-022330](../../verification/records/boot-uart/records/20261212-022330-420f513.md): PASS 1/1; the `complement-check-removed` ROM mutant makes it fail | `klt functional-verification verification/request-boot-uart-count-alias.json --format json` | RTL only, not on gates. Residue: a corruption that changes count and complement consistently (two or more bit errors placed to match) and also aliases the CRC is not rejected. No spec was relaxed. |
 | Reset and power-up (row 14 a, b, c) on the LibreLane 8x4 4-engine netlist: the 1,177 inventory entries comprise 1,172 flops, 4 SRAMs and 1 passive owl emblem. Of the 1,176 state-bearing instances, 539 reset from `rst_n` alone and 637 have separate justifications. X and seeded random power-up states agree, and reselect with a reload reproduces the first run. | Reset-coverage listing; the same bench across seeds | [reset-power-up 20261213-211137](../../verification/records/reset-power-up/records/20261213-211137-046eb56.md): 5/5, every negative control failing as required | `PDK_ROOT=<pdk> ./flow/run-reset-power-up-gate-level.sh` | Zero-delay. The host's reload obligation after deselect is in `verification/README.md`. |
@@ -239,9 +239,11 @@ header of `flow/run-post-layout-sdf.sh`. This run uses the submission PDK (`e73a
   `scripts/run_silicon_assurance.py`, summary
   [`docs/data/silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)).
 
-  - **Track 1** covers the 32 loadable images in `firmware/build/*.hex`
-    across 15 protocols (`96/96` corner runs) and all 3 multi-engine workloads
-    (`9/9`). At the 16 ns strobe in each cycle, every sampled driven output
+  - **Track 1** covers all 54 loadable images in `firmware/build/*.hex`:
+    52 single-engine images across 16 protocols (`156/156` corner runs) and the
+    10BASE-T pair inside one of 4 multi-engine workloads (`12/12`). The aggregate
+    combines per-image runs from multiple branches. At the SDC output strobe
+    (16 ns at 50 MHz, 12.666 ns at 60 MHz), every sampled driven output
     was known and matched the 4-state RTL reference. Each workload passed its
     reference-model checks. The single-engine images also matched the ISS.
   - **Track 2** runs only at the three SDF corners. Nine cases across four
@@ -341,16 +343,20 @@ header of `flow/run-post-layout-sdf.sh`. This run uses the submission PDK (`e73a
   clock and pad measurements. In the primary column, WS2812 ([`row13-ws2812.md`](row13-ws2812.md)) passes an independent WS2812B
   model at RTL ([firmware-ws2812 20261212-033928](../../verification/records/firmware-ws2812/records/20261212-033928-420f513.md): 6/6)
   and on the LibreLane 8x4 netlist, zero-delay
-  ([firmware-ws2812-gate-level 20261212-021710](../../verification/records/firmware-ws2812-gate-level/records/20261212-021710-420f513.md): 6/6, wait-counter stuck-at fails 5 of 6).
-  In the stretch column, a PS/2 device on two open-drain lines (#235, closed)
+  ([firmware-ws2812-gate-level 20261222-101101](../../verification/records/firmware-ws2812-gate-level/records/20261222-101101-e1840b6.md): 6/6, wait-counter stuck-at fails 5 of 6).
+  Its only SDF-annotated run is the silicon-assurance run (section 5).
+  `ws2812.asm` itself has not run on a board; a separate WS2812 sender has, in
+  the [two-board demo](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md). There is no video. Stretch column, a PS/2
+  device on two open-drain lines (#235, closed; [`row13-ps2.md`](row13-ps2.md)),
   passes an independent host model at RTL
-  ([firmware-ps2 20261212-033723](../../verification/records/firmware-ps2/records/20261212-033723-420f513.md): 18/18)
+  ([firmware-ps2 20261224-095006](../../verification/records/firmware-ps2/records/20261224-095006-7a106c4.md): 18/18)
   and on the LibreLane 8x4 netlist, zero-delay
-  ([firmware-ps2-gate-level 20261212-021720](../../verification/records/firmware-ps2-gate-level/records/20261212-021720-420f513.md));
-  the pad model uses ideal pull-ups. Track 1 also decoded both committed
-  images at all three SDF corners at the routed core boundary. [PS/2 evidence](row13-ps2.md)
-- For row 2, Track 1 decoded the low-speed USB transmit firmware at all three
-  SDF corners. USB receive and 10BASE-T remain deferred under DR 0015.
+  ([firmware-ps2-gate-level 20261224-101659](../../verification/records/firmware-ps2-gate-level/records/20261224-101659-7a106c4.md));
+  the pad model has zero delay; its only SDF-annotated run is the
+  silicon-assurance run (section 5), and it has not run on a board.
+- For target-spec row 2, Track 1 (section 5) tests low-speed USB transmit.
+  The receiver model decoded the `usb_ls_tx` firmware's SETUP and DATA0
+  packets at all three SDF corners. USB receive remains deferred under DR 0015. DR 0029 records the separate 10BASE-T transmitter.
 - DR 0009 bound rows 1–12. [DR 0028](../../spec/decision-records/0028-second-two-key-ratification-act.md)
   bound rows 13–14, bringing all 14 rows into the ratified target spec.
   The [gap tracker](../../spec/gap-to-submission.md) records each target’s
@@ -415,10 +421,10 @@ added four complementary verification layers:
    non-interference + `47/47` post-PnR gate-level equivalence assertions +
    `21/21` synthetic mutant kills.
 2. **6-Track Silicon Assurance ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md), `python3 scripts/run_silicon_assurance.py`)**:
-   4-state (`0/1/X/Z`) 3-corner post-route SDF GLS across all 15 protocol
-   families, all 3 multi-engine concurrent workloads, all 4 boot modes, and 10
-   asynchronous `rst_n` release offsets (`140/140` Track 1 runs PASS: `105`
-   SDF corner runs and `35` 4-state RTL reference runs; Track 2 `27/27`
+   4-state (`0/1/X/Z`) 3-corner post-route SDF GLS across all 16 protocol
+   families, all 4 multi-engine concurrent workloads, all 4 boot modes, and 10
+   asynchronous `rst_n` release offsets (`224/224` Track 1 runs PASS: `168`
+   SDF corner runs and `56` 4-state RTL reference runs; Track 2 `27/27`
    boot-case and `30/30` offset corner runs PASS), plus `ngspice-47`
    PSP103 transistor-level `sg13cmos5l_io` pad + Pmod pull-up transient audits
    (`docs/data/spice_pad_audit.json`).
@@ -428,7 +434,24 @@ added four complementary verification layers:
    and multi-engine workloads across resets.
 4. **Lattice ECP5 Hardware Twin ([`fpga/icepi_zero/README.md`](../../fpga/icepi_zero/README.md), `.github/workflows/fpga.yaml`)**:
    50 MHz `Yosys + nextpnr-ecp5 + ecppack` bitstream (`LFE5U-25F-6BG256C`) of
-   the unmodified top RTL + USB-UART runner (`scripts/run_icepi_zero.py`).
+   the unmodified top RTL + USB-UART runner (`fpga/icepi_zero/run_icepi_zero.py`).
+   Run on physical boards on 2026-12-27 (FPGA, not silicon):
+
+   | Test | Result | Record |
+   |---|---|---|
+   | Board B follows Board A's random protocol switches, unattended | 1,024 of 1,024 switches named, 0 wrong; CAN dropped twice while playing | [fpga-follow-demo 20261227-211016](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md) |
+   | Same, about one switch per second | 3,000 of 3,000 named, 0 wrong, 0 dropped | same record |
+   | UART and CAN only, about two hours per pair | 480 of 480 named; pair 1 dropped CAN 16 times, pair 2 never | same record |
+   | CAN 2.0A frames between two boards | 1,042 of 1,043 acknowledged | [fpga-can-handshake 20261228-051900](../../verification/records/fpga-can-handshake/records/20261228-051900-a891540.md) |
+   | One board tracks held-out signals, 1,040 segments | 0 wrong names on known protocols; 21 of 140 changes to UART missed | [fpga-protocol-tracking 20261227-053900](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md) |
+
+   In the two-board demo the link between the boards stretches pulses shorter
+   than its 480 ns frame, so the WS2812 "0" pulse (400 ns) arrives as about
+   480 ns: Board B did not see true WS2812 timing.
+
+   Not covered: third-party devices, CAN transceivers, clock mismatch (the
+   boards differ by under 0.5 ppm), and the ASIC's asynchronous inputs, because
+   the wrapper adds an input synchroniser (DR 0021).
 
 ## Remaining post-submission / post-tape-out items
 
@@ -451,9 +474,10 @@ added four complementary verification layers:
   all nine pairs within the 300 ns rise-time limit passed the checked
   high and low times across the three corners. [Pad audit](../data/spice_pad_audit.json#L1320)
 
-  Issue #821 tracks the fixed-count images `i2c_std`, `i2c_std_sr` and
-  `i2c_fast_sr`. The four-engine sweep still needs to measure SCL high,
-  STOP setup and repeated-START setup with equal SCL/SDA rise delays of
-  0 ns, 120 ns and the mode limit (300 ns Fast, 1,000 ns Standard) at zero
-  fall delay. The separate SCL-low control for `i2c_fast` at 120 ns rise
-  and 120 ns fall and the silicon clock and pad measurements also remain open. [Firmware timing follow-up (#821)](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)
+- **I²C timing margin on slow buses (#821):** `i2c_std.asm`, `i2c_std_sr.asm`
+  and `i2c_fast_sr.asm` miss UM10204 minimum times once the pull-up rise time
+  reaches 120 ns, and by up to 1,000 ns at the 1,000 ns Standard-mode limit
+  (`t_SU;STA`, `t_SU;STO`, `t_HIGH`). Every transfer still decoded correctly in
+  that RTL sweep. The SCL-polling images (`i2c_{std,fast}_sr_poll.asm`) and
+  `i2c_fast.asm` meet the minimums at every rise time tested; use those on slow
+  buses.

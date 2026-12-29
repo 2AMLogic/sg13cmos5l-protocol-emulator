@@ -13,6 +13,12 @@ simulation of the program against an independent CAN model).
     python3 firmware/tools/gen_can_2a.py            # (re)write the file
     python3 firmware/tools/gen_can_2a.py --check    # exit 1 on drift
 
+`generate(crc_poly=...)` is the only other entry point: the two-chip bench
+(issue #871, `verification/test_firmware_can_pair.py`) calls it with a wrong
+polynomial to build its bad-CRC negative control in memory. Such an image
+differs from the real one only in the words that load the polynomial (and
+the header line that names it); none is committed under `firmware/`.
+
 One program, one bus sequence, four behaviours:
 
 1. **Transmit** a standard data frame (SOF, 11-bit ID, RTR=0, IDE=0, r0=0,
@@ -101,6 +107,7 @@ TX_DLC = 3
 TX_DATA = [0x11, 0x1F, 0x22]
 
 CRC_CFG_WORD = 0x0E          # width-1 = 14, not reflected, no inversion
+CRC_POLY = 0x4599            # the classic CAN CRC-15 polynomial
 CRC_POLY_B0, CRC_POLY_B1 = 0x99, 0x45   # 0x4599, byte 0 = bits [7:0]
 LINE_CFG_WORD = 0xD8         # level 1 (recessive), N=5, equal-bits rule, NRZ off
 
@@ -208,7 +215,14 @@ class E:
 # ======================================================================
 # generation
 # ======================================================================
-def generate() -> str:
+def generate(crc_poly: int = CRC_POLY) -> str:
+    """The program text. ``crc_poly`` is the value loaded into the P1 CRC
+    engine (the committed image is the default, 0x4599); any other value
+    is the two-chip bench's bad-CRC negative control (issue #871), never a
+    committed program, so the control is generated rather than hand-edited
+    and differs from the real image only in the words that load the
+    polynomial."""
+    assert 0 <= crc_poly <= 0x7FFF
     e = E()
     bits = tx_stream_bits()
     stuffed = stuff_bits(bits)
@@ -248,9 +262,9 @@ def generate() -> str:
     e.op("OUT   UO_OUT, R3")          # release TXD (uo_out resets dominant)
     e.op(f"LDI   R1, 0x{CRC_CFG_WORD:02X}")
     e.op("WCTL  CRC_CFG, R1")
-    e.op(f"LDI   R1, 0x{CRC_POLY_B0:02X}")
+    e.op(f"LDI   R1, 0x{crc_poly & 0xFF:02X}")
     e.op("WCTL  CRC_POLY, R1")
-    e.op(f"LDI   R1, 0x{CRC_POLY_B1:02X}")
+    e.op(f"LDI   R1, 0x{crc_poly >> 8:02X}")
     e.op("WCTL  CRC_POLY, R1")
     e.op(f"LDI   R1, 0x{CRC_CFG_WORD:02X}")
     e.op("WCTL  CRC_CFG, R1")         # rewind the pointer for the seed
@@ -572,10 +586,10 @@ def generate() -> str:
                   if ln.startswith("\t") and not ln.startswith("\t."))
     tbl_addr = n_words - len(tx_table_bytes())
     text = text.replace("@TX_TABLE@", f"0x{tbl_addr:02X}")
-    return finalize(text, bits, stuffed)
+    return finalize(text, bits, stuffed, crc_poly)
 
 
-def finalize(text: str, bits, stuffed) -> str:
+def finalize(text: str, bits, stuffed, crc_poly: int = CRC_POLY) -> str:
     n_stuff = len(stuffed) - len(bits)
     H = []
     A = H.append
@@ -588,7 +602,7 @@ def finalize(text: str, bits, stuffed) -> str:
     A(";")
     A(f"; Frame transmitted: ID 0x{TX_ID:03X}, RTR=0 (data frame), DLC {TX_DLC},")
     A(f"; data {' '.join(f'0x{b:02X}' for b in TX_DATA)}; {len(bits)} unstuffed bits")
-    A(f"; SOF..data, {n_stuff} stuff bits on the wire, CRC-15 poly 0x4599 seed 0")
+    A(f"; SOF..data, {n_stuff} stuff bits on the wire, CRC-15 poly 0x{crc_poly:04X} seed 0")
     A("; (DR 0015 P1, one CRC_BIT per destuffed bit; stuffing by the P2 LINE")
     A("; unit, equal-bits rule N=5, NRZ off). Status words on uo_out keep bit 0")
     A("; recessive: 0x41/0x61 after the transmit (ACK seen / not), 0xC1/0xC3/0xC5")

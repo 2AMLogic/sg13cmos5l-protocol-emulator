@@ -1,29 +1,33 @@
 #!/usr/bin/env python3
-"""Offline: keep the second ratification batch honest (issue #299).
+"""Offline: verify every decision record cited in RTL exists and is Ratified.
 
-`spec/ratification-batch-2.md` lists every still-`Proposed` decision record
-and the unratified rows, each with a ratify / amend first / defer
-recommendation. It is a worksheet for the human two-key act, not a ratifier:
-this script never reads or writes a `Status:` line other than to classify it.
+Originally added in issue #299 alongside the second ratification batch
+worksheet (`spec/ratification-batch-2.md`, executed 2026-12-12 in DR 0028), and
+narrowed in issue #954 (operator ruling 2026-12-24, option `reduce`) after that
+batch act closed so new `Proposed` decision records do not require editing an
+executed worksheet.
 
 What it checks
-    1. Every DR cited by number in the RTL (`rtl/*.v`, `src/*.v`, symlinks
-       resolved once) is `Ratified` or has a `DR NNNN` line in the batch file.
-       A citation is `DR 0012`, `DR-0012`, `DRs 0001, 0005 and 0012`,
-       `decision record 0012` or a `decision-records/0012-...` path.
-    2. Every `Proposed` DR under `spec/decision-records/` has a line in the
-       batch file (records whose Status is `Recorded` need no key).
-    3. Every batch line's item names an existing DR (or `row N`), appears
-       once, and its recommendation is `ratify`, `amend first` or `defer`.
+    Every decision record cited by number in the RTL (`rtl/*.v`, `src/*.v`,
+    symlinks resolved once) exists under `spec/decision-records/` and has a
+    start-of-line `Status:` classified as `Ratified` (via
+    `check_ratification_gate`). A citation is `DR 0012`, `DR-0012`,
+    `DRs 0001, 0005 and 0012`, `decision record 0012` or a
+    `decision-records/0012-...` path.
 
-Whether the prose in the cells is true is the reviewer's job.
+Uncited `Proposed` records do not fail this lint; `main()` prints the live list
+of still-`Proposed` records on stdout so they remain visible in `npm run lint`
+output (and `spec/decision-records/README.md` indexes the current set). This
+script never mutates any `Status:` line; ratification remains a two-key human
+act (`docs/ratification-gate.md`).
 
-Usage: python3 scripts/check_ratification_batch.py [BATCH_PATH]
-Exit codes: 0 ok, 1 problems found. Standard library only.
+Usage: python3 scripts/check_ratification_batch.py
+Exit codes: 0 ok, 1 problems found, 2 usage error. Standard library only.
 """
 
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -32,10 +36,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_ratification_gate  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_BATCH = REPO_ROOT / "spec" / "ratification-batch-2.md"
 DR_DIR = REPO_ROOT / "spec" / "decision-records"
 RTL_GLOBS = ("rtl/*.v", "src/*.v")
-RECOMMENDATIONS = {"ratify", "amend first", "defer"}
 
 CITE_LIST_RE = re.compile(r"\bDRs?[\s-]*(\d{4}(?:\s*(?:,|/|and|&)\s*\d{4})*)")
 CITE_PROSE_RE = re.compile(r"\bdecision[\s-]records?\s+(\d{4})", re.IGNORECASE)
@@ -69,62 +71,21 @@ def dr_state(text: str) -> str:
     return "other"
 
 
-def split_row(line: str) -> list[str]:
-    return [c.strip() for c in line.strip().strip("|").split("|")]
-
-
-def batch_items(text: str) -> tuple[list[tuple[str, str]], list[str]]:
-    """(item, recommendation) for each table row whose item is `DR N` or `row N`."""
-    errs: list[str] = []
-    items: list[tuple[str, str]] = []
-    rec_col = None
-    for line in text.splitlines():
-        if not line.lstrip().startswith("|"):
-            rec_col = None
-            continue
-        cells = split_row(line)
-        if cells and cells[0].lower() == "item":
-            lowered = [c.lower() for c in cells]
-            rec_col = lowered.index("recommendation") if "recommendation" in lowered else None
-            if rec_col is None:
-                errs.append("table with an `Item` column has no `Recommendation` column")
-            continue
-        if re.fullmatch(r"-+", cells[0].replace(":", "")) or rec_col is None:
-            continue
-        if re.fullmatch(r"(DR \d{4}|row \d+)", cells[0]):
-            rec = cells[rec_col].lower() if len(cells) > rec_col else ""
-            items.append((cells[0], rec))
-    return items, errs
-
-
-def check(batch_text: str, dr_states: dict[str, str], cited: dict[str, set[str]]) -> list[str]:
+def check(dr_states: dict[str, str], cited: dict[str, set[str]]) -> list[str]:
     """`cited` maps DR number -> files citing it; `dr_states` maps number -> state."""
-    items, errs = batch_items(batch_text)
-    seen: dict[str, int] = {}
-    listed: set[str] = set()
-    for item, rec in items:
-        seen[item] = seen.get(item, 0) + 1
-        if rec not in RECOMMENDATIONS:
-            errs.append(f"{item}: recommendation {rec!r} is not one of {sorted(RECOMMENDATIONS)}")
-        if item.startswith("DR "):
-            num = item[3:]
-            listed.add(num)
-            if num not in dr_states:
-                errs.append(f"{item}: no such decision record")
-    for item, n in seen.items():
-        if n > 1:
-            errs.append(f"{item}: listed {n} times, expected once")
+    errs: list[str] = []
     for num in sorted(cited):
-        if num not in dr_states:
-            errs.append(f"DR {num} is cited in {sorted(cited[num])} but no such record exists")
-        elif dr_states[num] != "ratified" and num not in listed:
-            errs.append(
-                f"DR {num} is cited in {sorted(cited[num])} but is not Ratified "
-                f"and is not listed in the batch file"
+        files = sorted(cited[num])
+        state = dr_states.get(num)
+        if state is None:
+            errs.append(f"DR {num} is cited in {files} but no such record exists")
+        elif state != "ratified":
+            detail = (
+                "is Proposed, not Ratified"
+                if state == "proposed"
+                else "is not Ratified"
             )
-    for num, state in sorted(dr_states.items()):
-        if state == "proposed" and num not in listed and num not in cited:
-            errs.append(f"DR {num} is Proposed but is not listed in the batch file")
+            errs.append(f"DR {num} is cited in {files} but {detail}")
     return errs
 
 
@@ -149,16 +110,26 @@ def load_citations(root: Path) -> dict[str, set[str]]:
     return cited
 
 
-def main(argv: list[str]) -> int:
-    path = Path(argv[1]) if len(argv) > 1 else DEFAULT_BATCH
-    errs = check(path.read_text(encoding="utf-8"), load_states(DR_DIR), load_citations(REPO_ROOT))
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.parse_args(argv)
+    states = load_states(DR_DIR)
+    cited = load_citations(REPO_ROOT)
+    errs = check(states, cited)
     for e in errs:
-        print(f"ERROR {path.name}: {e}")
+        print(f"ERROR: {e}")
     if errs:
         return 1
-    print(f"ok: {path.name} lists every Proposed DR and every non-Ratified DR the RTL cites")
+    proposed = [
+        f"DR {num}" for num, state in sorted(states.items()) if state == "proposed"
+    ]
+    proposed_note = ", ".join(proposed) if proposed else "none"
+    print(
+        f"ok: all {len(cited)} RTL-cited DRs are Ratified; "
+        f"still Proposed (uncited): {proposed_note}"
+    )
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main())

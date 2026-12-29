@@ -144,6 +144,24 @@ class TestDecode(unittest.TestCase):
         res = decode(wire + tail, stretch=1.2)
         self.assertIn("bit-timing", {v.kind for v in res.violations})
 
+    def test_slightly_fast_and_jittered_waveforms_resync_cleanly(self):
+        from reference_models.waveform import apply_jitter
+        wire, tail = encode_frame(0x5A5, bytes([0x11, 0x1F, 0x22]))
+        # 0.5% fast transmitter (0.995x period) + symmetric +-40 ns jitter
+        sig, end = waveform(wire + tail, stretch=0.995)
+        apply_jitter(sig, random.Random(879), 40.0, t0=1.0)
+        res = CanReceiver(PER_NS).decode(sig, 0.0, end)
+        self.assertEqual(res.violations, [], res.violations)
+        self.assertEqual(len(res.frames), 1)
+        f = res.frames[0]
+        self.assertEqual((f.can_id, f.dlc, f.data, f.crc_ok),
+                         (0x5A5, 3, [0x11, 0x1F, 0x22], True))
+
+    def test_compressed_waveform_fails_the_bit_timing_bound(self):
+        wire, tail = encode_frame(0x5A5, bytes([0x11, 0x1F, 0x22]))
+        res = decode(wire + tail, stretch=0.8)
+        self.assertIn("bit-timing", {v.kind for v in res.violations})
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

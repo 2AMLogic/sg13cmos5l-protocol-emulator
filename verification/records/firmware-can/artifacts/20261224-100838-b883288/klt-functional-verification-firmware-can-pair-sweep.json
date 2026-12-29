@@ -1,0 +1,142 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "can_pair_top",
+  "testbench": "test_firmware_can_pair",
+  "status": "pass",
+  "test_count": 7,
+  "passed_count": 1,
+  "failed_count": 0,
+  "skipped_count": 6,
+  "tests": [
+    {
+      "name": "test_images",
+      "status": "skipped",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_chip_a_alone_reports_no_ack",
+      "status": "skipped",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_two_copies_complete_the_handshake",
+      "status": "skipped",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_bad_crc_listener_never_acks",
+      "status": "skipped",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_b_disconnected_mid_frame",
+      "status": "skipped",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_clock_mismatch_bounds",
+      "status": "skipped",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_clock_mismatch_sweep",
+      "status": "passed",
+      "sim_time_ns": 173122526.908,
+      "real_time_s": 1177.5680711269379
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.0.1",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:a0e2b8f89ec375be1f19effed29642e92925006115a91dcb50857d9700165cab"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:a1fe39b42865a993dc21c57037e6a6592de3f031e5e2ebade3007f8c7e84e929"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {
+      "CAN_PAIR_SWEEP": "1"
+    },
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "verification/duts/can_pair_top.v",
+        "scope": "repo",
+        "sha256": "4031d18d7e46d4463b38d90a344264b2496785132f737630905d19e809dec805"
+      },
+      {
+        "path": "src/tt_um_2amlogic_protocol_emulator.v",
+        "scope": "repo",
+        "sha256": "29eec37b183406c05e7c479488d171e7264e39d7598329f18d25785260a694c2"
+      },
+      {
+        "path": "rtl/protocol_core.v",
+        "scope": "repo",
+        "sha256": "d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a"
+      },
+      {
+        "path": "rtl/protocol_boot_rom.v",
+        "scope": "repo",
+        "sha256": "329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe"
+      },
+      {
+        "path": "rtl/protocol_program_memory.v",
+        "scope": "repo",
+        "sha256": "d3cc4acf674ad1bb8b4d8da3e38cffa6fdfaa5db7e0d891f96d613c6d4e50022"
+      },
+      {
+        "path": "rtl/protocol_engine_shim.v",
+        "scope": "repo",
+        "sha256": "284547cde1b682f81fc99db5c3ab24beacc03530bbb599ae9eab43d410a4cebf"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+        "scope": "repo",
+        "sha256": "9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        "scope": "repo",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.11.dev1089+g2f405e20e83a",
+    "klt_git_commit": "2f405e20e83ad427075651a0e68dfeb73d928c55",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@2f405e20e83ad427075651a0e68dfeb73d928c55",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:da3a80ff6039649c31fe0d5137dbafc22322a9b718e7706989fcac02d1000ebb"
+    },
+    "request_sha256": "8a6ce6d44e2ab4d576679df363c4a2cb8c8a47695c75d26acfa86f1b0a710ab5"
+  }
+}

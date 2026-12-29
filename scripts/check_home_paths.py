@@ -30,10 +30,9 @@ What it does
     the name does not reach a CI log either.
 
 Fixing a failure
-    Regenerate the artifact with repo-relative paths (see
-    `scripts/normalize-envelope-input-path.py` for the one field with a
-    normalizer). Adding the file to the baseline is a disclosure decision,
-    not a lint fix, and should be reviewed as one.
+    Regenerate the artifact with repo-relative paths. Adding the file to the
+    baseline is a disclosure decision, not a lint fix, and should be reviewed
+    as one.
 
 Usage
     python3 scripts/check_home_paths.py              # the working tree
@@ -58,7 +57,7 @@ BASELINE_REL = "verification/home-path-baseline.txt"
 ALLOWED_NAMES = frozenset({"ubuntu", "runner", "vscode"})
 
 # Vendored tooling, overwritten on resync from its own repository.
-EXCLUDED_DIRS = (".loom", ".claude", ".agents")
+EXCLUDED_DIRS = (".loom", ".claude", ".agents", ".anvil")
 
 _NAME = r"[A-Za-z0-9._-]+"
 # POSIX ERE for `git grep`; the leading group stands in for a lookbehind.

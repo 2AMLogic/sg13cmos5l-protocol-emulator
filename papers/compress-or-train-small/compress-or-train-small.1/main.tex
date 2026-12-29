@@ -1,0 +1,272 @@
+%% First draft, written before any data. \open{} marks what is missing.
+%% ../CLAIMS.md decides what this text may assert.
+\documentclass{anvil-paper}
+\newcommand{\open}[1]{{\color{red}[#1]}}
+\title{Compress or Train Small?\\Fitting a Classifier into 256 Instructions}
+\author{Robb Walters \\ 2AM Logic}
+\date{Draft 1, December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+When a model must fit a hard size limit, one can train a large model and
+compress it, or train a small model directly. Published advice conflicts, and
+comes from models with many thousands to billions of parameters. We ask the
+question at the far end of the scale: a classifier that must fit, code and
+tables together, in 256 sixteen-bit instructions on a processor with no
+multiplier. The classifier names the serial protocol on a wire and must decide
+quickly as well as correctly. We compare direct training, distillation,
+stepwise compression, and hand-written rules at five budgets from 64 to 1{,}024
+instructions, giving every method the same tuning effort. \open{Main result,
+with uncertainty.} For the models that run on the chip, we check that the
+firmware equals the trained model on every possible quantised input and state,
+so the reported accuracy is that of the deployed program and not of an
+approximation to it.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+Small models can be made in two ways. One is to train a small model. The other
+is to train a large one and remove what is not needed. Which is better matters
+most when the size limit is hard: a program that needs one instruction too many
+does not run slowly, it does not run.
+
+The evidence points both ways. \citet{li2020trainlarge} find that large
+Transformers tolerate pruning and quantisation better than small ones, and
+recommend training large and then compressing. \citet{liu2018rethinking} find
+that, for the structured pruning methods they examined, the pruned network does
+no better than the same architecture trained from random weights. A third line
+of work changes the form of the model as well as its size:
+\citet{frosst2017distilling} train a decision tree of chosen depth on a neural
+network's softened outputs and report that it generalises better than a tree
+trained on the data, though less well than the network itself, and a recent
+report \citep{doubleai2026compression} replaces parts of a trained network, one
+at a time, with exact or cheaper equivalents.
+
+We study the question where the limit is a few hundred instructions. The
+comparison has been made before at the scale of kilobytes of parameters, and
+there training the small model directly won \citep{kumar2017bonsai,
+gupta2017protonn}; Section~\ref{sec:related} says what is still open. There
+are two reasons to expect a different answer there. A model this small has few
+parameters, so the difficulty that makes large models easier to train may not
+arise. The advantage of size also depends on the data: \citet{li2020trainlarge}
+find that with one percent of the pretraining data the largest models lose it.
+And when a single rule costs a noticeable share of the budget, choosing what to
+keep may matter more than how the weights were found. \citet{liu2018rethinking}
+give an instance of this: on VGG, though not on ResNet or DenseNet, the
+architecture that pruning discovers reaches an accuracy with five times fewer
+parameters than pruning every layer alike.
+
+\paragraph{Contributions.} \open{Revise after the results.}
+\begin{enumerate}
+\item A comparison of direct training, distillation, stepwise compression and
+  hand-written rules at equal size and equal tuning effort, from 64 to 1{,}024
+  instructions.
+\item A control that separates the value of compression from the value of the
+  rules that compression introduces.
+\item Deployed classifiers checked against their models on every quantised
+  input and state, with exact cycle counts.
+\end{enumerate}
+
+\section{Setting}
+\paragraph{Processor.} One engine of an open protocol-emulator chip: 256 words
+of 16-bit program memory, which also holds any tables; four 8-bit registers; no
+multiplier; and an instruction set in which no instruction's duration depends
+on data. A table entry of 8 bits costs half a word. The chip has not been
+fabricated. We run on its register-transfer-level design in simulation and
+\open{on an FPGA}.
+
+\paragraph{Task.} The input is the sequence of edges on up to four wires. After
+each edge the classifier may name a protocol, answer ``unknown'', or wait. Waiting
+costs time, and a wrong name is worse than a late one, because the chip then
+loads the wrong program.
+
+\paragraph{Data.} Generated traffic with varied rates, payloads, clock offsets,
+jitter and glitches, and real logic-analyser captures from the public
+\texttt{sigrok-dumps} collection. Captures are split by source device, never by
+file, since captures from one device resemble each other. \open{Counts after
+filtering.}
+
+\paragraph{Second task.} \open{A public time-series task unrelated to protocols,
+chosen before the full study runs.}
+
+\section{Methods compared}
+Every method is given the same training data and must meet the same budget in
+instruction words, counted after assembly.
+\begin{description}
+\item[Direct.] A small model trained on the data: a table of integer scores added
+  at each edge, or a decision tree.
+\item[Direct with rules.] The same, plus the hand-written rules used below. This
+  is the control for contribution~2.
+\item[Distilled.] The same small model trained on the large model's outputs.
+\item[Compressed.] The large model reduced in steps: remove inputs and units that
+  do not matter, replace parts with exact rules where one exists, quantise, and
+  repair by further training.
+\item[Rules.] A decision flow written by hand.
+\end{description}
+The large model is also reported by itself, as a ceiling. It does not fit the
+chip.
+
+\paragraph{Equal effort.} Each method receives the same number of tuning trials
+and the same compute. The cost of training the large model is counted for the
+methods that use it. A weak baseline would make the comparison worthless.
+
+\section{Analysis plan}
+\emph{To be frozen by commit before the full study. Results from the pilot are
+reported separately and never pooled.}
+\begin{itemize}
+\item \textbf{Main measure.} \open{One number that combines time to decision with
+  the cost of a wrong or missing name; weights fixed after the pilot.}
+\item \textbf{Main comparison.} Compressed against direct with rules, at 256 words,
+  paired by random seed.
+\item \textbf{Secondary.} The same comparison at 64, 128, 512 and 1{,}024 words;
+  distilled against direct; both tasks. Budgets above 256 do not fit one engine
+  and are modelled only.
+\item \textbf{Seeds.} At least 20 per method and budget. \open{Final number from the
+  pilot's variance.}
+\item \textbf{Reporting.} Confidence intervals for every difference. ``No
+  difference'' is reported as such, with the smallest effect the study could have
+  detected.
+\end{itemize}
+
+\section{Results}
+\subsection{Pilot}
+\open{Issue \#910.}
+\subsection{Main comparison at 256 instructions}
+\open{Figure: errors against time to decision, one curve per method, with spread
+over seeds.}
+\subsection{Effect of the budget}
+\open{Figure: the main measure against budget, one curve per method.}
+\subsection{Where the gain comes from}
+\open{Table: the ablation that separates rules from compression.}
+\subsection{Second task}
+\open{Table.}
+
+\section{Is the deployed program the model we measured?}
+Reported accuracy usually belongs to a quantised program that was measured on
+test data, not checked against its model. The work closest to ours is no
+exception \citep{kumar2017bonsai,gupta2017protonn,kizilates2026fastgrnn}. Here
+the program can be checked. Once pulse widths
+are sorted into a few ranges, the classifier's inputs and its state are finite
+and small in number, so each update step can be compared with the model for
+every combination. \open{Number of combinations, time taken, result.}
+\open{Whether the equality was also proved in Lean.}
+
+\section{Related work}
+\label{sec:related}
+The works in this section were read in full. Where we say that nothing was
+found, the statement covers a search of arXiv, OpenAlex, Crossref and GitHub
+made on 24 December 2026. DBLP, Semantic Scholar, IEEE Xplore, Google Scholar,
+the ACM Digital Library and Web of Science could not be searched.
+
+\paragraph{Train large and compress, or train small.}
+Two published results disagree, at sizes far above ours.
+\citet{li2020trainlarge} train Transformers of three to twenty-four layers and
+compress each one after training, by quantising its weights to four to eight
+bits and by removing the smallest weights in steps, with further training after
+each step. A large model loses less accuracy than a small one at the same
+memory, so a model trained large and compressed hard is more accurate than one
+trained small and compressed lightly. The smallest model in their compression
+plots, counted by weights, has twelve layers and a hidden width of 256, about
+twenty million weights by our count. Their result weakens when data is scarce:
+with one percent of the pretraining data, the largest models lose their
+advantage.
+
+\citet{liu2018rethinking} find the opposite for convolutional networks. When
+whole channels are pruned, fine-tuning the pruned network does no better than
+training the same architecture from random weights, given as many epochs, or
+as much computation, as the large model's training. They also show where the
+large model still earns its keep. The architecture that pruning finds can be
+better than one pruned evenly: on VGG it reaches an accuracy with five times
+fewer parameters. On ResNet and DenseNet it is not. And when single weights
+are pruned to 95 percent sparsity, or on ImageNet, fine-tuning the pruned
+network can win.
+
+\paragraph{The comparison at kilobyte sizes.}
+The comparison has been made at a size near ours, in bytes of parameters, and
+the small model trained directly won. Bonsai \citep{kumar2017bonsai} trains one
+shallow tree under a limit on the number of non-zero weights. It compares that
+tree with methods which train a large ensemble or network first and prune it
+afterwards, and is more accurate than all of them at every model size the
+authors tried. Its largest gains are below two kilobytes on its binary
+datasets, and it runs on an 8-bit microcontroller with models of 300 to 500
+bytes. One result inside its own training points the other way: initialising
+the tree with 300 steps of unconstrained training and then thresholding gains
+up to 1.5 percent in accuracy. ProtoNN
+\citep{gupta2017protonn} trains a nearest-neighbour model under the same kind
+of limit, reaches the same result from two to sixteen kilobytes, and argues for
+imposing the size limit during training rather than by pruning afterwards.
+
+Three things keep our question open. In both papers the budget counts
+parameters only. The program that evaluates them is not counted, and we pay
+for ours from the same 512 bytes. The pruned tree baselines in both papers
+split on one input at a time, where Bonsai's nodes combine inputs, so part of
+their loss may come from the kind of split and not from pruning. And their
+results are single numbers at each size, with time in milliseconds on one
+board.
+
+\citet{kizilates2026fastgrnn} comes closest to our setting without asking our
+question. A small recurrent network is compressed in steps to 566 bytes of
+weights and run on a 16-bit microcontroller with 512 bytes of RAM and no
+multiplier. There is no arm that trains the small network directly. The
+deployed program is compared with its model by predicted class on the 3,399
+test windows, and all agree for the model put on the chip. Its activations
+come from look-up tables, so the program is close to the model and not equal
+to it. The paper also measures how long the answer takes to settle, a median
+of 74 samples, but has no rule for deciding early.
+
+\paragraph{Changing the form of the model.}
+A third line of work changes what the small model is, not only how big it is.
+\citet{frosst2017distilling} train a decision tree of chosen depth on a
+network's softened outputs. The tree classifies better than one of the same
+depth trained on the labels, 96.76 against 94.45 percent on MNIST, and worse
+than the network that taught it. It is not small. Each internal node holds one
+weight per input, which is about 200,000 weights for that tree, by our count.
+And the tree is trained to a size fixed in advance. It is not read out of the
+network.
+
+\citet{doubleai2026compression} does read things out of a network. It brings a
+19-million-parameter network down in eleven steps to 305,000 parameters, by
+pruning, by approximating parts, and in three places by replacing a part
+without changing the output. One of the three uses a solver to find the
+shortest rules for a table of 84 numbers, and checks the result on 288
+development puzzles, not on every input. One step adds hand-written procedures.
+The post asks our question in a section called ``Why not just train a small
+model?'', and its answer is thin. The small model it compares against was
+trained by other people. Its own distillation is one run, which scored 3.62
+percent. And the hand-written procedures are never given to a small model on
+their own.
+
+\paragraph{Naming a protocol.}
+We found no paper or open tool that names a serial-wire protocol from its
+edges. In sigrok, the open logic-analyser software \citep{libsigrokdecode}, a
+decoder is written for each protocol and the user chooses which to run. Its
+UART decoder takes the baud rate as a setting.
+
+None of the work above reports a size for the program, gives a decision time
+in cycles, pairs the two arms by seed, separates compression from hand-written
+rules, or checks the deployed program against its model on every input. Those
+are the gaps that the contributions in Section~\ref{sec:intro} aim at.
+
+\open{Not yet covered, because the works found were read only by title or
+abstract: early classification of time series and sequential tests; trees and
+programs read out of trained networks; formal checking of quantised models.}
+
+\section{Limitations}
+The main task is narrow and much of its data is generated by us. Real captures
+come from few devices for some protocols. One processor and one instruction set
+are studied, and part of what we measure may be how well each method suits that
+instruction set. Hand-written rules reflect the skill of whoever wrote them.
+\open{Limits found during the study.}
+
+\section{Conclusion}
+\open{After the results.}
+
+\paragraph{Reproducibility.} \open{Archive DOI for data, code, seeds, trained models
+and firmware.}
+\paragraph{Use of AI.} AI agents wrote the code and drafted the text under the
+author's direction. The author is responsible for every claim.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\end{document}

@@ -1,0 +1,14 @@
+{
+ "B_seen_by_A": {
+  "period_cycles": 495388.0403800475,
+  "periods": 421,
+  "worst_deviation_cycles": 0.789
+ },
+ "A_seen_by_B": {
+  "period_cycles": 495387.9572446556,
+  "periods": 421,
+  "worst_deviation_cycles": 0.957
+ },
+ "board_b_minus_board_a_ppm": -0.084,
+ "resolution_ppm": 0.0092
+}

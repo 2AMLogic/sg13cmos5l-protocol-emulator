@@ -21,6 +21,186 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ## Entries
 
+### 2026-12-28
+
+- **PR #1058**: site: a public home page with the test results and documents
+- **PR #1047**: feat(#1045): host-supplied I2C and SWD transactions
+- **PR #1057**: docs: add the FPGA board results to the submission, datasheet and brief
+- **PR #1042**: records: first CAN handshake between real Icepi Zero boards (#873)
+- **PR #1055**: Real-board results: CAN handshake, protocol-switching demo and tracking (FPGA, #873, #874, #886)
+- **Issue #1020** (closed): main fails record lint: stale provenance hashes on four signoff-baseline leaves
+- **Issue #1045** (closed): Host-supplied transactions for the I2C and SWD controller programs
+
+### 2026-12-27
+
+- **PR #1054**: Refresh the two stale signoff baselines after the #1043 and #1044 merges
+- **PR #1049**: docs: datasheet, programming guide and product brief
+- **PR #1048**: docs: link workbench-io, the instrument planned around this chip
+- **PR #1044**: feat: export Board A hopper captures as unified run logs
+- **PR #1043**: evidence: end-to-end chain on the routed netlist at three SDF corners, at the pins (#870)
+- **PR #1014**: feat: add Board A random protocol hopper and one-way FPGA lanes
+- **PR #1035**: test(e2e): hear CAN, load CAN and acknowledge a retried frame from cold power-up (#870)
+- **PR #1040**: test: check 10BASE-T transmit against gf180-eth-10-100's receiver (#928)
+- **PR #1008**: feat: add 60 MHz 10BASE-T lockstep pair to Track 1 SDF assurance
+- **Issue #1052** (closed): Refresh two stale signoff baselines after the #1043 and #1044 merges
+- **Issue #896** (closed): [Epic #889] Phase 1: One log format for simulated and real runs
+- **Issue #887** (closed): [Epic #863] Phase 1: Board A: hop between protocols at random, and record the truth
+- **Issue #953** (closed): Protocol-hopping roster: record jtag_probe.asm once #941 lands
+- **Issue #928** (closed): Check 10BASE-T transmit against our own Ethernet PHY's receiver
+- **Issue #980** (closed): Silicon assurance Track 1 for the 10BASE-T images after #949 (test_silicon_assurance pins the firmware/build inventory)
+
+### 2026-12-26
+
+- **PR #1031**: feat: run Icepi bench pairs over guarded SSH connections
+- **PR #941**: feat: add IEEE 1149.1 JTAG controller firmware and TAP verification
+- **PR #1003**: feat: complete Layer 9 10BASE-T and passive-listen Lean proofs
+- **PR #1037**: chore(loom): resync installed Loom to v0.20.187
+- **PR #1036**: feat: add the I2S receiver to the protocol roster
+- **PR #1032**: refactor: share the Icepi Zero single-board response reader
+- **PR #956**: feat: add DMX512 receiver firmware and RTL/SDF verification
+- **PR #1028**: site: select demo episodes in one forward pass instead of a rescan per switch
+- **PR #1018**: feat: widen Icepi Zero flash BRAM to 16 KiB and add stdlib serial
+- **PR #1016**: test: verify two-chip I2C target with controller images & ISA co-sim
+- **PR #1026**: chore(loom): resync installed Loom to v0.20.186
+- **PR #957**: feat: add Engine 0 live UART host-command supervisor firmware
+- **Issue #1022** (closed): FPGA bench: multi-host SSH transport, stacked-Pi Pin-8 guard, and dual-pair parallel coordinator
+- **Issue #859** (closed): Firmware: JTAG controller on the existing ISA
+- **Issue #880** (closed): Epic: show the proofs and the logic optimization
+- **Issue #882** (closed): [Epic #880] Phase 1: Prove a protocol, not only the processor: Lean theorems about shipped firmware
+- **Issue #892** (closed): [Epic #888] Phase 2: Receivers for WS2812, DMX512 and I²S
+- **Issue #1030** (closed): Reuse the Icepi Zero byte cursor for single-board simulation
+- **Issue #906** (closed): [Epic #888] Phase 2: DMX512 receiver firmware
+- **Issue #1027** (closed): Remove full event rescans when building demo episodes
+- **Issue #1017** (closed): FPGA bench: 16 KiB BRAM SPI flash, legacy openFPGALoader fallback, and stdlib termios serial
+- **Issue #986** (closed): I2C target: run our controller images against it on a two-chip bus, and commit the ISA-model co-simulation (#876 follow-up)
+- **Issue #944** (closed): Live host-command supervisor firmware on Engine 0: reconfigure Engines 1-3 at runtime without reset
+
+### 2026-12-25
+
+- **PR #947**: feat: add Philips I2S stereo receiver firmware and verification
+- **PR #1019**: chore(loom): resync installed Loom to v0.20.184
+- **PR #1012**: feat: pin stdcell Verilog SHA-256 and refresh Track 1 SDF to 1 ps
+- **PR #1015**: feat: wire I2cController and SpiController to RTL bus-row targets
+- **PR #929**: DR 0031: low-speed USB receive feasibility — cycle budgets and go/no-go (#858)
+- **PR #1006**: fix: reconcile check_datasheet counts and 10BASE-T catalog entries
+- **PR #1013**: feat: run held-out RTL classifier contest and record DR 0033
+- **PR #968**: Remove the obsolete klt envelope input-path normalizer and its self-test
+- **PR #978**: feat: I2C target firmware, reactive controller model and RTL bench (issue #876)
+- **Issue #907** (closed): [Epic #888] Phase 2: I²S receiver firmware
+- **Issue #1007** (closed): Finish 1 ps silicon assurance refresh (classify_learned, modbus_client, onewire_device) and record the cell library used (remainder of #982)
+- **Issue #884** (closed): [Epic #862] Phase 1: Bus simulator: I²C, SPI and WS2812 devices
+- **Issue #858** (closed): Stretch: feasibility go/no-go for low-speed USB receive and device enumeration in firmware
+- **Issue #1005** (closed): main: check_datasheet fails (firmware image count 36 vs 38 after the 10BASE-T move)
+- **Issue #869** (closed): [Epic #862] Phase 2: Run the contest and choose the classifier
+- **Issue #942** (closed): Remove the obsolete klt envelope input-path normalizer and its self-test
+- **Issue #876** (closed): [Epic #863] Phase 2: I²C target firmware, the third protocol for the hopping demo
+- **PR #1011**: feat: add bus-row CAN 2.0A peer and sender conversation pair
+- **PR #1000**: feat: add passive rules-based protocol classifier firmware and model
+- **PR #999**: fix: parse foundry DRC report and log 1 ps gate-level events
+- **PR #943**: feat: add logic optimization study and Z3 equivalence proof
+- **PR #1009**: feat: add bus-row 4-mode SPI device firmware and update roster
+- **PR #974**: feat(firmware): UART peer and sender that hold a conversation on the bus row (Part of #885)
+- **PR #1010**: refactor: narrow ratification batch lint to ratified RTL citations
+- **PR #1004**: feat: add 243-word Engine 1 learned bus classifier firmware
+- **PR #977**: feat(firmware): Modbus RTU client on the bus row, with two-chip bench
+- **PR #987**: feat: move 10BASE-T images to firmware/asm/ with a DR 0010 profile
+- **PR #951**: docs: record control-plane silicon-reuse trade-offs and v2 loader
+- **Issue #885** (closed): [Epic #862] Phase 1: Protocol images that hold a conversation: UART echo and CAN listener
+- **Issue #867** (closed): [Epic #862] Phase 2: Rules-based classifier (flow chart)
+- **Issue #982** (closed): Silicon assurance runner: foundry DRC result is hard-coded, and picosecond timing is logged in whole nanoseconds
+- **Issue #883** (closed): [Epic #880] Phase 1: Logic optimization study: how small can this design get, with proof it is unchanged?
+- **Issue #893** (closed): [Epic #888] Phase 2: SPI device and Modbus client
+- **Issue #994** (closed): main is red again: signoff-baseline record 20261224-141600-0473f39 has 5 stale provenance hashes
+- **Issue #954** (closed): Retire the executed batch-2 worksheet checks from the ratification lint, keeping the RTL-citation check
+- **Issue #868** (closed): [Epic #862] Phase 2: Learned classifier small enough for one engine
+- **Issue #945** (closed): Decision record and architecture section: control-plane silicon reuse trade-offs and deferred v2 out-of-band loader
+- **Issue #949** (closed): Move the 10BASE-T images to firmware/asm/ with a DR 0010 pin-role profile
+
+### 2026-12-24
+
+- **PR #989**: docs: fix quick-start steps, protocol rates, and pad-audit figures
+- **PR #959**: feat: add reactive I2C, SPI, and WS2812 bus simulator devices
+- **PR #1001**: study: remove the pre-#920 fallback split reader
+- **PR #1002**: fix(formal): initialise eth_tables before the exporter branch in verify_lean_spine
+- **PR #990**: fix(flash,bench): mkflash --layout --check compares each slot with its image; CAN stays off the flash pins (#984)
+- **PR #948**: feat: add PS/2 host firmware and two-chip device conversation bench
+- **PR #934**: docs: link the sign-off gds run from the README and fix the tracker's README citations
+- **PR #993**: docs: add regex-verified submission form packet and lint check
+- **PR #966**: feat: add 1-Wire DS18B20 device firmware and two-chip bench
+- **PR #988**: docs: record bus-row data-path gaps and RTL grading rule in DR 0030
+- **PR #955**: formal: Layer 9 firmware timing spine, part 1 (eth_10bt_p chunk theorems + image cross-check)
+- **PR #965**: classifier: learned host models with reproducible training (Part of #868)
+- **PR #962**: feat: add classifier study harness, word counter, and ISA checker
+- **PR #932**: site: the main three.js scene: two chips, live wires, an engine being reprogrammed (#897)
+- **PR #973**: feat: require board attribution on run-log engine_load events
+- **PR #983**: feat: add cycle-verified structured protocol DSL for DR 0017 ISA
+- **PR #979**: feat: add Engine 0 SPI-flash runtime engine loader firmware
+- **PR #967**: chore(signoff): re-mint the T1 baseline on main, superseding the stale baseline leaves
+- **PR #971**: fix(ci): get main green: bus-row rule for stand-alone receivers, with the re-minted baseline
+- **PR #964**: docs(papers): apply the literature findings to the compress-or-train-small draft
+- **PR #939**: verification: two CAN nodes on one simulated bus, each on its own clock (issue #871)
+- **PR #931**: feat: add WS2812 receiver firmware and RTL/SDF verification
+- **PR #938**: study: choose the second task (UCI HAR) and add its importer (#920)
+- **PR #963**: feat: add sigrok-dumps capture importer and final-exam split
+- **PR #930**: DR 0030: emulator pin map and flash layout, mkflash --layout, checker emulator-map layer (#865)
+- **PR #958**: eth-10bt: run both 10BASE-T images on the routed netlist with SDF (#877)
+- **PR #961**: docs: name the flow behind the README cell count, fix the I2C _poll pointer, and stop calling 35 RTL runs SDF
+- **PR #952**: docs: update 10BASE-T exclusion and STA clock note in roster.json
+- **PR #915**: feat: add unified run-log format, exporters, trimmer, and checker
+- **PR #937**: docs(papers): literature search, source notes and related work for compress-or-train-small
+- **PR #933**: feat(fpga): add two-board Icepi Zero bench kit and turnkey runner
+- **PR #925**: Start the compress-or-train-small paper, and install Anvil's paper skill
+- **PR #935**: feat: add clean-machine quick formal verifier and proofs guide
+- **PR #936**: [Epic #862] Phase 1: labelled bus recordings and a scorer for the classifier contest
+- **PR #919**: feat: add reactive CAN and UART bus simulator devices and benches
+- **PR #908**: chore(loom): resync installed Loom to v0.20.176
+- **PR #926**: feat: add protocol-hopping roster and DR 0010 pin/source checker
+- **PR #861**: 10BASE-T transmit in firmware on the frozen ISA
+- **PR #860**: Rewrite the README for first-time readers and remove unsupported claims
+- **PR #835**: chore(ci): share pinned OSS CAD Suite installer in formal and FPGA
+- **Issue #981** (closed): Judge-facing docs: the quick-start demo drops a bit, and CAN, Modbus, I2S and pad-audit figures are wrong
+- **Issue #996** (closed): Remove the pre-#920 fallback split reader from the classifier study harness
+- **Issue #997** (closed): formal/verify_spine.py: verify_lean_spine(run_exporter=False) raises UnboundLocalError on eth_tables
+- **Issue #984** (closed): Demo flash: layout check accepts swapped images, and the bench tools hold 4 KiB of a 12 KiB layout
+- **Issue #894** (closed): [Epic #888] Phase 2: PS/2 host and 1-Wire device
+- **Issue #903** (closed): [Epic #888] Phase 2: PS/2 host firmware, a conversation with our device image
+- **Issue #927** (closed): docs/submission: D1 and D3 rows cite README content that the rewrite removed
+- **Issue #991** (closed): Submission form packet: regex-verified <=100-word answers, flow/SRAM disclosures, and license check
+- **Issue #904** (closed): [Epic #888] Phase 2: 1-Wire DS18B20 device firmware, a conversation with our controller image
+- **Issue #985** (closed): DR 0030: UART TX and SPI bus-row variants need data-path changes the pin check cannot see
+- **Issue #917** (closed): [Epic #909] Phase 1: Study harness: train, count the real size, and score every method the same way
+- **Issue #897** (closed): [Epic #889] Phase 1: The main scene: two chips, live wires, and an engine being reprogrammed (three.js)
+- **Issue #975** (closed): Toolchain: cycle-verified structured protocol DSL compiling to frozen DR 0017 assembly
+- **Issue #866** (closed): [Epic #862] Phase 1: Supervisor firmware: load a program from flash into a stopped engine and start it
+- **Issue #960** (closed): main is red: stale signoff-baseline provenance hashes fail record lint and the signoff re-run
+- **Issue #970** (closed): main is red: DR 0030 bus row (uio[4..7]) conflicts with ws2812_rx strobes (#905); also blocks #947
+- **Issue #916** (closed): [Epic #909] Phase 1: Read the sources in full, and search for earlier work
+- **Issue #871** (closed): [Epic #863] Phase 1: Two chips in one simulation, with different clocks, completing a CAN handshake
+- **Issue #905** (closed): [Epic #888] Phase 2: WS2812 receiver firmware
+- **Issue #920** (closed): [Epic #909] Phase 1: Choose the second task
+- **Issue #878** (closed): [Epic #862] Phase 1: Real-world captures as training data and a final exam
+- **Issue #865** (closed): [Epic #862] Phase 1: Pin map and flash layout that leave the unknown bus free
+- **Issue #877** (closed): 10BASE-T transmit: run both images on the routed netlist
+- **Issue #924** (closed): README/ROADMAP: name the flow behind the cell count, fix the I²C _poll pointer, and stop calling 35 RTL runs SDF
+- **Issue #950** (closed): roster.json: 10BASE-T exclusion_reason cites PR #861 as unmerged and DR 0015 as deferring TX
+- **Issue #881** (closed): [Epic #880] Phase 1: Put the formal proofs in front of the judges
+- **Issue #864** (closed): [Epic #862] Phase 1: Labelled bus recordings and a scorer for the classifier contest
+- **Issue #879** (closed): [Epic #862] Phase 1: Bus simulator: devices that hold a real conversation with the chip
+- **Issue #890** (closed): [Epic #888] Phase 1: Roster: which end of each protocol we can play, and what the hopping demo needs
+- **Issue #940** (closed): test flake: `RTL cocotb benches (no PDK)` job dies mid-`run-rtl-benches.sh` with no log blob (runner lost)
+- **Issue #834** (closed): Share the pinned OSS CAD Suite installer between formal and FPGA CI
+
+### 2026-12-23
+
+- **PR #852**: Bump Repo Skills 0.29.20 -> 0.29.29
+
+### 2026-12-22
+
+- **PR #854**: chore(loom): resync installed Loom to v0.20.165
+- **PR #853**: refactor(flow): share one gate-level runner body between the PS/2 and WS2812 wrappers and re-mint their records
+- **PR #850**: chore(loom): resync installed Loom to v0.20.164
+- **Issue #404** (closed): Dedupe the two single-protocol gate-level runners: 78 of 82 body lines are identical
+
 ### 2026-12-17
 
 - **PR #848**: Bump Repo Skills 0.27.8 -> 0.29.20
@@ -533,50 +713,4 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 - **PR #366**: records: reproduce SRAM-macro DRC findings on the bare macro
 - **PR #362**: docs: classify SRAM-macro DRC findings, propose waiver options
-
-### 2026-10-28
-
-- **PR #363**: feat: attest T1 items 1, 9, 10 with klt signoff --attest inventories
-- **Issue #361** (closed): T1 grading: attest items 1, 9, 10 with klt signoff --attest instead of hand-written text-list envelopes
-
-### 2026-10-27
-
-- **PR #357**: build: pin klayout-tools to release 0.8.0 and re-mint evidence (item 3 now unmet)
-- **Issue #356** (closed): Bump klayout-tools pin b447d8899760 → 0.8.0
-- **PR #354**: test: klt erc supply spec and report on the LibreLane GDS
-- **PR #352**: feat: generate pre-silicon characterization report and bind it to T1 item 8
-- **Issue #349** (closed): T1 item 8 (Characterization report): aggregate per-row results with Fmax, area and power across corners
-
-### 2026-10-25
-
-- **Issue #100** (closed): Auditor Capability Request: Python interpreter unavailable for tool-light validation
-
-### 2026-10-23
-
-- **PR #345**: feat: store bulk evidence in the artifact store, commit manifests
-- **Issue #344** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
-
-### 2026-10-21
-
-- **PR #316**: test: run firmware artifact parser self-test in npm run lint
-- **Issue #315** (closed): test_firmware_artifacts.py never runs: needs pytest (removed in #62) and isn't in npm run lint
-
-### 2026-10-20
-
-- **PR #340**: docs: correct boot ROM size and cap in rtl/README.md
-- **Issue #339** (closed): rtl/README.md: stale boot ROM claim (says 30 words, cap 128; actual 232 words, cap 256)
-- **PR #301**: Tooling: manifest-driven lint runner + self-test wiring inventory (#296)
-- **Issue #296** (closed): Tooling: replace the 38-command npm lint && chain with a manifest runner that reports all failures and enforces self-test wiring
-
-### 2026-10-17
-
-- **PR #331**: docs: diagnose item 7 unverifiable_provenance cause in manifests README (partial #330)
-- **PR #332**: Bump klt pin to b447d889; item 4 LVS now runs and returns mismatch
-- **PR #323**: docs: correct README claim that _dut.py is imported by a bench
-- **PR #322**: refactor(firmware): generate the four SPI mode programs from one script
-- **PR #321**: refactor(firmware): generate nested-WAIT UART programs from one script
-- **Issue #325** (closed): Delete unused verification/_dut.py at next re-mint of its hashing records
-- **Issue #320** (closed): verification/_dut.py has no caller but README says benches import it; fix doc now, delete at next re-mint
-- **Issue #319** (closed): Generate the four SPI mode firmware variants from one generator (as gen_i2c_sr.py does for I2C)
-- **Issue #318** (closed): Generate the four nested-WAIT UART firmware variants from one generator (as gen_i2c_sr.py does for I2C)
 

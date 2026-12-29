@@ -1,0 +1,35 @@
+cycle-accounting report (DR 0003 firmware toolchain)
+program: eng0_can_peer_supervisor
+source: verification/cocotb/can_peer/eng0_can_peer_supervisor.asm
+WORDS 27
+TOTAL-CYCLES 2067
+WARNING line 34: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 38: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 42: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+ADDR 0x00 WORD 0x1890 LDI R2, 0x90 cycles=1
+ADDR 0x01 WORD 0xA81A WCTL ENG_CTRL, R2 cycles=1
+ADDR 0x02 WORD 0x1860 LDI R2, 0x60 cycles=1
+ADDR 0x03 WORD 0xA81C WCTL PIN_UIO_MASK, R2 cycles=1
+ADDR 0x04 WORD 0x1803 LDI R2, 0x03 cycles=1
+ADDR 0x05 WORD 0xA81A WCTL ENG_CTRL, R2 cycles=1
+ADDR 0x06 WORD 0x1420 LDI R1, 0x20 cycles=1
+ADDR 0x07 WORD 0x9900 IN R2, UIO_IN cycles=1
+ADDR 0x08 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x09 WORD 0xE007 BNZ wait_ack_low cycles=1
+ADDR 0x0A WORD 0x9900 IN R2, UIO_IN cycles=1
+ADDR 0x0B WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x0C WORD 0xD00A BZ wait_ack_end cycles=1
+ADDR 0x0D WORD 0x9900 IN R2, UIO_IN cycles=1
+ADDR 0x0E WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x0F WORD 0xE00D BNZ wait_rep_sof cycles=1
+ADDR 0x10 WORD 0xB0FF WAIT 255 cycles=256
+ADDR 0x11 WORD 0xB0FF WAIT 255 cycles=256
+ADDR 0x12 WORD 0xB0FF WAIT 255 cycles=256
+ADDR 0x13 WORD 0xB0FF WAIT 255 cycles=256
+ADDR 0x14 WORD 0xB0FF WAIT 255 cycles=256
+ADDR 0x15 WORD 0xB0FF WAIT 255 cycles=256
+ADDR 0x16 WORD 0xB0FF WAIT 255 cycles=256
+ADDR 0x17 WORD 0x1801 LDI R2, 0x01 cycles=1
+ADDR 0x18 WORD 0xA81A WCTL ENG_CTRL, R2 cycles=1
+ADDR 0x19 WORD 0xB0FF WAIT 255 cycles=256
+ADDR 0x1A WORD 0xC019 JMP hold cycles=1

@@ -63,4 +63,9 @@ jobs:
       pages: write # to deploy to Pages
       id-token: write # to verify the deployment originates from an appropriate source
     steps:
+      # Repository-owned: put our home page into gh-pages/ first. The viewer action
+      # below adds its files to the same folder and publishes them together (#898).
+      - uses: actions/checkout@v6
+      - name: Build the home page
+        run: python3 site/home/build.py --out gh-pages
       - uses: TinyTapeout/tt-gds-action/viewer@715292c32fb10dbb8efe8e4378e66828e6977c05 # ttihp27a

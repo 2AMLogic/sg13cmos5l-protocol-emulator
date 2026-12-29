@@ -40,6 +40,21 @@ bench's retimed negative control shows, a 5% mistiming fails).
 pad no earlier than 3.5 character times after the request's last stop
 bit (the framing the DUT owes before answering), and the driver-enable
 window must open before and close after the frame it drives.
+
+The client end (issue #893)
+---------------------------
+`ClientConversation` is the other end of the same wire: the client
+behaviour this model grades against, written from the client's stated
+contract (`firmware/asm/modbus_client.asm`'s header), never from its
+code. It issues an endless alternation of a 0x06 write of a fresh value
+to register 0 and a 0x03 read of the whole map; `reply_ok` decides, from
+the wire frame alone, whether a reply is one the client must accept
+(residual 0, the echo of the write, or a read whose register 0 carries
+the value last written); `accept` advances the conversation only on such
+a reply. The bench feeds it exactly what it put on the client's RX line
+-- a frame, a damaged frame, or nothing -- and the client's next request
+must be the one the model then expects. `encode_wire` drives a frame
+the model has already built, or deliberately damaged.
 """
 
 from bisect import bisect_right
@@ -149,11 +164,93 @@ def encode_frame(payload: bytes, bit_ns: float, t0: float,
     return transitions, t
 
 
+def encode_wire(wire: bytes, bit_ns: float, t0: float,
+                chars: Optional[int] = None) -> Tuple[List[Tuple[float, int]], float]:
+    """Drive an already-built wire frame (bytes, CRC included) on a line
+    that idles high, starting at `t0`: the stimulus for a reply the model
+    has built, or deliberately damaged. `chars` truncates the frame to its
+    first `chars` characters (a reply cut off mid-frame). Returns
+    (transitions, end_time)."""
+    transitions: List[Tuple[float, int]] = []
+    t = t0
+    for byte in (wire if chars is None else wire[:chars]):
+        for level in char_value_bits(byte):
+            transitions.append((t, level))
+            t += bit_ns
+    transitions.append((t, 1))
+    return transitions, t
+
+
 def concat(frames: List[List[Tuple[float, int]]]) -> List[Tuple[float, int]]:
     out: List[Tuple[float, int]] = []
     for frame in frames:
         out.extend(frame)
     return out
+
+
+# --- the client this model grades against ----------------------------------
+
+#: The client's first write and the step of every later one (its stated
+#: contract: each 0x06 writes a value 0x1111 larger than the last).
+CLIENT_FIRST_VALUE: Tuple[int, int] = (0x12, 0x34)
+CLIENT_VALUE_STEP = 0x11
+#: The register the client writes and reads back.
+CLIENT_REGISTER = 0
+
+
+@dataclass
+class ClientConversation:
+    """The client end: which request is due, and whether a reply advances it."""
+
+    value: Tuple[int, int] = CLIENT_FIRST_VALUE
+    writing: bool = True
+
+    def request(self) -> bytes:
+        """The six payload bytes of the request the client owes next."""
+        if self.writing:
+            return bytes([SERVER_ADDRESS, FC_WRITE_SINGLE, 0, CLIENT_REGISTER,
+                          self.value[0], self.value[1]])
+        return bytes([SERVER_ADDRESS, FC_READ_HOLDING, 0, 0, 0, 2])
+
+    def reply_ok(self, reply: Optional[bytes]) -> bool:
+        """Whether `reply` -- the whole wire frame the client received, CRC
+        bytes included, or None for silence -- is one it must accept for its
+        current request: the residual over the frame is 0, a write is echoed
+        exactly, and a read answers with four data bytes whose register 0
+        is the value this client wrote."""
+        if not reply or len(reply) < 4:
+            return False
+        if crc16_modbus(bytes(reply)) != 0:
+            return False
+        if self.writing:
+            return bytes(reply) == frame_bytes(self.request())
+        return (len(reply) == 9
+                and list(reply[:3]) == [SERVER_ADDRESS, FC_READ_HOLDING, 4]
+                and tuple(reply[3:5]) == self.value)
+
+    def accept(self, reply: Optional[bytes]) -> bool:
+        """The client received `reply`. True iff it moves on to the other
+        request (a write that was echoed, or a read that carried the value,
+        which also freshens the value for the next write)."""
+        if not self.reply_ok(reply):
+            return False
+        if self.writing:
+            self.writing = False
+        else:
+            self.writing = True
+            self.value = tuple((b + CLIENT_VALUE_STEP) & 0xFF for b in self.value)
+        return True
+
+
+def client_line_image(uio_out: int, uio_oe: int, de_bit: int = 4,
+                      tx_bit: int = 5) -> int:
+    """What an RS-485 transceiver sees of the client's two pins, as one
+    byte `decode_frame` can read: the driver-enable bit where it is, and
+    the TX line at the TX bit -- high while the pin is released (the bias
+    keeps an undriven bus idle), the driven level otherwise."""
+    de = (uio_out >> de_bit) & (uio_oe >> de_bit) & 1
+    tx = ((uio_out >> tx_bit) & 1) if (uio_oe >> tx_bit) & 1 else 1
+    return (tx << tx_bit) | (de << de_bit)
 
 
 # --- capture analysis -------------------------------------------------------

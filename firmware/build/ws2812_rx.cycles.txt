@@ -1,0 +1,208 @@
+cycle-accounting report (DR 0003 firmware toolchain)
+program: ws2812_rx
+source: firmware/asm/ws2812_rx.asm
+WORDS 164
+TOTAL-CYCLES 196
+CYCLES name=ws2812_rx_reset_poll start=9 end=14 cycles=10 branches=true
+CYCLES name=ws2812_rx_sample_delay start=24 end=25 cycles=25 branches=false
+WARNING line 102: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 115: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 121: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 131: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 139: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 142: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 145: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 148: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 151: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 154: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 157: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 160: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 173: BZ branches on flags set by SUB over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 181: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 184: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 187: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 190: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 193: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 196: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 199: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 202: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 205: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 208: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 211: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 214: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 217: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 220: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 223: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 226: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 229: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 232: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 235: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 238: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 241: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 244: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 247: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 250: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+ADDR 0x00 WORD 0x1402 LDI R1, 0x02 cycles=1
+ADDR 0x01 WORD 0x1C01 LDI R3, 0x01 cycles=1
+ADDR 0x02 WORD 0x1000 LDI R0, 0x00 cycles=1
+ADDR 0x03 WORD 0xA200 OUT UO_OUT, R0 cycles=1
+ADDR 0x04 WORD 0xA300 OUT UIO_OUT, R0 cycles=1
+ADDR 0x05 WORD 0xA003 WCTL PM_DATA_HI, R0 cycles=1
+ADDR 0x06 WORD 0x18E0 LDI R2, 0xe0 cycles=1
+ADDR 0x07 WORD 0xA800 WCTL UIO_DIR, R2 cycles=1
+ADDR 0x08 WORD 0x10F8 LDI R0, 0xf8 cycles=1
+ADDR 0x09 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x0A WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x0B WORD 0xE008 BNZ reset_wait cycles=1
+ADDR 0x0C WORD 0xB004 WAIT 4 cycles=5
+ADDR 0x0D WORD 0x4300 SUB R0, R3 cycles=1
+ADDR 0x0E WORD 0xE009 BNZ reset_loop cycles=1
+ADDR 0x0F WORD 0x18B0 LDI R2, 0xb0 cycles=1
+ADDR 0x10 WORD 0xA802 WCTL PM_ADDR, R2 cycles=1
+ADDR 0x11 WORD 0x1000 LDI R0, 0x00 cycles=1
+ADDR 0x12 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x13 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x14 WORD 0xE008 BNZ reset_wait cycles=1
+ADDR 0x15 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x16 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x17 WORD 0xD015 BZ bit0_wait cycles=1
+ADDR 0x18 WORD 0x8100 SHF R0, LEFT cycles=1
+ADDR 0x19 WORD 0xB017 WAIT 23 cycles=24
+ADDR 0x1A WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x1B WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x1C WORD 0xD038 BZ bit_is_0 cycles=1
+ADDR 0x1D WORD 0x6300 OR R0, R3 cycles=1
+ADDR 0x1E WORD 0xA004 WCTL PM_DATA_LO, R0 cycles=2
+ADDR 0x1F WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x20 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x21 WORD 0xD039 BZ bit_check_end cycles=1
+ADDR 0x22 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x23 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x24 WORD 0xD039 BZ bit_check_end cycles=1
+ADDR 0x25 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x26 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x27 WORD 0xD039 BZ bit_check_end cycles=1
+ADDR 0x28 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x29 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x2A WORD 0xD039 BZ bit_check_end cycles=1
+ADDR 0x2B WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x2C WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x2D WORD 0xD039 BZ bit_check_end cycles=1
+ADDR 0x2E WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x2F WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x30 WORD 0xD039 BZ bit_check_end cycles=1
+ADDR 0x31 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x32 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x33 WORD 0xD039 BZ bit_check_end cycles=1
+ADDR 0x34 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x35 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x36 WORD 0xD039 BZ bit_check_end cycles=1
+ADDR 0x37 WORD 0xC008 JMP reset_wait cycles=1
+ADDR 0x38 WORD 0xA004 WCTL PM_DATA_LO, R0 cycles=2
+ADDR 0x39 WORD 0x9A02 RCTL R2, PM_ADDR cycles=1
+ADDR 0x3A WORD 0x1CC8 LDI R3, 0xc8 cycles=1
+ADDR 0x3B WORD 0x4B00 SUB R2, R3 cycles=1
+ADDR 0x3C WORD 0x1C01 LDI R3, 0x01 cycles=1
+ADDR 0x3D WORD 0xD087 BZ publish cycles=1
+ADDR 0x3E WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x3F WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x40 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x41 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x42 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x43 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x44 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x45 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x46 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x47 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x48 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x49 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x4A WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x4B WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x4C WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x4D WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x4E WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x4F WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x50 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x51 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x52 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x53 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x54 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x55 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x56 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x57 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x58 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x59 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x5A WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x5B WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x5C WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x5D WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x5E WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x5F WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x60 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x61 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x62 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x63 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x64 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x65 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x66 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x67 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x68 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x69 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x6A WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x6B WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x6C WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x6D WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x6E WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x6F WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x70 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x71 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x72 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x73 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x74 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x75 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x76 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x77 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x78 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x79 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x7A WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x7B WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x7C WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x7D WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x7E WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x7F WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x80 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x81 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x82 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x83 WORD 0x9800 IN R2, UI_IN cycles=1
+ADDR 0x84 WORD 0x5900 AND R2, R1 cycles=1
+ADDR 0x85 WORD 0xE018 BNZ bit_sample cycles=1
+ADDR 0x86 WORD 0xC008 JMP reset_wait cycles=1
+ADDR 0x87 WORD 0x18B7 LDI R2, 0xb7 cycles=1
+ADDR 0x88 WORD 0xA802 WCTL PM_ADDR, R2 cycles=1
+ADDR 0x89 WORD 0x9203 RCTL R0, PM_DATA_HI cycles=2
+ADDR 0x8A WORD 0x9204 RCTL R0, PM_DATA_LO cycles=1
+ADDR 0x8B WORD 0xA200 OUT UO_OUT, R0 cycles=1
+ADDR 0x8C WORD 0x1820 LDI R2, 0x20 cycles=1
+ADDR 0x8D WORD 0xAB00 OUT UIO_OUT, R2 cycles=1
+ADDR 0x8E WORD 0x1800 LDI R2, 0x00 cycles=1
+ADDR 0x8F WORD 0xAB00 OUT UIO_OUT, R2 cycles=1
+ADDR 0x90 WORD 0x18BF LDI R2, 0xbf cycles=1
+ADDR 0x91 WORD 0xA802 WCTL PM_ADDR, R2 cycles=1
+ADDR 0x92 WORD 0x9203 RCTL R0, PM_DATA_HI cycles=2
+ADDR 0x93 WORD 0x9204 RCTL R0, PM_DATA_LO cycles=1
+ADDR 0x94 WORD 0xA200 OUT UO_OUT, R0 cycles=1
+ADDR 0x95 WORD 0x1840 LDI R2, 0x40 cycles=1
+ADDR 0x96 WORD 0xAB00 OUT UIO_OUT, R2 cycles=1
+ADDR 0x97 WORD 0x1800 LDI R2, 0x00 cycles=1
+ADDR 0x98 WORD 0xAB00 OUT UIO_OUT, R2 cycles=1
+ADDR 0x99 WORD 0x18C7 LDI R2, 0xc7 cycles=1
+ADDR 0x9A WORD 0xA802 WCTL PM_ADDR, R2 cycles=1
+ADDR 0x9B WORD 0x9203 RCTL R0, PM_DATA_HI cycles=2
+ADDR 0x9C WORD 0x9204 RCTL R0, PM_DATA_LO cycles=1
+ADDR 0x9D WORD 0xA200 OUT UO_OUT, R0 cycles=1
+ADDR 0x9E WORD 0x1880 LDI R2, 0x80 cycles=1
+ADDR 0x9F WORD 0xAB00 OUT UIO_OUT, R2 cycles=1
+ADDR 0xA0 WORD 0x1800 LDI R2, 0x00 cycles=1
+ADDR 0xA1 WORD 0xAB00 OUT UIO_OUT, R2 cycles=1
+ADDR 0xA2 WORD 0x10F1 LDI R0, 0xf1 cycles=1
+ADDR 0xA3 WORD 0xC009 JMP reset_loop cycles=1

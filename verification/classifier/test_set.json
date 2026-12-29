@@ -1,0 +1,20 @@
+{
+  "commands": {
+    "switch": "python3 verification/classifier/generate.py --split switch --print-hash",
+    "test": "python3 verification/classifier/generate.py --split test --print-hash"
+  },
+  "format_version": 1,
+  "frozen": "2026-12-24, before any classifier was tuned (#867 and #868 have not started).",
+  "sets": {
+    "switch": {
+      "seed": 864003,
+      "sha256": "a800930159014cdc90adea80434a85d0850787bb0232376480314f2d1c405ded",
+      "traces": 200
+    },
+    "test": {
+      "seed": 864002,
+      "sha256": "ad5fec91a718bf960d8d8cbf83abd601ef1b69a82abff1e383312d162c41469e",
+      "traces": 1400
+    }
+  }
+}

@@ -358,20 +358,488 @@ def build(cpol, cpha):
     return name, "\n".join(out) + "\n"
 
 
+BUS_CS, BUS_MOSI, BUS_MISO, BUS_SCLK = 0x10, 0x20, 0x40, 0x80
+BUS_CTL_DIR = BUS_CS | BUS_MOSI | BUS_SCLK  # 0xB0 on DR 0030's bus row
+
+
+def build_device(cpol, cpha):
+    """Build `spi_device_mode{0..3}.asm` for DR 0030's bus row (`uio[4..7]`, issue #893).
+
+    All four modes assemble in 60 words (`<= 256`, `< 0xE7`), loop forever
+    (`0 HALT`), wait for `CS` (`uio[4]`) high before accepting a frame, drive
+    `MISO` (`uio[6]`, `UIO_DIR = 0x40`) ONLY while `CS` is low, release
+    `UIO_DIR = 0x00` immediately when `CS` goes high, and answer each completed
+    8-bit MOSI byte with `reply = prev_mosi ^ 0x5A` (seed `0x5A`, persisted
+    across `CS` windows in `PM_ADDR`).
+    """
+    n = cpol * 2 + cpha
+    name = f"spi_device_mode{n}"
+    mb_ceil = 38 if (cpol == cpha) else 36
+    lead_edge = "rising (0 -> 1)" if cpol == 0 else "falling (1 -> 0)"
+    trail_edge = "falling (1 -> 0)" if cpol == 0 else "rising (0 -> 1)"
+    role_desc = (
+        f"leading {lead_edge} samples MOSI, trailing {trail_edge} launches next MISO bit"
+        if cpha == 0
+        else f"leading {lead_edge} launches MISO bit, trailing {trail_edge} samples MOSI"
+    )
+    lines = [
+        f"; {name}.asm -- bit-banged SPI device responder, mode {n} (CPOL={cpol}, CPHA={cpha})",
+        "; BIT-PERIOD-CYCLES 34",
+        ";",
+        "; Issue #893 (epic #888 phase 2; roster #890): software-polled SPI device",
+        "; on DR 0030's lower-row bus pins (uio[4..7]), leaving uio[0..3] free for",
+        "; the Engine 0 SPI-flash Pmod:",
+        ";   W0 = uio[4] (0x10) = CS   (active-low input)",
+        ";   W1 = uio[5] (0x20) = MOSI (input)",
+        ";   W2 = uio[6] (0x40) = MISO (tri-state push-pull output: UIO_DIR = 0x40",
+        ";                              only while CS is low; UIO_DIR = 0x00 when CS is high)",
+        ";   W3 = uio[7] (0x80) = SCLK (input; idles at CPOL)",
+        ";",
+        f"; Mode {n} (CPOL={cpol}, CPHA={cpha}): SCLK idles {cpol}; {role_desc}.",
+        ";",
+        "; Stateful reply rule (each byte returned depends on the byte before it):",
+        ";   - Initial reply after startup: 0x5A (0x00 ^ 0x5A), stored in PM_ADDR.",
+        ";   - After each completed 8-bit MOSI byte `b`, `PM_ADDR <- b ^ 0x5A`.",
+        ";   - State carries across CS windows and across consecutive bytes inside",
+        ";     a multi-byte CS window; an aborted frame (< 8 SCLK sampling edges",
+        ";     before CS rises) jumps to `release_cs` without updating PM_ADDR.",
+        ";",
+        "; Stated fastest symmetric 50%-duty SCLK rate (measured across all phase",
+        "; offsets on the 2-FF-synchronized RTL and cycle-exact ISS):",
+        ";   - Single-byte per CS window: 34 core cycles/bit (17 low + 17 high;",
+        ";     680 ns period = 1.471 MHz at the unconfirmed 50 MHz nominal clock).",
+        ";     32 core cycles/bit (16 + 16) FAILS.",
+        f";   - Continuous zero-gap multi-byte per CS window: {mb_ceil} core cycles/bit.",
+        ";",
+        "; Mid-traffic & mid-byte stop safety:",
+        ";   - `wait_cs_hi` holds UIO_DIR = 0x00 until CS is observed high, so",
+        ";     starting mid-frame while CS is already low never drives MISO.",
+        ";   - Every SCLK edge poll masks UIO_IN with 0x90 (CS | SCLK) and tests",
+        ";     `ADD R1, R1; BNZ release_cs` (0x80 + 0x80 == 0x00 mod 256 when CS=0,",
+        ";     nonzero 0x20 whenever CS=1), aborting to `release_cs` on CS rise.",
+        ";   - DR 0027 secondary-engine stop (`ENG_CTRL = 0`) or chip `rst_n = 0`",
+        ";     clears `uio_dir` to 0x00 in hardware on the next clock edge.",
+        ";   - All 8 assembler lint warnings are the CS / SCLK pin-handshake polls",
+        ";     and the 1-bit MOSI accumulator branch.",
+        "",
+        "init:",
+        "        LDI   R0, 0x5A          ; initial reply seed (0x00 ^ 0x5A)",
+        "        WCTL  PM_ADDR, R0       ; persist reply state across CS windows",
+        "release_cs:",
+        "        LDI   R2, 0x00",
+        "        WCTL  UIO_DIR, R2       ; tri-state MISO immediately while CS is high",
+        "        OUT   UIO_OUT, R2       ; clear pad latch while released",
+        "        LDI   R3, 0x10          ; CS mask (W0 = uio[4])",
+        "wait_cs_hi:",
+        "        IN    R1, UIO_IN        ; mid-traffic startup guard: wait for CS == 1",
+        "        AND   R1, R3",
+        "        BZ    wait_cs_hi",
+        "        RCTL  R0, PM_ADDR       ; load next reply byte into shift register R0",
+        "        LDI   R1, 8",
+        "        WCTL  LINE_CFG, R1      ; 7-bit bit counter = 8",
+        "        MOV   R2, R0",
+        "        SHF   R2, RIGHT         ; R0 MSB (bit 7) -> bit 6 (W2 = MISO)",
+        "        LDI   R3, 0x40          ; MISO mask (W2 = uio[6])",
+        "        AND   R2, R3",
+    ]
+    if cpha == 0:
+        lines += [
+            "        OUT   UIO_OUT, R2       ; preload MISO bit 0 before driver enable",
+            "        LDI   R2, 0x10          ; CS mask (W0 = uio[4])",
+            "wait_cs_lo:",
+            "        IN    R1, UIO_IN        ; wait for CS assertion (1 -> 0)",
+            "        AND   R1, R2",
+            "        BNZ   wait_cs_lo",
+            "        WCTL  UIO_DIR, R3       ; CS is low: enable push-pull MISO driver",
+        ]
+    else:
+        lines += [
+            "        LDI   R3, 0x10          ; CS mask (W0 = uio[4])",
+            "wait_cs_lo:",
+            "        IN    R1, UIO_IN        ; wait for CS assertion (1 -> 0)",
+            "        AND   R1, R3",
+            "        BNZ   wait_cs_lo",
+            "        LDI   R3, 0x40          ; MISO mask (W2 = uio[6])",
+            "        WCTL  UIO_DIR, R3       ; CS is low: enable push-pull MISO driver",
+        ]
+
+    if cpha == 0:
+        if cpol == 0:
+            lines += [
+                "bit_loop:",
+                "        LDI   R3, 0x90          ; CS | SCLK mask (uio[4] | uio[7])",
+                f".cyclesec {name}_poll_lead",
+                "poll_lead:",
+                "        IN    R1, UIO_IN",
+                "        MOV   R2, R1",
+                "        AND   R1, R3",
+                "        BZ    poll_lead",
+                "        ADD   R1, R1            ; 0x80 -> 0x00 (CS=0,SCLK=1); CS=1 -> 0x20",
+                "        BNZ   release_cs",
+                ".endcyclesec",
+            ]
+        else:
+            lines += [
+                "bit_loop:",
+                "        LDI   R2, 0x90          ; CS | SCLK mask (uio[4] | uio[7])",
+                "        LDI   R3, 0x80          ; SCLK idle-high bit",
+                f".cyclesec {name}_poll_lead",
+                "poll_lead:",
+                "        IN    R1, UIO_IN",
+                "        AND   R1, R2",
+                "        SUB   R1, R3",
+                "        BZ    poll_lead",
+                "        ADD   R1, R1            ; 0x80 -> 0x00 (CS=0,SCLK=0); CS=1 -> 0x20",
+                "        BNZ   release_cs",
+                ".endcyclesec",
+                "        IN    R2, UIO_IN        ; sample stable MOSI just after falling edge",
+            ]
+        lines += [
+            "        SHF   R0, LEFT",
+            "        LDI   R3, 0x20          ; MOSI mask (W1 = uio[5])",
+            "        AND   R2, R3",
+            "        BZ    mosi_zero",
+            "        LDI   R3, 0x01",
+            "        OR    R0, R3",
+            "mosi_zero:",
+            "        RCTL  R1, LINE_CFG",
+            "        LDI   R3, 0x01",
+            "        SUB   R1, R3",
+            "        BZ    byte_done",
+            "        WCTL  LINE_CFG, R1",
+            "        JMP   prep_miso",
+            "byte_done:",
+            "        LDI   R3, 0x5A",
+            "        XOR   R0, R3",
+            "        WCTL  PM_ADDR, R0",
+            "        LDI   R1, 8",
+            "        WCTL  LINE_CFG, R1",
+            "prep_miso:",
+            "        MOV   R2, R0",
+            "        SHF   R2, RIGHT",
+            "        LDI   R3, 0x40          ; MISO mask (W2 = uio[6])",
+            "        AND   R2, R3",
+        ]
+        if cpol == 0:
+            lines += [
+                f".cyclesec {name}_poll_trail",
+                "poll_trail:",
+                "        LDI   R3, 0x90          ; CS | SCLK mask",
+                "        IN    R1, UIO_IN",
+                "        AND   R1, R3",
+                "        LDI   R3, 0x80",
+                "        SUB   R1, R3",
+                "        BZ    poll_trail",
+                "        ADD   R1, R1",
+                "        BNZ   release_cs",
+                ".endcyclesec",
+                "        OUT   UIO_OUT, R2       ; launch next MISO bit on trailing edge",
+                "        JMP   bit_loop",
+            ]
+        else:
+            lines += [
+                "        LDI   R3, 0x90          ; CS | SCLK mask",
+                f".cyclesec {name}_poll_trail",
+                "poll_trail:",
+                "        IN    R1, UIO_IN",
+                "        AND   R1, R3",
+                "        BZ    poll_trail",
+                "        ADD   R1, R1",
+                "        BNZ   release_cs",
+                ".endcyclesec",
+                "        OUT   UIO_OUT, R2       ; launch next MISO bit on trailing edge",
+                "        JMP   bit_loop",
+            ]
+    else:
+        if cpol == 0:
+            lines += [
+                "bit_loop:",
+                "        LDI   R3, 0x90          ; CS | SCLK mask (uio[4] | uio[7])",
+                f".cyclesec {name}_poll_lead",
+                "poll_lead:",
+                "        IN    R1, UIO_IN",
+                "        AND   R1, R3",
+                "        BZ    poll_lead",
+                "        ADD   R1, R1",
+                "        BNZ   release_cs",
+                ".endcyclesec",
+                "        OUT   UIO_OUT, R2       ; launch MISO bit on leading edge",
+                "        SHF   R0, LEFT",
+                "        LDI   R2, 0x90          ; CS | SCLK mask",
+                "        LDI   R3, 0x80",
+                f".cyclesec {name}_poll_trail",
+                "poll_trail:",
+                "        IN    R1, UIO_IN",
+                "        AND   R1, R2",
+                "        SUB   R1, R3",
+                "        BZ    poll_trail",
+                "        ADD   R1, R1",
+                "        BNZ   release_cs",
+                ".endcyclesec",
+                "        IN    R2, UIO_IN        ; sample stable MOSI on trailing edge",
+            ]
+        else:
+            lines += [
+                "bit_loop:",
+                f".cyclesec {name}_poll_lead",
+                "poll_lead:",
+                "        LDI   R3, 0x90          ; CS | SCLK mask (uio[4] | uio[7])",
+                "        IN    R1, UIO_IN",
+                "        AND   R1, R3",
+                "        LDI   R3, 0x80",
+                "        SUB   R1, R3",
+                "        BZ    poll_lead",
+                "        ADD   R1, R1",
+                "        BNZ   release_cs",
+                ".endcyclesec",
+                "        OUT   UIO_OUT, R2       ; launch MISO bit on leading edge",
+                "        SHF   R0, LEFT",
+                "        LDI   R3, 0x90          ; CS | SCLK mask",
+                f".cyclesec {name}_poll_trail",
+                "poll_trail:",
+                "        IN    R1, UIO_IN",
+                "        MOV   R2, R1",
+                "        AND   R1, R3",
+                "        BZ    poll_trail",
+                "        ADD   R1, R1",
+                "        BNZ   release_cs",
+                ".endcyclesec",
+            ]
+        lines += [
+            "        LDI   R3, 0x20          ; MOSI mask (W1 = uio[5])",
+            "        AND   R2, R3",
+            "        BZ    mosi_zero",
+            "        LDI   R3, 0x01",
+            "        OR    R0, R3",
+            "mosi_zero:",
+            "        RCTL  R1, LINE_CFG",
+            "        LDI   R3, 0x01",
+            "        SUB   R1, R3",
+            "        BZ    byte_done",
+            "        WCTL  LINE_CFG, R1",
+            "        JMP   prep_miso",
+            "byte_done:",
+            "        LDI   R3, 0x5A",
+            "        XOR   R0, R3",
+            "        WCTL  PM_ADDR, R0",
+            "        LDI   R1, 8",
+            "        WCTL  LINE_CFG, R1",
+            "prep_miso:",
+            "        MOV   R2, R0",
+            "        SHF   R2, RIGHT",
+            "        LDI   R3, 0x40          ; MISO mask (W2 = uio[6])",
+            "        AND   R2, R3",
+            "        JMP   bit_loop",
+        ]
+    return name, "\n".join(lines) + "\n"
+
+
+def _emit_wait(out: list[str], cycles: int) -> None:
+    if cycles < 0:
+        raise ValueError(f"negative wait budget {cycles}")
+    rem = cycles
+    while rem > 0:
+        step = min(rem, 256)
+        if step == 1:
+            out.append("        NOP")
+        else:
+            out.append(f"        WAIT  {step - 1}")
+        rem -= step
+
+
+def build_bus_controller(cpol: int, cpha: int, cycles_per_bit: int = 34) -> tuple[str, str]:
+    """Build an endless-loop bus-row (`uio[4..7]`) SPI controller for two-chip tests.
+
+    Leaves the committed `firmware/asm/spi_mode{0..3}.asm` files untouched.
+    Clocks changing bytes (`tx = (tx + 0x37) & 0xFF` starting at `0xA5`) at
+    exact `cycles_per_bit` (even, `>= 28`), holds MOSI stable for a full
+    half-period on either side of every sampling edge, and publishes each
+    received 8-bit MISO byte on `uo_out[7:0]` after `CS` rises.
+    """
+    if cycles_per_bit < 28 or (cycles_per_bit % 2) != 0:
+        raise ValueError(f"cycles_per_bit must be even and >= 28, got {cycles_per_bit}")
+    half = cycles_per_bit // 2
+    n = cpol * 2 + cpha
+    name = f"spi_bus_controller_mode{n}"
+    idle = cpol * BUS_SCLK
+    active = (1 - cpol) * BUS_SCLK
+    out = [
+        f"; {name}.asm -- bus-row (uio[4..7]) endless SPI controller, mode {n}, {cycles_per_bit} cyc/bit",
+        "        LDI   R0, 0xA5",
+        "        WCTL  PM_ADDR, R0",
+        f"        LDI   R2, {hx(idle | BUS_CS)}",
+        "        OUT   UIO_OUT, R2",
+        f"        LDI   R3, {hx(BUS_CTL_DIR)}",
+        "        WCTL  UIO_DIR, R3",
+        "        WAIT  15",
+        "frame_loop:",
+        "        RCTL  R0, PM_ADDR",
+    ]
+    if cpha == 0:
+        out += [
+            "        MOV   R2, R0",
+            "        SHF   R2, RIGHT",
+            "        SHF   R2, RIGHT",
+            f"        LDI   R1, {hx(BUS_MOSI)}",
+            "        AND   R2, R1",
+            f"        LDI   R1, {hx(idle)}",
+            "        OR    R2, R1",
+            "        OUT   UIO_OUT, R2       ; CS falls, MOSI preloaded to bit 0",
+            f"        LDI   R1, {hx(BUS_SCLK)}",
+            "        XOR   R2, R1",
+        ]
+        _emit_wait(out, half - 3)
+        for i in range(8):
+            if i < 7:
+                out += [
+                    "        OUT   UIO_OUT, R2       ; leading (sampling) edge",
+                    "        IN    R3, UIO_IN        ; sample MISO",
+                    "        SHF   R0, LEFT",
+                    "        MOV   R2, R0",
+                    "        SHF   R2, RIGHT",
+                    "        SHF   R2, RIGHT",
+                    f"        LDI   R1, {hx(BUS_MOSI)}",
+                    "        AND   R2, R1",
+                    f"        LDI   R1, {hx(idle)}",
+                    "        OR    R2, R1",
+                ]
+                _emit_wait(out, half - 10)
+                out += [
+                    "        OUT   UIO_OUT, R2       ; trailing (data) edge",
+                    f"        LDI   R1, {hx(BUS_MISO)}",
+                    "        AND   R3, R1",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        OR    R0, R3",
+                    f"        LDI   R1, {hx(BUS_SCLK)}",
+                    "        XOR   R2, R1",
+                ]
+                _emit_wait(out, half - 12)
+            else:
+                out += [
+                    "        OUT   UIO_OUT, R2       ; bit 7 leading (sampling) edge",
+                    "        IN    R3, UIO_IN        ; sample MISO bit 7",
+                    "        SHF   R0, LEFT",
+                    f"        LDI   R1, {hx(BUS_SCLK)}",
+                    "        XOR   R2, R1            ; hold MOSI on bit 7 at trailing edge",
+                ]
+                _emit_wait(out, half - 5)
+                out += [
+                    "        OUT   UIO_OUT, R2       ; bit 7 trailing edge",
+                    f"        LDI   R1, {hx(BUS_MISO)}",
+                    "        AND   R3, R1",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        OR    R0, R3",
+                    f"        LDI   R2, {hx(idle | BUS_CS)}",
+                ]
+                _emit_wait(out, half - 11)
+                out.append("        OUT   UIO_OUT, R2       ; CS rises")
+    else:
+        out += [
+            f"        LDI   R2, {hx(idle)}",
+            "        OUT   UIO_OUT, R2       ; CS falls, SCLK idle, MOSI 0",
+            "        MOV   R2, R0",
+            "        SHF   R2, RIGHT",
+            "        SHF   R2, RIGHT",
+            f"        LDI   R1, {hx(BUS_MOSI)}",
+            "        AND   R2, R1",
+            f"        LDI   R1, {hx(active)}",
+            "        OR    R2, R1",
+        ]
+        _emit_wait(out, half - 8)
+        for i in range(8):
+            if i == 0:
+                out += [
+                    "        OUT   UIO_OUT, R2       ; bit 0 leading (data) edge",
+                    f"        LDI   R1, {hx(BUS_SCLK)}",
+                    "        XOR   R2, R1",
+                ]
+                _emit_wait(out, half - 3)
+            else:
+                out += [
+                    "        OUT   UIO_OUT, R2       ; leading (data) edge",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        OR    R0, R3",
+                    f"        LDI   R1, {hx(BUS_SCLK)}",
+                    "        XOR   R2, R1",
+                ]
+                _emit_wait(out, half - 8)
+            if i < 7:
+                out += [
+                    "        OUT   UIO_OUT, R2       ; trailing (sampling) edge",
+                    "        IN    R3, UIO_IN        ; sample MISO",
+                    "        SHF   R0, LEFT",
+                    "        MOV   R2, R0",
+                    "        SHF   R2, RIGHT",
+                    "        SHF   R2, RIGHT",
+                    f"        LDI   R1, {hx(BUS_MOSI)}",
+                    "        AND   R2, R1",
+                    f"        LDI   R1, {hx(active)}",
+                    "        OR    R2, R1",
+                    f"        LDI   R1, {hx(BUS_MISO)}",
+                    "        AND   R3, R1",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                ]
+                _emit_wait(out, half - 14)
+            else:
+                out += [
+                    "        OUT   UIO_OUT, R2       ; bit 7 trailing (sampling) edge",
+                    "        IN    R3, UIO_IN        ; sample MISO bit 7",
+                    "        SHF   R0, LEFT",
+                    f"        LDI   R1, {hx(BUS_MISO)}",
+                    "        AND   R3, R1",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        SHF   R3, RIGHT",
+                    "        OR    R0, R3",
+                    f"        LDI   R2, {hx(idle | BUS_CS)}",
+                ]
+                _emit_wait(out, half - 13)
+                out.append("        OUT   UIO_OUT, R2       ; CS rises")
+
+    out += [
+        "        OUT   UO_OUT, R0        ; publish assembled MISO byte on uo_out[7:0]",
+        "        RCTL  R0, PM_ADDR",
+        "        LDI   R1, 0x37",
+        "        ADD   R0, R1",
+        "        WCTL  PM_ADDR, R0",
+        "        WAIT  31",
+        "        JMP   frame_loop",
+    ]
+    return name, "\n".join(out) + "\n"
+
+
 def main(argv):
     check = "--check" in argv
     drift = False
-    for cpol in (0, 1):
-        for cpha in (0, 1):
-            name, text = build(cpol, cpha)
-            path = OUT_DIR / f"{name}.asm"
-            if check:
-                if not path.exists() or path.read_text() != text:
-                    print(f"DRIFT {path}")
-                    drift = True
-            else:
-                path.write_text(text)
-                print(f"wrote {path}")
+    for builder in (build, build_device):
+        for cpol in (0, 1):
+            for cpha in (0, 1):
+                name, text = builder(cpol, cpha)
+                path = OUT_DIR / f"{name}.asm"
+                if check:
+                    if not path.exists() or path.read_text() != text:
+                        print(f"DRIFT {path}")
+                        drift = True
+                else:
+                    path.write_text(text)
+                    print(f"wrote {path}")
     return 1 if drift else 0
 
 

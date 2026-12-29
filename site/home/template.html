@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>2AMPE4 protocol emulator</title>
+<meta name="description" content="A chip with four small processors that speak whatever protocol you program. Documents, layout, and test results from FPGA boards.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--bg:#0b0e13;--up:#141a23;--ink:#eef2f6;--dim:#a9b4c0;--line:#2b3542;--cy:#3ee0e8;--or:#ffa028}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip}
+section{padding:clamp(32px,4.5vw,64px) max(5vw,16px)}section>*{max-width:1180px;margin-inline:auto}
+.up{background:var(--up)}
+h1{font-size:clamp(36px,5.4vw,60px);line-height:1.04;font-weight:700;letter-spacing:-.02em;margin:0 0 18px;text-wrap:balance}
+h2{font-size:clamp(26px,3.2vw,36px);line-height:1.12;font-weight:700;letter-spacing:-.01em;margin-block:0 16px}
+h3{font-size:19px;margin-block:0 4px}p{margin:0 0 14px}p,li{max-width:66ch}.dim{color:var(--dim)}a{color:var(--cy)}
+.wide{max-width:1180px}.wide>*{max-width:66ch}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 56px;align-items:center}
+.hero img{width:100%;height:auto;display:block}.hero figure{margin:0}figcaption{color:var(--dim);font-size:15px;margin-top:8px}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}.go a{display:flex;align-items:center;min-height:46px;padding:0 20px;border:1px solid var(--cy);text-decoration:none;font-weight:700}.go a:first-child{background:var(--or);border-color:var(--or);color:#0b0e13}
+#plot{position:relative;margin-block:24px 8px}svg{display:block;width:100%}
+svg text{fill:var(--ink);font:700 15px "Helvetica Neue",Helvetica,Arial,sans-serif}svg .t{fill:var(--dim);font-weight:400;font-size:13px}
+#tip{position:absolute;pointer-events:none;background:#eef2f6;color:#0b0e13;padding:4px 9px;border-radius:4px;font-size:14px;white-space:nowrap;visibility:hidden}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:28px 40px}
+.grid b{display:block;font-size:clamp(28px,3vw,36px);line-height:1.15}
+table{border-collapse:collapse;width:100%}details table{max-width:720px}
+section>table td{vertical-align:top}
+th,td{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:400;font-size:15px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--cy)}summary:focus-visible,a:focus-visible{outline:2px solid var(--or);outline-offset:3px}
+.docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 40px}.docs a{display:block;padding:14px 0;border-top:1px solid var(--line);text-decoration:none}.docs a b{display:block;font-size:19px}.docs a span{color:var(--dim)}.docs a:hover b{text-decoration:underline}
+ul{margin-block:0;padding-left:20px}li{margin-bottom:8px}
+nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:0 max(5vw,16px)}nav div{max-width:1180px;margin-inline:auto;display:flex;gap:4px 24px;overflow-x:auto;scrollbar-width:none;padding-right:28px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}nav a{color:var(--ink);text-decoration:none;font-size:15px;white-space:nowrap;flex:none;min-height:46px;display:flex;align-items:center}nav a:hover{color:var(--cy)}
+section{scroll-margin-top:47px}html{scroll-behavior:smooth}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overflow-x:auto;font:15px/1.6 ui-monospace,Menlo,Consolas,monospace}pre .dim{color:var(--dim)}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 56px;align-items:start}
+.list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 40px;margin-top:20px}.list a{display:block;padding:12px 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}.list b,.list span{display:block}.list span{color:var(--dim);font-size:15px}.list a:hover b{text-decoration:underline}
+@media(max-width:600px){td,th{font-size:14px;padding-right:8px}}
+</style>
+<link rel="stylesheet" href="die-art/art.css">
+<script defer src="die-art/art.js"></script>
+</head><body>
+<nav aria-label="On this page"><div><a href="#entry">The entry</a><a href="#results">Results</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="#design">Design</a><a href="#die-art">Die art</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
+<section><div class="hero"><div>
+<h1>One chip. You pick the protocol.</h1>
+<p>The 2AMPE4 has no UART, SPI or CAN block inside. It has four small processors that move pins at exactly the right clock cycle. Load a program and the pins speak your protocol.</p>
+<p class="dim">Our entry in the <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Jane Street Protocol Emulator ASIC Competition</a>, for an 8×4 Tiny Tapeout slot on the open IHP SG13CMOS5L process. It comes with <a href="#product">workbench-io</a>, an instrument designed around it.</p>
+<div class="go"><a href="datasheet.pdf">Read the datasheet</a><a href="@@REL@@">Latest release</a><a href="@@REPO@@">Source on GitHub</a></div>
+</div><figure class="die-entry"><a href="#die-art"><span class="die-photo"><img src="die.jpg" width="1800" height="755" alt="Routed layout of the chip: a wide rectangle of logic with four memory blocks and an owl drawn in metal at the right."></span><span class="die-label"><span>Layout · @@DIE@@ · Awaiting fabrication</span><strong>Explore the owl in color →</strong></span></a></figure></div></section>
+
+<section class="up" id="entry"><h2>The entry, item by item</h2>
+<div class="wide"><p>What the competition asks for, and where to find it.</p></div>
+<table><tbody>
+<tr><td>Layout that passes the Tiny Tapeout checks<td><a href="@@RUN@@">Build and precheck run</a> of the committed layout, and the <a href="@@VIEW@@">3D view</a>
+<tr><td>Architecture and instruction set<td><a href="@@B@@docs/submission/architecture.md">Architecture</a> and the <a href="datasheet.pdf">datasheet</a>
+<tr><td>Assembler and example programs<td><a href="@@B@@firmware/README.md">Firmware guide</a> and the <a href="programming-guide.pdf">programming guide</a>
+<tr><td>How we verified it<td><a href="@@B@@docs/submission/verification.md">Verification report</a>, with its limits
+<tr><td>How we used AI<td><a href="@@B@@docs/submission/ai-use.md">AI-use report</a>
+<tr><td>Demo (optional)<td><a href="#results">Two FPGA boards</a> that follow each other from protocol to protocol
+<tr><td>Beyond the brief<td><a href="#product">workbench-io</a>, an open-hardware instrument designed around the chip
+</tbody></table></section>
+
+<section id="results"><h2>It recognized all @@N@@ random protocol switches</h2>
+<div class="wide"><p>Two FPGA boards ran the unmodified chip design. Board A switched protocol at random. Board B was told nothing: it had to notice, name the new protocol and load the matching program. Each dot is one switch, placed by how long the name took.</p></div>
+<div id="plot"><svg id="svg" role="img" aria-label="Dot plot of the time to name each switch. The table below gives the same times."></svg><div id="tip"></div></div>
+<details><summary>Show the times as a table</summary><table><thead><tr><th>Protocol<th>Switches<th>Median, ms<th>95 %, ms<th>Worst, ms</thead><tbody>@@TBL@@</tbody></table></details>
+<div class="wide"><p class="dim">FPGA boards, not silicon, 27 December 2026. @@N10@@ switches came about 10 seconds apart and @@N1@@ about 1 second apart, unattended. <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">Full record and raw logs</a></p></div></section>
+
+<section class="up"><h2>More test results</h2><div class="grid">
+<div><b>0</b>wrong names, and none given in @@QUIET@@ stretches of noise or silence. <span class="dim">FPGA, <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">record</a></span></div>
+<div><b>@@CAN@@ of @@CAN@@</b>CAN frames acknowledged from one board to the other. <span class="dim">FPGA, <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">record</a></span></div>
+<div><b>@@HOLD@@ hour</b>of CAN traffic without once losing track of it. <span class="dim">FPGA, <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">record</a></span></div>
+<div><b>@@SIM@@ of @@SIM@@</b>switches named by the same firmware in simulation, with similar times. <span class="dim">Simulation, <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">record</a></span></div>
+</div>
+<div class="wide" style="margin-top:32px"><h3>Why these come from one pair of boards</h3>
+<p>We ran the same tests on two pairs. The other pair is left out of the figures above because its link was faulty: in the same two-hour test it damaged @@E1@@ link frames, against @@E2@@ on this pair. We suspect a wire. In that test the receiver on the faulty pair also lost track of CAN @@DROP1@@ times, and @@FAIL1@@ of its @@TRY1@@ CAN frames failed in the CAN test. Its results are in the <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">demo</a> and <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">CAN</a> records.</p></div></section>
+
+<section id="product"><div class="hero"><div>
+<h2>workbench-io: a bench instrument built around this chip</h2>
+<p>Plug it between your computer and a circuit board, and it speaks the board's language: I²C, SPI, SWD, JTAG or UART. Loading another program gives the same pins another protocol.</p>
+<p>It is designed so that software, including an AI agent, can work on real hardware: one command loads a program, checks the target and starts it.</p>
+<div class="go"><a href="https://workbench-io.2amlogic.com/">Visit workbench-io</a><a href="@@WB@@">Design files</a><a href="@@WB@@/blob/main/docs/schematics.md">Schematics</a></div>
+</div><figure><img src="instrument.jpg" width="1450" height="1000" loading="lazy" alt="Green circuit board: USB-C at the top left, a slot for the emulator daughterboard at the left, rows of small chips in the middle, and two connectors to the target board at the right."><figcaption>Computer render of the main board, 120 × 80 mm. The daughterboard goes in the slot at the left.</figcaption></figure></div>
+<div class="grid" style="margin-top:36px">
+<div><h3>Timing you can read</h3>Every instruction takes a fixed time, so the program itself tells you when each pin moves.</div>
+<div><h3>Follows the voltage</h3>It follows the target, from 1.8 V to 5 V. That is the design goal.</div>
+<div><h3>Off until it is safe</h3>Outputs are held off in hardware until the target's voltage has been checked.</div>
+<div><h3>Ready before the chip is</h3>The emulator is on a small daughterboard. An FPGA version can come first, and the chip can replace it.</div>
+</div>
+<p class="dim" style="margin-top:28px;max-width:62ch">Design stage: the schematics and layout pass their design checks, and the controller firmware passes its tests in simulation. No board has been built. Hardware and firmware are open source.</p></section>
+
+<section class="up" id="protocols"><h2>One chip, @@NP@@ protocols so far</h2>
+<div class="wide"><p>Each is a program, and each passes against a separate model of its protocol, in simulations of the design and of the routed layout. WS2812, PS/2 and SWD were chosen after we froze the instruction set, and none of them needed a hardware change.</p></div>
+<div class="list">@@PROTO@@</div>
+<div class="wide" style="margin-top:20px"><p class="dim">The fastest steady rate we tested, at the 50 MHz target clock. <a href="@@REPO@@#protocols">Full table with coverage</a></p></div></section>
+
+<section><div class="two"><div><h2>You can count the cycles yourself</h2>
+<p>This is the loop that sends each data bit of a UART byte. Every line takes a fixed number of clock cycles, so the loop takes exactly @@CYC@@, whether the bit is a 0 or a 1.</p>
+<p>That is 1 Mbaud at 50 MHz. To change the speed, change the waits.</p>
+<p><a href="@@B@@firmware/asm/uart_tx.asm">The whole program</a></p>
+</div><div><pre aria-label="UART bit loop with cycle counts">@@CODE@@</pre></div></div>
+<div class="two" style="margin-top:36px"><div><h3>Try it</h3><p>With Python 3.9 or later and a copy of the repository, this assembles the WS2812 program and rebuilds every other one to compare.</p></div>
+<div><pre style="white-space:pre-wrap">python3 firmware/tools/asm.py firmware/asm/ws2812.asm --check
+python3 firmware/tools/check_firmware.py</pre></div></div></section>
+
+<section class="up" id="design"><h2>How it works</h2><div class="grid">
+<div><h3>Protocols are programs</h3><p>Each protocol is a short program of up to 256 instruction words. Change the program and the same pins speak something else. <a href="@@B@@docs/submission/architecture.md">Architecture</a></p></div>
+<div><h3>The timing is known in advance</h3><p>An instruction takes the same time whatever the data, so the assembler can tell you to the cycle when a pin moves. This is <a href="@@B@@docs/formal-proofs.md">formally proved</a>.</p></div>
+<div><h3>Four engines run at once</h3><p>Each has its own memory and its own pins. One can load a new protocol while the others keep talking.</p></div>
+</div>
+<h3 style="margin-top:36px">The chip in numbers</h3>
+<table><tbody>
+<tr><td>Size<td>@@DIE@@
+<tr><td>Engines<td>4, each with 256 words of program memory
+<tr><td>Instructions<td>16, frozen before the last protocols were written
+<tr><td>Logic cells<td>@@CELLS@@, plus 4 memory blocks
+<tr><td>Clock target<td>50 MHz, with @@SLACK@@ ns of the 20 ns cycle to spare in the worst case (Tiny Tapeout flow, after routing)
+</tbody></table></section>
+
+@@ART@@
+
+<section id="checks"><h2>How we checked it</h2><div class="grid">
+<div><b>@@THM@@</b>theorems, checked by the Lean proof assistant. They include the rule that data never changes an instruction's timing. <span class="dim"><a href="@@B@@docs/formal-proofs.md">Proofs</a></span></div>
+<div><b>@@LEC@@</b>groups of outputs and memory pins proved to behave the same in the routed layout as in the source design. <span class="dim"><a href="@@B@@docs/formal-verification.md">Method</a></span></div>
+<div><b>@@BUG@@</b>bugs we planted on purpose were caught by the proofs. <span class="dim"><a href="@@B@@docs/formal-verification.md">List</a></span></div>
+<div><b>3 corners</b>of voltage and temperature: every protocol above also ran on the routed layout with its real wire delays. <span class="dim"><a href="@@B@@docs/silicon-assurance-audit.md">Audit</a></span></div>
+</div><div class="wide" style="margin-top:28px"><p>Every result is a dated record that is never edited. A new one replaces it and says why, so the runs that failed are still there to read. <a href="@@REPO@@/tree/main/verification/records">All records</a></p></div></section>
+
+<section class="up" id="ai"><h2>AI agents designed it, and had to prove it</h2><div class="wide">
+<p>AI agents wrote the specification, the design, the programs, the proofs and the tests. A person set the direction and made the decisions reserved for them.</p>
+<p>Because the same kind of agent wrote and reviewed the work, we rely on checks a machine can repeat: the frozen instruction set, separate protocol models, planted bugs and the permanent record. No independent engineer has audited the design. <a href="@@B@@docs/submission/ai-use.md">How it worked, including what went wrong</a></p></div></section>
+
+<section id="documents"><h2>Documents and downloads</h2><div class="docs">
+<a href="datasheet.pdf"><b>Datasheet</b><span>Pins, timing, electrical values and packages. PDF</span></a>
+<a href="programming-guide.pdf"><b>Programming guide</b><span>Write, check and load a program. PDF</span></a>
+<a href="product-brief.pdf"><b>Product brief</b><span>The chip on one page. PDF</span></a>
+<a href="@@REL@@"><b>Latest release</b><span>Layout, netlist, FPGA image and reports</span></a>
+<a href="@@VIEW@@"><b>Layout in 3D</b><span>Opens the Tiny Tapeout viewer</span></a>
+<a href="tinytapeout.gds"><b>Layout file</b><span>GDS, about 20 MB</span></a>
+<a href="demo/"><b>Animated demo</b><span>How a protocol switch works. It plays a hand-made sample, not a test run</span></a>
+<a href="@@B@@docs/submission/verification.md"><b>Verification</b><span>Everything we checked, and what we did not</span></a>
+<a href="@@B@@firmware/README.md"><b>Firmware and tools</b><span>Protocol programs, assembler and quick start</span></a>
+</div></section>
+
+<section class="up"><h2>What is not shown yet</h2><ul class="wide">
+<li>The chip has not been manufactured, so nothing here was measured on silicon.</li>
+<li>Our own firmware ran on both boards. We have not tested other makers' devices or real CAN transceivers.</li>
+<li>The link between the boards stretches the shortest WS2812 pulse from 400 to about 480 ns, so that signal was not at its true timing.</li>
+<li>In a harder test, one board tracked signals held back from development. It gave no wrong name while a known protocol played, but missed 21 of 140 changes to UART. <a href="@@V@@fpga-protocol-tracking/records/@@TR@@.md">Record</a></li>
+<li>The recognition program in the demo knows our own signals at fixed speeds. On 1,400 varied signals held back from development, it failed the limit we had set in advance: 2.2 % wrong names, against 1 % allowed. That program is a hand-made flowchart; a version that learned its rules from examples did worse, at 3.3 %. <a href="@@B@@docs/submission/classifier-contest.md">Results</a></li>
+</ul></section>
+<script>
+{
+const N=@@NAMES@@,D=@@DATA@@; // time to the name, in units of 0.01 ms
+const svg=document.getElementById('svg'),tip=document.getElementById('tip'),K=Object.keys(D);let pts=[];
+const draw=()=>{const W=svg.clientWidth,s=W<600,l=s?66:88,row=s?60:72,H=row*K.length+44,lo=Math.log(.2),hi=Math.log(30);
+const x=v=>l+(Math.log(v)-lo)/(hi-lo)*(W-l-14);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);pts=[];
+let o='';for(const t of [.2,.5,1,2,5,10,20])o+=`<line x1="${x(t)}" x2="${x(t)}" y1="0" y2="${H-38}" stroke="#2b3542"/><text class="t" text-anchor="middle" x="${x(t)}" y="${H-18}">${t}${t==20?' ms':''}</text>`;
+K.forEach((k,i)=>{const c=row*i+row/2+4;o+=`<text x="0" y="${c+5}">${N[k]}</text><g fill="#3ee0e8" fill-opacity=".5">`;
+D[k].forEach((v,j)=>{const y=c+((j*0.618034)%1-.5)*(row-16),X=x(v/100);pts.push([X,y,k,v/100]);o+=`<circle cx="${X.toFixed(1)}" cy="${y.toFixed(1)}" r="${s?1.9:2.5}"/>`});o+='</g>'});
+svg.innerHTML=o};
+const show=e=>{const b=svg.getBoundingClientRect(),X=e.clientX-b.left,Y=e.clientY-b.top;let m=null,d=e.pointerType==='touch'?900:196;for(const p of pts){const q=(p[0]-X)**2+(p[1]-Y)**2;if(q<d){d=q;m=p}}
+if(!m){tip.style.visibility='hidden';return}tip.textContent=`${N[m[2]]} named in ${m[3].toFixed(2)} ms`;tip.style.visibility='visible';tip.style.left=Math.max(0,Math.min(m[0]+10,b.width-tip.offsetWidth))+'px';tip.style.top=(m[1]-36)+'px'};
+svg.addEventListener('pointermove',show);svg.addEventListener('pointerdown',show);
+svg.addEventListener('pointerleave',e=>e.pointerType!=='touch'&&(tip.style.visibility='hidden'));
+const ro=new ResizeObserver(draw);ro.observe(svg.parentNode);draw();
+}
+</script></body></html>

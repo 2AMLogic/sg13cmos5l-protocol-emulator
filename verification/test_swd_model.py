@@ -494,6 +494,7 @@ REQ_SELECT = 0xB1     # DP write A=0x8 (A3=1)
 REQ_TAR = 0x8B        # AP write A=0x4 (A2=1)
 REQ_DRW = 0x9F        # AP read A=0xC
 REQ_RDBUFF = 0xBD     # DP read A=0xC
+REQ_DRW_W = 0xBB     # AP write A=0xC (A2=1, A3=1; RnW=0), issue #1045
 REQ_CSW = 0x87        # AP read A=0x0 (CSW)
 REQ_CTRLSTAT = 0x8D   # DP read A=0x4: not modeled
 MEM = {0x20000000: 0x11111111, 0x20000004: 0xCAFEF00D}
@@ -666,6 +667,90 @@ class TestMemAp(unittest.TestCase):
             self.assertEqual(len(target.requests), 2, "no request after the bad ACK")
             self.assertIsNone(target.ap.select)
             self.assertEqual(target.report()["trailing_idle_low"], TRAILING_IDLE_MIN)
+
+    def test_drw_write_changes_the_addressed_word(self):
+        # issue #1045: the memory-access write a probe issues. One word at
+        # TAR; TAR has AddrInc = 0 so it does not move; neighbours untouched.
+        target, host = self.connected()
+        write_transaction(host, REQ_SELECT, 0)
+        write_transaction(host, REQ_TAR, TAR)
+        write_transaction(host, REQ_DRW_W, 0xDEADBEEF)
+        self.finish(target, host)
+        self.assertEqual(target.violations, [])
+        self.assertEqual(target.acks, [ACK_OK] * 3)
+        self.assertEqual(target.ap.mem[TAR], 0xDEADBEEF)
+        self.assertEqual(target.ap.mem[0x20000000], 0x11111111)
+        self.assertEqual(target.ap.tar, TAR)
+        self.assertEqual(target.ap.log, [("write", "SELECT", 0),
+                                         ("write", "TAR", TAR),
+                                         ("write", "DRW", 0xDEADBEEF)])
+        # three write data phases on the wire, the DRW write's last
+        phases = [ph for ph, _ in target.wire]
+        self.assertEqual(phases.count("write-data"), 3 * 33)
+        self.assertEqual(phases[-(8 + 33):-8], ["write-data"] * 33)
+
+    def test_drw_write_then_read_returns_the_new_word(self):
+        target, host = self.connected()
+        write_transaction(host, REQ_SELECT, 0)
+        write_transaction(host, REQ_TAR, TAR)
+        write_transaction(host, REQ_DRW_W, 0x01234567)
+        read_transaction(host, REQ_DRW)
+        read_transaction(host, REQ_RDBUFF)
+        self.finish(target, host)
+        self.assertEqual(target.violations, [])
+        # the posted DRW read still returns the stale read buffer (a write
+        # does not load it); RDBUFF returns the word the write left
+        self.assertEqual(target.ap.log[-2:], [("read", "DRW", POSTED),
+                                              ("read", "RDBUFF", 0x01234567)])
+
+    def test_drw_write_before_tar_is_refused(self):
+        target, host = self.connected()
+        write_transaction(host, REQ_SELECT, 0)
+        write_transaction(host, REQ_DRW_W, 0xFFFFFFFF)
+        self.finish(target, host)
+        self.assertEqual(kinds_of(target), ["tar-unset"])
+        self.assertEqual(target.ap.mem, MEM)
+
+    def test_drw_write_under_unaligned_tar_is_refused(self):
+        target, host = self.connected()
+        write_transaction(host, REQ_SELECT, 0)
+        write_transaction(host, REQ_TAR, TAR + 2)
+        write_transaction(host, REQ_DRW_W, 0xFFFFFFFF)
+        self.finish(target, host)
+        self.assertEqual(kinds_of(target), ["tar-unaligned"])
+        self.assertEqual(target.ap.mem, MEM)
+
+    def test_rejected_drw_write_changes_no_memory(self):
+        for ack in (ACK_WAIT, ACK_FAULT):
+            target, host = self.connected(acks={3: ack})
+            write_transaction(host, REQ_SELECT, 0)
+            write_transaction(host, REQ_TAR, TAR)
+            write_transaction(host, REQ_DRW_W, 0xDEADBEEF, ack_only=True)
+            self.finish(target, host)
+            self.assertEqual(target.violations, [], ack)
+            self.assertEqual(target.acks, [ACK_OK, ACK_OK, ack])
+            self.assertEqual(target.ap.mem, MEM)
+            self.assertNotIn(("write", "DRW", 0xDEADBEEF), target.ap.log)
+
+    def test_wrong_parity_drw_write_changes_no_memory(self):
+        target, host = self.connected()
+        write_transaction(host, REQ_SELECT, 0)
+        write_transaction(host, REQ_TAR, TAR)
+        wrong = 1 - read_value_parity(0xDEADBEEF)
+        write_transaction(host, REQ_DRW_W, 0xDEADBEEF, parity=wrong)
+        self.finish(target, host)
+        self.assertEqual(kinds_of(target), ["write-parity"])
+        self.assertEqual(target.ap.mem, MEM)
+
+    def test_discarded_write_makes_rdbuff_answer_fault(self):
+        target, host = self.connected()
+        write_transaction(host, REQ_SELECT, 0)
+        write_transaction(host, REQ_TAR, TAR)
+        wrong = 1 - read_value_parity(0xDEADBEEF)
+        write_transaction(host, REQ_DRW_W, 0xDEADBEEF, parity=wrong)
+        self.assertTrue(target.ap.sticky_error)
+        read_transaction(host, 0xBD)  # DP RDBUFF read
+        self.assertEqual(target.acks[-1], ACK_FAULT)
 
     def test_write_data_must_be_driven(self):
         target, host = self.connected()

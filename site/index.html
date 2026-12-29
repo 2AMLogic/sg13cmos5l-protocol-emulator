@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Two chips on one wire: a protocol emulator reprograms itself</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-state="talking">
+  <main id="app">
+    <section id="stage" aria-label="Scene: two protocol emulator chips joined by wires">
+      <canvas id="scene"></canvas>
+      <div id="labels" aria-hidden="true">
+        <div class="label label-board" data-anchor="board-A"><span class="label-title">Board A</span><span class="label-sub" id="a-line">plays the outside world</span></div>
+        <div class="label label-board" data-anchor="board-B"><span class="label-title">Board B</span><span class="label-sub" id="b-line">not told anything</span></div>
+        <div class="label label-engine" data-anchor="A-engine-0">E0</div>
+        <div class="label label-engine" data-anchor="A-engine-1">E1</div>
+        <div class="label label-engine" data-anchor="A-engine-2">E2</div>
+        <div class="label label-engine" data-anchor="A-engine-3">E3</div>
+        <div class="label label-engine" data-anchor="B-engine-0">E0</div>
+        <div class="label label-engine" data-anchor="B-engine-1">E1</div>
+        <div class="label label-engine" data-anchor="B-engine-2">E2</div>
+        <div class="label label-engine" data-anchor="B-engine-3">E3</div>
+        <div class="label label-lane" data-anchor="lane-a_to_b-0">A → B 0</div>
+        <div class="label label-lane" data-anchor="lane-b_to_a-0">B → A 0</div>
+        <div class="label label-lane" data-anchor="lane-ground">ground</div>
+      </div>
+      <header id="title">
+        <h1>Board A changes protocol. Board B is not told.</h1>
+        <p id="source-badge" class="badge"></p>
+        <p id="lede">Every pulse, time and score on this page comes from the run log named in the badge. Nothing is filled in.</p>
+      </header>
+      <div id="state-chip" class="state-chip" role="status" aria-live="polite">
+        <svg class="icon icon-talking" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h3M9 7a7 7 0 0 1 0 10M13 4a11 11 0 0 1 0 16"/></svg>
+        <svg class="icon icon-rejecting" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+        <svg class="icon icon-listening" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 12l6-6"/></svg>
+        <svg class="icon icon-loading" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10M8 9l4 4 4-4M4 17v4h16v-4"/></svg>
+        <span id="state-name">Talking</span>
+      </div>
+      <div id="fallback" hidden></div>
+    </section>
+
+    <aside id="panel">
+      <section class="card" id="times-card">
+        <h2>Times since the first edge of the new protocol</h2>
+        <ol id="times">
+          <li data-measure="rejection"><span class="measure">Rejection</span><output>—</output><small>no switch yet</small></li>
+          <li data-measure="acceptance"><span class="measure">Acceptance</span><output>—</output><small>no switch yet</small></li>
+          <li data-measure="conversation"><span class="measure">Conversation</span><output>—</output><small>no switch yet</small></li>
+        </ol>
+      </section>
+      <section class="card" id="switch-card">
+        <h2 id="switch-title">Opening conversation</h2>
+        <p id="switch-detail"></p>
+      </section>
+      <section class="card" id="evidence-card">
+        <h2>Evidence while B listens</h2>
+        <div id="scores"></div>
+        <p id="scores-note"></p>
+      </section>
+      <section class="card" id="legend-card">
+        <h2>Reading the wires</h2>
+        <ul id="legend">
+          <li><i class="swatch swatch-a"></i>Board A to Board B (4 lanes)</li>
+          <li><i class="swatch swatch-b"></i>Board B to Board A (4 lanes)</li>
+          <li><i class="swatch swatch-g"></i>Ground</li>
+        </ul>
+        <p>Each wire shows the last 40 µs of that lane in the log, newest at the sending end. Boxes are bytes from A's log. E0 supervises, E1 classifies, E2 runs the protocol program, E3 is spare.</p>
+      </section>
+      <section class="card" id="events-card">
+        <h2>Events at the playhead</h2>
+        <ol id="ticker"></ol>
+      </section>
+    </aside>
+
+    <footer id="controls">
+      <button id="play" type="button" aria-label="Pause">
+        <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16"/></svg>
+        <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>
+      </button>
+      <button id="next" type="button" title="Jump to the next switch (N)">Next switch</button>
+      <label for="pair">Pair</label>
+      <select id="pair"></select>
+      <input id="scrub" type="range" min="0" max="1000" value="0" step="1" aria-label="Playhead">
+      <output id="clock">0.000 ms</output>
+      <label for="speed">Speed</label>
+      <select id="speed"></select>
+      <button id="guided" type="button" aria-pressed="true" title="Drag to orbit, scroll to zoom (G)">Guided camera: on</button>
+    </footer>
+  </main>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

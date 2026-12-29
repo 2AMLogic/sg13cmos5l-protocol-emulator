@@ -1,0 +1,15 @@
+cycle-accounting report (DR 0003 firmware toolchain)
+program: usb_ls_rx_e0_supervisor
+source: verification/cocotb/usb_ls_rx/usb_ls_rx_e0_supervisor.asm
+WORDS 9
+TOTAL-CYCLES 9
+CYCLES name=e0_setup start=0 end=8 cycles=9 branches=false
+ADDR 0x00 WORD 0x10B0 LDI R0, 0xb0 cycles=1
+ADDR 0x01 WORD 0xA01A WCTL ENG_CTRL, R0 cycles=1
+ADDR 0x02 WORD 0x1018 LDI R0, 0x18 cycles=1
+ADDR 0x03 WORD 0xA01C WCTL PIN_UIO_MASK, R0 cycles=1
+ADDR 0x04 WORD 0x10FF LDI R0, 0xff cycles=1
+ADDR 0x05 WORD 0xA01B WCTL PIN_UO_MASK, R0 cycles=1
+ADDR 0x06 WORD 0x100F LDI R0, 0x0f cycles=1
+ADDR 0x07 WORD 0xA01A WCTL ENG_CTRL, R0 cycles=1
+ADDR 0x08 WORD 0xF000 HALT cycles=1

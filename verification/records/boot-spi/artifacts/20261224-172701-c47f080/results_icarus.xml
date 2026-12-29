@@ -1,0 +1,11 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_model_chain_and_prediction" classname="test_boot_spi" file="&lt;repo&gt;/verification/test_boot_spi.py" lineno="514" time="0.2230236530303955" sim_time_ns="20.0" ratio_time="89.67658689221737" />
+    <testcase name="test_good_flash_boots_a_program_that_starts_in_the_reset_state" classname="test_boot_spi" file="&lt;repo&gt;/verification/test_boot_spi.py" lineno="553" time="18.038228034973145" sim_time_ns="2353681.0" ratio_time="130482.93853678984" />
+    <testcase name="test_protocol_programs_boot_from_flash_and_pass_reference_models" classname="test_boot_spi" file="&lt;repo&gt;/verification/test_boot_spi.py" lineno="580" time="17.595914840698242" sim_time_ns="2392381.0000000005" ratio_time="135962.29702513528" />
+    <testcase name="test_blank_or_absent_flash_never_runs" classname="test_boot_spi" file="&lt;repo&gt;/verification/test_boot_spi.py" lineno="694" time="43.730902433395386" sim_time_ns="5969881.000000001" ratio_time="136514.01338201205" />
+    <testcase name="test_corrupt_flash_never_runs" classname="test_boot_spi" file="&lt;repo&gt;/verification/test_boot_spi.py" lineno="711" time="84.0202271938324" sim_time_ns="10596961.0" ratio_time="126123.92698668972" />
+    <testcase name="test_zero_signature_is_refused" classname="test_boot_spi" file="&lt;repo&gt;/verification/test_boot_spi.py" lineno="730" time="17.608195066452026" sim_time_ns="2353881.0" ratio_time="133680.9929192985" />
+  </testsuite>
+</testsuites>

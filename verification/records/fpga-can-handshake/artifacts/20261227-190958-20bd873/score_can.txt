@@ -1,0 +1,4 @@
+pair1: 21 batches; acknowledged 517 of 518; alone, correctly not acknowledged 518 of 518; {'connected waveforms graded good': 518}
+  WRONG pair1_01.traces.jsonl round 18: solo A 0x61, connected A 0x61, B 0xc3
+pair2: 21 batches; acknowledged 525 of 525; alone, correctly not acknowledged 525 of 525; {'connected waveforms graded good': 525}
+both: acknowledged 1042 of 1043; alone 1043 of 1043

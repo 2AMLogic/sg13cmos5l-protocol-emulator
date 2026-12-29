@@ -15,6 +15,15 @@ recorded rather than silently resolved.
   `klt_require_verbs`, `klt_export_pdk_root`, and `klt_response_path`
   (the `{path, scope}` / `2AMLogic/klayout-tools#2073` unwrap, named in
   exactly this one place — issue #47).
+- `_gate_level_run.sh` — the shared executable body of the two
+  single-protocol gate-level runners (`run-ps2-gate-level.sh`,
+  `run-ws2812-gate-level.sh`), sourced-not-executed like `_klt.sh` (issue
+  #404): the netlist/PDK/tool checks, the `\u_core.wait_cnt[0]` stuck-at-0
+  fault injection, the two `test/Makefile GATES=yes` runs, the
+  `results.xml` count parse and the `summary.json` writer, parameterised
+  on the runner's `SCRATCH`, `NETLIST`, `MODULE` and protocol label. One
+  runner file per protocol stays, because each experiment's live record
+  hashes its runner.
 - `synthesize-protocol-emulator.json` — a `klt.synthesize.request/1` recipe
   synthesizing `src/tt_um_2amlogic_protocol_emulator.v` against
   `sg13cmos5l_stdcell` via Yosys.
@@ -175,6 +184,49 @@ recorded rather than silently resolved.
   unannotated cell exits non-zero. `--suite core` (the default) is
   unchanged. Self-test without a routed run:
   `python3 flow/test_post_layout_protocols.py` (in `npm run lint`).
+- `run-post-layout-sdf-eth-10bt.sh` — the 10BASE-T transmit bench
+  (`verification/test_multi_engine_eth_10bt.py` through
+  `verification/sdf_protocol_eth_10bt.py`) on the same post-route netlist and
+  SDFs, per corner, at 60 MHz (issue #877). It goes through
+  `run-post-layout-sdf.sh` unchanged, as `run-post-layout-sdf-reset-offsets.sh`
+  does, because that runner is a provenance input of live evidence records,
+  and then runs the bench once more per corner at this protocol's own period
+  (16,666 ps; the SDC says 20 ns, the layout closes at 16.667 ns in STA record
+  `20261224-075836-a6c2ee3`) with the SDC's input and output delays unchanged.
+  Graded by `post_layout_eth_10bt.py`, which registers `eth_10bt` in the
+  pinned grader's registries for its own process only: the frame decoded,
+  the mutants rejected, and the TD+/TD- skew of every clk-edge-launched pair
+  of pin transitions held to the corner's STA bound (`PE_SDF_CORNER`). Writes
+  `flow/post-layout-sdf-eth-10bt-results.json` (gitignored).
+- `run-post-layout-sdf-end-to-end.sh` — the cold power-up end-to-end chain
+  (`verification/test_firmware_end_to_end.py` through its pin-only wrapper
+  `verification/sdf_protocol_end_to_end.py`: hear CAN, load the CAN program,
+  acknowledge a retried frame; hear UART, load the UART program) on the
+  post-route netlist and SDFs, per corner, at the SDC's own period (issue
+  #870). It does not go through `run-post-layout-sdf.sh`: that runner's
+  rename guard refuses on today's tree (`test_firmware_classify_learned.py`
+  reads `u_eng1_pm.u_sram`), and it is a provenance input of live records,
+  so this runner reuses the preparation transforms
+  `scripts/run_silicon_assurance.py` already carries (`prepare_sim_netlist`,
+  `normalize_sdf_text`, which mirror the pinned runner's) and writes the
+  same klt request shape. One klt run per (corner, case); `--rtl` runs the
+  wrapper on the RTL for the reference figures every corner's pin-visible
+  split is held to (`--reference`, `post_layout_end_to_end.py`, tolerance a
+  quarter cycle); `--jobs 2` runs two cells at once. Graded by
+  `post_layout_end_to_end.py`: the klt envelope annotated and passed, the
+  one expected test, and the wrapper's report saying what the case requires
+  at the pins (the slots read, the bus row, the node's own record, every
+  output transition before the SDC sample point). Writes
+  `flow/post-layout-sdf/end-to-end/{routed,rtl}/results.json` (gitignored).
+  Self-test without a routed run: `python3 flow/test_post_layout_end_to_end.py`
+  (in `npm run lint`). Run the short-pulse and deadline test with Icarus
+  and cocotb 2.1 using `python3 verification/test_end_to_end_pins.py`.
+  When archiving a routed cell, use `python3 flow/post_layout_end_to_end.py
+  publish --envelope "$cell/klt-functional-verification.published.json"
+  --dst "$archive/results_icarus.xml" --output-envelope
+  "$archive/klt-functional-verification.published.json" --repo-root "$PWD"`
+  from the repository root. Run this after copying the other artifacts
+  so the envelope names and hashes the final XML.
 - `run-reset-power-up-gate-level.sh` — target-spec row 14 /
   `spec/verification-plan.md` section 8 (issue #131): reset, power-up and
   reselect on the **LibreLane gate-level netlist** (default: the frozen

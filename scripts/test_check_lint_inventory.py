@@ -54,6 +54,17 @@ class T(unittest.TestCase):
             self.assertIn("v/test_new.py", r.stderr)
             self.assertNotIn("test_bench", r.stderr)
 
+    def test_vendored_anvil_selftests_are_ignored_but_lookalikes_are_not(self):
+        with tempfile.TemporaryDirectory() as d:
+            files = dict(BASE, **{".anvil/skills/x/tests/test_x.py": "import unittest\n"})
+            r = run(make_repo(d, GOOD, "", files))
+            self.assertEqual(r.returncode, 0, r.stderr)
+        with tempfile.TemporaryDirectory() as d:
+            files = dict(BASE, **{"v/.anvil/test_x.py": "import unittest\n"})
+            r = run(make_repo(d, GOOD, "", files))
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("v/.anvil/test_x.py", r.stderr)
+
     def test_exemption_needs_reason(self):
         with tempfile.TemporaryDirectory() as d:
             files = dict(BASE, **{"v/test_new.py": ""})

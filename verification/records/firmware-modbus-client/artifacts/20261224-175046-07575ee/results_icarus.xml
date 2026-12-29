@@ -1,0 +1,11 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_committed_image_is_fresh" classname="test_firmware_modbus_client" file="&lt;repo&gt;/verification/test_firmware_modbus_client.py" lineno="452" time="0.0037543773651123047" sim_time_ns="41.0" ratio_time="10920.585762367435" />
+    <testcase name="test_model_first_conversation_with_damaged_replies" classname="test_firmware_modbus_client" file="&lt;repo&gt;/verification/test_firmware_modbus_client.py" lineno="485" time="118.79292726516724" sim_time_ns="24865320.0" ratio_time="209316.50202116935" />
+    <testcase name="test_start_mid_frame_waits_for_silence" classname="test_firmware_modbus_client" file="&lt;repo&gt;/verification/test_firmware_modbus_client.py" lineno="516" time="10.214565992355347" sim_time_ns="2148580.0" ratio_time="210344.7176911885" />
+    <testcase name="test_two_chip_conversation_with_committed_server" classname="test_firmware_modbus_client" file="&lt;repo&gt;/verification/test_firmware_modbus_client.py" lineno="551" time="163.58236837387085" sim_time_ns="16241960.0" ratio_time="99289.184778635" />
+    <testcase name="test_negative_mutants_rejected" classname="test_firmware_modbus_client" file="&lt;repo&gt;/verification/test_firmware_modbus_client.py" lineno="626" time="133.5025932788849" sim_time_ns="18113480.0" ratio_time="135678.86252337598" />
+    <testcase name="test_reset_mid_byte_releases_pins" classname="test_firmware_modbus_client" file="&lt;repo&gt;/verification/test_firmware_modbus_client.py" lineno="647" time="4.69744086265564" sim_time_ns="544161.0" ratio_time="115842.01183372969" />
+  </testsuite>
+</testsuites>

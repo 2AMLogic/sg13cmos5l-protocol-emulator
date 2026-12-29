@@ -2,6 +2,52 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-28
+
+- **PR #363**: feat: attest T1 items 1, 9, 10 with klt signoff --attest inventories
+- **Issue #361** (closed): T1 grading: attest items 1, 9, 10 with klt signoff --attest instead of hand-written text-list envelopes
+
+### 2026-10-27
+
+- **PR #357**: build: pin klayout-tools to release 0.8.0 and re-mint evidence (item 3 now unmet)
+- **Issue #356** (closed): Bump klayout-tools pin b447d8899760 → 0.8.0
+- **PR #354**: test: klt erc supply spec and report on the LibreLane GDS
+- **PR #352**: feat: generate pre-silicon characterization report and bind it to T1 item 8
+- **Issue #349** (closed): T1 item 8 (Characterization report): aggregate per-row results with Fmax, area and power across corners
+
+### 2026-10-25
+
+- **Issue #100** (closed): Auditor Capability Request: Python interpreter unavailable for tool-light validation
+
+### 2026-10-23
+
+- **PR #345**: feat: store bulk evidence in the artifact store, commit manifests
+- **Issue #344** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
+
+### 2026-10-21
+
+- **PR #316**: test: run firmware artifact parser self-test in npm run lint
+- **Issue #315** (closed): test_firmware_artifacts.py never runs: needs pytest (removed in #62) and isn't in npm run lint
+
+### 2026-10-20
+
+- **PR #340**: docs: correct boot ROM size and cap in rtl/README.md
+- **Issue #339** (closed): rtl/README.md: stale boot ROM claim (says 30 words, cap 128; actual 232 words, cap 256)
+- **PR #301**: Tooling: manifest-driven lint runner + self-test wiring inventory (#296)
+- **Issue #296** (closed): Tooling: replace the 38-command npm lint && chain with a manifest runner that reports all failures and enforces self-test wiring
+
+### 2026-10-17
+
+- **PR #331**: docs: diagnose item 7 unverifiable_provenance cause in manifests README (partial #330)
+- **PR #332**: Bump klt pin to b447d889; item 4 LVS now runs and returns mismatch
+- **PR #323**: docs: correct README claim that _dut.py is imported by a bench
+- **PR #322**: refactor(firmware): generate the four SPI mode programs from one script
+- **PR #321**: refactor(firmware): generate nested-WAIT UART programs from one script
+- **Issue #325** (closed): Delete unused verification/_dut.py at next re-mint of its hashing records
+- **Issue #320** (closed): verification/_dut.py has no caller but README says benches import it; fix doc now, delete at next re-mint
+- **Issue #319** (closed): Generate the four SPI mode firmware variants from one generator (as gen_i2c_sr.py does for I2C)
+- **Issue #318** (closed): Generate the four nested-WAIT UART firmware variants from one generator (as gen_i2c_sr.py does for I2C)
+
 ### 2026-10-14
 
 - **PR #312**: Firmware: SPI modes 1/3 functional-burst IN placed 4 cycles after the MISO launch edge (#309)

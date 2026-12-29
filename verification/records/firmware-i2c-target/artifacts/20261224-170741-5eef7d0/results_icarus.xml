@@ -1,0 +1,8 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_target_image_fresh" classname="test_firmware_i2c_target" file="&lt;repo&gt;/verification/test_firmware_i2c_target.py" lineno="274" time="0.002861499786376953" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_target_against_independent_controller" classname="test_firmware_i2c_target" file="&lt;repo&gt;/verification/test_firmware_i2c_target.py" lineno="292" time="19.236618041992188" sim_time_ns="3158041.0" ratio_time="164168.20218118475" />
+    <testcase name="test_target_negative_controls" classname="test_firmware_i2c_target" file="&lt;repo&gt;/verification/test_firmware_i2c_target.py" lineno="321" time="12.542247533798218" sim_time_ns="2034861.0000000005" ratio_time="162240.5389876543" />
+  </testsuite>
+</testsuites>

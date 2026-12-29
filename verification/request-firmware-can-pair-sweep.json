@@ -1,0 +1,33 @@
+{
+  "schema": "klt.functional_verification.request/1",
+  "engine": "icarus",
+  "sources": [
+    "duts/can_pair_top.v",
+    "../src/tt_um_2amlogic_protocol_emulator.v",
+    "../rtl/protocol_core.v",
+    "../rtl/protocol_boot_rom.v",
+    "../rtl/protocol_program_memory.v",
+    "../rtl/protocol_engine_shim.v",
+    "../rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+    "../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
+  ],
+  "hdl_toplevel": "can_pair_top",
+  "testbench": {
+    "module": "test_firmware_can_pair",
+    "testcase": "test_clock_mismatch_sweep"
+  },
+  "env": {
+    "CAN_PAIR_SWEEP": "1"
+  },
+  "options": {
+    "coverage": false,
+    "timescale": [
+      "1ns",
+      "1ps"
+    ],
+    "random_seed": 1,
+    "defines": {
+      "FUNCTIONAL": "1"
+    }
+  }
+}

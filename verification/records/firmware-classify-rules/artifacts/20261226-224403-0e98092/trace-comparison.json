@@ -1,0 +1,24 @@
+{
+  "revisions": [
+    "ecb552b8f76d80c0833406478daab7f59c593270",
+    "0e9809280748c39118eb9a8aa21f001d30bb2d4f"
+  ],
+  "method": "Compare traces.set_bytes(generate.set_for(split)) byte for byte at the two revisions with Python 3.12.",
+  "splits": {
+    "train": {
+      "bytes": 9613809,
+      "sha256": "c577247542ec527530f85dc7b4445cd6d42ec3b6f0f0604a7c9a1ea3a7125685",
+      "identical": true
+    },
+    "test": {
+      "bytes": 6928628,
+      "sha256": "ad5fec91a718bf960d8d8cbf83abd601ef1b69a82abff1e383312d162c41469e",
+      "identical": true
+    },
+    "switch": {
+      "bytes": 2377740,
+      "sha256": "a800930159014cdc90adea80434a85d0850787bb0232376480314f2d1c405ded",
+      "identical": true
+    }
+  }
+}

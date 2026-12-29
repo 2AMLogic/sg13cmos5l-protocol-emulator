@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "disclaimer": "FROZEN SUBMISSION BOUNDARY: The submitted Tiny Tapeout ttihp27a chip layout (gds run 48902157729) is frozen and does NOT contain this study's optimized gate-level netlists. No file under src/, rtl/, or README.md is modified.",
+  "optimizer_engine": "yosys+abc",
+  "equivalence_solver": "z3",
+  "tool_versions": {
+    "klt_version": "0.10.9",
+    "klt_git_commit": "af4268097dde4c1abbd3bc862dd3fa95b6c5e952",
+    "klt_git_tag": "v0.10.9",
+    "klt_is_release": true,
+    "yosys_version": "Yosys 0.72+post (git sha1 ce77108c5df1b0fb4cbe2edbc2953d702f792bff, Release, AppleClang clang++ 21.0.0.21000401)",
+    "z3_version": "Z3 version 5.5.0 - 64 bit"
+  },
+  "liberty_deck_sha256": "sha256:34163f3e7de9f854afac57332ba06f1739b78e7ac35660a8a5ddd39c570124ad",
+  "proofs": {
+    "tt_um_2amlogic_protocol_emulator": {
+      "status": "equivalent",
+      "optimizer_engine": "yosys+abc",
+      "equivalence_solver": "z3",
+      "gate_netlist_parser": "pure-python-structural-verilog+liberty (zero-yosys, zero-abc)",
+      "gold_rtl_elaborator": "yosys-unoptimized-ast (proc+flatten+memory_map+techmap+dffunmap+simplemap; zero opt*/abc)",
+      "gold_flops_raw": 2011,
+      "gold_flops_cone": 1179,
+      "gate_flops": 1171,
+      "paired_gate_flops_in_invariant": 1171,
+      "invariant_classes": 1122,
+      "invariant_equalities": 1229,
+      "z3_refinement_iterations": 170,
+      "obligations_unsat": {
+        "base_case_from_unconstrained_powerup": true,
+        "inductive_step_all_inputs_and_resets": true,
+        "output_and_macro_boundary_implication": true
+      },
+      "checked_output_and_macro_bits": 380,
+      "excluded_hard_macros": [
+        "RM_IHPSG13_1P_256x16_c2_bm_bist:u_eng1_pm.u_sram (bank 1, 89 input bits checked, 16 A_DOUT bits shared PI)",
+        "RM_IHPSG13_1P_256x16_c2_bm_bist:u_eng2_pm.u_sram (bank 2, 89 input bits checked, 16 A_DOUT bits shared PI)",
+        "RM_IHPSG13_1P_256x16_c2_bm_bist:u_eng3_pm.u_sram (bank 3, 89 input bits checked, 16 A_DOUT bits shared PI)",
+        "RM_IHPSG13_1P_256x16_c2_bm_bist:u_prog_mem.u_sram (bank 0, 89 input bits checked, 16 A_DOUT bits shared PI)",
+        "tt_2am_owl_emblem:u_owl_art (passive portless artwork)"
+      ],
+      "excluded_unproved_logic_blocks": [],
+      "sim_sec": 56.423,
+      "elapsed_sec": 301.693
+    },
+    "protocol_core": {
+      "status": "equivalent",
+      "optimizer_engine": "yosys+abc",
+      "equivalence_solver": "z3",
+      "gate_netlist_parser": "pure-python-structural-verilog+liberty (zero-yosys, zero-abc)",
+      "gold_rtl_elaborator": "yosys-unoptimized-ast (proc+flatten+memory_map+techmap+dffunmap+simplemap; zero opt*/abc)",
+      "gold_flops_raw": 311,
+      "gold_flops_cone": 200,
+      "gate_flops": 200,
+      "paired_gate_flops_in_invariant": 200,
+      "invariant_classes": 200,
+      "invariant_equalities": 200,
+      "z3_refinement_iterations": 21,
+      "obligations_unsat": {
+        "base_case_from_unconstrained_powerup": true,
+        "inductive_step_all_inputs_and_resets": true,
+        "output_and_macro_boundary_implication": true
+      },
+      "checked_output_and_macro_bits": 69,
+      "excluded_hard_macros": [],
+      "excluded_unproved_logic_blocks": [],
+      "sim_sec": 0.883,
+      "elapsed_sec": 3.769
+    },
+    "protocol_boot_rom": {
+      "status": "equivalent",
+      "optimizer_engine": "yosys+abc",
+      "equivalence_solver": "z3",
+      "gate_netlist_parser": "pure-python-structural-verilog+liberty (zero-yosys, zero-abc)",
+      "gold_rtl_elaborator": "yosys-unoptimized-ast (proc+flatten+memory_map+techmap+dffunmap+simplemap; zero opt*/abc)",
+      "gold_flops_raw": 16,
+      "gold_flops_cone": 16,
+      "gate_flops": 16,
+      "paired_gate_flops_in_invariant": 16,
+      "invariant_classes": 16,
+      "invariant_equalities": 16,
+      "z3_refinement_iterations": 0,
+      "obligations_unsat": {
+        "base_case_from_unconstrained_powerup": true,
+        "inductive_step_all_inputs_and_resets": true,
+        "output_and_macro_boundary_implication": true
+      },
+      "checked_output_and_macro_bits": 16,
+      "excluded_hard_macros": [],
+      "excluded_unproved_logic_blocks": [],
+      "sim_sec": 0.061,
+      "elapsed_sec": 0.168
+    },
+    "protocol_program_memory": {
+      "status": "equivalent",
+      "optimizer_engine": "yosys+abc",
+      "equivalence_solver": "z3",
+      "gate_netlist_parser": "pure-python-structural-verilog+liberty (zero-yosys, zero-abc)",
+      "gold_rtl_elaborator": "yosys-unoptimized-ast (proc+flatten+memory_map+techmap+dffunmap+simplemap; zero opt*/abc)",
+      "gold_flops_raw": 146,
+      "gold_flops_cone": 49,
+      "gate_flops": 49,
+      "paired_gate_flops_in_invariant": 49,
+      "invariant_classes": 49,
+      "invariant_equalities": 49,
+      "z3_refinement_iterations": 0,
+      "obligations_unsat": {
+        "base_case_from_unconstrained_powerup": true,
+        "inductive_step_all_inputs_and_resets": true,
+        "output_and_macro_boundary_implication": true
+      },
+      "checked_output_and_macro_bits": 124,
+      "excluded_hard_macros": [
+        "RM_IHPSG13_1P_256x16_c2_bm_bist:u_sram (bank 0, 89 input bits checked, 16 A_DOUT bits shared PI)"
+      ],
+      "excluded_unproved_logic_blocks": [],
+      "sim_sec": 2.643,
+      "elapsed_sec": 2.71
+    }
+  },
+  "negative_controls": [
+    {
+      "name": "top_single_inv_to_buf_mutation",
+      "target": "tt_um_2amlogic_protocol_emulator",
+      "mutation": {
+        "mutation_kind": "single_gate_polarity_flip",
+        "instance": "_08291_",
+        "from_cell": "sg13cmos5l_inv_1",
+        "to_cell": "sg13cmos5l_buf_1"
+      },
+      "expected_status": "counterexample",
+      "observed_status": "counterexample",
+      "detection_method": "simulation_witness",
+      "counterexample": {
+        "cycle": 544,
+        "mismatch_ports": [
+          "uio_out[0]"
+        ],
+        "gold_bit": 1,
+        "gate_bit": 0,
+        "elapsed_sec": 7.564
+      }
+    },
+    {
+      "name": "core_single_nand2_to_nor2_mutation",
+      "target": "protocol_core",
+      "mutation": {
+        "mutation_kind": "single_gate_boolean_dual",
+        "instance": "_1337_",
+        "from_cell": "sg13cmos5l_nand2_1",
+        "to_cell": "sg13cmos5l_nor2_1"
+      },
+      "expected_status": "counterexample",
+      "observed_status": "counterexample",
+      "detection_method": "simulation_witness",
+      "counterexample": {
+        "cycle": 36,
+        "mismatch_ports": [
+          "fetch_addr[0]"
+        ],
+        "gold_bit": 1,
+        "gate_bit": 0,
+        "elapsed_sec": 0.106
+      }
+    },
+    {
+      "name": "boot_rom_single_inv_to_buf_mutation",
+      "target": "protocol_boot_rom",
+      "mutation": {
+        "mutation_kind": "single_gate_polarity_flip",
+        "instance": "_0518_",
+        "from_cell": "sg13cmos5l_inv_1",
+        "to_cell": "sg13cmos5l_buf_1"
+      },
+      "expected_status": "counterexample",
+      "observed_status": "counterexample",
+      "detection_method": "simulation_witness",
+      "counterexample": {
+        "cycle": 1,
+        "mismatch_ports": [
+          "data[0]"
+        ],
+        "gold_bit": 1,
+        "gate_bit": 0,
+        "elapsed_sec": 0.003
+      }
+    }
+  ]
+}

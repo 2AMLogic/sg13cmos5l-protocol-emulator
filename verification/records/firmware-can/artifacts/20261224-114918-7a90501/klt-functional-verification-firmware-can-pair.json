@@ -1,0 +1,134 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "can_pair_top",
+  "testbench": "test_firmware_can_pair",
+  "status": "pass",
+  "test_count": 6,
+  "passed_count": 6,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_images",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0023827552795410156
+    },
+    {
+      "name": "test_chip_a_alone_reports_no_ack",
+      "status": "passed",
+      "sim_time_ns": 671054.0,
+      "real_time_s": 2.3118035793304443
+    },
+    {
+      "name": "test_two_copies_complete_the_handshake",
+      "status": "passed",
+      "sim_time_ns": 1375340.0,
+      "real_time_s": 7.82057785987854
+    },
+    {
+      "name": "test_bad_crc_listener_never_acks",
+      "status": "passed",
+      "sim_time_ns": 1375040.0,
+      "real_time_s": 8.142570972442627
+    },
+    {
+      "name": "test_b_disconnected_mid_frame",
+      "status": "passed",
+      "sim_time_ns": 2749359.9999999995,
+      "real_time_s": 15.581969499588013
+    },
+    {
+      "name": "test_clock_mismatch_bounds",
+      "status": "passed",
+      "sim_time_ns": 16481932.553,
+      "real_time_s": 90.43060255050659
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.0.1",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:e7c084f28625b5145f4abcb0af52ab7ece35823c720bec7007e92d3037ccbdd3"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:c1c74ed7f6c228b380cfd7d844d1fa8d419d98534d7f7c1d97797e36dd103762"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "verification/duts/can_pair_top.v",
+        "scope": "repo",
+        "sha256": "4031d18d7e46d4463b38d90a344264b2496785132f737630905d19e809dec805"
+      },
+      {
+        "path": "src/tt_um_2amlogic_protocol_emulator.v",
+        "scope": "repo",
+        "sha256": "29eec37b183406c05e7c479488d171e7264e39d7598329f18d25785260a694c2"
+      },
+      {
+        "path": "rtl/protocol_core.v",
+        "scope": "repo",
+        "sha256": "d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a"
+      },
+      {
+        "path": "rtl/protocol_boot_rom.v",
+        "scope": "repo",
+        "sha256": "329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe"
+      },
+      {
+        "path": "rtl/protocol_program_memory.v",
+        "scope": "repo",
+        "sha256": "d3cc4acf674ad1bb8b4d8da3e38cffa6fdfaa5db7e0d891f96d613c6d4e50022"
+      },
+      {
+        "path": "rtl/protocol_engine_shim.v",
+        "scope": "repo",
+        "sha256": "284547cde1b682f81fc99db5c3ab24beacc03530bbb599ae9eab43d410a4cebf"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+        "scope": "repo",
+        "sha256": "9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        "scope": "repo",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.11.dev1148+g77c037faabfc",
+    "klt_git_commit": "77c037faabfc8144bceabcbbe2c200178ae776da",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@77c037faabfc8144bceabcbbe2c200178ae776da",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:da3a80ff6039649c31fe0d5137dbafc22322a9b718e7706989fcac02d1000ebb"
+    },
+    "request_sha256": "32b71c0ce80b7023cabca5efde5636fa08fb35a3b8c69060edb43f5a5894842a"
+  }
+}

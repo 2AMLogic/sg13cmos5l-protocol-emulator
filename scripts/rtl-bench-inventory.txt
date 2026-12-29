@@ -9,27 +9,52 @@
 # name an existing request file. Order of `include` lines is run order, sorted
 # longest-first (LPT) so parallel runs avoid late straggler tails.
 
+include classifier-contest
+include firmware-classify-rules
+include firmware-classify-roster
+include firmware-end-to-end
+include firmware-protocol-switch
 include firmware-nec-ir-rx
+include firmware-dmx512-rx
 include boot-uart
 include firmware-nec-ir
 include firmware-dali
+include firmware-onewire-device
 include firmware-onewire
 include boot-spi
+include firmware-classify-learned
+include firmware-supervisor
+include firmware-host-txn
+include firmware-can-pair
+include firmware-can-peer
 include random-regression
+include firmware-ps2-host
 include firmware-ps2
 include firmware-modbus
+include firmware-modbus-client
+include firmware-spi-device
 include firmware-dmx512
+include firmware-bus-devices
+include firmware-bus-devices-i2c-spi-ws2812
 include firmware-can
 include firmware-ws2812
+include usb-ls-rx
+include firmware-ws2812-rx
 include firmware-uart-rx
+include firmware-uart-peer
 include boot-uart-count-alias
 include firmware-midi
 include firmware-i2c-sr
+include firmware-i2c-target
+include firmware-i2c-target-pair
 include firmware-swd
+include firmware-jtag
 include isa-lockstep
 include boot-rom
+include firmware-host-supervisor
 include firmware-usb-ls
 include firmware-i2s
+include firmware-i2s-rx
 include firmware-spi-miso-delay
 include firmware-i2c-ack
 include firmware-i2c
@@ -47,5 +72,8 @@ include firmware-spi
 include uio-pads
 include firmware-roundtrip
 include loadseq-top
+include eth-10bt-crosscheck
+include multi-engine-eth-10bt
 include multi-engine-bridge
 include multi-engine-loopback
+exclude firmware-can-pair-sweep :: evidence-only clock-mismatch sweep of firmware-can-pair (126 two-chip sessions, about 17 min with Icarus); the edges it measured are pinned by firmware-can-pair's test_clock_mismatch_bounds
