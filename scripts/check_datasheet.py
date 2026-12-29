@@ -66,9 +66,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from assurance_coverage import track1_coverage_errors  # noqa: E402
+from check_roster import BANKED_IMAGE_DIRS  # noqa: E402
 
-#: Banked (multi-engine) image sets kept beside their bench, one image per bank.
-BANKED_IMAGE_DIRS = ("verification/cocotb/usb_ls_rx",)
 BEGIN = "<!-- firmware-images:begin -->"
 END = "<!-- firmware-images:end -->"
 LINK = re.compile(r"\]\(([^)]+)\)")
@@ -180,7 +179,7 @@ def check_protocol_catalog(root: Path) -> list:
         rel = asm_files[stem].relative_to(root).as_posix()
         errs.append(f"firmware/protocol_catalog.json: missing image entry for `{stem}.asm` ({rel})")
     for stem in sorted(set(img_specs) - set(asm_files)):
-        errs.append(f"firmware/protocol_catalog.json: lists `{stem}` with no `firmware/asm/{stem}.asm`")
+        errs.append(f"firmware/protocol_catalog.json: lists `{stem}` with no inventoried source file")
 
     asm_mod = _load_asm_module(root)
     for stem, spec in sorted(img_specs.items()):
@@ -249,6 +248,15 @@ def check_protocol_catalog(root: Path) -> list:
             for end_key in ("board_a", "board_b"):
                 end = fam.get(end_key) or {}
                 alts = end.get("alternate_images") or []
+                for bank in end.get("bank_images") or []:
+                    if not isinstance(bank, dict) or not isinstance(bank.get("image"), str):
+                        errs.append("firmware/roster.json: invalid bank image")
+                        continue
+                    stem = Path(bank["image"]).stem
+                    if stem not in img_specs or img_specs[stem].get("bank") != bank.get("bank"):
+                        errs.append(
+                            f"firmware/protocol_catalog.json: {stem} must match roster bank {bank.get('bank')}"
+                        )
                 if end.get("image") and not alts:
                     stem = Path(end["image"]).stem
                     spec = img_specs.get(stem)

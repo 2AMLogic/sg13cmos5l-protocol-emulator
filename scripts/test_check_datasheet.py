@@ -278,6 +278,14 @@ class ReadmeCatalogDrift(TreeTestCase):
         errs = check_datasheet.check_protocol_catalog(self.root)
         self.assertTrue(any("duplicate key 'eth_10bt_p'" in e for e in errs), errs)
 
+    def test_catalog_matches_receive_bank_assignment(self):
+        path = self.root / "firmware/protocol_catalog.json"
+        doc = json.loads(path.read_text())
+        doc["images"]["usb_ls_rx_e3_report"]["bank"] = 2
+        path.write_text(json.dumps(doc))
+        errors = check_datasheet.check_protocol_catalog(self.root)
+        self.assertTrue(any("usb_ls_rx_e3_report must match roster bank 3" in e for e in errors), errors)
+
     def test_protocol_catalog_json_checked_against_firmware(self):
         cat_path = self.root / "firmware" / "protocol_catalog.json"
         doc = json.loads(cat_path.read_text(encoding="utf-8"))

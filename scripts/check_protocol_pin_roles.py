@@ -154,7 +154,7 @@ PIN_MODE_REGS = ("uio_dir", "uio_od")
 # `firmware/tools/asm.py`'s CTL_REGS that a `WCTL` site is matched on, with
 # DR 0027's per-engine pin masks (the 10BASE-T images, issue #949).
 CTL_REG_BY_INDEX = {0x00: "UIO_DIR", 0x01: "UIO_OD", 0x02: "PM_ADDR",
-                    0x1B: "PIN_UO_MASK", 0x1C: "PIN_UIO_MASK"}
+                    0x1A: "ENG_CTRL", 0x1B: "PIN_UO_MASK", 0x1C: "PIN_UIO_MASK"}
 CTL_REG_NAMES = frozenset(CTL_REG_BY_INDEX.values())
 UNUSED = "unused"
 # PROG_SER / PROG_MODE are the serial program-load inputs. CRC_BYTE_SEL (an
@@ -3075,15 +3075,27 @@ class Checker:
         self.usb_ls_rx_no_pin_modes(rel, ins)
         want = {"PIN_UIO_MASK": self.usb_ls_rx_report_mask(), "PIN_UO_MASK": 0xFF}
         seen = set()
+        selected = started = False
         for idx, i in enumerate(ins):
             if i["m"] != "WCTL":
                 continue
             name = ctl_reg_name(i["ops"][0])
-            if name in want:
+            if name == "ENG_CTRL":
+                if not selected:
+                    self.usb_ls_rx_ldi(rel, ins, idx, i["ops"][1], 0xB0, "select report engine")
+                    selected = True
+                else:
+                    self.usb_ls_rx_ldi(rel, ins, idx, i["ops"][1], 0x0F, "start receive engines")
+                    started = True
+            elif name in want:
+                if not selected or started:
+                    self.concrete.err(f"{rel}:{i['no']}: {name} must be handed to Engine 3 before start")
                 seen.add(name)
                 self.usb_ls_rx_ldi(rel, ins, idx, i["ops"][1], want[name], f"WCTL {name}")
         for name in sorted(set(want) - seen):
             self.concrete.err(f"{rel}: no `WCTL {name}`: the report pins are never handed to Engine 3")
+        if not started:
+            self.concrete.err(f"{rel}: missing ENG_CTRL selection or receive engine start")
 
     def prof_usb_ls_rx_line(self, rel, ent, text):
         """Engine 1 samples the pair on uio[1:0] and drives no pin."""

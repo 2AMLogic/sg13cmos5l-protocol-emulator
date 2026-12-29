@@ -961,6 +961,13 @@ concrete_mutation_case(
     "        LDI    R0, 0x08         ; MUTATED",
     "WCTL PIN_UIO_MASK is 0x08",
 )
+concrete_mutation_case(
+    "USB LS RX supervisor assigns both masks to the wrong engine",
+    _RX + "usb_ls_rx_e0_supervisor.asm",
+    "LDI    R0, 0xB0",
+    "LDI    R0, 0xA0",
+    "select report engine",
+)
 table_move_case("USB LS RX D+ moved in the table alone", "usb_ls_rx",
                 "uio[0]", "uio[2]", "RX_DP", "test_usb_ls_rx.py")
 
