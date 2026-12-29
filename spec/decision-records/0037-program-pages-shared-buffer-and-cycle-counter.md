@@ -127,6 +127,7 @@ at `222e0d44c`), and the evidence was made again on it:
 | Does the formal proof hold? | [Formal spine](../../verification/records/formal-spine/records/20261229-000100-222e0d4.md) |
 | Does it run on hardware? | [FPGA program library](../../verification/records/fpga-program-library/records/20261229-001700-776211c.md). FPGA, not silicon |
 | Was the new memory worth it? | [Classifier exam](../../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md): 92.33 % named, 0.31 % wrong on the original mixture |
+| Does the buffer keep what arrives while the program decides? | [UART replay](../../verification/records/firmware-classifier-replay-uart/records/20261229-041100-31527ec.md): of 800 undamaged signals 431 came back complete from the first byte, none with a wrong byte |
 
-The program in the last row uses the pages, the buffer and the cycle counter
+The classifier uses the pages, the buffer and the cycle counter
 together. It misses fast UART sent without pauses more often: 82.9 % named.
