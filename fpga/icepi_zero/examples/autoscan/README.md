@@ -58,6 +58,27 @@ recognizable CAN frame ending with a bad CRC. Generic pulse descriptions
 remain possible. Valid UART traffic can also fit application protocols such
 as Modbus by coincidence. Inspect the full answer counts for each rate.
 
+## CAN sender and peer in simulation
+
+Run `python3 -m autoscan.can_loopback` to connect the committed
+`can_sender.hex` and `can_peer.hex` in two ISA models. Both share a
+50 MHz clock. Each sees the wired-AND bus after eight cycles. The sender
+starts at `0xFE` and the peer replies with the next byte, wrapping at 255.
+
+The check follows all 256 exchanges at 125 kbit/s. It compares the driver
+and time of each transition against a reference encoding, allowing the
+receiver's one-bit ACK pulse to shift by up to a quarter of a bit. Then it
+gives the host scanner only the resolved edges of each frame and checks
+the CAN label and identifier. The scanner gets separate frames here, so
+this does not test how it finds a frame in a continuous capture.
+
+Fifteen of the 512 frames require a stuff bit after the CRC. The short
+regression in `autoscan.test_dense` runs the first five exchanges and
+checks synthetic omissions and inversions for all fifteen cases. Without
+an ACK, omitting a final recessive stuff bit leaves exactly the same
+transitions as a valid frame. The scanner reports the assumption about
+the final high level in those cases.
+
 ## What the two boards did
 
 The [archive](../../../../site/sample/autoscan.json) contains raw bridge replies.

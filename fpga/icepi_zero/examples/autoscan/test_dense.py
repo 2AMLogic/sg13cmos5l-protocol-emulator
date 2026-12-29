@@ -2,10 +2,11 @@
 from random import Random
 import unittest
 
-from . import dense
+from . import can_loopback, dense
 from .common import Wave
 from .detect import identify
 from .digital import can_frame
+from reference_models import can_2a
 
 
 class DenseTraffic(unittest.TestCase):
@@ -50,6 +51,37 @@ class DenseTraffic(unittest.TestCase):
                 bits = dense.packet(0x318, b"\x00\xff", ack) + [1]*gap + dense.packet(0x213, b"\xe7")
                 found = identify(dense.wire(bits, 125_000, 151))
                 self.assertIn("0x318, 2 bytes", found["can_2a"])
+
+    def test_sender_peer_loopback(self):
+        # FE, FF, 00, 01, 02. The final request needs a recessive stuff bit.
+        self.assertEqual(can_loopback.check(5), {1: 1})
+
+    def test_sender_and_peer_terminal_stuffing(self):
+        counts = [0, 0]
+        for identifier in (0x321, 0x322):
+            for value in range(256):
+                data = bytes([value])
+                body, tail = can_2a.encode_frame(identifier, data)
+                short, _ = can_2a.encode_frame(identifier, data, terminal_stuff=False)
+                if short == body:
+                    continue
+                counts[body[-1]] += 1
+                for ack in (False, True):
+                    with self.subTest(identifier=identifier, value=value, ack=ack):
+                        tail[1] = int(not ack)
+                        valid = dense.wire(body + tail, 125_000, 800)
+                        self.assertIn("can_2a", identify(valid))
+                        flipped = dense.wire(short + [1-body[-1]] + tail, 125_000, 800)
+                        self.assertFalse(identify(flipped))
+                        omitted = dense.wire(short + tail, 125_000, 800)
+                        if not ack and body[-1]:
+                            # No ACK edge bounds the final high run. The
+                            # valid and malformed captures are identical.
+                            self.assertEqual(omitted, valid)
+                            self.assertIn("if the final high", identify(omitted)["can_2a"])
+                        else:
+                            self.assertFalse(identify(omitted))
+        self.assertEqual(counts, [7, 8])
 
     def test_bad_crc_does_not_fall_through_to_serial(self):
         # At a shared bit period a damaged frame can accidentally satisfy
