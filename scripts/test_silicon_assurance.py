@@ -403,6 +403,11 @@ def test_i2c_timing_summaries(summary_path: Path = SUMMARY_JSON) -> None:
     track = _load_summary(summary_path)["tracks"]["track1_post_pnr_sdf_protocols"]
     suite = next(row for row in track["canonical_protocols"] if row["protocol_id"] == "i2c_controller")
     images = {image["image"]: image for image in track["firmware_images"]}
+    fixed_count_setups_ns = {
+        "i2c_fast_sr": {"t_SU;STA": 600.0, "t_SU;STO": 1200.0},
+        "i2c_std": {"t_SU;STO": 4100.0},
+        "i2c_std_sr": {"t_SU;STA": 4700.0, "t_SU;STO": 4100.0},
+    }
     assert set(suite["verified_images"]) == {name for name, family in rsa.IMAGE_TO_PROTOCOL_SUITE.items() if family == "i2c_controller"}
     assert suite["primary_image"] in suite["verified_images"]
     for name in suite["verified_images"]:
@@ -418,7 +423,12 @@ def test_i2c_timing_summaries(summary_path: Path = SUMMARY_JSON) -> None:
         )
         assert any(line.endswith(expected) for line in grade.stderr.splitlines()), name
         for run in (image["rtl_reference"], *image["corners"].values()):
-            assert run["protocol_check"]["summary"] == expected, name
+            check = run["protocol_check"]
+            assert check["summary"] == expected, name
+            if name in fixed_count_setups_ns:
+                setup = {key.split("@")[0]: ns for key, ns in check["measurements"].items()
+                         if key.startswith(("t_SU;STA", "t_SU;STO"))}
+                assert setup == fixed_count_setups_ns[name], (name, setup)
         if name == suite["primary_image"]:
             assert suite["protocol_check_summary"] == expected
 

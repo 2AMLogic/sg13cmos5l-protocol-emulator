@@ -33,4 +33,4 @@ The instruction, register and program tables are generated into `gen/` from
 | 13 | A proposal. The SMT size is a target, not a design |
 | 14 | [`module_contacts.csv`](module_contacts.csv), copied from [workbench-io at `e511ea9`](https://github.com/2AMLogic/workbench-io/blob/e511ea938dc1e29d7f9261d2feec76d22661f6f1/hardware/daughterboard/contacts.csv). That repo owns the contact list: change it there first |
 | 15, 16, 17, 18 | A plan. Tray outline: [JEDEC](https://en.wikichip.org/wiki/jedec_tray). Tape width, pitch and reel: as [Espressif uses for modules of similar size](https://docs.espressif.com/projects/esp-packaging/en/latest/esp32/03-tape-and-reel/index_module.html). Quantities are estimates |
-| 19 | Board records: [two-board demo](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md) and [CAN between boards](../../verification/records/fpga-can-handshake/records/20261227-190958-20bd873.md) |
+| 19 | Board records: [two-board demo](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md) and [CAN between boards](../../verification/records/fpga-can-handshake/records/20261227-190958-20bd873.md) |

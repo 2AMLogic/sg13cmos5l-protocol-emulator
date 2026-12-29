@@ -346,7 +346,7 @@ header of `flow/run-post-layout-sdf.sh`. This run uses the submission PDK (`e73a
   ([firmware-ws2812-gate-level 20261222-101101](../../verification/records/firmware-ws2812-gate-level/records/20261222-101101-e1840b6.md): 6/6, wait-counter stuck-at fails 5 of 6).
   Its only SDF-annotated run is the silicon-assurance run (section 5).
   `ws2812.asm` itself has not run on a board; a separate WS2812 sender has, in
-  the [two-board demo](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md). There is no video. Stretch column, a PS/2
+  the [two-board demo](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md). There is no video. Stretch column, a PS/2
   device on two open-drain lines (#235, closed; [`row13-ps2.md`](row13-ps2.md)),
   passes an independent host model at RTL
   ([firmware-ps2 20261224-095006](../../verification/records/firmware-ps2/records/20261224-095006-7a106c4.md): 18/18)
@@ -439,7 +439,7 @@ added four complementary verification layers:
 
    | Test | Result | Record |
    |---|---|---|
-   | Board B follows Board A's random protocol switches, unattended | 1,024 of 1,024 switches named, 0 wrong; CAN dropped twice while playing | [fpga-follow-demo 20261227-211016](../../verification/records/fpga-follow-demo/records/20261227-211016-b43805c.md) |
+   | Board B follows Board A's random protocol switches, unattended | 1,024 of 1,024 switches named, 0 wrong; CAN dropped twice while playing | [fpga-follow-demo 20261228-222846](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md) |
    | Same, about one switch per second | 3,000 of 3,000 named, 0 wrong, 0 dropped | same record |
    | UART and CAN only, about two hours per pair | 480 of 480 named; pair 1 dropped CAN 16 times, pair 2 never | same record |
    | CAN 2.0A frames between two boards | 1,042 of 1,043 acknowledged | [fpga-can-handshake 20261228-051900](../../verification/records/fpga-can-handshake/records/20261228-051900-a891540.md) |
@@ -470,14 +470,17 @@ added four complementary verification layers:
   pairs met the 1,000 ns rise-time limit across all three corners. Of those,
   two missed the 4,000 ns SCL-high minimum at **each** corner. SCL high was
   3,797.1–3,819.2 ns at 2.2 kΩ / 400 pF and 3,715.3–3,726.5 ns at
-  4.7 kΩ / 200 pF. The fast corner gave the shortest time at both loads. For the Fast 70/55-cycle clock,
-  all nine pairs within the 300 ns rise-time limit passed the checked
-  high and low times across the three corners. [Pad audit](../data/spice_pad_audit.json#L1320)
+  4.7 kΩ / 200 pF. The fast corner gave the shortest time at both loads.
+  For the Fast 70/55-cycle clock, all nine pairs within the 300 ns rise-time
+  limit passed the checked high and low times across the three corners.
+  The periodic pad sweep exercised only SCL clock pulses. [Pad audit](../data/spice_pad_audit.json#L1320)
 
-- **I²C timing margin on slow buses (#821):** `i2c_std.asm`, `i2c_std_sr.asm`
-  and `i2c_fast_sr.asm` miss UM10204 minimum times once the pull-up rise time
-  reaches 120 ns, and by up to 1,000 ns at the 1,000 ns Standard-mode limit
-  (`t_SU;STA`, `t_SU;STO`, `t_HIGH`). Every transfer still decoded correctly in
-  that RTL sweep. The SCL-polling images (`i2c_{std,fast}_sr_poll.asm`) and
-  `i2c_fast.asm` meet the minimums at every rise time tested; use those on slow
-  buses.
+  A separate archived RTL sweep used equal SDA and SCL rise delays and
+  ideal falling edges. At the first failing sample of 120 ns rise, repeated-START
+  setup fell to 480 ns for `i2c_fast_sr` and 4,580 ns for `i2c_std_sr`.
+  STOP setup fell to 3,980 ns for `i2c_std` and `i2c_std_sr` against a
+  4,000 ns minimum. All transfers decoded correctly. Both SCL-polling images
+  and `i2c_fast` passed the sampled zero-fall cases. A separate Fast-mode
+  write control with 120 ns rise and fall measured 1,280 ns SCL low
+  against 1,300 ns. Per-image timing on the four-engine submission with
+  finite pad edges remains open. [Archived RTL sweep](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/1dbec072987ec75d12d55333e7a46cae19ff478a/verification/records/i2c-rise-time/records/20261212-051818-5ec7ce1.md#L174) · [Firmware timing follow-up (#821)](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)

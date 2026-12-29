@@ -127,12 +127,13 @@ reference core. [Placement record](verification/records/die-area-baseline/record
 - **There is no silicon yet.** Everything here is simulation, formal proof or
   static analysis. The FPGA build produces a bitstream, but no board result is
   recorded.
-- **Three I²C programs have too little timing margin on slow buses.** Data still
-  decodes correctly, but `i2c_std`, `i2c_std_sr` and `i2c_fast_sr` can miss I²C
-  minimum times when the lines rise slowly
-  ([#821](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)).
-  On a slow bus use `i2c_std_sr_poll.asm`, `i2c_fast_sr_poll.asm` or
-  `i2c_fast.asm` instead. There is no polling version of plain `i2c_std`.
+- **Three fixed-count I²C images miss timing limits with finite rise time.**
+  The modeled Standard clock missed the 4.0 µs SCL-high minimum at all
+  three corners on two loads within the Standard-mode rise-time limit.
+  The archived RTL sweep also found repeated-START or STOP setup misses
+  for `i2c_std`, `i2c_std_sr` and `i2c_fast_sr`. The two SCL-polling
+  images and the Fast-mode write image passed the sampled RTL rise delays
+  with ideal falling edges. [Timing evidence](docs/submission/verification.md#remaining-post-submission--post-tape-out-items)
 - **USB is transmit-only.** It sends packets; it is not a USB device.
 - No independent human engineer has reviewed the design.
 
@@ -165,7 +166,7 @@ words) and `midi_rx.asm` (`218` words), the I2C target
 `i2c_target.asm` (`183` words), the bus-row SPI device responders `spi_device_mode0.asm`–`spi_device_mode3.asm`
 (`60` words each), the Modbus RTU client `modbus_client.asm` (`215` words), the bus-row
 UART pair `uart_peer.asm` (`92` words) and `uart_sender.asm` (`120` words), the
-bus-row CAN 2.0A pair `can_peer.asm` (`219` words) and `can_sender.asm` (`247`
+bus-row CAN 2.0A pair `can_peer.asm` (`220` words) and `can_sender.asm` (`248`
 words), the two-engine 10BASE-T transmit pair `eth_10bt_p.asm` / `eth_10bt_n.asm`
 (`216` / `209` words, 60 MHz clock, [DR 0029](spec/decision-records/0029-10base-t-transmit-in-firmware.md)
 Proposed, not yet in the silicon-assurance audit, #980), the multi-engine

@@ -297,7 +297,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:ccef2fa28f43541d8f356165eb7d6ae2444fb933a1941f9a542c13d9372f4212"
+        "content_hash": "sha256:3f667e1906c5aa4d5743db49c622ebcdeb3e900da508dde94dab28b5ee4f1dd4"
       },
       {
         "check": "present",
@@ -1543,7 +1543,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_can_peer.py",
         "passed": true,
-        "content_hash": "sha256:8e9dacf764e108deab979522e323b5798ecbd3a849d6c446bcc36464a1515c3a"
+        "content_hash": "sha256:689803f59d435e3726e9d62e69623d6ecb234a56ef30505384a4e09193d2c96a"
       },
       {
         "check": "present",
