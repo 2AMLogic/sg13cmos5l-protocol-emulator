@@ -2,3 +2,4 @@
 # Format: <repo-relative path> :: <reason>
 # (cocotb benches -- modules that import cocotb -- are skipped automatically;
 # they are run from verification/request-*.json, not from lint.)
+site/tests/test_render_art.py :: needs the optional renderer packages (klayout, chip-art, numpy, scipy, pillow); see site/home/README.md
