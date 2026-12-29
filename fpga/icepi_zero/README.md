@@ -474,6 +474,11 @@ programs, and only listens. Board A is silent for 30 ms before each signal, so
 every signal is a fresh decision. The link's 480 ns frames would blur WS2812:
 with `--raw` on both sides the wire carries that one lane directly.
 
+The bridge applies all four `CMD_SET_LINK` bits but its acknowledgement repeats
+only the low two, so it reads `03` for the raw settings `07` and `0B` as well. The
+host learns that the command arrived, but cannot confirm raw mode from it. The
+archived raw runs rest on the setting that was sent, not on a readback.
+
 ```bash
 python3 fpga/icepi_zero/chip_classifier.py --setup-b /dev/ttyUSB0              # Board B's host, once
 python3 fpga/icepi_zero/chip_classifier.py --run-a /dev/ttyUSB0 --variants variants.json --reps 60 --out run.jsonl

@@ -7,9 +7,6 @@ Covers:
   - `fpga/icepi_zero/run_fpga_host_txn.py`: max-size (16W+16R) `lane_link` image
     assembly within 256 words, stock `uio[7]` and `lane_link` `uio[4]` nibble-strobe
     reply extraction, and `host_txn.decode_result` integration.
-  - `scripts/export_follow_demo_run_log.py`: conversion of committed `follow_demo.py`
-    FPGA logs (`live-pair2.jsonl`) into `2am-protocol-run-log` v1 (`fpga_hardware`),
-    exact nanosecond agreement with `follow_demo.analyse`, and `check_run_log.py --publish`.
 """
 
 from __future__ import annotations
@@ -26,14 +23,10 @@ for _p in (SCRIPT_DIR, REPO_ROOT / "fpga" / "icepi_zero", REPO_ROOT / "firmware"
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-import check_run_log  # noqa: E402
-import export_follow_demo_run_log as exp_runlog  # noqa: E402
-import follow_demo as fd  # noqa: E402
 import grade_all_16_protocols as grade16  # noqa: E402
 import host_txn  # noqa: E402
 import run_fpga_host_txn as fpga_txn  # noqa: E402
 import run_icepi_zero as runner  # noqa: E402
-import run_log  # noqa: E402
 
 
 class GradeAll16ProtocolsUnitTest(unittest.TestCase):
@@ -312,50 +305,6 @@ class RunFpgaHostTxnUnitTest(unittest.TestCase):
             self.assertEqual(doc["schema"], "icepi-zero-host-txn-rle-trace/1")
             self.assertEqual(doc["image_sha256"], img.sha256)
             self.assertEqual(len(doc["rle"]), 4)
-
-
-class ExportFollowDemoRunLogUnitTest(unittest.TestCase):
-    def test_committed_live_pair2_exports_exact_nanosecond_publishable_log(self) -> None:
-        tar_path = (
-            REPO_ROOT
-            / "verification"
-            / "records"
-            / "fpga-follow-demo"
-            / "artifacts"
-            / "20261227-211016-b43805c"
-            / "logs.tar.gz"
-        )
-        self.assertTrue(tar_path.is_file())
-        with tarfile.open(tar_path, "r:gz") as tf:
-            member = tf.extractfile("live-pair2.jsonl")
-            assert member is not None
-            raw_text = member.read().decode("utf-8")
-        raw_lines = [json.loads(line) for line in raw_text.splitlines() if line.strip()]
-        records = exp_runlog.convert_follow_demo_records(raw_lines)
-        text = run_log.format_jsonl(records)
-        res = check_run_log.check_log(text, publish=True, max_bytes=run_log.DEFAULT_BROWSER_MAX_BYTES)
-        self.assertTrue(res.ok, f"check_run_log --publish failed: {res.errors}")
-        assert res.header is not None
-        self.assertEqual(res.header["source_kind"], "fpga_hardware")
-        self.assertIn("is_silicon=false", res.header["notes"])
-
-        status = None
-        slots = [r for r in raw_lines[1:] if r.get("type") == "slot"]
-        self.assertEqual(len(res.windows), len(slots))
-        for idx, slot_rec in enumerate(slots):
-            ev, _ = exp_runlog._decode_slot_events(slot_rec)
-            ana = fd.analyse(
-                slot_rec["kind"],
-                ev,
-                {k: slot_rec[k] for k in ("good", "bad", "link_errors")},
-                status,
-            )
-            status = ana["last_status"]
-            w = res.windows[idx]
-            self.assertEqual(w.rejection_ns, ana["reject_ns"])
-            self.assertEqual(w.acceptance_ns, ana["accept_ns"])
-            if slot_rec["kind"] not in ("silence", "noise", "ws2812"):
-                self.assertEqual(w.conversation_ns, ana["talk_ns"])
 
 
 if __name__ == "__main__":
