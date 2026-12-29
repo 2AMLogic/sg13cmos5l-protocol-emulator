@@ -45,8 +45,9 @@ GitHub Actions run URL (`Q21`). At submission time:
    again if the organizers' reply asks for anything different.
 2. **Pick the judged `main` commit SHA or release tag (`Q10`) and verify its
    passing `.github/workflows/gds.yaml` run (`Q21`).**
-   - The version to submit is release tag [`S.5`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/S.5).
-     Its notes link the passing run.
+   - This draft covers S.6. Keep Q10 and Q21 open until the judged
+     revision has a passing run on `main`. If using the S.5 fallback,
+     use the packet and evidence from that revision.
    - To check `Q10` and `Q21`, or to move them to a newer `main` commit or tag:
      ```bash
      # 1. Inspect the latest completed gds.yaml runs on main:
@@ -58,7 +59,7 @@ GitHub Actions run URL (`Q21`). At submission time:
        --jq '.jobs[] | "\(.name): \(.conclusion)"'
 
      # 3. The run must be for the tagged commit itself:
-     git rev-parse 'S.5^{commit}'
+     git rev-parse '<RELEASE_TAG>^{commit}'
      ```
    - Paste `<HEAD_SHA>` (or tag name) into `Q10` and the matching
      `https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/<RUN_ID>`
@@ -140,8 +141,8 @@ https://github.com/2AMLogic/sg13cmos5l-protocol-emulator
 
 ### `Q10` — *"Which commit SHA or release tag should we judge?"* *(required, short text — operator fills at submission time)*
 
-The answer is `S.5`, unless a later release replaces it. Put the tag in the
-placeholder below and link the passing `gds.yaml` run of the same commit in `Q21`.
+Use the selected `main` commit or its release tag. Link the passing
+`gds.yaml` run of the same commit in `Q21`.
 
 <!-- form-answer:Q10:begin -->
 ```text
@@ -157,7 +158,7 @@ placeholder below and link the passing `gds.yaml` run of the same commit in `Q21
 
 <!-- form-answer:Q12:begin -->
 ```text
-Give the same pins a new protocol by loading a program. Four engines run concurrently, each with 16 opcodes, four registers and 1,024 words of program memory. The instruction word alone determines how many clocks it takes, even for a conditional branch. At 50 MHz you can place an edge in a particular 20 ns slot. Engines can hand off pins, exchange messages and share a fifth 1,024-word memory. A serial loader works even with blank memories. Every protocol, including the UART and SPI boot loaders, runs in firmware.
+Give the same pins a new protocol by loading a program. Four engines run concurrently, each with 16 opcodes, four registers and 1,024 words of program memory. The instruction word alone determines how many clocks it takes, even for a conditional branch. At 50 MHz you can place an edge in a particular 20 ns slot. In S.6, two recorders timestamp pin changes in separate 1,024-word buffers. The engines can exchange messages, replay captured data and time a reply. A serial loader works even with blank memories. Every protocol, including the UART and SPI boot loaders, runs in firmware.
 ```
 <!-- form-answer:Q12:end -->
 
@@ -180,7 +181,7 @@ Tell us what you tested, under what conditions and what's still untested."*
 
 <!-- form-answer:Q14:begin -->
 ```text
-Two Icepi Zero boards running our design took opposite roles. A 1,009-word SWD target uses all four program pages and the shared buffer. Its peer wrote 0xCAFEBABE and read it back. All eight SWD and four I²C cases passed over a three-wire link, including WAIT, FAULT and clock stretching (verification/records/fpga-twoboard-host-txn/records/20261229-003818-10fbb5c.md). On one board, 16 internal protocol traces at 50 MHz and eight external captures at 100 MS/s passed their checks (verification/records/fpga-16-protocol-saleae/records/20261229-184738-a3dd07b.md). Third-party target interoperability and fabricated silicon remain untested.
+Two Icepi Zero boards running S.6 took opposite roles. A 1,009-word SWD target uses all four program pages and one shared buffer. Its peer wrote 0xCAFEBABE and read it back. All eight SWD and four I²C cases passed over a three-wire link, including WAIT, FAULT and clock stretching (verification/records/fpga-twoboard-host-txn/records/20261229-220623-551b4ae.md). On one board, 16 internal protocol traces at 50 MHz and eight external captures at 100 MS/s passed their checks (verification/records/fpga-16-protocol-saleae/records/20261229-231841-22157b7.md). Third-party target interoperability and fabricated silicon remain untested.
 ```
 <!-- form-answer:Q14:end -->
 
@@ -191,7 +192,7 @@ rerunning your tests."*
 
 <!-- form-answer:Q15:begin -->
 ```text
-We compared RTL pin traces against independent protocol models and checked instruction timing with Lean and RTL properties. We then tested the tests. A JTAG checker accepted damaged data because it counted clock edges. The tightened graders reject all 92 damaged or mismatched traces. The Tiny Tapeout build, precheck and gate-level test passed on layout 222e0d44c. Static timing closes at three corners. For reproduction see docs/submission/verification.md and fpga/icepi_zero/README.md. Run scripts/run-rtl-benches.sh for RTL and python3 formal/verify_spine.py for the formal checks.
+We compared RTL pin traces against independent protocol models and checked instruction timing with Lean and RTL properties. We then tested the tests. A JTAG checker accepted damaged data because it counted clock edges. The tightened graders reject all 92 damaged or mismatched traces. On two Icepi Zero boards, all 40 recorder runs reproduced six timestamps. Deliberately wrong programs failed on both boards despite valid CRCs. For reproduction see docs/submission/verification.md and fpga/icepi_zero/README.md. Run scripts/run-rtl-benches.sh for RTL and python3 formal/verify_spine.py for the formal checks.
 ```
 <!-- form-answer:Q15:end -->
 
@@ -256,10 +257,10 @@ Yes, built on GitHub Actions
 
 ### `Q21` — *"Link to the passing GitHub Actions run for the submitted version."* *(required on `Q20` branch — operator fills at submission time)*
 
-The layout was first built by
+The five-memory fallback was first built by
 [run 52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000) at `222e0d44c`, on a feature
 branch, where `viewer` does not run. The answer must be the `main` run for the
-tagged commit, which the [`S.5` release notes](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/S.5) link.
+selected commit, including the viewer.
 At submission time, replace `<PASSING_GDS_RUN_ID_FOR_Q10>` with the passing
 `gds.yaml` run ID for the exact `Q10` commit/tag (all four jobs `gds`,
 `precheck`, `gl_test`, and `viewer` green).

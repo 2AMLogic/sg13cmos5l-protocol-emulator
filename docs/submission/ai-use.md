@@ -6,14 +6,15 @@ On 28 December 2026 we compared the published register table with the
 assembler and the independent instruction model. The
 [architecture check](../../scripts/check_architecture.py) exposed ten missing
 controls. One test also used `0x20` as an example of an unassigned address.
-That address now selects program pages. The [table](architecture.md) and
-the test now use `0x2A` as the first reserved address after the counter.
+That address now selects program pages. S.5 reserved `0x2A` after the
+counter. In [S.6](architecture.md) it selects the first recorder.
+The gap at `0x30` and addresses from `0x3C` remain reserved.
 
-A second example comes from the [FPGA trace audit](../../verification/records/fpga-16-protocol-saleae/records/20261229-184738-a3dd07b.md).
+A second example comes from the [FPGA trace audit](../../verification/records/fpga-16-protocol-saleae/records/20261229-231841-22157b7.md).
 Counting JTAG clock edges let a corrupted bit pass. The revised checker
 also reads the shifted bits and checks the timing. The team reran it on
 the same archived traces and rejected all 92 damaged or mismatched cases
-across the protocol suite. A [separate two-board decoder](../../verification/records/fpga-twoboard-host-txn/records/20261229-003818-10fbb5c.md)
+across the protocol suite. A [separate two-board decoder](../../verification/records/fpga-twoboard-host-txn/records/20261229-220623-551b4ae.md)
 reconstructed transactions from the pins and rejected all 37 damaged
 examples. Both endpoints used our firmware. These results leave third-party
 interoperability open.
@@ -148,7 +149,7 @@ reports but is not a required check on `main`.
   simulator written from the decision records (PR #204,
   [record](../../verification/records/isa-lockstep/records/20261011-182004-080e6be.md) <!-- superseded-ok: the record live at the main this page reviews; re-minted for issue #271 when DR 0001 gained dated notes -->).
   The control space is checked with mutants
-  ([record](../../verification/records/control-space/records/20261228-104620-5e6693b.md)).
+  ([record](../../verification/records/control-space/records/20261229-220359-551b4ae.md)).
 - **Two flows, both named.** Every number is attributed either to the
   competition's LibreLane flow or to this program's klt flow, per
   [DR 0002](../../spec/decision-records/0002-flow-of-record.md).
@@ -248,7 +249,7 @@ design detail. Representative issues:
   simulations now audit `sg13cmos5l_io` pad + Pmod pull-up waveforms
   ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md)), the
   cocotb protocol benches use the logical/RC-calibrated
-  [pad model](../../verification/records/uio-pad-model/records/20261228-104620-5e6693b.md),
+  [pad model](../../verification/records/uio-pad-model/records/20261229-220528-551b4ae.md),
   and Icarus SDF GLS simulates the four SRAM macros as zero-delay `FUNCTIONAL`
   models (relying on 3-corner post-route OpenSTA for SRAM timing arcs).
 - **Coordinated two-key dispatch.** Although all 14 target-spec rows and 23

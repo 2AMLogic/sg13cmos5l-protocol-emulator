@@ -7,11 +7,14 @@
 Every theorem and hardware proof runs cold with **zero external Lean dependencies (no Mathlib)**, **zero `sorry` (`sorryAx` forbidden)**, **zero custom `axiom`/`constant` declarations**, and **100% synthetic mutant kill verification (`28/28` faults killed)**. A cold `python3 formal/verify_spine.py` run on the merged firmware tree (`e65377b6e`, `2026-12-26`) passed in
 **`200.59 s`** on a 16-thread Intel Xeon Platinum 8488C worker with Ubuntu 24.04.5,
 Python 3.12.3, Lean 4.37.1, Yosys 0.67+post, ABC 1.01 and Z3 4.16.0.
-The final 1,024-word design was checked on `2026-12-28`: PASS in `60 s` on an 18-core Mac,
-with all counts in the table ([record](../verification/records/formal-spine/records/20261229-000100-222e0d4.md)). The stage times in the table and below are
-from earlier runs, on the 256-word design. The Lean models of the loader and of concurrency still describe a
-256-word memory, which is one page of today's; page selection is checked by the RTL benches
-and by the equivalence with the routed netlist.
+On 29 December the [S.6 synthesis check](../verification/records/formal-spine/records/20261229-230828-a45fe0b.md)
+proved 69 of 69 equivalence checks across the six SRAM interfaces and
+external outputs. It also passed all 50 RTL and 27 PDR assertions, checked
+167 Lean theorems and caught 28 planted faults. The table’s routed
+netlist results describe [S.5](../verification/records/formal-spine/records/20261229-000100-222e0d4.md). <!-- superseded-ok: the five-memory routed proof, retained for comparison with S.6 synthesis -->
+The stage times come from earlier 256-word runs. The Lean loader and
+concurrency models cover one 256-word page. RTL benches check page
+selection, dual-buffer capture and the response timer.
 For a concise one-page judge summary (quoted theorem, proof-chain diagram, and scope boundaries), see [`docs/formal-proofs.md`](formal-proofs.md).
 
 ---
