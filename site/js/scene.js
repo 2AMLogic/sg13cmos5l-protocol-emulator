@@ -270,7 +270,7 @@ export function createScene(canvas, timeline, { reducedMotion = false } = {}) {
     scene.add(word);
   }
   emblem.add(loader);
-  emblems.loading = [loader];
+  emblems.loading = [loader, ...words];
   for (const group of Object.values(emblems)) group.forEach((object) => { object.visible = false; });
   emblem.visible = false;
   scene.add(emblem);
