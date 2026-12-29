@@ -477,4 +477,7 @@ python3 fpga/icepi_zero/chip_classifier.py --run-a /dev/ttyUSB0 --variants varia
 python3 fpga/icepi_zero/chip_classifier.py --report run.jsonl --variants variants.json
 ```
 
-`scripts/test_chip_classifier.py` tests both tools without a board.
+Those senders pause after every byte. `gapless_uart.py variants-gapless.json` writes
+senders that do not: text and random bytes at eight rates, for the same `--run-a`.
+
+`scripts/test_chip_classifier.py` tests these tools without a board.

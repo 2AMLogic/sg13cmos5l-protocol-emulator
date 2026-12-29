@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "fpga/icepi_zero"), str(ROOT / "scripts")]
 import chip_classifier as K  # noqa: E402
+import gapless_uart as G  # noqa: E402
 import timing_sweep as T  # noqa: E402
 from test_follow_demo import record, reply  # noqa: E402
 
@@ -30,6 +31,19 @@ class SweepTest(unittest.TestCase):
         self.assertEqual({c: got.count(c) for c in cells}, dict.fromkeys(cells, 9))
         self.assertFalse([1 for a, b in zip(got, got[1:]) if a.split(":")[0] == b.split(":")[0]])
         self.assertEqual(got, T.order(cells, 9, 5))
+
+
+class GaplessTest(unittest.TestCase):
+    def test_every_start_bit_follows_a_stop_bit_directly(self):
+        for bit in (108, 434, 1302):
+            words = G.program(bit, G.TEXT)
+            for first in (0, 63):              # 63: the table's end comes at once
+                G.check(words, bit, first)
+
+    def test_the_check_notices_a_pause(self):
+        words = G.program(434, G.TEXT)
+        with self.assertRaises(AssertionError):
+            G.check(words, 433)
 
 
 class AnswerTest(unittest.TestCase):
