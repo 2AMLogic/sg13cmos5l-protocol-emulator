@@ -73,7 +73,7 @@
           <li><i class="swatch swatch-b"></i>Board B to Board A (4 lanes)</li>
           <li><i class="swatch swatch-g"></i>Ground</li>
         </ul>
-        <p>Each wire shows the last 40 µs of that lane in the log, newest at the sending end. Boxes are bytes from A's log. E0 supervises, E1 classifies, E2 runs the protocol program, E3 is spare.</p>
+        <p>Each wire shows the last 40 µs of that lane in the log, newest at the sending end. Boxes are bytes from A's log. On board B, E0 supervises, E1 classifies, E2 runs the protocol program and E3 is spare.</p>
       </section>
       <section class="card" id="events-card">
         <h2>Events at the playhead</h2>
@@ -97,5 +97,6 @@
     </footer>
   </main>
   <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/sim.js"></script>
 </body>
 </html>
