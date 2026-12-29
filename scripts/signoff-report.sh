@@ -389,16 +389,15 @@ PYDOC
       echo "  A graded field outside the build block changed without a fresh" >&2
       echo "  signoff-baseline record. Merge or rebase onto the current origin/main" >&2
       echo "  first (a base merge that moves a hashed input stales leaves minted" >&2
-      echo "  against the pre-merge base), then re-render with" >&2
-      echo "  scripts/signoff-report.sh --out FILE." >&2
-      echo "  When hashed inputs made interchangeable live leaves stale, mint once:" >&2
-      echo "    python3 verification/remint_records.py --collapse signoff-baseline" >&2
-      echo "  (one record for all stale live leaves, never one successor per leaf)." >&2
-      echo "  When no tracked input hash changed (grader-only drift), --collapse" >&2
-      echo "  mints nothing; follow the field-by-field procedure in manifests/README.md" >&2
-      echo "  (issue #482): inspect the drifted: lines, investigate any changed item" >&2
-      echo "  status or reason instead of re-minting over a finding, and re-mint the" >&2
-      echo "  baseline only for pure report-shape additions." >&2
+      echo "  against the pre-merge base), then mint ONE record for every live" >&2
+      echo "  leaf -- stale or not, one or many, grader-only drift included -- with" >&2
+      echo "  one command (#1081):" >&2
+      echo "    python3 verification/remint_records.py --refresh-baseline --klt <klt>" >&2
+      echo "  It runs scripts/signoff-report.sh --out FILE once, supersedes exactly" >&2
+      echo "  the previously live ids and needs no manual edits. Inspect the" >&2
+      echo "  drifted: lines first: if an item status or reason moved, that is a" >&2
+      echo "  finding to record, not drift to re-mint over -- follow the" >&2
+      echo "  field-by-field procedure in manifests/README.md (issue #482)." >&2
       python3 - "$CHECK_OUT" <<'PYDRIFT' >&2 || true
 import json, sys
 with open(sys.argv[1]) as f:

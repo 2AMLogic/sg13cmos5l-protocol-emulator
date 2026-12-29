@@ -797,6 +797,62 @@ def case_superseded_record_artifact_link_checked(repo: Path) -> None:
     _commit(repo, "fixture: supersede the record with the dangling artifact link")
 
 
+# --- #1081: one live signoff-baseline record -----------------------------------
+# Two branches each pass CI alone and add a timestamped baseline record;
+# their conflict-free merge leaves both live, neither naming the other.
+# The fixture commits both leaves as the base, so every later tree (the one
+# that resolves the fork included) sees them as historical records, and
+# liveness is decided by effective supersession over that whole tree.
+SB = "signoff-baseline"
+SB_LEAF_1 = "20260101-000000-abc1234"  # ids need not be unique across experiments
+SB_LEAF_2 = "20260101-000001-abc1234"
+SB_COLLAPSER = "20260102-000000-abc1234"
+
+
+def _sb_leaves(repo: Path) -> None:
+    """Two individually fresh live `signoff-baseline` records with identical
+    inputs, committed as the fixture's base."""
+    for rid in (SB_LEAF_1, SB_LEAF_2):
+        _write_record(repo, rid, experiment=SB)
+    _commit(repo, "fixture: two live signoff-baseline leaves")
+    _git(repo, "update-ref", BASE_REF, "HEAD")
+
+
+def case_baseline_fork(repo: Path) -> None:
+    _sb_leaves(repo)
+
+
+def case_baseline_fork_stale(repo: Path) -> None:
+    """The merged tree moved a hashed input after both leaves were minted:
+    each leaf is stale on its own, and the fork is a second, separate error."""
+    _sb_leaves(repo)
+    _update_rtl(repo)
+    _commit(repo, "fixture: change the cited source")
+
+
+def case_baseline_fork_resolved(repo: Path) -> None:
+    _sb_leaves(repo)
+    _write_record(repo, SB_COLLAPSER, experiment=SB,
+                  supersedes=[SB_LEAF_1, SB_LEAF_2])
+    _commit(repo, "fixture: one record superseding both live leaves")
+
+
+def case_baseline_fork_with_invalid_supersession(repo: Path) -> None:
+    """A record that claims both leaves but names one nonexistent id exempts
+    only the leaf it names validly: the other stays live beside it."""
+    _sb_leaves(repo)
+    _write_record(repo, SB_COLLAPSER, experiment=SB,
+                  supersedes=[SB_LEAF_1, "20250101-000000-deadbee"])
+    _commit(repo, "fixture: one record whose supersedes names a nonexistent id")
+
+
+def case_many_live_records_elsewhere_pass(repo: Path) -> None:
+    """Only the single-baseline experiment is limited: another experiment
+    with two live records, identical inputs included, is legitimate."""
+    _commit_record(repo, "20260101-000001-abc1234",
+                   msg="fixture: a second live demo record")
+
+
 CASES = [
     (
         "a gitlink record entry fails cleanly",
@@ -864,6 +920,44 @@ CASES = [
         1,
         "demo/records/20260106-000000-abc1234.md: artifact link "
         "`(../artifacts/20260106-000000-abc1234/test_icarus.log)` does not resolve",
+    ),
+    # --- #1081: the single-baseline rule ---
+    (
+        "two individually fresh live signoff-baseline records fail, both ids named",
+        case_baseline_fork,
+        1,
+        f"2 live records (`{SB_LEAF_1}`, `{SB_LEAF_2}`) in an experiment that "
+        "carries exactly one current baseline",
+    ),
+    (
+        "a stale fork is reported as a fork besides its two stale pins",
+        case_baseline_fork_stale,
+        1,
+        f"2 live records (`{SB_LEAF_1}`, `{SB_LEAF_2}`)",
+    ),
+    (
+        "a stale fork still names each stale leaf",
+        case_baseline_fork_stale,
+        1,
+        f"signoff-baseline/records/{SB_LEAF_2}.md: provenance hash for `rtl/dut.v` is stale",
+    ),
+    (
+        "one record superseding both live leaves passes",
+        case_baseline_fork_resolved,
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "an invalid supersedes entry exempts nothing, so the fork remains",
+        case_baseline_fork_with_invalid_supersession,
+        1,
+        f"2 live records (`{SB_LEAF_2}`, `{SB_COLLAPSER}`)",
+    ),
+    (
+        "several live records in another experiment pass",
+        case_many_live_records_elsewhere_pass,
+        0,
+        "PASS: all records valid",
     ),
     # (name, mutation, expected_exit, expected_substring)
     ("valid record passes", case_valid, 0, "PASS: all records valid"),
@@ -1373,6 +1467,54 @@ def pathspec_scenarios(template: Path) -> list[tuple[str, list[str], str]]:
     return results
 
 
+# --- #1081: the merge-tree check's tree has no .git --------------------------
+# `loom-daemon merge-pr tree-checks` extracts the trial merge with
+# `git archive` into a plain directory: every file there is a tracked file,
+# and there is no index to ask. The linter must see the same records it
+# would in a git work tree; only the append-only diff, which needs a base
+# to diff against, has nothing to say and prints its SKIP.
+
+
+def _extract(repo: Path, dest: Path) -> Path:
+    """`repo`'s tree as an archive extract: every file on disk, no `.git`."""
+    tree = dest / "tree"
+    shutil.copytree(repo, tree, symlinks=True,
+                    ignore=shutil.ignore_patterns(".git"))
+    return tree
+
+
+def tree_extract_scenarios(template: Path) -> list[tuple[str, list[str], str]]:
+    """Cases run in an extract of the tree rather than in the fixture repo."""
+    results = []
+    plan = (
+        ("tree extract: a baseline fork is still reported, both ids named",
+         case_baseline_fork, 1,
+         (f"== linting 3 record(s) ==", "SKIP: append-only check",
+          f"2 live records (`{SB_LEAF_1}`, `{SB_LEAF_2}`)")),
+        ("tree extract: the resolved fork passes with the append-only SKIP",
+         case_baseline_fork_resolved, 0,
+         ("== linting 4 record(s) ==", "SKIP: append-only check", "PASS: all records valid")),
+        ("tree extract: a symlinked record file is still refused by its mode",
+         case_symlinked_record_file, 1, ("== linting 2 record(s) ==", "is a symlink")),
+    )
+    for name, mutate, expected_exit, expected in plan:
+        with tempfile.TemporaryDirectory(prefix="record-linter-selftest-") as tmpdir:
+            repo = _clone_fixture(Path(tmpdir), template)
+            mutate(repo)
+            tree = _extract(repo, Path(tmpdir))
+            assert not (tree / ".git").exists()
+            result = subprocess.run(
+                [sys.executable, str(tree / "verification" / "check_records.py")],
+                cwd=tree, capture_output=True, text=True)
+            output = result.stdout + result.stderr
+            problems = _linter_problems(result.returncode, output, expected_exit)
+            for text in expected:
+                if text not in output:
+                    problems.append(f"output missing {text!r}")
+            results.append((name, problems, output))
+    return results
+
+
 def main() -> int:
     if not LINTER.exists():
         print(f"FATAL: {LINTER} not found", file=sys.stderr)
@@ -1392,7 +1534,8 @@ def main() -> int:
          case_supersedes_list_valid_beside_duplicates, {LEAF_1}),
     )
     diff_modes = [(), ("--append-only",)]
-    total = len(stale_cases) + len(CASES) + len(diff_modes) * len(STRICT_DIFF_CASES) + 2
+    total = (len(stale_cases) + len(CASES) + len(diff_modes) * len(STRICT_DIFF_CASES)
+             + 2 + 3)
     failures = 0
 
     print(f"== check_records.py self-test ({total} cases) ==")
@@ -1437,6 +1580,10 @@ def main() -> int:
                     failures += 1
 
         for name, problems, output in pathspec_scenarios(template):
+            if not _report_case(name, problems, output):
+                failures += 1
+
+        for name, problems, output in tree_extract_scenarios(template):
             if not _report_case(name, problems, output):
                 failures += 1
 

@@ -7,7 +7,12 @@ script and the README ever disagree, fix the script.
 
 Zero dependencies beyond the Python 3 standard library and `git`. Reads
 tracked files only (`git ls-files`), so untracked scratch runs are never
-linted.
+linted. Outside a git work tree -- a plain extract of a tree, which is what
+`loom-daemon merge-pr tree-checks` runs its checks in (`git archive` of the
+trial merge, no `.git`) -- every file on disk is by construction a tracked
+file of that tree, so the inventory is a directory walk that does not follow
+symlinks; the append-only check, which needs a base to diff against, prints
+its usual SKIP (#1081).
 
 Checks, per record `verification/records/<experiment>/records/<record-id>.md`:
 
@@ -84,6 +89,17 @@ Checks, per record `verification/records/<experiment>/records/<record-id>.md`:
    artifact citations, it does not audit general Markdown. It applies to
    live and superseded records alike; a superseded record is frozen
    history, but the artifact it cites must still be in the tree.
+9. **One live baseline** (#1081) -- in an experiment that states ONE current
+   verdict for the whole block (`SINGLE_LIVE_RECORD_EXPERIMENTS`,
+   `signoff-baseline`), exactly one record may be live. Two branches can
+   each pass every check above alone and add a timestamped record; their
+   conflict-free merge then leaves both live, neither naming the other, and
+   each pinning the evidence inventory of its own branch. Liveness is the
+   effective supersession over the whole checked tree -- every on-layout
+   record, historical ones included -- exactly as check 4 computes it, so
+   the fix is one record whose `supersedes` lists every live ID
+   (`verification/remint_records.py --refresh-baseline`). Every other
+   experiment may legitimately carry many live records.
 
 Usage:
     python3 verification/check_records.py
@@ -158,6 +174,21 @@ FRESHNESS_EXEMPT_INPUT_PATHS = frozenset({
     "spec/decision-records/0013-program-loading.md",
     "spec/decision-records/0015-stretch-protocols-with-neutral-primitives.md",
     "spec/decision-records/0016-isa-flag-and-shift-details.md",
+})
+
+# Experiments that state ONE current verdict for the whole block, so exactly
+# one of their records may be live on any tree (#1081). `signoff-baseline` is
+# the T1 grading of the committed manifest and evidence: two branches each
+# pass CI alone, each adds a timestamped record, and their conflict-free
+# merge leaves both live -- neither names the other, each pins the evidence
+# inventory of its own branch, and the linter had no rule against it (#960,
+# #994, #1020, #1052, #1065, #1076 were each a repair of one such merge).
+# The remedy is one record whose `supersedes` lists every live ID, which
+# `verification/remint_records.py --refresh-baseline` mints from a fresh
+# render. Every other experiment records distinct runs and may carry as many
+# live records as it has benches.
+SINGLE_LIVE_RECORD_EXPERIMENTS = frozenset({
+    "signoff-baseline",
 })
 
 REQUIRED_META_KEYS = (
@@ -282,10 +313,68 @@ def supersession_error(path: Path, supersedes, known_ids: set) -> str | None:
     return None
 
 
+def _is_git_work_tree() -> bool:
+    """Whether `REPO_ROOT` is inside a git work tree, so that `git ls-files`
+    describes its tracked files."""
+    result = subprocess.run(
+        ["git", "rev-parse", "--is-inside-work-tree"],
+        cwd=REPO_ROOT, capture_output=True, text=True,
+    )
+    return result.returncode == 0 and result.stdout.strip() == "true"
+
+
+IN_GIT_WORK_TREE = _is_git_work_tree()
+
+
+def _walk_entries(prefix: str | None = None) -> list[tuple[str, str]]:
+    """`(mode, repo-relative POSIX path)` for every file under
+    `REPO_ROOT/prefix` (the whole tree when `prefix` is None), as
+    `git ls-files -s` would list them had it an index: `120000` for a
+    symlink, `100755` for an executable regular file, `100644` for any
+    other regular file. Symlinks are entries, never followed. This is the
+    inventory of a tree that is not a git work tree -- a `git archive`
+    extract holds tracked files and nothing else (#1081) -- so a `.git`
+    entry, if a broken one is lying around, is skipped like git would."""
+    root = REPO_ROOT if prefix is None else REPO_ROOT / prefix
+    entries: list[tuple[str, str]] = []
+    if not root.is_dir():
+        return entries
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        here = Path(dirpath)
+        if here == REPO_ROOT:
+            dirnames[:] = [d for d in dirnames if d != ".git"]
+            filenames = [f for f in filenames if f != ".git"]
+        # A symlink to a directory sits in `dirnames` and is not walked
+        # (followlinks is off); it is still an entry, as it is for git.
+        names = [*filenames, *(d for d in dirnames if (here / d).is_symlink())]
+        for name in names:
+            rel = (here / name).relative_to(REPO_ROOT).as_posix()
+            mode = (here / name).lstat().st_mode
+            if stat.S_ISLNK(mode):
+                entries.append(("120000", rel))
+            elif stat.S_ISREG(mode):
+                entries.append(("100755" if mode & 0o111 else "100644", rel))
+            else:
+                entries.append((format(mode & 0o170000, "o"), rel))
+    return sorted(entries, key=lambda e: e[1])
+
+
+def _is_record_path(name: str) -> bool:
+    """Whether `name` matches the record pathspec `verification/records/**/
+    records/*.md`: under `verification/records/`, directly inside a
+    `records` directory, with a `.md` leaf."""
+    parts = name.split("/")
+    return len(parts) >= 4 and parts[1] == "records" and parts[-2] == "records" \
+        and parts[-1].endswith(".md")
+
+
 def _tracked_record_files() -> list[Path]:
     # `-z`: without it git octal-quotes non-ASCII paths (core.quotePath), and
     # a look-alike directory name would crash the linter instead of being
     # linted (#183 review).
+    if not IN_GIT_WORK_TREE:
+        return sorted(REPO_ROOT / name for _, name in _walk_entries("verification/records")
+                      if _is_record_path(name))
     out = run_git("ls-files", "-z", "--", "verification/records/**/records/*.md")
     return sorted(REPO_ROOT / name for name in out.split("\0") if name)
 
@@ -294,7 +383,10 @@ def _tracked_records_entries() -> list[tuple[str, str]]:
     """One `git ls-files -s -z` scan of everything tracked under
     `verification/records/`, as `(mode, path)` pairs. Shared by the
     symlink/mode check and the artifact-link inventory (#545) so the full
-    corpus costs one git process, not one per record or link."""
+    corpus costs one git process, not one per record or link. Outside a git
+    work tree the same pairs come from a walk (#1081)."""
+    if not IN_GIT_WORK_TREE:
+        return _walk_entries("verification/records")
     out = run_git("ls-files", "-s", "-z", "--", "verification/records/")
     entries = []
     for entry in out.split("\0"):
@@ -460,20 +552,27 @@ _ORDINARY_PATH_RE = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
 class InputContext:
     """Per-run caches for provenance-input checks: one repo-wide tracked-file
     inventory, a per-spelling cache of Git's pathspec answer, the resolved repo
-    root, and a content-hash cache (#723)."""
+    root, and a content-hash cache (#723). Outside a git work tree the
+    inventory is the tree's files (#1081) and an exact spelling is the only
+    way to be in it: with no index there is no pathspec syntax to honor."""
 
     def __init__(self) -> None:
-        # Git emits filesystem bytes. Text mode would translate CR and reject
-        # undecodable bytes even in filenames unrelated to any record.
-        out = subprocess.run(
-            ["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, check=True
-        ).stdout
-        self.inventory = frozenset(os.fsdecode(name) for name in out.split(b"\0") if name)
+        if IN_GIT_WORK_TREE:
+            # Git emits filesystem bytes. Text mode would translate CR and reject
+            # undecodable bytes even in filenames unrelated to any record.
+            out = subprocess.run(
+                ["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, check=True
+            ).stdout
+            self.inventory = frozenset(os.fsdecode(name) for name in out.split(b"\0") if name)
+        else:
+            self.inventory = frozenset(name for _, name in _walk_entries())
         self.tracked_by_spelling: dict[str, bool] = {}
         self.root = REPO_ROOT.resolve()
         self.hashes: dict[str, str] = {}
 
     def is_tracked(self, rel_path: str) -> bool:
+        if not IN_GIT_WORK_TREE:
+            return rel_path in self.inventory
         # An exact inventory hit on an ordinary spelling is a literal filename
         # and cannot be pathspec syntax; every other spelling asks Git with the
         # original string so `:notes.txt`, `*`, `?`, `[` keep Git's meaning.
@@ -795,6 +894,45 @@ def report_append_only(args: argparse.Namespace) -> list[str]:
     return errors
 
 
+def live_record_ids(metas_by_path: dict, superseded: set) -> dict[str, list[str]]:
+    """`experiment -> sorted record ids` of every on-layout record no valid
+    supersession names: the live records of the checked tree. Liveness here
+    is check 4's, over the whole tree -- a record superseded by any record
+    in its experiment, historical ones included, is not live, whatever a
+    branch added or left out. A record whose metadata does not parse
+    (`None` in `metas_by_path`) is already an error and still counts: an
+    unreadable baseline is a baseline, not an absence."""
+    live: dict[str, list[str]] = {}
+    for path in metas_by_path:
+        if (experiment_key(path), path.stem) not in superseded:
+            live.setdefault(experiment_key(path), []).append(path.stem)
+    return {experiment: sorted(ids) for experiment, ids in live.items()}
+
+
+def single_live_record_errors(live: dict[str, list[str]]) -> list[str]:
+    """Check 9 (#1081): every `SINGLE_LIVE_RECORD_EXPERIMENTS` experiment
+    with two or more live records, one error naming every live id. The
+    records are each valid on their own -- that is how the fork passed two
+    CI runs -- so the error is the experiment's, not a record's, and says
+    what one record must name to end it."""
+    errors = []
+    for experiment in sorted(SINGLE_LIVE_RECORD_EXPERIMENTS):
+        ids = live.get(experiment, [])
+        if len(ids) < 2:
+            continue
+        listed = ", ".join(f"`{i}`" for i in ids)
+        errors.append(
+            f"verification/records/{experiment}: {len(ids)} live records "
+            f"({listed}) in an experiment that carries exactly one current "
+            f"baseline; each branch passed alone and none of them "
+            f"supersedes another, so this tree forks the baseline. Mint "
+            f"ONE record whose `supersedes` lists every live id -- "
+            f"`python3 verification/remint_records.py --refresh-baseline` "
+            f"-- never one successor per leaf (#1081)"
+        )
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -907,6 +1045,14 @@ def main() -> int:
         else:
             print(f"OK:   {path.relative_to(REPO_ROOT)}")
         all_errors.extend(errors)
+
+    # Check 9 is an experiment's property, so it is reported once, after the
+    # per-record results: each live record above may read OK alone.
+    fork_errors = single_live_record_errors(
+        live_record_ids(metas_by_path, superseded))
+    for error in fork_errors:
+        print(f"FAIL: {error}")
+    all_errors.extend(fork_errors)
 
     print()
     all_errors.extend(report_append_only(args))

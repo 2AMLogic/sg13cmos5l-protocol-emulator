@@ -58,6 +58,28 @@ the experiment fills them in. Refused for any other experiment, for stale
 leaves that hash request files (use `--rerun`), and for leaves whose input
 paths, claim or result are not interchangeable.
 
+`--refresh-baseline [--klt CMD]` (#1081, mutually exclusive with the modes
+above) is the one command for a full `signoff-baseline` refresh after a
+merge or rebase: it mints ONE record whose `supersedes` lists EVERY live
+record of that experiment -- stale or not, one leaf or a fork of several,
+whose claims, results or input sets need not agree, since the experiment
+itself is re-run rather than copied -- from one real render:
+`scripts/signoff-report.sh --out FILE` runs once with `KLT_BIN` = the
+`--klt` executable (one path: the runner takes a single binary), and the
+new record commits that report and the grader's `klt version --format json`
+as its own `artifacts/<new-id>/signoff-report.json` and `klt-version.json`.
+Every prose field is written from the run -- the verdict with each item's
+status and reason read from the report, the grader identity, the HEAD
+revision, the command -- so the record needs no manual edits and passes
+`check_records.py` as minted; a report with unmet items is a valid render
+(the runner exits 0 on them). The input set is the union of what the live
+leaves hashed, re-hashed from the tree. Nothing is written unless the
+grader identifies itself, the runner exits 0 and every input is in the
+tree; a failure after the artifact directory exists removes it, so no
+partial record is left behind. Refused on a dirty tracked tree (commit
+first: the record's `git_revision` must be the tree that was graded) and
+when an untracked draft already supersedes a live leaf.
+
 Heavy experiments (`ARTIFACT_STORE_EXPERIMENTS`, plus any `--artifact-store
 EXPERIMENT`) do not commit their raw outputs (#344): the envelope and XML are
 staged in the git-ignored `verification/.artifact-scratch/`, stored with
@@ -79,8 +101,10 @@ import os
 import posixpath
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 from functools import cache
 from pathlib import Path
 
@@ -106,6 +130,12 @@ ARTIFACT_STORE_EXPERIMENTS = frozenset({
 COLLAPSIBLE_EXPERIMENTS = frozenset({
     "signoff-baseline",
 })
+
+# The experiment `--refresh-baseline` refreshes, and the runner that is its
+# one real re-run: the committed report is that script's render (#1081).
+BASELINE_EXPERIMENT = "signoff-baseline"
+SIGNOFF_RUNNER = "scripts/signoff-report.sh"
+BASELINE_ARTIFACTS = ("signoff-report.json", "klt-version.json")
 
 HOST_TXN_REQUEST = "verification/request-firmware-host-txn.json"
 REQUEST_RE = re.compile(r"^verification/request-[A-Za-z0-9._-]+\.json$")
@@ -224,6 +254,9 @@ def print_report(report: list[dict]) -> None:
             print(f"  - input {rel}: recorded {rec}, current {cur}")
         if e["requests"]:
             print(f"  request(s): {', '.join(e['requests'])}")
+        elif e["experiment"] == BASELINE_EXPERIMENT:
+            print(f"  refresh: python3 verification/remint_records.py "
+                  f"--refresh-baseline --klt <klt> (every live leaf, stale or not)")
         else:
             print("  request(s): none hashed -- no request file; re-mint by hand")
 
@@ -832,6 +865,210 @@ def collapse(experiment: str) -> int:
     return 0
 
 
+def grader_identity(klt: list[str]) -> tuple[str, dict]:
+    """`<klt> version --format json` as `(raw stdout, parsed document)`. The
+    stdout is committed verbatim as `klt-version.json`; the document feeds
+    the record's prose. Raises when the grader does not identify itself."""
+    command = " ".join([*klt, "version", "--format", "json"])
+    proc = subprocess.run([*klt, "version", "--format", "json"],
+                          cwd=REPO_ROOT, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"`{command}` exited {proc.returncode}: {proc.stderr.strip()[-400:]}")
+    try:
+        doc = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"`{command}` printed no JSON: {exc}") from exc
+    if not isinstance(doc, dict) or not isinstance(doc.get("version"), str):
+        raise RuntimeError(f"`{command}` printed no version")
+    return proc.stdout, doc
+
+
+def render_report(klt: str, out: Path) -> subprocess.CompletedProcess:
+    """The one real run: `scripts/signoff-report.sh --out out` with `KLT_BIN`
+    = `klt`, from the repo root (the runner owns the working directory).
+    Under the runner's exit contract 0 means a report was rendered, with
+    every item met or with some unmet; anything else is a real failure."""
+    env = dict(os.environ, KLT_BIN=klt)
+    return subprocess.run(["bash", SIGNOFF_RUNNER, "--out", str(out)],
+                          cwd=REPO_ROOT, capture_output=True, text=True, env=env)
+
+
+def report_result(report: dict, digest: str) -> str:
+    """The **Result** bullet, read from the rendered report: klt's own T1
+    counts, then every T1 item by id so an unmet one is named with its
+    reason rather than counted away. `ValueError` when the report is not
+    the shape klt renders, so no record is minted on a guess."""
+    items = report.get("items")
+    if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+        raise ValueError("report carries no `items` list")
+    t1 = [i for i in items if i.get("tier") == "T1"]
+
+    def ids_with(status: str) -> list[str]:
+        return [str(i.get("id")) for i in t1 if i.get("status") == status]
+
+    met, not_applicable = ids_with("met"), ids_with("not_applicable")
+    unmet = [f"{i.get('id')} {i.get('reason')}" for i in t1 if i.get("status") == "unmet"]
+    parts = [f"{len(met)} of {report.get('t1_item_count', len(t1))} T1 items met "
+             f"({', '.join(met) or 'none'})"]
+    if not_applicable:
+        parts.append(f"{len(not_applicable)} not applicable ({', '.join(not_applicable)})")
+    parts.append("unmet: " + ("; ".join(unmet) if unmet else "none"))
+    tier = report.get("tier")
+    parts.append(f"the overall tier is `{'null' if tier is None else tier}`")
+    parts.append(f"report SHA-256 `{digest}`")
+    return "; ".join(parts) + "."
+
+
+def render_baseline_record(new_id: str, supersedes: list[str], revision: str,
+                           inputs: list[dict], version: dict, result: str,
+                           stale_by_id: dict[str, list[str]], now: dt.datetime) -> str:
+    """A complete `signoff-baseline` record written from the run, not copied
+    from a leaf: the leaves may disagree, and what this record asserts is
+    what the report just said."""
+    tag = version.get("git_tag")
+    grader = (f"klayout-tools {version['version']}"
+              + (f", tag `{tag}`" if tag else ", no tag")
+              + (", a release build" if version.get("is_release") else ", a development build"))
+    reasons = []
+    for rid in supersedes:
+        stale = stale_by_id.get(rid, [])
+        reasons.append(f"`{rid}` -- " + (
+            "hashed input(s) changed: " + ", ".join(f"`{p}`" for p in stale)
+            if stale else "no hashed input changed (a baseline fork or grader-only drift)"))
+    plural = "s" if len(supersedes) != 1 else ""
+    meta = {
+        "record_id": new_id,
+        "experiment": BASELINE_EXPERIMENT,
+        "supersedes": supersedes[0] if len(supersedes) == 1 else supersedes,
+        "git_revision": revision,
+        "provenance": {
+            "klt_version": version["version"],
+            "pdk": {"name": "n/a (grades committed evidence)", "version": "n/a"},
+            "deck": {"content_hash": "n/a (no deck read)"},
+            "inputs": inputs,
+        },
+    }
+    fields = [
+        ("Record ID", new_id),
+        ("Claim", "The committed manifest and evidence in this tree grade as the "
+                  "linked report states; this is the block's one current T1 baseline."),
+        ("Design provenance", f"`{revision}` (HEAD at the run, clean tree). "
+                              "The metadata above gives the input hashes."),
+        ("Run configuration", f"`scripts/signoff-report.sh --out FILE` rendered the "
+                              f"report with {grader}. The grader's full identity is "
+                              "in the linked artifact."),
+        ("Statistical convention", "One deterministic grading of the committed manifest "
+                                   "and evidence."),
+        ("Result", result),
+        ("klt provenance", f"klt {version['version']}, tag `{tag or 'none'}`; grading "
+                           f"ruleset `{version.get('grading_ruleset_id')}`."),
+        ("Links", f"[Signoff report](../artifacts/{new_id}/signoff-report.json) and "
+                  f"[grader identity](../artifacts/{new_id}/klt-version.json)."),
+        ("Timestamp / author", f"{now.strftime('%Y-%m-%dT%H:%M:%SZ')}, "
+                               "`verification/remint_records.py --refresh-baseline` "
+                               "(automated baseline refresh; review before commit)."),
+        ("Supersedes", "; ".join(reasons) + f". All {len(supersedes)} previously live "
+                        f"record{plural} of `{BASELINE_EXPERIMENT}` are named, so this "
+                        "is the one live baseline (#1081)."),
+    ]
+    bullets = "\n".join(f"- **{name}**: {value}" for name, value in fields)
+    return ("<!-- record-meta\n" + json.dumps(meta, indent=2) + "\n-->\n\n"
+            f"# T1 signoff baseline refreshed on `{revision[:12]}`\n\n" + bullets + "\n")
+
+
+def refresh_baseline(klt: str) -> int:
+    """`--refresh-baseline`: one real render, one record superseding every
+    live `signoff-baseline` leaf (#1081). See the module docstring."""
+    command = shlex.split(klt)
+    if len(command) != 1:
+        print("ERROR: --refresh-baseline needs --klt to name ONE executable, the path "
+              "the runner's KLT_BIN takes; a multi-word command cannot be one. Install "
+              "the grader in a throwaway environment and pass its bin/klt.")
+        return 1
+    if run_git("status", "--porcelain", "--untracked-files=no"):
+        print("ERROR: tracked files are modified; commit or stash them first -- the "
+              "record's git_revision must be the tree that was graded. Nothing run, "
+              "nothing minted")
+        return 1
+    leaves = live_records(BASELINE_EXPERIMENT)
+    if not leaves:
+        print(f"ERROR: no live {BASELINE_EXPERIMENT} record; nothing to refresh")
+        return 1
+    leaf_ids = sorted(path.stem for path, _ in leaves)
+    drafts = pending_collapse_drafts(BASELINE_EXPERIMENT, set(leaf_ids))
+    if drafts:
+        print(f"ERROR: a refresh draft is already pending: "
+              f"{', '.join(str(d.relative_to(REPO_ROOT)) for d in drafts)}; commit "
+              f"it (edits are preserved) or delete it to start over -- not minting "
+              f"a second one")
+        return 1
+    # Newest leaf first, so a path both leaves hash keeps the newest spelling's
+    # position; every path any live leaf hashed is re-hashed from this tree.
+    paths = list(dict.fromkeys(
+        item["path"] for path, meta in sorted(leaves, reverse=True)
+        for item in (meta.get("provenance") or {}).get("inputs") or []
+        if isinstance(item, dict) and isinstance(item.get("path"), str)))
+    missing = [rel for rel in paths if not (REPO_ROOT / rel).is_file()]
+    if not paths or missing:
+        print(f"ERROR: the live leaves hash no usable input" if not paths else
+              f"ERROR: input(s) a live leaf hashes are missing from this tree: "
+              f"{', '.join(missing)}; resolve the merge first -- nothing run, nothing minted")
+        return 1
+    try:
+        raw_version, version = grader_identity(command)
+    except (RuntimeError, OSError) as exc:
+        print(f"ERROR: {exc}; nothing minted")
+        return 1
+    with tempfile.TemporaryDirectory(prefix="remint-baseline-") as tmp:
+        report_file = Path(tmp) / BASELINE_ARTIFACTS[0]
+        proc = render_report(command[0], report_file)
+        if proc.returncode != 0 or not report_file.is_file():
+            tail = (proc.stderr or proc.stdout).strip()[-600:]
+            print(f"ERROR: `{SIGNOFF_RUNNER} --out FILE` exited {proc.returncode} "
+                  f"with no report; nothing minted: {tail}")
+            return 1
+        report_bytes = report_file.read_bytes()
+    digest = hashlib.sha256(report_bytes).hexdigest()
+    try:
+        result = report_result(json.loads(report_bytes), digest)
+    except (ValueError, json.JSONDecodeError) as exc:
+        print(f"ERROR: the rendered report cannot be recorded: {exc}; nothing minted")
+        return 1
+    revision, short_rev, now = _mint_context()
+    exp_dir = REPO_ROOT / "verification" / "records" / BASELINE_EXPERIMENT
+    new_id, _ = allocate_id(leaf_ids[-1], exp_dir, now, short_rev, set())
+    art_dir = exp_dir / "artifacts" / new_id
+    stale_by_id = {e["record_id"]: [rel for rel, _, _ in e["stale"]]
+                   for e in stale_report(leaves)}
+    try:
+        inputs = [{"path": rel, "content_hash": sha256_of(REPO_ROOT / rel)}
+                  for rel in paths]
+    except OSError as exc:
+        print(f"ERROR: an input a live leaf hashes cannot be read: {exc}; nothing minted")
+        return 1
+    text = render_baseline_record(new_id, leaf_ids, revision, inputs, version,
+                                  result, stale_by_id, now)
+    new_rec = exp_dir / "records" / f"{new_id}.md"
+    try:
+        art_dir.mkdir(parents=True)  # refuses an existing directory
+    except OSError as exc:
+        print(f"ERROR: {exc}; nothing minted")
+        return 1
+    try:
+        (art_dir / BASELINE_ARTIFACTS[0]).write_bytes(report_bytes)
+        (art_dir / BASELINE_ARTIFACTS[1]).write_text(raw_version, encoding="utf-8")
+        new_rec.write_text(text, encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        shutil.rmtree(art_dir, ignore_errors=True)
+        new_rec.unlink(missing_ok=True)
+        print(f"ERROR: {exc}; the partial mint was removed, nothing left behind")
+        return 1
+    print(f"MINTED: {new_rec.relative_to(REPO_ROOT)} (supersedes {len(leaf_ids)} live "
+          f"record{'s' if len(leaf_ids) != 1 else ''}: {', '.join(leaf_ids)}); "
+          f"artifacts in {art_dir.relative_to(REPO_ROOT)}; review before commit")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -842,6 +1079,10 @@ def main(argv: list[str] | None = None) -> int:
                          "EXPERIMENT (interchangeable-leaf experiments only; "
                          "bookkeeping -- nothing is re-run; mutually exclusive "
                          "with --rerun)")
+    ap.add_argument("--refresh-baseline", action="store_true",
+                    help="mint ONE signoff-baseline record superseding every live "
+                         "leaf, stale or not, from one real scripts/signoff-report.sh "
+                         "render (mutually exclusive with --rerun, --collapse and --only)")
     ap.add_argument("--only", metavar="EXPERIMENT",
                     help="restrict to one experiment (path relative to verification/records/)")
     ap.add_argument("--klt", default="klt", help="klt command (default: klt)")
@@ -856,6 +1097,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.only and args.only != args.collapse:
             ap.error("--only conflicts with --collapse EXPERIMENT")
         return collapse(args.collapse)
+
+    if args.refresh_baseline:
+        if args.rerun:
+            ap.error("--refresh-baseline and --rerun are mutually exclusive")
+        if args.only:
+            ap.error("--only conflicts with --refresh-baseline")
+        return refresh_baseline(args.klt)
 
     report = stale_report(live_records(args.only))
     print_report(report)

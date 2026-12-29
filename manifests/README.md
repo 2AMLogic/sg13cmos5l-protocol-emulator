@@ -872,6 +872,56 @@ capture, PVT corner sweeps, or Monte Carlo.
   7–10 plus refreshing the netlist/SDF/random-regression/signoff-baseline
   records follows the unified 8x4 GDS run.
 
+- **2026-12-29 (issue #1081): the baseline fork is now a lint error, caught
+  on the trial merge, and repaired by one command.** Append-only; the
+  one-for-one rounds above are the earlier practice. Two branches can each
+  pass CI and add a timestamped `signoff-baseline` record; their
+  conflict-free merge leaves both live, neither naming the other, each
+  pinning the evidence inventory of its own branch. On `main` at
+  `95f430f8f` that was `20261228-194803-45ea1d6` (PR #1059, superseding
+  `090120`, `170331`, `182920`) beside `20261228-200027-c0243a3` (PR #1062,
+  superseding `090120`, `192537`): both record and inventory checks passed
+  on each branch, both records were stale on the merged tree, and the
+  record linter had no rule against two live baselines (#960, #994, #1020,
+  #1052, #1065 and #1076 were each a repair of one such merge). Three
+  changes, all in this PR:
+  1. `verification/check_records.py` check 9: `signoff-baseline` is a
+     `SINGLE_LIVE_RECORD_EXPERIMENTS` experiment -- exactly one of its
+     records may be live, by effective supersession over the whole checked
+     tree, historical records included. The error names every live id.
+  2. `.loom/config.json` `merge.treeChecks` runs `python3
+     verification/check_records.py` and `python3
+     scripts/check_evidence_inventories.py` on the trial merge (`main` +
+     PR head) before every `merge-pr.sh` merge, with
+     `treeChecksTimeoutSecs: 900` (the linter walks 35,644 records: ~80 s
+     idle, ~2.5 min on a loaded worker). The trial tree is a `git archive`
+     extract with no `.git`, so the linter inventories a tree outside a git
+     work tree by a directory walk -- every file there is tracked by
+     construction -- and its append-only diff prints SKIP. **After
+     rebasing, the one command is `python3 verification/remint_records.py
+     --refresh-baseline --klt <klt>`** (`<klt>` one executable path, e.g. a
+     throwaway venv's `bin/klt`): it runs `scripts/signoff-report.sh --out
+     FILE` once, mints ONE record whose `supersedes` lists every live leaf
+     -- stale or not, one or many, claims, results and input sets
+     differing or not -- with its own `artifacts/<new-id>/signoff-report.json`
+     and `klt-version.json`, every prose field written from the run, and
+     needs no manual edits. A report with unmet items is a valid render.
+     `--collapse` still exists for interchangeable stale leaves but mints
+     placeholders and leaves a fork's fresh leaf live; prefer the refresh.
+  3. `scripts/signoff-report.sh --check-latest`'s drift hint gives that
+     command for every case -- stale pins, grader-only drift and a fork --
+     and keeps the #482 rule: an item `status` or `reason` that moved is a
+     finding to record here, not drift to re-mint over.
+  Editing the linter, the re-mint tool and the runner staled the item 9
+  and item 10 envelopes that pin them (`testbenches.json`, `hygiene.json`),
+  so both were re-attested with `--skip-local-only` at klt `0.10.14` (same
+  checks and outcomes; only the three `content_hash` pins and the klt
+  provenance moved; the manifest's pins are the inventories' hashes and
+  did not move), and the baseline was refreshed with the new command at
+  klt `0.10.14` -- the round is the latest record under
+  `verification/records/signoff-baseline/records/`, superseding both
+  leaves above.
+
 - **Every citation pins a `content_hash`**, and what it is the hash of
   depends on the cited envelope (clarified 2026-10-10, issue #168; the
   manifests on `main` have always followed this, the sentence here did

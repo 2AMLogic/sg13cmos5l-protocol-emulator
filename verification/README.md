@@ -1132,14 +1132,39 @@ refuses any other experiment, stale leaves that hash request files (use
 `--rerun`), and leaves whose input paths, claim or result are not
 interchangeable.
 
+`--refresh-baseline [--klt CMD]` (#1081, mutually exclusive with the modes
+above) is the one command for a full `signoff-baseline` refresh, and the one
+to use after a merge or rebase. It mints ONE record whose `supersedes` lists
+**every** live record of that experiment — stale or not, one leaf or a
+fork of several whose claims, results or input sets need not agree, since
+the experiment itself is re-run rather than copied — from one real render:
+`scripts/signoff-report.sh --out FILE` runs once with `KLT_BIN` = the
+`--klt` executable (one path; the runner takes a single binary, so install
+the grader in a throwaway environment and pass its `bin/klt`), and the
+record commits that report and the grader's `klt version --format json` as
+its own `artifacts/<new-id>/signoff-report.json` and `klt-version.json`.
+Every prose field is written from the run — the verdict with each T1
+item's status and reason read from the report, the grader identity, the HEAD
+revision, the command — so the record passes `check_records.py` as minted
+and needs no manual edits; a report with unmet items is a valid render (the
+runner exits 0 on them) and is recorded as what it says. The input set is
+the union of what the live leaves hashed, re-hashed from the tree. Nothing
+is written unless the grader identifies itself, the runner exits 0 and every
+input is in the tree, and a failure after the artifact directory exists
+removes it, so no partial record is left behind. It refuses a dirty tracked
+tree (commit first: the record's `git_revision` must be the tree that was
+graded) and an untracked draft that already supersedes a live leaf.
+
 Ordering (#558): merge or rebase onto the current `origin/main` **before**
 minting, then mint once. A base merge that moves a hashed input stales every
 leaf minted against the pre-merge base — PR #497 minted 344 per-leaf
 successors before merging main, and the merge itself staled all of them
 (~41k added lines superseded within the PR; only its 3 collapse records
-stayed live). For the `COLLAPSIBLE_EXPERIMENTS` (`signoff-baseline`), that
-one mint is `--collapse EXPERIMENT` — never one successor per stale live
-leaf.
+stayed live). For `signoff-baseline`, that one mint is
+`--refresh-baseline` — never one successor per stale live leaf, and never
+by hand: `--collapse` still exists for interchangeable stale leaves, but it
+mints placeholders and leaves every fresh leaf of a fork live, which the
+linter now refuses (#1081).
 
 For a two-parent merge of `origin/main` into the PR branch, set `merge_commit`
 to that merge's SHA, even if you mint at a later commit. Its second parent is
@@ -1245,9 +1270,15 @@ creation. A re-run or correction always mints a new record with a new
 ## Enforcement
 
 This convention is checked, not merely documented.
-`verification/check_records.py` runs as `npm run lint` (see `package.json`).
-It needs nothing but Python 3 and `git`, reads tracked files only, and fails
-on:
+`verification/check_records.py` runs as `npm run lint` (see `package.json`)
+and, since #1081, as one of this repository's `merge.treeChecks`
+(`.loom/config.json`): `merge-pr.sh` runs it on the trial merge of `main`
+and a PR head before every merge, which is the only point that can see two
+branches' records together. It needs nothing but Python 3 and `git`, reads
+tracked files only, and fails on. Outside a git work tree -- the trial
+merge is a `git archive` extract with no `.git` -- every file on disk is a
+tracked file of that tree, so the inventory is a directory walk and only
+the append-only diff, which needs a base, has nothing to say (SKIP):
 
 - a record missing a required field (metadata key or prose bullet), or with
   a placeholder/empty value;
@@ -1322,7 +1353,19 @@ on:
   are not audited; live and superseded records are both checked;
 - **append-only violations**: any file under `verification/records/`
   modified, renamed, or deleted relative to the merge base with
-  `origin/main`.
+  `origin/main`;
+- **more than one live record in a single-baseline experiment** (#1081):
+  `SINGLE_LIVE_RECORD_EXPERIMENTS` (`signoff-baseline`) states one current
+  verdict for the whole block, so exactly one of its records may be live
+  on any tree. Two branches each pass every check above alone and add a
+  timestamped record; their conflict-free merge leaves both live, neither
+  naming the other, each pinning the evidence inventory of its own branch
+  (#960, #994, #1020, #1052, #1065 and #1076 were each a repair of one
+  such merge). Liveness is check 4's effective supersession over the whole
+  checked tree, historical records included; the error names every live
+  id and the one command that ends it, `verification/remint_records.py
+  --refresh-baseline`. Every other experiment records distinct runs and
+  may carry as many live records as it has benches.
 
 `verification/test_check_records.py` (also run by `npm run lint`) holds one
 executable negative case per bullet above. Run it directly with
