@@ -11,6 +11,7 @@
   <main id="app">
     <section id="stage" aria-label="Scene: two protocol emulator chips joined by wires">
       <canvas id="scene"></canvas>
+      <img id="still" data-src="img/scene.png" hidden alt="Still picture of the scene: two chips, board A and board B, joined by four wires each way and ground.">
       <div id="labels" aria-hidden="true">
         <div class="label label-board" data-anchor="board-A"><span class="label-title">Board A</span><span class="label-sub" id="a-line">plays the outside world</span></div>
         <div class="label label-board" data-anchor="board-B"><span class="label-title">Board B</span><span class="label-sub" id="b-line">not told anything</span></div>
@@ -30,6 +31,7 @@
         <h1>Board A changes protocol. Board B is not told.</h1>
         <p id="source-badge" class="badge"></p>
         <p id="lede">Every pulse, time and score on this page comes from the run log named in the badge. Nothing is filled in.</p>
+        <p id="run-record-line"><a id="run-record" href="https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/verification/records/fpga-follow-demo/records/20261229-065308-daf5f31.md">Evidence record for this run</a></p>
       </header>
       <div id="state-chip" class="state-chip" role="status" aria-live="polite">
         <svg class="icon icon-talking" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h3M9 7a7 7 0 0 1 0 10M13 4a11 11 0 0 1 0 16"/></svg>
@@ -66,7 +68,7 @@
           <li><i class="swatch swatch-b"></i>Board B to Board A (4 lanes)</li>
           <li><i class="swatch swatch-g"></i>Ground</li>
         </ul>
-        <p>Each wire shows the last 40 µs of that lane in the log, newest at the sending end. Boxes are bytes from A's log. E0 supervises, E1 classifies, E2 runs the protocol program, E3 is spare.</p>
+        <p>Each wire shows the last 40 µs of that lane in the log, newest at the sending end. Boxes are the bytes the log records. On board B, E0 supervises, E1 classifies, E2 runs the protocol program, and E3 is a second classifier used while B holds UART or CAN.</p>
       </section>
       <section class="card" id="events-card">
         <h2>Events at the playhead</h2>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_NS_PER_SECOND, SPEEDS, createPlayback } from "../js/playback.js";
+import { DEFAULT_NS_PER_SECOND, SPEEDS, createPlayback, startSpeed } from "../js/playback.js";
 
 test("playing advances the log time at the chosen slow-down", () => {
   let notified = 0;
@@ -70,4 +70,10 @@ test("toggle switches between playing and paused", () => {
   assert.equal(playback.playing, true);
   playback.toggle();
   assert.equal(playback.playing, false);
+});
+
+test("a long log starts fast enough to watch within a minute, a short one at x1", () => {
+  assert.equal(startSpeed(DEFAULT_NS_PER_SECOND * 10), 1);
+  assert.equal(startSpeed(40e6), 64);
+  assert.equal(startSpeed(1e12), SPEEDS.at(-1));
 });

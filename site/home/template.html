@@ -36,7 +36,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <link rel="stylesheet" href="die-art/art.css">
 <script defer src="die-art/art.js"></script>
 </head><body>
-<nav aria-label="On this page"><div><a href="#entry">The entry</a><a href="#results">Results</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="#design">Design</a><a href="#die-art">Die art</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
+<nav aria-label="On this page"><div><a href="#entry">The entry</a><a href="#results">Results</a><a href="#recognize">Recognition</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="#design">Design</a><a href="#die-art">Die art</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
 <section><div class="hero"><div>
 <h1>One chip. You pick the protocol.</h1>
 <p>The 2AMPE4 has no UART, SPI or CAN block inside. It has four small processors that move pins at exactly the right clock cycle. Load a program and the pins speak your protocol.</p>
@@ -52,7 +52,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <tr><td>Assembler and example programs<td><a href="@@B@@firmware/README.md">Firmware guide</a> and the <a href="programming-guide.pdf">programming guide</a>
 <tr><td>How we verified it<td><a href="@@B@@docs/submission/verification.md">Verification report</a>, with its limits
 <tr><td>How we used AI<td><a href="@@B@@docs/submission/ai-use.md">AI-use report</a>
-<tr><td>Demo (optional)<td><a href="#results">Two FPGA boards</a> that follow each other from protocol to protocol
+<tr><td>Demo (optional)<td><a href="#results">Two FPGA boards</a> that follow each other from protocol to protocol, and an <a href="demo/">animated replay</a> of a simulation of them
 <tr><td>Beyond the brief<td><a href="#product">workbench-io</a>, an open-hardware instrument designed around the chip
 </tbody></table></section>
 
@@ -60,18 +60,29 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <div class="wide"><p>Two FPGA boards ran the unmodified chip design. Board A switched protocol at random. Board B was told nothing: it had to notice, name the new protocol and load the matching program. Each dot is one switch, placed by how long the name took.</p></div>
 <div id="plot"><svg id="svg" role="img" aria-label="Dot plot of the time to name each switch. The table below gives the same times."></svg><div id="tip"></div></div>
 <details><summary>Show the times as a table</summary><table><thead><tr><th>Protocol<th>Switches<th>Median, ms<th>95 %, ms<th>Worst, ms</thead><tbody>@@TBL@@</tbody></table></details>
-<div class="wide"><p class="dim">FPGA boards, not silicon, 27 December 2026. @@N10@@ switches came about 10 seconds apart and @@N1@@ about 1 second apart, unattended. <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">Full record and raw logs</a></p></div></section>
+<div class="wide"><p class="dim">FPGA boards, not silicon, @@DAY@@. @@N10@@ switches came about @@SLOW@@ seconds apart and @@N1@@ about @@FAST@@ second apart, unattended. <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">Full record and raw logs</a></p></div></section>
 
-<section class="up"><h2>More test results</h2><div class="grid">
+<section class="up" id="recognize"><h2>How it recognizes a protocol</h2><div class="wide">
+<p>One engine only listens. It times the gaps between edges on the four bus wires, rounds each width to a rough logarithmic scale, and walks a fixed decision tree: how many wires are moving, how short the shortest pulse is, how long a level holds. It answers with a protocol name or "unknown". The second board in the demo acts only after several matching answers, then loads that protocol's program into another engine. <a href="@@B@@docs/classifier-flowchart.md">The decision tree</a></p>
+<h3 style="margin-top:28px">Rules against learning: neither qualified</h3>
+<p>We wrote that tree by hand, and also trained a version that learned its rules from examples. Both ran as firmware on the chip design, on @@CT@@ recordings held back from development (@@CTK@@ of the five known protocols, the rest something else). The limit set in advance was @@CGATE@@ % wrong names. Both missed it, and the learned version did worse.</p></div>
+<table style="max-width:720px"><thead><tr><th>Simulation<th>Hand-made rules<th>Learned from examples</thead><tbody>
+<tr><td>Wrong names, limit @@CGATE@@ %<td>@@CRW@@ % (@@CRWK@@ of @@CT@@)<td>@@CLW@@ % (@@CLWK@@ of @@CT@@)
+<tr><td>Known protocols named correctly<td>@@CRC@@ %<td>@@CLC@@ %
+<tr><td>Qualified<td>No<td>No
+</tbody></table>
+<figure style="margin:24px auto 0;max-width:920px"><a href="classifier.svg"><img src="classifier.svg" width="920" height="540" loading="lazy" style="display:block;width:100%;height:auto;background:#fff" alt="Chart of known recordings named correctly against time since the first edge, for both classifiers."></a><figcaption>Simulation. <a href="@@V@@classifier-contest/records/@@CID@@.md">Record</a> and <a href="@@B@@docs/submission/classifier-contest.md">full tables</a></figcaption></figure></section>
+
+<section><h2>More test results</h2><div class="grid">
 <div><b>0</b>wrong names, and none given in @@QUIET@@ stretches of noise or silence. <span class="dim">FPGA, <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">record</a></span></div>
 <div><b>@@CAN@@ of @@CAN@@</b>CAN frames acknowledged from one board to the other. <span class="dim">FPGA, <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">record</a></span></div>
 <div><b>@@HOLD@@ hour</b>of CAN traffic without once losing track of it. <span class="dim">FPGA, <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">record</a></span></div>
 <div><b>@@SIM@@ of @@SIM@@</b>switches named by the same firmware in simulation, with similar times. <span class="dim">Simulation, <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">record</a></span></div>
 </div>
 <div class="wide" style="margin-top:32px"><h3>Why these come from one pair of boards</h3>
-<p>We ran the same tests on two pairs. The other pair is left out of the figures above because its link was faulty: in the same two-hour test it damaged @@E1@@ link frames, against @@E2@@ on this pair. We suspect a wire. In that test the receiver on the faulty pair also lost track of CAN @@DROP1@@ times, and @@FAIL1@@ of its @@TRY1@@ CAN frames failed in the CAN test. Its results are in the <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">demo</a> and <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">CAN</a> records.</p></div></section>
+<p>FPGA. We ran the same tests on two pairs. The other pair is left out of the figures above because its link was faulty: in the same @@PAIRH@@-hour test it damaged @@E1@@ link frames, against @@E2@@ on this pair. We suspect a wire. In that test the receiver on the faulty pair also lost track of CAN @@DROP1@@ times, and @@FAIL1@@ of its @@TRY1@@ CAN frames failed in the CAN test. Its results are in the <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">demo</a> and <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">CAN</a> records.</p></div></section>
 
-<section id="product"><div class="hero"><div>
+<section class="up" id="product"><div class="hero"><div>
 <h2>workbench-io: a bench instrument built around this chip</h2>
 <p>Plug it between your computer and a circuit board, and it speaks the board's language: I²C, SPI, SWD, JTAG or UART. Loading another program gives the same pins another protocol.</p>
 <p>It is designed so that software, including an AI agent, can work on real hardware: one command loads a program, checks the target and starts it.</p>
@@ -83,14 +94,14 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <div><h3>Off until it is safe</h3>Outputs are held off in hardware until the target's voltage has been checked.</div>
 <div><h3>Ready before the chip is</h3>The emulator is on a small daughterboard. An FPGA version can come first, and the chip can replace it.</div>
 </div>
-<p class="dim" style="margin-top:28px;max-width:62ch">Design stage: the schematics and layout pass their design checks, and the controller firmware passes its tests in simulation. No board has been built. Hardware and firmware are open source.</p></section>
+<p class="dim" style="margin-top:28px;max-width:62ch">Design stage: the schematics and layout pass their design checks, and the controller firmware passes its tests in simulation (<a href="@@WB@@">repository</a>). No board has been built. Hardware and firmware are open source.</p></section>
 
-<section class="up" id="protocols"><h2>One chip, @@NP@@ protocols so far</h2>
-<div class="wide"><p>Each is a program, and each passes against a separate model of its protocol, in simulations of the design and of the routed layout. WS2812, PS/2 and SWD were chosen after we froze the instruction set, and none of them needed a hardware change.</p></div>
+<section id="protocols"><h2>One chip, @@NP@@ protocols so far</h2>
+<div class="wide"><p>Each is a program, and each passes against a separate model of its protocol, in simulations of the design and of the routed layout (<a href="@@B@@docs/silicon-assurance-audit.md">simulation audit</a>). WS2812, PS/2 and SWD were chosen after we froze the instruction set, and none of them needed a hardware change.</p></div>
 <div class="list">@@PROTO@@</div>
 <div class="wide" style="margin-top:20px"><p class="dim">The fastest steady rate we tested, at the 50 MHz target clock. <a href="@@REPO@@#protocols">Full table with coverage</a></p></div></section>
 
-<section><div class="two"><div><h2>You can count the cycles yourself</h2>
+<section class="up"><div class="two"><div><h2>You can count the cycles yourself</h2>
 <p>This is the loop that sends each data bit of a UART byte. Every line takes a fixed number of clock cycles, so the loop takes exactly @@CYC@@, whether the bit is a 0 or a 1.</p>
 <p>That is 1 Mbaud at 50 MHz. To change the speed, change the waits.</p>
 <p><a href="@@B@@firmware/asm/uart_tx.asm">The whole program</a></p>
@@ -99,7 +110,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <div><pre style="white-space:pre-wrap">python3 firmware/tools/asm.py firmware/asm/ws2812.asm --check
 python3 firmware/tools/check_firmware.py</pre></div></div></section>
 
-<section class="up" id="design"><h2>How it works</h2><div class="grid">
+<section id="design"><h2>How it works</h2><div class="grid">
 <div><h3>Protocols are programs</h3><p>Each protocol is a short program of up to 256 instruction words. Change the program and the same pins speak something else. <a href="@@B@@docs/submission/architecture.md">Architecture</a></p></div>
 <div><h3>The timing is known in advance</h3><p>An instruction takes the same time whatever the data, so the assembler can tell you to the cycle when a pin moves. This is <a href="@@B@@docs/formal-proofs.md">formally proved</a>.</p></div>
 <div><h3>Four engines run at once</h3><p>Each has its own memory and its own pins. One can load a new protocol while the others keep talking.</p></div>
@@ -109,17 +120,17 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <tr><td>Size<td>@@DIE@@
 <tr><td>Engines<td>4, each with 256 words of program memory
 <tr><td>Instructions<td>16, frozen before the last protocols were written
-<tr><td>Logic cells<td>@@CELLS@@, plus 4 memory blocks
-<tr><td>Clock target<td>50 MHz, with @@SLACK@@ ns of the 20 ns cycle to spare in the worst case (Tiny Tapeout flow, after routing)
+<tr><td>Logic cells<td>@@CELLS@@, plus 4 memory blocks (<a href="@@RUN@@">build log</a>)
+<tr><td>Clock target<td>50 MHz, with @@SLACK@@ ns of the 20 ns cycle to spare in the worst case (static timing analysis in the Tiny Tapeout flow after routing, not a measurement; <a href="@@RUN@@">build log</a>)
 </tbody></table></section>
 
 @@ART@@
 
 <section id="checks"><h2>How we checked it</h2><div class="grid">
-<div><b>@@THM@@</b>theorems, checked by the Lean proof assistant. They include the rule that data never changes an instruction's timing. <span class="dim"><a href="@@B@@docs/formal-proofs.md">Proofs</a></span></div>
-<div><b>@@LEC@@</b>groups of outputs and memory pins proved to behave the same in the routed layout as in the source design. <span class="dim"><a href="@@B@@docs/formal-verification.md">Method</a></span></div>
-<div><b>@@BUG@@</b>bugs we planted on purpose were caught by the proofs. <span class="dim"><a href="@@B@@docs/formal-verification.md">List</a></span></div>
-<div><b>3 corners</b>of voltage and temperature: every protocol above also ran on the routed layout with its real wire delays. <span class="dim"><a href="@@B@@docs/silicon-assurance-audit.md">Audit</a></span></div>
+<div><b>@@THM@@</b>theorems, checked by the Lean proof assistant (proof). They include the rule that data never changes an instruction's timing. <span class="dim"><a href="@@B@@docs/formal-proofs.md">Proofs</a></span></div>
+<div><b>@@LEC@@</b>groups of outputs and memory pins proved to behave the same in the routed layout as in the source design (proof). <span class="dim"><a href="@@B@@docs/formal-verification.md">Method</a></span></div>
+<div><b>@@BUG@@</b>bugs we planted on purpose were caught by the proofs (proof). <span class="dim"><a href="@@B@@docs/formal-verification.md">List</a></span></div>
+<div><b>@@CORNERS@@ corners</b>of voltage and temperature: every protocol above also ran in simulation on the routed layout with its extracted wire delays. <span class="dim"><a href="@@B@@docs/silicon-assurance-audit.md">Audit</a></span></div>
 </div><div class="wide" style="margin-top:28px"><p>Every result is a dated record that is never edited. A new one replaces it and says why, so the runs that failed are still there to read. <a href="@@REPO@@/tree/main/verification/records">All records</a></p></div></section>
 
 <section class="up" id="ai"><h2>AI agents designed it, and had to prove it</h2><div class="wide">
@@ -133,7 +144,7 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <a href="@@REL@@"><b>Latest release</b><span>Layout, netlist, FPGA image and reports</span></a>
 <a href="@@VIEW@@"><b>Layout in 3D</b><span>Opens the Tiny Tapeout viewer</span></a>
 <a href="tinytapeout.gds"><b>Layout file</b><span>GDS, about 20 MB</span></a>
-<a href="demo/"><b>Animated demo</b><span>How a protocol switch works. It plays a hand-made sample, not a test run</span></a>
+<a href="demo/"><b>Animated demo</b><span>How a protocol switch works. It plays a recorded simulation of two chips</span></a>
 <a href="@@B@@docs/submission/verification.md"><b>Verification</b><span>Everything we checked, and what we did not</span></a>
 <a href="@@B@@firmware/README.md"><b>Firmware and tools</b><span>Protocol programs, assembler and quick start</span></a>
 </div></section>
@@ -141,9 +152,9 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <section class="up"><h2>What is not shown yet</h2><ul class="wide">
 <li>The chip has not been manufactured, so nothing here was measured on silicon.</li>
 <li>Our own firmware ran on both boards. We have not tested other makers' devices or real CAN transceivers.</li>
-<li>The link between the boards stretches the shortest WS2812 pulse from 400 to about 480 ns, so that signal was not at its true timing.</li>
-<li>In a harder test, one board tracked signals held back from development. It gave no wrong name while a known protocol played, but missed 21 of 140 changes to UART. <a href="@@V@@fpga-protocol-tracking/records/@@TR@@.md">Record</a></li>
-<li>The recognition program in the demo knows our own signals at fixed speeds. On 1,400 varied signals held back from development, it failed the limit we had set in advance: 2.2 % wrong names, against 1 % allowed. That program is a hand-made flowchart; a version that learned its rules from examples did worse, at 3.3 %. <a href="@@B@@docs/submission/classifier-contest.md">Results</a></li>
+<li>FPGA: the link between the boards stretches the shortest WS2812 pulse from @@PSENT@@ to about @@PGOT@@ ns, so that signal was not at its true timing. <a href="@@B@@fpga/icepi_zero/README.md">Bench notes</a></li>
+<li>FPGA: in a harder test, one board tracked signals held back from development. It gave no wrong name while a known protocol played, but missed @@MISS@@ of @@CHANGES@@ changes to UART. <a href="@@V@@fpga-protocol-tracking/records/@@TR@@.md">Record</a></li>
+<li>Simulation: the recognition program in the demo knows our own signals at fixed speeds. On @@CT@@ varied signals held back from development, it failed the limit we had set in advance. <a href="#recognize">Rules against learning</a></li>
 </ul></section>
 <script>
 {

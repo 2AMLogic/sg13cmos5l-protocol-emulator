@@ -21,6 +21,7 @@ browsers ignore whatever follows it. Standard library only.
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import re
@@ -35,6 +36,10 @@ RECORDS = ROOT / "verification" / "records"
 FOLLOW = "20261227-211016-b43805c"
 CAN = "20261227-190958-20bd873"
 TRACK = "20261227-053900-582146c"
+CONTEST = "20261226-224403-0e98092"
+#: the run the demo plays by default, and the record it belongs to
+DEMO = "20261229-065308-daf5f31"
+DEMO_LOG = "recorded/follow-sim.jsonl"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 WORKBENCH = "https://github.com/2AMLogic/workbench-io"
 PAGES = "https://2amlogic.github.io/sg13cmos5l-protocol-emulator/"
@@ -100,6 +105,7 @@ def entry() -> dict[str, str]:
     signoff, head = audit["signoff_provenance"], audit["headline_summary"]
     width, height = signoff["die_bbox_um"][2:]
     return {
+        "CORNERS": find(r"x (\d+) corners", head["track1b_multi_engine_sdf"])[0],
         "NP": str(len(PROTOCOLS)), "PROTO": proto, "CODE": "\n".join(code), "CYC": f"{total} cycles",
         "RUN": f"{REPO}/actions/runs/{signoff['ci_run_id']}", "DIE": f"{width / 1000:.2f} × {height / 1000:.2f} mm",
         "CELLS": f"{signoff['stdcell_instance_count']:,}",
@@ -107,6 +113,48 @@ def entry() -> dict[str, str]:
         "THM": find(r"^\| Lean 4 theorems .*\| (\d+) \|$", readme)[0],
         "LEC": find(r"^\| Equivalence against .*\| (\d+ of \d+) port bundles", readme)[0],
         "BUG": find(r"^\| Planted .*\| (\d+ of \d+) \|$", readme)[0],
+    }
+
+
+def contest() -> dict[str, str]:
+    """The rules-against-learning figures, from the committed contest result and its protocol."""
+    folder = RECORDS / "classifier-contest" / "artifacts" / CONTEST
+    summary = json.loads((folder / "contest_summary.json").read_text(encoding="utf-8"))
+    gate = json.loads((ROOT / "verification/classifier/contest_protocol.json").read_text(encoding="utf-8"))
+    limit = gate["qualification"]["max_wrong_name_rate"]
+    finalists = summary["finalists"]
+    wrong = {k: finalists[k]["counts_and_rates"]["wrong_all"] for k in ("classify_rules", "classify_learned")}
+    known = {k: finalists[k]["counts_and_rates"]["known_correct"] for k in wrong}
+    # "neither qualified" is only true while the result says so and both rates are over the limit
+    assert summary["decision"]["outcome"] == "neither_qualifies", "the contest has a winner now"
+    assert all(w["rate"] > limit for w in wrong.values()), "a finalist is within the limit"
+    assert wrong["classify_learned"]["rate"] > wrong["classify_rules"]["rate"], "learning no longer did worse"
+    total = summary["dataset"]["total_traces"]
+    assert all(w["n"] == total for w in wrong.values())
+    pct1 = lambda r: f"{100 * r:.1f}"  # noqa: E731
+    return {
+        "CT": f"{total:,}", "CTK": f"{summary['dataset']['known_traces']:,}", "CGATE": f"{100 * limit:g}",
+        "CRW": pct1(wrong["classify_rules"]["rate"]), "CLW": pct1(wrong["classify_learned"]["rate"]),
+        "CRWK": str(wrong["classify_rules"]["k"]), "CLWK": str(wrong["classify_learned"]["k"]),
+        "CRC": pct1(known["classify_rules"]["rate"]), "CLC": pct1(known["classify_learned"]["rate"]),
+        "CID": CONTEST,
+    }
+
+
+def limits(record: str) -> dict[str, str]:
+    """The figures in the page's list of limits."""
+    track = (RECORDS / "fpga-protocol-tracking" / "records" / f"{TRACK}.md").read_text(encoding="utf-8")
+    assert "no wrong name while a known protocol was playing" in track
+    missed, changes = find(r"missed (\d+) of (\d+) changes to UART", track)
+    fpga = (ROOT / "fpga/icepi_zero/README.md").read_text(encoding="utf-8")
+    sent, arrives = find(r'the WS2812 sender\'s (\d+) ns "0" pulse arrives as about (\d+) ns', fpga)
+    high = find(r"\(0: (\d+) high", (ROOT / "fpga/icepi_zero/firmware/ws2812_sender.asm").read_text(encoding="utf-8"))[0]
+    assert int(sent) == 20 * int(high), "the WS2812 sender's short pulse changed"
+    day = find(r"^- \*\*Timestamp / author\*\*: (\d{4}-\d{2}-\d{2}),", record)[0]
+    return {
+        "MISS": missed, "CHANGES": changes, "PSENT": sent, "PGOT": arrives,
+        "DAY": datetime.date.fromisoformat(day).strftime("%-d %B %Y"),
+        "PAIRH": find(r"[Ii]n a further (\w+)-hour test", record)[0],
     }
 
 
@@ -150,9 +198,14 @@ def page() -> str:
 
     table = "".join(f"<tr><td>{NAMES[k]}<td>{len(v):,}<td>{pct(v, 50):.2f}<td>{pct(v, 95):.2f}<td>{max(v) / 100:.2f}"
                     for k, v in data.items())
+    interval = {}
+    with tarfile.open(follow / "artifacts" / FOLLOW / "logs.tar.gz") as archive:
+        for key, name in (("SLOW", "formal-pair2.jsonl"), ("FAST", "pairs-pair2.jsonl")):
+            member = next(m for m in archive.getmembers() if Path(m.name).name == name)
+            interval[key] = f"{json.loads(archive.extractfile(member).readline())['mean_slot_s']:g}"
     fill = {
         "N": f"{len(ten) + len(one):,}", "N10": f"{len(ten):,}", "N1": f"{len(one):,}", "QUIET": f"{len(quiet):,}",
-        "CAN": acked, "HOLD": "1", "SIM": str(sum(int(r[0]) for r in rows)), "E1": f"{int(err1):,}", "E2": err2,
+        "CAN": acked, "HOLD": f"{float(hours):.0f}", "SIM": str(sum(int(r[0]) for r in rows)), "E1": f"{int(err1):,}", "E2": err2,
         "DROP1": drop1, "FAIL1": fail1, "TRY1": try1,
         "TBL": table, "NAMES": json.dumps(NAMES, ensure_ascii=False), "DATA": json.dumps(data, separators=(",", ":")),
         "REPO": REPO, "WB": WORKBENCH, "REL": f"{REPO}/releases/latest", "B": f"{REPO}/blob/main/",
@@ -160,12 +213,30 @@ def page() -> str:
         "VIEW": "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=" + quote(PAGES + "tinytapeout.oas", safe=""),
     }
     fill.update(entry())
+    fill.update(contest())
+    fill.update(limits(record))
+    fill.update(interval)
+    fill["DEMO"] = DEMO
     home = Path(__file__).parent
     fill["ART_STATUS"] = art_status(home)
     html = (home / "template.html").read_text(encoding="utf-8")
     html = html.replace("@@ART@@", (home / "die-art.html").read_text(encoding="utf-8"))
     html = re.sub(r"@@([A-Z0-9_]+)@@", lambda m: fill[m[1]], html)
     return html.rstrip() + END + "\n"
+
+
+def demo_problems() -> list[str]:
+    """The demo's default log must be the run its evidence record holds, byte for byte."""
+    saved = RECORDS / "fpga-follow-demo" / "artifacts" / DEMO / "run.jsonl"
+    served = ROOT / "site" / DEMO_LOG
+    bad = []
+    if not (saved.is_file() and served.is_file() and saved.read_bytes() == served.read_bytes()):
+        bad.append(f"site/{DEMO_LOG} is not the run saved with record {DEMO}")
+    if f'const DEFAULT_LOG = "{DEMO_LOG}";' not in (ROOT / "site/js/main.js").read_text(encoding="utf-8"):
+        bad.append(f"the demo does not play {DEMO_LOG} by default")
+    if f"/fpga-follow-demo/records/{DEMO}.md" not in (ROOT / "site/index.html").read_text(encoding="utf-8"):
+        bad.append("the demo does not link to its run's record")
+    return bad
 
 
 def check(html: str) -> list[str]:
@@ -187,7 +258,7 @@ def check(html: str) -> list[str]:
     return bad
 
 
-FILES = {"die.jpg": "docs/product/img/die.jpg", "instrument.jpg": "site/home/instrument.jpg", "datasheet.pdf": "docs/product/datasheet.pdf",
+FILES = {"classifier.svg": "docs/submission/classifier-accuracy-vs-time.svg", "die.jpg": "docs/product/img/die.jpg", "instrument.jpg": "site/home/instrument.jpg", "datasheet.pdf": "docs/product/datasheet.pdf",
          "programming-guide.pdf": "docs/product/programming-guide.pdf", "product-brief.pdf": "docs/product/product-brief.pdf"}
 
 
@@ -205,7 +276,7 @@ def main() -> int:
     mode.add_argument("--check", action="store_true")
     args = ap.parse_args()
     html = page()
-    bad = check(html) + [f"missing {p}" for p in FILES.values() if not (ROOT / p).is_file()]
+    bad = check(html) + demo_problems() + [f"missing {p}" for p in FILES.values() if not (ROOT / p).is_file()]
     for problem in bad:
         print(f"FAIL: {problem}", file=sys.stderr)
     if bad:

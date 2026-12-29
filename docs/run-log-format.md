@@ -217,6 +217,15 @@ stimulus wire edge.
   - `RunLogBuilder.add_logic_analyzer_csv(...)` imports digital logic-analyzer
     CSV captures (`t_ns` or `Time [s]` columns).
 
+### Two-board follow demo simulation (the demo's default run)
+
+`scripts/export_follow_demo_run_log.py` simulates the two FPGA wrappers running
+the follow demo's firmware, saves a trace of the probed signals
+(`fpga/icepi_zero/tb_follow_probe.v`) and turns that trace into a run log. Its
+docstring says which signal each record type comes from. The site's
+`site/recorded/follow-sim.jsonl` is that export, saved with its trace under
+`verification/records/fpga-follow-demo/`.
+
 ### Board A hopper captures
 
 Run these commands from the repository root to produce and replay a four-slot

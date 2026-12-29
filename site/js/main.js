@@ -1,9 +1,9 @@
 import { SOURCE_LABELS, loadRunLog, localLogUrl } from "./runlog.js";
 import { MEASURES, buildTimeline, formatDuration, loadText, nextSwitch, viewAt } from "./timeline.js";
-import { SPEEDS, createPlayback } from "./playback.js";
+import { SPEEDS, createPlayback, startSpeed } from "./playback.js";
 import { createScene } from "./scene.js";
 
-const DEFAULT_LOG = "sample/handmade-log.json";
+const DEFAULT_LOG = "recorded/follow-sim.jsonl";
 const SWITCH_LEAD_NS = 20000;
 const STATE_TEXT = {
   talking: "Talking",
@@ -67,6 +67,7 @@ async function boot() {
     header.date ?? "no date",
     logUrl,
   ].filter(Boolean).join(" · ");
+  $("#run-record").hidden = logUrl !== DEFAULT_LOG;
 
   const pair = $("#pair");
   fillSelect(pair, [["", "All switches"], ...timeline.pairs.map(([a, b], index) => [String(index), `${a.toUpperCase()} → ${b.toUpperCase()}`])]);
@@ -99,6 +100,10 @@ async function boot() {
     const fallback = $("#fallback");
     fallback.hidden = false;
     fallback.textContent = "This browser cannot draw the 3D scene (WebGL is not available). The times and the event list still play.";
+    const still = $("#still");
+    still.src = still.dataset.src;
+    still.hidden = false;
+    $("#labels").hidden = true;      // nothing to pin them to; the picture has its own
   }
 
   let scrubbing = false;
@@ -159,7 +164,7 @@ async function boot() {
         elements.scoresNote.textContent = "This log has no classifier scores, so none are shown.";
       }
     }
-    const events = timeline.events.filter((event) => event.kind !== "edge" && event.t <= time).slice(-6);
+    const events = timeline.events.filter((event) => event.kind !== "edge" && event.kind !== "byte" && event.t <= time).slice(-6);
     elements.ticker.replaceChildren(...events.map((event) => {
       const li = document.createElement("li");
       const t = document.createElement("span");
@@ -176,6 +181,7 @@ async function boot() {
   };
 
   const playback = createPlayback({ duration: timeline.duration, onChange: render });
+  playback.setSpeed(startSpeed(timeline.duration));
   speed.value = String(playback.speed);
   const loopStart = performance.now();
   const clock = () => (performance.now() - loopStart) / 1000;

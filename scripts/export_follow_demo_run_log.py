@@ -178,7 +178,8 @@ def build(rows, slots, *, seed: int, git_commit: str, date_utc: str, uart_reply_
     pending = None                      # A's verdict, waiting for the bytes to arrive
 
     def moved(direction, value, at):
-        builder.add_byte_transfer(at, board="a", direction=direction, protocol=kind, data=[value])
+        builder.add_byte_transfer(at, board="a", direction=direction, protocol=kind, data=[value],
+                                  observed_by="wire")
 
     def decode(t):
         if kind == "uart":
