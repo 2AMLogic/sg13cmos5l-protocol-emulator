@@ -96,13 +96,16 @@ Open the record linked in each row for its *Design provenance*, full *Run
 configuration*, tool versions and artifacts. The **Repro** column abbreviates
 some commands. For repository inputs, use the record's `git_revision` and
 verify file contents against its `provenance.inputs` SHA-256 hashes, following
-tracked symlinks. For the exceptions below, use the [input checkout at
-`d6cfe5194`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/d6cfe5194cc2458f2e7727d37cb83888d3afa4e8).
+tracked symlinks. For the exceptions below, use the checkout named in the row:
+[`d6cfe5194`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/d6cfe5194cc2458f2e7727d37cb83888d3afa4e8)
+or
+[`37ea10a4e`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/37ea10a4eead8ce9089ac56866551e92a85e4714).
 
-| Record or suite | Inputs verified at `d6cfe5194` |
+| Record or suite | Checkout that verifies the inputs |
 |---|---|
-| October 13 unbounded latency proof (§3.1), December seeded random regression (§3.3), and all three timing and area records (§3.6) | All listed repository inputs match for each record. For LibreLane timing, the record also identifies the original GDS run and its artifacts. |
-| December core/reset and protocol SDF (§3.5) | Both archives record base `420f513`. All 24 core/reset and 95 protocol input hashes match, including the archived runner and benches. Use submission PDK `e73adb404573` and the routed artifacts from GDS run `48902157729`. |
+| October 13 unbounded latency proof (§3.1), December seeded random regression (§3.3), and all three timing and area records (§3.6) | `d6cfe5194`: all listed repository inputs match for each record. For LibreLane timing, the record also identifies the original GDS run and its artifacts. |
+| December core/reset and protocol SDF (§3.5) | `d6cfe5194`: both archives record base `420f513`. All 24 core/reset and 95 protocol input hashes match, including the archived runner and benches. Use submission PDK `e73adb404573` and the routed artifacts from GDS run `48902157729`. |
+| SPI-flash boot (§3.4, record `20261224-172701-c47f080`) | `37ea10a4e`: all 34 listed inputs match. The record's `git_revision`, `c47f080b4b`, matches 33; its `firmware/tools/mkflash.py` differs. |
 
 For a cold start of the RTL benches, run `./scripts/setup-env.sh` followed by
 `scripts/run-rtl-benches.sh`. [Bench and tool index](../../manifests/evidence/testbenches.txt)
