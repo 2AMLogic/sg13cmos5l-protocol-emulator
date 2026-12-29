@@ -33,6 +33,7 @@ licence, and every other path is relative (`site/tests/assets.test.mjs` checks t
 | `js/playback.js` | pure transport: play, pause, seek, speed, end of log |
 | `js/scene.js` | the three.js scene and the guided camera |
 | `js/main.js` | wires the above to the page |
+| `js/sim.js`, `js/sim-worker.js`, `js/sim-stimulus.js` | the "Run the real design" card: the panel, its worker, and the pure stimulus and decoding (`wasm/`) |
 | `sample/handmade-log.json` | the hand-made sample, made by `sample/make_handmade_log.py` |
 | `tests/*.test.mjs` | `node --test` tests of the non-rendering logic and of the local-only assets |
 | `tests/check_network_local.py` | records the page's network requests in headless Chrome |
@@ -82,7 +83,7 @@ the camera snaps instead of easing. Without WebGL the page says so and keeps the
 ## Tests
 
 ```sh
-node --test site/tests/runlog.test.mjs site/tests/timeline.test.mjs site/tests/playback.test.mjs site/tests/assets.test.mjs site/tests/scene.test.mjs
+node --test site/tests/runlog.test.mjs site/tests/timeline.test.mjs site/tests/playback.test.mjs site/tests/assets.test.mjs site/tests/scene.test.mjs site/tests/wasm.test.mjs
 python3 site/tests/check_network_local.py --chrome /path/to/chrome   # local: needs Chrome
 ```
 
@@ -90,6 +91,31 @@ The node tests cover the state of board B over time, the three times (counting, 
 scrub to any point and backwards (same view as playing there), jump to the next switch with and
 without a pair, scores only as logged, and that every path in `index.html`, `js/` and `css/` is a
 relative path to a file under `site/`, with the vendored three.js pinned by `SHA256SUMS`.
+
+## Run the real design (`wasm/`, `js/sim*.js`, issue #899)
+
+A second card on the page, **Run the real design**, runs the design itself: `src/` and `rtl/`
+unmodified, compiled by Verilator and a pinned Emscripten to WebAssembly (`wasm/chip.js`,
+`wasm/chip.wasm`), stepped in a worker (`js/sim-worker.js`). The visitor chooses what board A
+sends (a committed sender image, shifted in over its serial pins) and watches board B boot from the
+`flash_layout_watch.json` flash, listen and name the protocol, or not. It is labelled
+**simulation**; the speed it ran at (clocks against wall time) is measured by the worker and shown.
+
+Nothing of it is fetched until the visitor presses the button: `js/sim.js` creates the worker in the
+click handler, and only the worker loads the build (`site/tests/wasm.test.mjs` holds that nothing
+else on the page names it). Everything is served from `demo/` with its licences (`wasm/LICENSE.*`).
+
+The build is checked against the normal simulation cycle by cycle (`wasm/check_cycle.py`, in CI):
+Icarus Verilog and the WebAssembly over the same stimulus, every top-level pin of both boards,
+every cycle. What the two runs show is in [`wasm/README.md`](wasm/README.md); in short, board B
+names board A's CAN sender traffic and the two then talk, and does **not** name the UART sender's
+(the framing check needs four back-to-back frames), which the page says before you run it.
+
+```sh
+site/wasm/build.sh                                   # rebuild chip.js + chip.wasm (pinned emsdk)
+python3 site/wasm/check_cycle.py                     # Icarus vs WebAssembly, every cycle (~2 min)
+python3 site/wasm/make_stimulus.py --images site/wasm/images   # after a firmware change
+```
 
 ## Home page (`home/`)
 
