@@ -1114,9 +1114,9 @@ def render_markdown(summary: dict[str, Any], record_id: str) -> str:
         f"`{ds['total_traces']:,}` traces (`{ds['known_traces']:,}` known across `uart`, `can`, `i2c`, `spi`, `ws2812` at `200` each + "
         f"`{ds['unknown_traces']:,}` `\"unknown\"` across noise, idle, stuck, DALI, and 1-Wire), "
         f"frozen SHA-256 `{ds['sha256']}`",
-        f"- **Execution venue**: Both finalists executed as committed firmware images on `{ex['dut']}` "
-        f"(4-engine frozen DR 0017 / DR 0027 RTL under Icarus Verilog + cocotb at `20 ns` / `50 MHz` nominal clock target; "
-        f"`{ex['passive_bus_pins']}` passive-listening `uio_oe[7:4] == 0` violations: `{ex['passive_bus_violations']}`).",
+        f"- **Execution venue**: Both finalists executed as committed firmware images on `{ex['dut']}`. "
+        "Icarus Verilog and cocotb simulated four engines at `20 ns` per clock (`50 MHz`). "
+        f"The monitor saw `{ex['passive_bus_violations']}` violations of `uio_oe[7:4] == 0` on `{ex['passive_bus_pins']}`.",
         f"- **Contest outcome**: **{dec['winner_label'] or 'neither finalist'}** (`{dec['outcome']}`). {dec['explanation']}",
         "",
         "## 1. Head-to-Head Contest Summary Table",
@@ -1139,7 +1139,9 @@ def render_markdown(summary: dict[str, Any], record_id: str) -> str:
         f"| **Unconditioned time to recognition (own correct known) — median / 95th (bit times)** | {_fmt_bt(f_rules['recognition_times']['all_known_unconditioned']['median_bit_times'])} / {_fmt_bt(f_rules['recognition_times']['all_known_unconditioned']['p95_bit_times'])} | {_fmt_bt(f_learned['recognition_times']['all_known_unconditioned']['median_bit_times'])} / {_fmt_bt(f_learned['recognition_times']['all_known_unconditioned']['p95_bit_times'])} | n/a | {_fmt_bt(b_bw['all_known_unconditioned']['median_bit_times'])} / {_fmt_bt(b_bw['all_known_unconditioned']['p95_bit_times'])} |",
         f"| **Highest bit rate handled on RTL** | {f_rules['highest_bit_rate_display']} | {f_learned['highest_bit_rate_display']} | — | — |",
         "",
-        "*\\*Rates marked `@ 50 MHz*` use the default 20 ns clock period. The [LibreLane timing report](../../verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md) covers 50 and 60 MHz on layout `222e0d44c`. The independent [klt sweep](../../verification/records/sta-corner-sweep/records/20261228-203300-222e0d4.md) also closes at 60 MHz under different constraints. The classifier results come from RTL simulation. Silicon frequency remains unmeasured.*",
+        "*Rates marked `@ 50 MHz*` assume a 20 ns clock in RTL simulation. "
+        "The [verification report](verification.md) describes hardware measurements and layout timing separately. "
+        "Silicon frequency remains unmeasured.*",
         "",
         "## 2. Cumulative Accuracy vs Time Since First Edge",
         "",
