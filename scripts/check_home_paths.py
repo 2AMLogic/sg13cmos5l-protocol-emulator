@@ -53,8 +53,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE_REL = "verification/home-path-baseline.txt"
 
-# Generic CI / container accounts. They name an image, not a person.
-ALLOWED_NAMES = frozenset({"ubuntu", "runner", "vscode"})
+# Generic CI / container accounts, and the virtual in-memory home built into
+# every Emscripten-generated JS file. They name an image or a runtime, not a person.
+ALLOWED_NAMES = frozenset({"ubuntu", "runner", "vscode", "web_user"})
 
 # Vendored tooling, overwritten on resync from its own repository.
 EXCLUDED_DIRS = (".loom", ".claude", ".agents", ".anvil")
