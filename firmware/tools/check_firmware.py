@@ -8,8 +8,6 @@ Runs, without rewriting any artifact:
   2. asm.py <each firmware/asm/*.asm> --check   (hex + cycle report match)
   3. asm.py <each firmware/asm/boot/*.asm> --out-dir firmware/build/boot
      --check   (the boot ROM image matches its source; issue #138)
-     The banked bench-local sets (BANKED_IMAGE_DIRS) are checked the same way,
-     against the hex and cycle report beside each source.
   4. gen_boot_rom.py --check   (rtl/protocol_boot_rom.v matches that image)
   5. loadseq.py --check <firmware/build/*.hex>   (issue #118: the direct-load
      pin sequence generated in memory for each application image replays,
@@ -34,9 +32,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "firmware" / "tools"
 BOOT_BUILD = ROOT / "firmware" / "build" / "boot"
-#: Banked (multi-engine) image sets kept beside their bench, hex and cycle
-#: report included.
-BANKED_IMAGE_DIRS = ("verification/cocotb/usb_ls_rx",)
 
 
 def main() -> int:
@@ -56,20 +51,13 @@ def main() -> int:
     cmds += [[sys.executable, str(TOOLS / "asm.py"), str(a), "--check"] for a in asms]
     cmds += [[sys.executable, str(TOOLS / "asm.py"), str(a),
               "--out-dir", str(BOOT_BUILD), "--check"] for a in boot_asms]
-    banked = [a for d in BANKED_IMAGE_DIRS for a in sorted((ROOT / d).glob("*.asm"))]
-    if not banked:
-        print("check_firmware: no banked bench-local *.asm found", file=sys.stderr)
-        return 1
-    cmds += [[sys.executable, str(TOOLS / "asm.py"), str(a),
-              "--out-dir", str(a.parent), "--check"] for a in banked]
     cmds += [[sys.executable, str(TOOLS / "gen_boot_rom.py"), "--check"]]
     hexes = sorted((ROOT / "firmware" / "build").glob("*.hex"))
     if not hexes:
         print("check_firmware: no firmware/build/*.hex found", file=sys.stderr)
         return 1
     cmds += [[sys.executable, str(TOOLS / "loadseq.py"), "--check"]
-             + [str(h) for h in hexes]
-             + [str(a.with_suffix(".hex")) for a in banked]]
+             + [str(h) for h in hexes]]
     failed = 0
     for cmd in cmds:
         rc = subprocess.call(cmd, cwd=ROOT)
@@ -77,7 +65,7 @@ def main() -> int:
             print(f"FAIL (exit {rc}): {' '.join(Path(c).name for c in cmd)}")
             failed += 1
     print(f"check_firmware: {len(asms)} assembly inputs, "
-          f"{len(banked)} banked input(s), {len(boot_asms)} boot assembly input(s), 1 generated ROM, "
+          f"{len(boot_asms)} boot assembly input(s), 1 generated ROM, "
           f"{len(hexes)} load sequence(s), "
           f"{failed} failing check(s)")
     return 1 if failed else 0

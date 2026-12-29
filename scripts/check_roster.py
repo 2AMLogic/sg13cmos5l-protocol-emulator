@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -960,6 +961,18 @@ def validate_bank_images(*, root, dr_table, dr_inv, emu_table, emu_inv, end, whe
             declared_halts=bank["halts"], declared_pins=end["pins"], where=bwhere,
             referenced_asm=referenced_asm, errors=errors,
         )
+    # the committed hex and cycle listing beside each source must be current
+    for rel in images:
+        src = root / rel
+        if not src.is_file():
+            continue
+        run = subprocess.run(
+            [sys.executable, str(DEFAULT_ROOT / "firmware" / "tools" / "asm.py"), str(src),
+             "--out-dir", str(src.parent), "--check"],
+            capture_output=True, text=True, check=False,
+        )
+        if run.returncode != 0:
+            errors.append(f"{where}.bank_images: {rel}: hex/cycle listing is stale")
     if end.get("image") not in images:
         errors.append(f"{where}.image: {end.get('image')!r} is not one of bank_images")
     for directory in sorted({str(Path(i).parent.as_posix()) for i in images}):
