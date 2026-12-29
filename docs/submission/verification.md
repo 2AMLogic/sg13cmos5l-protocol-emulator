@@ -1,11 +1,11 @@
 # How this design was verified
 
-## Candidate with 1,024 words per engine, 28 December 2026
+## The submitted design, 1,024 words per engine
 
 The [architecture](architecture.md) keeps the 16-opcode core and adds
 four program pages per engine, a shared memory and a cycle counter.
 [DR 0037](../../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md)
-describes the implementation and remains proposed. The records below
+describes the implementation and is ratified. The records below
 identify the exact revision for each experiment. The physical layout is
 `222e0d44c`. FPGA captures and RTL tests have their own build identifiers.
 
@@ -79,7 +79,7 @@ proof's revision before applying a result to a different netlist.
 
 The rest of this report documents Release `S.3` and its dated follow-ups.
 Its netlist, clock margins, image counts and delay-annotated simulations
-belong to the earlier design. The current candidate is covered above. For updated RTL records by protocol, see
+belong to the earlier design. The submitted design is covered above. For updated RTL records by protocol, see
 [the firmware table](../info.md#protocols-as-firmware).
 
 ### Earlier classifier test on real captures

@@ -179,6 +179,34 @@ def _sram_shape(cell_name: str) -> str:
     return m[1] if m else "unknown size"
 
 
+def _placed_srams(config: Path | None = None) -> dict[tuple[float, float], str]:
+    """Placement corner (um) -> instance name, from `src/config.json`.
+
+    The routed GDS keeps no instance names, and the order from left to right is
+    not the order of the engines: the shared buffer sits in the middle.
+    """
+    path = config or REPO_ROOT / "src" / "config.json"
+    if not path.is_file():
+        return {}
+    macros = json.loads(path.read_text(encoding="utf-8")).get("MACROS", {})
+    return {
+        (float(inst["location"][0]), float(inst["location"][1])): name
+        for cell, macro in macros.items()
+        if is_sram_macro(cell)
+        for name, inst in macro["instances"].items()
+    }
+
+
+def _sta_mhz() -> str:
+    """The clock the layout was constrained to, from `src/config.json`."""
+    cfg = json.loads((REPO_ROOT / "src" / "config.json").read_text(encoding="utf-8"))
+    return f"{1000.0 / float(cfg['CLOCK_PERIOD']):.0f}"
+
+
+def _placed_name(box: BoxUm, placed: dict[tuple[float, float], str]) -> str:
+    return next((n for (x, y), n in placed.items() if abs(x - box.x0) < 1.0 and abs(y - box.y0) < 1.0), "")
+
+
 def _sram_owner(inst_name: str, position: int) -> str:
     """Whose memory it is, from the instance name; by position if the GDS has none."""
     if "u_ext" in inst_name:
@@ -342,11 +370,12 @@ def inspect_layout(
 
     raw_srams.sort(key=lambda item: (round(item[2].x0, 1), round(item[2].y0, 1)))
     sram_features: list[MacroFeature] = []
+    placed = _placed_srams()
     for idx, (cname, iname, ibox) in enumerate(raw_srams):
         if len(raw_srams) == 1:
             lbl = f"{_sram_shape(cname)} SRAM Macro (RM_IHPSG13_1P)"
         else:
-            lbl = f"{_sram_owner(str(iname), idx)} SRAM ({_sram_shape(cname)})"
+            lbl = f"{_sram_owner(_placed_name(ibox, placed) or str(iname), idx)} SRAM ({_sram_shape(cname)})"
         sram_features.append(
             MacroFeature(kind="sram", cell_name=cname, inst_name=str(iname), box=ibox, label=lbl)
         )
@@ -358,7 +387,7 @@ def inspect_layout(
             cell_name=cname,
             inst_name=str(iname),
             box=ibox,
-            label="2AM Owl + Waveform Silicon Artwork",
+            label="2AM owl and wordmark",
         )
         for cname, iname, ibox in raw_artworks
     ]
@@ -545,7 +574,7 @@ def compose_annotated_overview(
 
     if inspection.logic_cluster is not None:
         total_active = inspection.active_logic_cells + inspection.tie_antenna_cells
-        n_eng = max(1, len(inspection.sram_macros))
+        n_eng = max(1, sum(s.label.startswith("Engine") for s in inspection.sram_macros))
         core_lbl = (
             f"Deterministic Engine Core ({total_active:,} active stdcells)"
             if n_eng == 1
@@ -574,7 +603,7 @@ def compose_annotated_overview(
             art.label,
             (22, 163, 74),
             fill_alpha=20,
-            anchor="bottom",
+            anchor="top",
         )
 
     # Physical 200 um scale bar in bottom-right corner of die canvas.
@@ -625,7 +654,7 @@ def compose_annotated_overview(
     font_metric_k = _load_font(max(16, round(dh * 0.017)), bold=False)
     font_metric_v = _load_font(max(21, round(dh * 0.023)), bold=True)
 
-    title = "2AMLogic Protocol Emulator ASIC  -  tt_um_2amlogic_protocol_emulator"
+    title = "2AM Logic Protocol Emulator ASIC  -  tt_um_2amlogic_protocol_emulator"
     if subtitle is None:
         n_sram = len(inspection.sram_macros)
         shape = _sram_shape(inspection.sram_macros[0].cell_name) if n_sram else "0x0"
@@ -673,20 +702,20 @@ def compose_annotated_overview(
     total_active = inspection.active_logic_cells + inspection.tie_antenna_cells
 
     slack_str = (
-        f"+{float(setup_ws):.2f} ns setup / +{float(hold_ws):.3f} ns hold"
+        f"{float(setup_ws):+.4f} ns setup / {float(hold_ws):+.4f} ns hold"
         if setup_ws is not None and hold_ws is not None
-        else "3-corner 50 MHz closed (+6.69 ns slow WNS)"
+        else "see the timing record"
     )
     ir_str = (
-        f"{float(ir_drop_v) * 1000.0:.2f} mV worst IR"
+        f"{float(ir_drop_v) * 1000.0:.2f} mV supply drop"
         if ir_drop_v is not None
         else f"{inspection.metal4_straps} Metal4 straps"
     )
     stat_items = [
         ("DIE FOOTPRINT", f"{inspection.die_box.width:.2f} x {inspection.die_box.height:.2f} um (8x4)"),
         ("ACTIVE LOGIC", f"{total_active:,} stdcells + {len(inspection.sram_macros)}x {_sram_shape(inspection.sram_macros[0].cell_name) if inspection.sram_macros else ''} SRAM"),
-        ("50 MHZ STA (3-CORNER)", slack_str),
-        ("PDN & SIGNOFF", f"{ir_str}  |  0 DRC / 0 LVS / 0 Antenna"),
+        ("POST-ROUTE TIMING, 3 CORNERS", f"{slack_str} at {_sta_mhz()} MHz"),
+        ("POWER AND CHECKS", f"{ir_str}  |  precheck passed"),
     ]
 
     fy = die_y + dh + round(footer_h * 0.20)

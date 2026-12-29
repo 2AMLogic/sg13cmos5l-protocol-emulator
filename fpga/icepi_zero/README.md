@@ -6,6 +6,9 @@ targeting the open-source [**Icepi Zero**](https://github.com/cheyao/icepi-zero)
 (v1.3 / v1.4) board for Deliverable D6 bench demonstration and single-cable
 hardware-in-the-loop verification.
 
+Results from two boards are on the [project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/#results) and in the
+[verification report](../../docs/submission/verification.md).
+
 ## Architecture Overview
 
 - **Zero ASIC RTL changes:** `src/tt_um_2amlogic_protocol_emulator.v` and

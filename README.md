@@ -12,14 +12,19 @@ built for an 8×4 Tiny Tapeout slot on the open IHP SG13CMOS5L process.
 AI agents designed and verified it; [how that worked](docs/submission/ai-use.md)
 is part of the entry.
 
-**[Project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/)**: test results from FPGA boards, the datasheet, the
-programming guide and the 3D layout.
+| | |
+|---|---|
+| **[Project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/)** | Board results, the program library, the die in 3D and a signal lab in the browser |
+| **[Submission guide](docs/submission/README.md)** | What the judges ask for, and where each item is |
+| **[Latest release](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/latest)** | The tagged design with its layout files and FPGA bitstream |
+| **[Datasheet](docs/product/datasheet.pdf)** · [programming guide](docs/product/programming-guide.pdf) · [product brief](docs/product/product-brief.pdf) | The chip as a part, the 2AMPE4 |
 
 <p align="center">
-  <img src="https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/download/layout-latest/overview.png" alt="8x4 4-Engine IHP SG13CMOS5L Routed Die Layout" width="88%" />
+  <img src="docs/product/img/die.jpg" alt="Routed die with four program memories, the shared buffer between them and the owl at the lower right" width="88%" />
 </p>
 <p align="center">
-  <img src="https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/download/layout-latest/artwork-zoom.png" alt="Passive Metal2/Metal3 2AM Owl + Waveform Silicon Artwork Zoom" width="62%" />
+  <img src="site/home/die-art/owl-135.webp" alt="Color owl on a black background" width="38%" /><br />
+  <sub>The owl at the lower right of the die, as our optical model predicts it under light from one side. <a href="https://2amlogic.github.io/sg13cmos5l-protocol-emulator/#die-art">Turn the light on the site</a>.</sub>
 </p>
 
 ## What is worth a look
@@ -99,7 +104,7 @@ cross-checks).
 | Why should I believe it works? | [Verification](docs/submission/verification.md) |
 | What is not proven? | [What this does not show](docs/submission/verification.md#what-this-does-not-show) |
 | How were AI agents used? | [AI use](docs/submission/ai-use.md) |
-| What do I wire to the pins? | [Datasheet](docs/info.md) |
+| What do I wire to the pins? | [Pin and wiring guide](docs/info.md) |
 
 ## The chip
 
@@ -125,8 +130,8 @@ The two counts measure different stages, so they are not expected to be equal.
 
 - **There is no silicon yet.** The results here are simulation, formal proof,
   static analysis and runs on FPGA boards. On the boards the same design named
-  30,601 of 30,601 protocol switches
-  ([record](verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md)) and two
+  6,000 of 6,000 protocol switches
+  ([record](verification/records/fpga-follow-demo/records/20261229-043000-ba2e5e0.md)) and two
   boards each passed all 150 cases of the example library at 50 MHz
   ([record](verification/records/fpga-program-library/records/20261229-160335-95e4c65.md)).
 - **Three I²C programs have too little timing margin on slow buses.** Data still

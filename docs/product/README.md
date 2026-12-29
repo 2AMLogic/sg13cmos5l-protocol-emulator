@@ -8,6 +8,8 @@
 | [Datasheet](datasheet.pdf) | Pins, timing, electrical values, boot modes and limits |
 | [Programming guide](programming-guide.pdf) | Writing, checking and loading a program |
 
+The [project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/) carries the same three PDFs. The [submission guide](../submission/README.md) lists everything the competition asks for.
+
 There is no silicon yet. Each document says so once, in a disclaimer box at the end. Values nobody has established are marked TBD.
 
 ## Building

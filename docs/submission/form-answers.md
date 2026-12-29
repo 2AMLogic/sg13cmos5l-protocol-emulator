@@ -45,11 +45,9 @@ GitHub Actions run URL (`Q21`). At submission time:
    again if the organizers' reply asks for anything different.
 2. **Pick the judged `main` commit SHA or release tag (`Q10`) and verify its
    passing `.github/workflows/gds.yaml` run (`Q21`).**
-   - Baseline verified `main` reference as of `2026-12-24`: commit
-     `c47f080b4b7e9d9b71f18cfdf2d58ad829c6f90c` with passing `gds.yaml` run
-     <https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/51627773059>
-     (`gds`, `precheck`, `gl_test`, and `viewer` all green).
-   - To refresh `Q10` and `Q21` on a newer `main` commit or release tag:
+   - The version to submit is release tag [`S.5`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/S.5).
+     Its notes link the passing run.
+   - To check `Q10` and `Q21`, or to move them to a newer `main` commit or tag:
      ```bash
      # 1. Inspect the latest completed gds.yaml runs on main:
      gh run list --workflow gds.yaml --branch main --limit 5 \
@@ -59,9 +57,8 @@ GitHub Actions run URL (`Q21`). At submission time:
      gh run view <RUN_ID> --json jobs \
        --jq '.jobs[] | "\(.name): \(.conclusion)"'
 
-     # 3. Optionally tag that exact main SHA for Q10 (or paste the 40-hex headSha):
-     git tag -a submission-2027-01 -m "Competition submission snapshot" <HEAD_SHA>
-     git push origin submission-2027-01
+     # 3. The run must be for the tagged commit itself:
+     git rev-parse 'S.5^{commit}'
      ```
    - Paste `<HEAD_SHA>` (or tag name) into `Q10` and the matching
      `https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/<RUN_ID>`
@@ -143,11 +140,8 @@ https://github.com/2AMLogic/sg13cmos5l-protocol-emulator
 
 ### `Q10` — *"Which commit SHA or release tag should we judge?"* *(required, short text — operator fills at submission time)*
 
-Baseline verified `main` commit with a completed green `gds.yaml` run
-([`51627773059`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/51627773059)):
-`c47f080b4b7e9d9b71f18cfdf2d58ad829c6f90c`. Replace the placeholder below with
-the final `main` commit SHA (or signed release tag) whose passing `gds.yaml` run
-is linked in `Q21`.
+The answer is `S.5`, unless a later release replaces it. Put the tag in the
+placeholder below and link the passing `gds.yaml` run of the same commit in `Q21`.
 
 <!-- form-answer:Q10:begin -->
 ```text
@@ -237,7 +231,7 @@ Build and load a protocol
 - docs/info.md gives the external pin assignments. fpga/icepi_zero/README.md explains how to run the FPGA version.
 
 Evidence and limits
-- docs/submission/verification.md links the FPGA traces, two-board tests and timing reports for the candidate, then gives earlier results separately.
+- docs/submission/verification.md links the FPGA traces, two-board tests and timing reports for the submitted design, then gives earlier results separately.
 - docs/formal-verification.md explains the proofs and their assumptions. docs/submission/ai-use.md describes the AI workflow and checks.
 - art/README.md explains how crossed gratings in two metal layers encode an owl and the 2AM LOGIC wordmark. Their appearance under directional light is modeled.
 - site/README.md describes the interactive run viewer and its illustrative sample.
@@ -262,13 +256,10 @@ Yes, built on GitHub Actions
 
 ### `Q21` — *"Link to the passing GitHub Actions run for the submitted version."* *(required on `Q20` branch — operator fills at submission time)*
 
-The [candidate build at `222e0d44c`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000)
-passed `gds`, `precheck` and `gl_test`. The feature branch skipped `viewer`.
-Keep Q21 open until the judged revision is selected.
-
-Baseline verified passing `main` `.github/workflows/gds.yaml` run as of
-`2026-12-24` (for commit `c47f080b4b7e9d9b71f18cfdf2d58ad829c6f90c`):
-<https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/51627773059>.
+The layout was first built by
+[run 52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000) at `222e0d44c`, on a feature
+branch, where `viewer` does not run. The answer must be the `main` run for the
+tagged commit, which the [`S.5` release notes](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/S.5) link.
 At submission time, replace `<PASSING_GDS_RUN_ID_FOR_Q10>` with the passing
 `gds.yaml` run ID for the exact `Q10` commit/tag (all four jobs `gds`,
 `precheck`, `gl_test`, and `viewer` green).

@@ -40,6 +40,11 @@ class RenderDieHelpersTest(unittest.TestCase):
         self.assertTrue(render_die.is_active_logic_stdcell("sg13cmos5l_dfrbpq_1"))
         self.assertTrue(render_die.is_sram_macro("RM_IHPSG13_1P_1024x16_c2_bm_bist"))
         self.assertFalse(render_die.is_sram_macro("RM_IHPSG13_1P_BITKIT_16x2_SRAM"))
+
+    def test_memories_are_named_from_the_placement_not_the_order(self) -> None:
+        placed = render_die._placed_srams()
+        owners = [render_die._sram_owner(placed[k], i) for i, k in enumerate(sorted(placed))]
+        self.assertEqual(owners, ["Engine 0", "Engine 1", "Shared buffer", "Engine 2", "Engine 3"])
         self.assertTrue(render_die.is_artwork_macro("tt_2am_owl_emblem"))
 
     def test_image_dimensions_and_coordinate_projection(self) -> None:

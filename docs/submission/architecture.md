@@ -1,11 +1,11 @@
 # Architecture and instruction set
 
-Updated 28 December 2026 for the 1,024-word candidate. This is submission
+Updated 28 December 2026 for the 1,024-word design. This is submission
 [deliverable D2](../../docs/submission/README.md). The design keeps the 16-opcode core frozen by
 [DR 0017](../../spec/decision-records/0017-submission-isa-freeze.md) and the
 four-engine allocation of [DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md).
 [DR 0037](../../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md)
-describes the implemented memory expansion and remains proposed. See
+describes the memory expansion and is ratified. See
 [the verification report](verification.md) for the evidence by revision
 and [the decision history](../../docs/submission/ai-use.md) for the scope of ratification.
 

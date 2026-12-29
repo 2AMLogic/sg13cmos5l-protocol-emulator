@@ -9,18 +9,19 @@ This is the judge-facing half of [`spec/gap-to-submission.md`](../../spec/gap-to
 That file tracks spec rows and the template checklist; this one tracks the
 **package a judge will open**.
 
-## Candidate as of 28 December 2026
+## The submitted design, release `S.5`
 
 Start with [the contest answers](form-answers.md), [the architecture](architecture.md)
 and [current verification results](verification.md). Each of the four engines
 can run a 1,024-word program. A fifth SRAM lets two engines exchange data.
 The [product PDFs](../product/) explain how to write and load a program.
+The [project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/) shows the results, the program library and the die.
 
 [Run 52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000)
 built the [two-layer owl and wordmark](../../art/README.md) on layout `222e0d44c`.
 The default clock is 50 MHz. The same layout closes in post-route timing
-at 60 MHz. The judged revision (Q10) and the run for that revision (Q21)
-still need to be selected together.
+at 60 MHz. The revision to judge (Q10) is release tag
+[`S.5`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/S.5), and its notes link the run for that commit (Q21).
 
 ## What the organizers require
 

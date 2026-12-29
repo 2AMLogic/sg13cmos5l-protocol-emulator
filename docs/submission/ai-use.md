@@ -42,7 +42,7 @@ rows 1–12 and DRs 0001–0004), PR #483 ([DR 0026](../../spec/decision-records
 ([DR 0028](../../spec/decision-records/0028-second-two-key-ratification-act.md),
 rows 13–14 and DRs `0005, 0007–0008, 0010, 0012–0018, 0020–0025`) — bound the
 specification at that release. [DR 0037](../../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md)
-covers the later memory expansion and remains proposed. Ratifying a target
+covers the later memory expansion and was ratified on PR #1089. Ratifying a target
 and demonstrating it are separate decisions.
 
 ## Who acted, as the forge records it
