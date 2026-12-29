@@ -49,7 +49,7 @@
     "artifacts_sha256": {
       "netlist_v": "9f4a893376fe0314e8ae120edadaa84bc1fcf20d1066c692dfaa75c680018a6f",
       "spef_nom": "fbd3188af1b49efe1a3d7b52ba561b9321da4ed80a6d1961c0be57dbe9c61b34",
-      "metrics_csv": "fad8911c67d29c812e970b2a16f27c474d976d6ac6798d73ca9dcce4f29f4682",
+      "metrics_csv": "f31d761a255919d2ebfde9e56098ff698337bb13cf11c69499f6cb494c0086bc",
       "gds": "8a40f06b1e844f80c4403a25d16a09ca841524ab65132c42da289f10f6c873f4",
       "sdc": "e9b9f8e45449a5f7697a1fd49fdcb8b5c4f133d46780dacee61e0d853241c536",
       "foundry_drc_xml": "84ec0a744f9afef2bf094f6533bb5269616a5a4d41a45ebf55bb5cd7bf192218",

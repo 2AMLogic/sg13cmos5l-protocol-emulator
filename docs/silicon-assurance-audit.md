@@ -33,7 +33,7 @@ All six assurance tracks bind directly to the single `8x4` quad-engine + buffere
 | **Cell & macro inventory** | `20,301` logic stdcells (`1,346` `sg13cmos5l_dfrbpq_1` flip-flops across `4` engines), `6` hard macros (`5 × RM_IHPSG13_1P_1024x16_c2_bm_bist` `256×16` SRAM macros + `1 × tt_2am_owl_emblem` passive `Metal2`/`Metal3` emblem), `37,495` physical filler/decap instances |
 | **Routed gate-level netlist (`.v`)** | `sha256:9f4a893376fe0314e8ae120edadaa84bc1fcf20d1066c692dfaa75c680018a6f` |
 | **Extracted parasitics (`.nom.spef`)** | `sha256:fbd3188af1b49efe1a3d7b52ba561b9321da4ed80a6d1961c0be57dbe9c61b34` |
-| **Sign-off metrics (`stats/metrics.csv`)** | `sha256:fad8911c67d29c812e970b2a16f27c474d976d6ac6798d73ca9dcce4f29f4682` |
+| **Sign-off metrics (`stats/metrics.csv`)** | `sha256:f31d761a255919d2ebfde9e56098ff698337bb13cf11c69499f6cb494c0086bc` |
 | **Sign-off layout (`.gds`)** | `sha256:8a40f06b1e844f80c4403a25d16a09ca841524ab65132c42da289f10f6c873f4` |
 | **Sign-off constraints (`.sdc`)** | `sha256:e9b9f8e45449a5f7697a1fd49fdcb8b5c4f133d46780dacee61e0d853241c536` |
 | **Foundry KLayout DRC report (`precheck_reports/drc_sg13cmos5l.xml`)** | `sha256:84ec0a744f9afef2bf094f6533bb5269616a5a4d41a45ebf55bb5cd7bf192218` (bound to `.gds` `sha256:8a40f06b1e844f80c4403a25d16a09ca841524ab65132c42da289f10f6c873f4`, CI run `52359005000`, `332` rule categories, `0` `<item>` violations) |
