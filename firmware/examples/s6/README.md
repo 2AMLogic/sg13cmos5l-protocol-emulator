@@ -18,6 +18,20 @@ klt functional-verification verification/request-s6-dr0039.json --outdir "$out/e
 klt functional-verification verification/request-capture-watch-model.json --outdir "$out/capture"
 ```
 
+The [pin-only bench](../../../verification/test_s6_pins.py) uses the same
+[loopback program](../../../fpga/icepi_zero/examples/s6_buffer_loopback.asm)
+as the two FPGA boards. It also tests a reply at the timeout boundary.
+Run it from the repository root with Icarus and cocotb.
+
+```sh
+(cd test && PYTHONPATH=../verification make -B COCOTB_TEST_MODULES=test_s6_pins)
+```
+
+For a zero-delay gate simulation, set `PDK_ROOT` and append
+`GATES=yes GATE_LEVEL_NETLIST=/absolute/path/to/top.v` to the make command.
+The simulated pin delay is counted in clock cycles. Neither run measures
+analog pad timing.
+
 ## Listen on two pins
 
 Load [channel A](s6_dual_channel_a.asm) into engine 0 and

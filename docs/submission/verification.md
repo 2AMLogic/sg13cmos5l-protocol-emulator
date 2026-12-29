@@ -10,9 +10,15 @@ the RTL of `746591ac9` on 29 December 2026.
 |---|---|
 | [Independent capture and timer bench](../../verification/test_capture_watch_model.py) | Seven tests passed. The bench compares pin history with recorded values and timestamps, including dense inputs and a delayed output loop. |
 | [Extension and firmware bench](../../verification/test_s6_dr0039_extensions.py) | Twelve tests passed. They cover pointer wrap, recording during reads, mid-record stops, mask changes and the last timer tick. The [firmware replay](../../verification/s6_firmware_replay.py) compared outputs, output enables and engine run masks on 99,005 clocks across 29 scenarios. |
+| [Package pins](../../verification/test_s6_pins.py) | The loopback returned all six timestamps with one, two and three clocks of input delay. WATCH accepted a reply on the last tick. A reply one tick later gave a timeout. Both tests passed on RTL and a local KLT/Yosys zero-delay gate netlist. |
 | [Icepi Zero build](../../fpga/icepi_zero/build_metrics.json) | The complete design used 24 block RAMs with zero inferred latches. ECP5 static timing gave 51.314 MHz at the board's 50 MHz constraint. |
 | [Serial bridge loopback](../../fpga/icepi_zero/README.md#test-both-recorders-through-the-fpga-bridge) | In Icarus, both recorders returned three samples. The simulated B minus A falling-edge intervals were +8, −16 and 0 clocks. Substituting a timestamp from the other recorder failed the check even with a valid program CRC. |
-| [Two FPGA boards](../../verification/records/fpga-s6-recorders/records/20261229-203805-c346d95.md) | The same loopback ran 20 times on each of two Icepi Zero boards. All 40 runs passed with the same six times. A program that swapped a timestamp was rejected on both. FPGA, not silicon. |
+| [Two FPGA boards](../../verification/records/fpga-s6-recorders/records/20261229-203805-c346d95.md) | Each Icepi Zero drove and read back its own two pins at 50 MHz. All 40 runs (20 per board) returned 173/181, 229/213 and 5/5 modulo 256. The grader rejected the program that reported A’s time in place of B’s on both boards. |
+
+[Regrade the two boards offline](../../fpga/icepi_zero/check_s6_record.py)
+with `python3 fpga/icepi_zero/check_s6_record.py`. It expands the saved
+traces, checks the loaded programs and compares the six timestamps with
+the output enables. It ignores the saved verdicts.
 
 [Run the firmware and RTL checks](../../firmware/examples/s6/README.md#run-the-checks).
 An overflow flag warns that a timestamp may be late or a pulse may be
