@@ -237,6 +237,7 @@ def request(with_library):
         ("u_ext/u_sram", 513.0, 7.0),
         ("u_eng2_pm/u_sram", 7.0, 361.0),
         ("u_eng3_pm/u_sram", 260.0, 361.0),
+        ("u_ext/u_sram_b", 513.0, 361.0),
     ]
     macros_list = [
         {

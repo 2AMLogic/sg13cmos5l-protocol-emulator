@@ -7,7 +7,7 @@ routed netlist the same clock, reset and input pins. On every falling clock
 edge outside reset it compares, bit for bit:
 
 - the 24 output pins;
-- for all five memories: the three control pins and data out, the address when
+- for all six memories: the three control pins and data out, the address when
   the memory is selected, and data in when it is written.
 
 A bit that is known in the RTL must have the same known value in the netlist.
@@ -40,24 +40,32 @@ TOP = "tt_um_2amlogic_protocol_emulator"
 OUT = REPO / "flow" / "lockstep-gate-level"
 RTL = [f"src/{TOP}.v"] + [f"rtl/protocol_{n}.v" for n in
                           ("core", "boot_rom", "program_memory", "engine_shim", "extension")]
-MEMORIES = ("u_prog_mem", "u_eng1_pm", "u_eng2_pm", "u_eng3_pm", "u_ext")
+MEMORIES = (
+    ("u_prog_mem", "u_prog_mem.u_sram"),
+    ("u_eng1_pm", "u_eng1_pm.u_sram"),
+    ("u_eng2_pm", "u_eng2_pm.u_sram"),
+    ("u_eng3_pm", "u_eng3_pm.u_sram"),
+    ("u_ext", "u_ext.u_sram"),
+    ("u_ext_b", "u_ext.u_sram_b"),
+)
 PORTS = ("A_ADDR", "A_DIN", "A_DOUT", "A_WEN", "A_MEN", "A_REN")
 #: bench module -> the net held at 0 in its negative control (an engine it uses)
 MODULES = {
     "test_firmware_classifier": r"\u_ext.cyc[2] ",
     "test_firmware_classifier_replay_uart": r"\u_ext.cyc[2] ",
     "test_firmware_edge_capture": r"\u_ext.cyc[2] ",
+    "test_s6_dr0039_extensions": r"\u_ext.cyc[2] ",
 }
 
 
 def shadow() -> str:
     checks = [f'    check("{p}", {TOP}.{p}, g_{p});' for p in ("uo_out", "uio_out", "uio_oe")]
-    for m in MEMORIES:
-        ram = f"{TOP}.{m}.u_sram"
+    for label, inst in MEMORIES:
+        ram = f"{TOP}.{inst}"
         when = {"A_ADDR": f"if ({ram}.A_MEN !== 1'b0) ", "A_DIN": f"if ({ram}.A_MEN !== 1'b0 && {ram}.A_WEN !== 1'b0) "}
         for p in PORTS:
-            checks.append(f'    {when.get(p, "")}check("{m}.{p}", {ram}.{p}, g.\\{m}.u_sram .{p});')
-    writes = " || ".join(f"(g.\\{m}.u_sram .A_WEN === 1'b1 && g.\\{m}.u_sram .A_MEN === 1'b1)" for m in MEMORIES)
+            checks.append(f'    {when.get(p, "")}check("{label}.{p}", {ram}.{p}, g.\\{inst} .{p});')
+    writes = " || ".join(f"(g.\\{inst} .A_WEN === 1'b1 && g.\\{inst} .A_MEN === 1'b1)" for _, inst in MEMORIES)
     return f"""`timescale 1ns/1ps
 module gate_shadow;
   wire [7:0] g_uo_out, g_uio_out, g_uio_oe;
