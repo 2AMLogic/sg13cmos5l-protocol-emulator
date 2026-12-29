@@ -605,15 +605,16 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
             lines.append(format_sim_line(sid, flv, ev, settle=140_000))
             meta[sid] = {"kind": "non_uart", "proto": proto, "want_codes": want_codes}
 
-    # 3. Buffer lap test (UART preamble classified as UART + >400-edge burst -> LOST 0x01)
+    # 3. Buffer lap test (UART preamble classified as UART + fast 0x55 burst -> exact prefix + LOST 0x01)
+    lap_payload = [0x3C] * 10 + tail + [0x55] * 60
     lap_tr = make_uart_trace(
-        [0x3C] * 10 + tail + [0x55] * 60,
+        lap_payload,
         460800,
         gap_bits=[1.0] * 9 + [38.0] + tail_gaps + [1.0] * 60,
     )
     flv, ev = trace_to_sim_events(lap_tr, start_offset=5)
     lines.append(format_sim_line("neg_lap", flv, ev, settle=180_000))
-    meta["neg_lap"] = {"kind": "neg_lap"}
+    meta["neg_lap"] = {"kind": "neg_lap", "gt": lap_payload}
 
     # 4. Bad stop bit (stop=0 on byte #12 after UART classification -> LOST 0x03) and non-idle start (initial=0 -> LOST 0x03)
     bad_stop_tr = make_uart_trace(
@@ -650,6 +651,17 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
         sid_n = f"roll_next_{step}"
         lines.append(format_sim_line(sid_n, flv_rn, ev_rn, warmup=base_warm + step, settle=settle_cycles_for_baud(tr_roll_next.bit_time_ns)))
         meta[sid_n] = {"kind": "rollover", "gt": roll_base + [0x5A]}
+
+    # 4c. Multi-ring-wrap (> 2 * 512 edges, 180 ASCII bytes) across 9,600 .. 230,400 baud:
+    wrap_rng = random.Random(92011)
+    wrap_payload = [wrap_rng.randrange(32, 127) for _ in range(180)]
+    for wi, wbaud in enumerate((9600, 38400, 115200, 230400)):
+        tr_wrap = make_uart_trace(wrap_payload, wbaud, gap_bits=1.0, wire_idx=wi % 4)
+        flv_w, ev_w = trace_to_sim_events(tr_wrap, start_offset=5 + wi)
+        assert len(ev_w) > 2 * 512
+        sid_w = f"ring_wrap_{wbaud}"
+        lines.append(format_sim_line(sid_w, flv_w, ev_w, settle=settle_cycles_for_baud(tr_wrap.bit_time_ns)))
+        meta[sid_w] = {"kind": "ring_wrap", "gt": wrap_payload, "baud": wbaud}
 
     # 5. 200 dev-seed uncut 8N1/8N2 traces from generate.TEST + independent_source
     dev_rng = random.Random("dev-only-selfcheck-20261228")
@@ -692,6 +704,8 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
         "neg_nonidle_ok": False,
         "rollover_pass": 0,
         "rollover_total": 0,
+        "ring_wrap_pass": 0,
+        "ring_wrap_total": 0,
         "dmx_rejected": 0,
         "dmx_total": 0,
         "dev_uart_total": 0,
@@ -730,7 +744,13 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
             else:
                 report["failures"].append({"id": sid, "got": r, "meta": m})
         elif kind == "neg_lap":
-            report["neg_lap_ok"] = (r["code"] == 1 and len(r["bytes"]) >= 1 and r["bytes"][-1] == 0x01)
+            pref = r["bytes"][:-1] if r["bytes"] else []
+            report["neg_lap_ok"] = (
+                r["code"] == 1
+                and len(r["bytes"]) >= 1
+                and r["bytes"][-1] == 0x01
+                and pref == m["gt"][: len(pref)]
+            )
             if not report["neg_lap_ok"]:
                 report["failures"].append({"id": sid, "got": r})
         elif kind == "neg_frame":
@@ -747,6 +767,12 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
                 report["rollover_pass"] += 1
             else:
                 report["failures"].append({"id": sid, "got": r, "gt_len": len(m["gt"])})
+        elif kind == "ring_wrap":
+            report["ring_wrap_total"] += 1
+            if r["code"] == 2 and r["bytes"] == m["gt"]:
+                report["ring_wrap_pass"] += 1
+            else:
+                report["failures"].append({"id": sid, "got": r, "baud": m["baud"], "gt_len": len(m["gt"])})
         elif kind == "dmx":
             report["dmx_total"] += 1
             if r["code"] != 2:
@@ -967,6 +993,7 @@ def main(argv: list[str] | None = None) -> int:
                 or not rep["neg_nonidle_ok"]
                 or rep["non_uart_pass"] != rep["non_uart_total"]
                 or rep["rollover_pass"] != rep["rollover_total"]
+                or rep["ring_wrap_pass"] != rep["ring_wrap_total"]
                 or rep["c3_ok_pass"] != rep["c3_ok_total"]
                 or rep["c3_unsure_pass"] != rep["c3_unsure_total"]
             ):
