@@ -62,7 +62,9 @@ test("a cached compiler with a different version stops the build before generati
   t.after(() => rmSync(sdk, { recursive: true, force: true }));
   const bin = resolve(sdk, "upstream/emscripten");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(resolve(sdk, "emsdk_env.sh"), "");
+  // emsdk 6.0.13 clears inherited EMSDK_* variables in its environment script.
+  writeFileSync(resolve(sdk, "emsdk_env.sh"),
+    'for name in EMSDK_DIR EMSDK_VERSION; do if printenv "$name" >/dev/null; then unset "$name"; fi; done\n');
   for (const name of ["emcc", "em++"]) {
     writeFileSync(resolve(bin, name), '#!/bin/sh\ntest "$1" = -dumpversion || exit 2\necho 6.0.12\n', { mode: 0o755 });
   }
@@ -188,6 +190,31 @@ async function observed(program) {
   for (const e of events) observer.sample(decode(e.cycle, e.pins, e.obA, e.obB));
   return { message, events, observer };
 }
+
+test("DR 0039: board A archives two messages in the second buffer and reads back the first", async () => {
+  const chip = await loadChip(resolve(SITE, "wasm/chip.js"));
+  const words = hexWords(read("../firmware/examples/s6/s6_message_archive.hex"));
+  const { load, run } = stimulus("uart", words);
+  const inputs = [...load];
+  const hold = (uiA, clocks) => inputs.push(...new Array(clocks).fill(run | uiA));
+  hold(0, 12);
+  // Drive the same two-strobe messages as test_s6_dr0039_extensions.py.
+  for (const [tag, payload] of [[1, 0x4a], [2, 0xa5]]) {
+    hold(0x80 | (tag << 4) | (payload >> 4), 14);
+    hold(0, 10);
+    hold(0x80 | (payload & 0x0f), 48);
+    hold(0, 10);
+  }
+  hold(0xf0, 40); // Query record zero after the second commit.
+  const outputs = [];
+  const { flashA, flashB } = runMessage("uart");
+  await runStimulus(chip, inputs, flashA, flashB, (cycle, pins) => {
+    if (cycle >= load.length) outputs.push(Number(pins & 0xffn));
+  });
+  const changes = outputs.filter((value, i) => i && value !== outputs[i - 1]);
+  // MSG_COUNT twice, then the first record's header, payload and CRC-8/ATM.
+  assert.deepEqual(changes.slice(0, 5), [1, 2, 0x14, 0x4a, 0xf1]);
+});
 
 test("CAN: the worker reports what the per-cycle reference shows, and the timeline reads it", async () => {
   const { message, events, observer } = await observed("can");

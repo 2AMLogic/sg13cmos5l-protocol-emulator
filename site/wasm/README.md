@@ -45,6 +45,7 @@ the length of the committed stimulus.
 ```sh
 python3 site/wasm/check_cycle.py                 # ~2 min: Icarus twice, node twice
 python3 site/wasm/check_cycle.py --only can
+node --test site/tests/wasm.test.mjs
 ```
 
 For each stimulus (`uart`: board A runs `uart_sender`; `can`: `can_sender`) it runs Icarus Verilog
@@ -61,13 +62,19 @@ flipped `uo_out_a` bit, a flipped mailbox bit, and a dropped cycle. The words ar
 argument whose name ends in another argument's name to the other one (`uo_out_a, uio_oe_a,
 uo_out_a` by name prints `uo_out_a` twice), so the testbench never passes the pins by name.
 
-Record of the run of 2026-12-29 on the RTL of DR 0037 (1,024-word program memories and the shared
-buffer; Icarus Verilog 13.0, Verilator 5.054, Emscripten 6.0.13, node 26):
+The 2026-12-29 run used the [DR 0039](../../spec/decision-records/0039-second-buffer-pin-change-capture-and-watch-timer.md)
+RTL with six 1,024 × 16 SRAMs per board, four for engine programs and two for shared buffers.
+The tools were Icarus Verilog 13.0, Verilator 5.054, Emscripten 6.0.13 and Node.js 26.
 
 | stimulus | cycles | result |
 |---|---|---|
 | `can` | 503,979 | identical on every cycle; controls fail as they must |
 | `uart` | 501,931 | identical on every cycle; controls fail as they must |
+
+The two demo senders leave the new capture and watch controls off. A separate Node.js test
+loads `firmware/examples/s6/s6_message_archive.hex` into board A. It archives two messages,
+checks both `MSG_COUNT` acknowledgements and reads the first record's header, payload and CRC-8
+back from the second buffer. This catches an older browser build that still passes both demos.
 
 ## What the two runs show (and the finding)
 
@@ -96,6 +103,13 @@ Read from board B's `uo_out` and board A's `uo_out` in the trace:
 ```sh
 site/wasm/build.sh                 # writes chip.js, chip.wasm and the licences here
 site/wasm/build.sh --out DIR       # or there
+```
+
+After rebuilding in place, update the digests and check the firmware images.
+
+```sh
+(cd site/wasm && shasum -a 256 chip.js chip.wasm images/*.hex > SHA256SUMS)
+python3 site/wasm/check_images.py
 ```
 
 Emscripten `6.0.13` is pinned in `build.sh` and installed on first use into
