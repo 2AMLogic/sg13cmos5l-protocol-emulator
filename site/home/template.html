@@ -37,16 +37,24 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 .hero .go a{padding-inline:12px;font-size:16px}
 }
 @media(max-width:600px){.hero h1{font-size:clamp(33px,9vw,45px)}.hero .go a{justify-content:center;flex:1 1 auto}.hero .go a:first-child{flex-basis:100%}td,th{font-size:14px;padding-right:8px}}
+#percussion .two{align-items:center}
+#percussion .bar-plot{height:130px;display:flex;align-items:end;gap:5px;border-bottom:1px solid var(--line);padding-top:5px}
+#percussion .bar-plot span{flex:1;background:#5baaaa;border-radius:3px 3px 0 0}
+#percussion .bar-plot span:nth-last-child(2){background:var(--or)}
+#percussion .bar-link{text-decoration:none}
+#percussion .bar-link span:last-child{min-height:2px}
+#percussion .bar-link small{display:block;margin-top:8px;color:var(--dim)}
+#percussion .bar-link:hover small{color:var(--cy)}
 </style>
 <link rel="stylesheet" href="die-art/art.css">
 <script defer src="die-art/art.js"></script>
 </head><body>
-<nav aria-label="On this page"><div><a href="#entry">The entry</a><a href="#results">Results</a><a href="#replay">Replay</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="protocols.html">Library ↗</a><a href="#design">Design</a><a href="#die-art">Die art</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
+<nav aria-label="On this page"><div><a href="#entry">The entry</a><a href="#results">Results</a><a href="#replay">Replay</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="protocols.html">Library ↗</a><a href="#percussion">Drums</a><a href="#design">Design</a><a href="#die-art">Die art</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
 <section><div class="hero"><div>
 <h1><span>One chip.</span> 150 years of digital communication.</h1>
 <p>From nineteenth-century telegraphy to spacecraft instrumentation. Every interface is a program.</p>
 <p class="dim">Four programmable engines drive the pins of the 2AMPE4, our entry in the <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Jane Street Protocol Emulator ASIC Competition</a>, for an 8×4 Tiny Tapeout slot on the open IHP SG13CMOS5L process.</p>
-<div class="go"><a href="protocols.html">Explore the programs →</a><a href="datasheet.pdf">Datasheet</a><a href="@@REPO@@">Source</a></div>
+<div class="go"><a href="protocols.html">Explore the programs →</a><a href="demo/identify.html">Signal lab →</a><a href="datasheet.pdf">Datasheet</a><a href="@@REPO@@">Source</a></div>
 </div><figure class="die-entry"><a href="#die-art"><span class="die-photo"><img src="die.jpg" width="1800" height="755" alt="Earlier layout with four memory blocks and an owl drawn in metal at the right."></span><span class="die-label"><span>Earlier layout · @@DIE@@ · Awaiting fabrication</span><strong>Explore the owl in color →</strong></span></a></figure></div></section>
 
 <section class="up" id="entry"><h2>The entry, item by item</h2>
@@ -115,10 +123,19 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <div class="wide"><p>Each program passed against a separate model in simulations of the original design and its 256-word routed layout. WS2812, PS/2 and SWD were chosen after we froze the instruction set, and none of them needed a hardware change.</p></div>
 <div class="list">@@PROTO@@</div>
 <div class="wide" style="margin-top:28px"><h3>Beyond the contest suite</h3>
-<p>Watch a Morse key spell 2AM, read a Game Boy link or follow a SpaceWire startup sequence. We ran @@FPGAPROGS@@ additional programs on two Icepi Zero boards independently. Step through <a href="demo/captures.html">@@FPGACASES@@ FPGA recordings</a> or download the firmware from the <a href="protocols.html">searchable protocol library</a>.</p></div>
+<p>Watch a Morse key spell 2AM, read a Game Boy link or follow a SpaceWire startup sequence. We ran @@FPGAPROGS@@ additional programs on two Icepi Zero boards independently. Step through <a href="demo/captures.html">@@FPGACASES@@ FPGA recordings</a> or download the firmware from the <a href="protocols.html">searchable protocol library</a>.</p>
+<h3>What does a pulse mean?</h3>
+<p>Watch four engines play three, four, five and seven beats in the same interval. Read a punched card as text or as a pattern. Then hide a rule inside random bits and see if you can find it. <a href="demo/identify.html">Try the signal lab →</a></p></div>
 <div class="wide" style="margin-top:20px"><p class="dim">The fastest steady rate we tested, at the 50 MHz target clock. <a href="@@REPO@@#protocols">Full table with coverage</a></p></div></section>
 
-<section><div class="two"><div><h2>You can count the cycles yourself</h2>
+<section id="percussion"><div class="two"><div>
+<h2>Can the chip play <em>The Black Page</em>?</h2>
+<p>Frank Zappa’s drum solo puts groups of five, seven and eleven into the beat. We gave an Icepi Zero eight pins and loaded a program for each bar of Jeff Tincher’s arrangement. The FPGA fired @@HITS@@ drum triggers at @@INSTANTS@@ distinct instants. Every edge matched our transcription.</p>
+<p class="dim">We ran each bar separately at accelerated speed. The computer used the measured pin timings to play the drums at the original tempo.</p>
+<a href="black-page.html">Explore the 30-bar timing study →</a></div>
+<a href="black-page.html" class="bar-link"><div class="bar-plot" aria-hidden="true">@@PROGRAMS@@</div>
+<small>Program size by bar · Bar 29 used @@LARGEST@@ of 1,024 words</small></a></div></section>
+<section class="up"><div class="two"><div><h2>You can count the cycles yourself</h2>
 <p>This is the loop that sends each data bit of a UART byte. Every line takes a fixed number of clock cycles, so the loop takes exactly @@CYC@@, whether the bit is a 0 or a 1.</p>
 <p>That is 1 Mbaud at 50 MHz. To change the speed, change the waits.</p>
 <p><a href="@@B@@firmware/asm/uart_tx.asm">The whole program</a></p>
@@ -169,6 +186,7 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <a href="@@REL@@"><b>Latest release</b><span>Layout, netlist, FPGA image and reports</span></a>
 <a href="@@VIEW@@"><b>Layout in 3D</b><span>Opens the Tiny Tapeout viewer</span></a>
 <a href="tinytapeout.gds"><b>Layout file</b><span>GDS, about 20 MB</span></a>
+<a href="demo/identify.html"><b>Signal lab</b><span>From clock counts to rhythms, codes and wire protocols</span></a>
 <a href="demo/recognition.html"><b>Identify and replay</b><span>Recover the changes that preceded the decision</span></a>
 <a href="demo/captures.html"><b>FPGA captures</b><span>Zoom in on measured output edges and download the raw trace</span></a>
 <a href="demo/"><b>Animated demo</b><span>How a protocol switch works. It plays a hand-made sample, not a test run</span></a>

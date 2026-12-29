@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "fpga/icepi_zero/examples"))
 import capture_examples  # noqa: E402
 from lab import GROUPS, captures, image, inventory  # noqa: E402
 import asm  # noqa: E402
+from autoscan.sources import ORIGINAL  # noqa: E402
 
 # The same representative program per family that the home page links.
 ROUTED = {
@@ -30,7 +31,7 @@ ROUTED = {
     "dali_master": "Send a forward frame and listen for a reply.",
     "midi_tx": "Transmit channel messages over the serial interface.",
     "nec_ir": "Gate an infrared carrier to send a command.",
-    "i2s_tx": "Shift audio samples at the indicated bit clock.",
+    "i2s_tx": "Transmit stereo audio. The signal lab also tests a receiver and a slot format detector.",
     "jtag_probe": "Navigate the TAP state machine and shift data.",
 }
 
@@ -58,6 +59,7 @@ def render(protocols, repo, measured):
     root = f"{repo}/blob/main/firmware"
     suite = f"{root}/examples/protocols"
     assets, rows = {}, []
+    profiles = {name: label for label, name in ORIGINAL.items()}
 
     def add(key, name, rate, role, group, source, firmware, content, assembly, records=None, pins=""):
         if key in assets or not re.fullmatch(r"[a-z][a-z0-9_]*", key):
@@ -87,7 +89,7 @@ def render(protocols, repo, measured):
 <span class="rate">{escape(rate)}</span><span class="role">{escape(role)}</span>
 <span class="proof">{evidence}</span></summary>
 <div class="more"><div><code>{key}</code><p>{len(content.splitlines()):,} words</p>{pins_line}
-<div class="links"><a href="{firmware}">Source</a>{docs}<a href="#{key}">Permalink</a></div>
+<div class="links"><a href="{firmware}">Source</a>{docs}<a href="demo/identify.html#{profiles.get(key, key)}">Identify signal ↗</a><a href="#{key}">Permalink</a></div>
 <div class="actions"><button class="download" data-type="hex">Download .hex</button>
 <button class="view" aria-expanded="false" aria-controls="src-{key}">Show assembly</button></div></div>{plots}</div>
 <div hidden class="listing" id="src-{key}"></div></details>""")

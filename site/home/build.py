@@ -34,12 +34,14 @@ from pathlib import Path
 from urllib.parse import quote
 
 import explorer
+import performance
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORDS = ROOT / "verification" / "records"
 sys.path.insert(0, str(ROOT / "fpga/icepi_zero"))
 import follow_demo  # noqa: E402
 from bundle import check as check_recognition  # noqa: E402
+from autoscan import report  # noqa: E402
 
 FOLLOW = "20261228-232500-af2423f"
 EARLIER = "20261227-211016-b43805c"
@@ -209,6 +211,12 @@ def page(measured, records) -> str:
         "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "EARLIER": EARLIER, "CR": CAN, "TR": TRACK,
         "VIEW": "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=" + quote(PAGES + "tinytapeout.oas", safe=""),
     }
+    percussion = performance.load()
+    fill["HITS"] = str(percussion["hits"])
+    fill["INSTANTS"] = str(percussion["instants"])
+    fill["LARGEST"] = str(max(percussion["words"]))
+    fill["PROGRAMS"] = "".join(
+        f'<span style="height:{100*w/max(percussion["words"]):.3f}%"></span>' for w in percussion["words"])
     fill["FPGAPROGS"] = str(len({name.split(".")[0] for name in measured}))
     fill["FPGACASES"] = str(len(measured))
     traces = [r for r in records["cases"].values() if r["status"] == "ok"]
@@ -240,7 +248,8 @@ def check(html: str) -> list[str]:
         if not (ROOT / path).is_file():
             bad.append(f"broken link to {path}")
     for name in re.findall(r'(?:href|src)="([^":#]+)"', html):
-        if name not in {*FILES, "demo/", "demo/captures.html", "demo/recognition.html", "tinytapeout.gds", "protocols.html"}:
+        if name not in {*FILES, "demo/", "demo/captures.html", "demo/recognition.html",
+                        "demo/identify.html", "black-page.html", "tinytapeout.gds", "protocols.html"}:
             bad.append(f"link to a file the site does not have: {name}")
     for anchor in re.findall(r'href="#([^"]+)"', html):
         if f'id="{anchor}"' not in html:
@@ -270,17 +279,25 @@ def main() -> int:
     replay = ROOT / "site/sample/recognition.json"
     records = check_recognition(replay)
     html = page(measured, records)
+    timing = performance.render(performance.load())
     programs = explorer.render(PROTOCOLS, REPO, measured)
-    def pack(name, archive):
+    def pack(name, contents):
         html = (ROOT / "site" / name).read_text(encoding="utf-8")
         slot = '<script type="application/json" id="archive">'
         if html.count(slot + "</script>") != 1:
             raise ValueError(f"missing recording slot in {name}")
-        return html.replace(slot, slot + archive.read_text(encoding="utf-8").replace("<", "\\u003c"))
+        return html.replace(slot, slot + contents.replace("<", "\\u003c"))
 
-    # Both instruments work from disk in the built site.
-    scope = pack("captures.html", data)
-    recognition = pack("recognition.html", replay)
+    # All three instruments work from disk in the built site.
+    scope = pack("captures.html", data.read_text(encoding="utf-8"))
+    recognition = pack("recognition.html", replay.read_text(encoding="utf-8"))
+    view = report.build()
+    keys = {r["key"] for r in view["rows"]}
+    links = set(re.findall(r'href="demo/identify[.]html#([a-z0-9_.]+)"', programs))
+    links.discard("scanner")
+    if links - keys or len(links) != len(set(k.split(".")[0] for k in measured)) + len(PROTOCOLS):
+        raise ValueError("incomplete links to protocol identification")
+    identify = pack("identify.html", json.dumps(view, separators=(",", ":")))
     bad = check(html) + [f"missing {p}" for p in FILES.values() if not (ROOT / p).is_file()]
     for problem in bad:
         print(f"FAIL: {problem}", file=sys.stderr)
@@ -289,6 +306,8 @@ def main() -> int:
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "index.html").write_text(html, encoding="utf-8")
+        (args.out / "black-page.html").write_text(timing, encoding="utf-8")
+        shutil.copyfile(performance.SUMMARY, args.out / "percussion.json")
         (args.out / "protocols.html").write_text(programs, encoding="utf-8")
         (args.out / "die-art").mkdir(exist_ok=True)
         for name, source in FILES.items():
@@ -297,6 +316,7 @@ def main() -> int:
                         ignore=shutil.ignore_patterns("home", "tests", "README.md"))
         (args.out / "demo/captures.html").write_text(scope, encoding="utf-8")
         (args.out / "demo/recognition.html").write_text(recognition, encoding="utf-8")
+        (args.out / "demo/identify.html").write_text(identify, encoding="utf-8")
     print("PASS: home page built from the committed evidence")
     return 0
 

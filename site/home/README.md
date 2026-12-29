@@ -42,3 +42,28 @@ python site/home/render_art.py
 ```
 
 Use `--art path/to/art` if the color layout lives on a separate branch. The renderer checks the two generated layers against the supplied GDS before computing visible areas. It refreshes the tilt frames, bright-field views, lens geometry, strap overlay and layout digest. The archived `trace-study.png` is separate. The 2AM Logic owl is a trademark of Two AM Logic, Inc. See [the artwork notice](../../art/owl/NOTICE).
+
+## From pulses to symbols
+
+The [signal lab](http://127.0.0.1:8080/demo/identify.html) uses
+[raw replies from two boards](../../fpga/icepi_zero/examples/autoscan/README.md).
+The builder checks each recording and evaluates the scanner at eight points
+on every trace. The four-engine rhythm comes from measured pins. The
+interactive parity example runs in the browser on freshly generated bits.
+
+The [percussion study](http://127.0.0.1:8080/black-page.html) uses the
+aggregate word counts and trigger totals in `percussion.json`. One isolated
+Icepi ran 30 separate programs. Its private reference is the purchased
+Jeff Tincher arrangement of *The Black Page #1*. The public build checks the
+summary and ships the timing experiment and player without the music.
+The player can open the owner's timing and WAV files locally. It compares
+their SHA-256 digests with the summary before playback.
+
+To recheck a demonstration folder containing the original bridge replies,
+program images, timing CSV and render, use
+`python3 site/home/performance.py --verify "$STUDY"`. Keep the folder outside
+the repository. For a local presentation, build into a fresh `"$STUDY/entry"`
+with `python3 site/home/build.py --out "$STUDY/entry"`, then run
+`python3 site/home/performance.py --preview "$STUDY"`. Open the local
+`entry/black-page.html` from disk. That copy includes the measured triggers
+and reads the adjacent local audio. Use the normal build for publication.
