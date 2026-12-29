@@ -114,7 +114,7 @@ def t_cli():
 
 # ---- the emulator layout (DR 0030, issue #865) ---------------------------
 HEXES = REPO / "firmware" / "build"
-PAGED = {"classifier_decide", "classifier_measure", "swd_target"}
+PAGED = {"classifier_decide", "classifier_measure", "classifier_replay", "swd_target"}
 
 
 def slot_crc(words):
