@@ -1040,25 +1040,31 @@ def refresh_baseline(klt: str | None) -> int:
         return 1
 
 
-def citation_paths(value, *, shorthand: bool = False) -> Iterator[str]:
-    """File references may be nested (compound items and N/A spec/statement).
-    A bare string is a filename only in evidence-entry position, including
-    a member of a list of entries. Other strings can be hashes or prose.
+def citation_paths(value, *, shorthand: bool = False) -> Iterator[tuple[str, str]]:
+    """`(filename, JSON Pointer)` citations; the pointer is "" for the whole
+    document. File references may be nested (compound items and N/A
+    spec/statement). A bare string is a filename only in evidence-entry
+    position, including a member of a list of entries. Other strings can be
+    hashes or prose.
     """
     if isinstance(value, list):
         for member in value:
             yield from citation_paths(member, shorthand=shorthand)
     elif isinstance(value, dict):
         for key, member in value.items():
-            if key in {"file", "request", "artifact_manifest", "bare_cell_layout", "bare_cell_report"}:
-                yield member
+            if key == "file":
+                pointer = value.get("pointer")  # selects the envelope in `file`
+                yield member, pointer if isinstance(pointer, str) else ""
+            elif key in {"request", "artifact_manifest", "bare_cell_layout", "bare_cell_report"}:
+                yield member, ""
             else:
                 yield from citation_paths(member)
     elif shorthand and isinstance(value, str):
-        yield value
+        yield value, ""
 
 
-def manifest_citations(manifest, pin: Callable[[str], Path], visited: set[str]) -> Iterator[str]:
+def manifest_citations(manifest, pin: Callable[[str], Path],
+                       visited: set[str]) -> Iterator[tuple[str, str]]:
     """Read file citations from pinned manifests, including composed blocks."""
     if isinstance(manifest, str):
         if manifest in visited:
@@ -1082,15 +1088,35 @@ def manifest_citations(manifest, pin: Callable[[str], Path], visited: set[str]) 
         yield from manifest_citations(sub_block, pin, visited)
 
 
-def envelope_input_paths(citation: str, ctx: cr.InputContext) -> Iterator[str]:
-    """Tracked bindings of a cited klt envelope, including native layout
+def select_pointer(document, pointer: str):
+    """The value an RFC 6901 JSON Pointer selects, or None when it does not
+    resolve (the grader leaves such a citation unmet: nothing to pin)."""
+    if not pointer:
+        return document
+    if not pointer.startswith("/"):
+        return None
+    for token in pointer[1:].split("/"):
+        token = token.replace("~1", "/").replace("~0", "~")
+        if isinstance(document, dict) and token in document:
+            document = document[token]
+        elif (isinstance(document, list) and re.fullmatch("0|[1-9][0-9]*", token)
+                and int(token) < len(document)):
+            document = document[int(token)]
+        else:
+            return None
+    return document
+
+
+def envelope_input_paths(citation: str, ctx: cr.InputContext,
+                         pointer: str = "") -> Iterator[str]:
+    """Tracked bindings of a cited klt envelope (the one `pointer` selects), including native layout
     inputs and generic provenance.input.path / paths. Native evidence can
     also name unavailable production scratch paths, which have no tree bytes.
     """
     try:
         opener = gzip.open if citation.endswith(".gz") else open
         with opener(ctx.repo_root / citation, "rb") as stream:
-            envelope = json.load(stream)
+            envelope = select_pointer(json.load(stream), pointer)
     except (UnicodeDecodeError, json.JSONDecodeError, gzip.BadGzipFile, EOFError):
         return  # Markdown specs and non-JSON evidence are still pinned themselves.
     if not isinstance(envelope, dict):
@@ -1155,14 +1181,45 @@ def baseline_inputs(snapshot: Path, leaves: list) -> tuple[dict, dict]:
         stale_by_id[path.stem] = sorted(set(stale))
 
     citations = set()
-    for citation in manifest_citations(SIGNOFF_MANIFEST, pin, set()):
+    for citation, pointer in manifest_citations(SIGNOFF_MANIFEST, pin, set()):
         pin(citation)
-        if citation in citations:
+        if (citation, pointer) in citations:
             continue
-        citations.add(citation)
-        for rel in envelope_input_paths(citation, ctx):
+        citations.add((citation, pointer))
+        for rel in envelope_input_paths(citation, ctx, pointer):
             pin(rel)
     return ctx.hashes, stale_by_id
+
+
+def publish_baseline(revision: str, scratch: Path, art_dir: Path, new_rec: Path,
+                     artifacts: dict[str, bytes], text: str) -> None:
+    """Stage complete files in `scratch`, then move them into the checkout.
+    Any failure, including Ctrl-C, removes whatever this mint published.
+    Ownership is read from the filesystem, so an interrupt that lands just
+    after a publishing call returns is still rolled back.
+    """
+    staged_art = scratch / "artifacts"
+    staged_art.mkdir()
+    for name, data in artifacts.items():
+        (staged_art / name).write_bytes(data)
+    staged_rec = scratch / "record.md"
+    staged_rec.write_text(text, encoding="utf-8")
+    owned = [(art_dir, staged_art.stat()), (new_rec, staged_rec.stat())]
+    art_dir.parent.mkdir(parents=True, exist_ok=True)
+    if art_dir.exists():
+        raise FileExistsError(f"{art_dir} already exists")
+    try:
+        os.rename(staged_art, art_dir)
+        os.link(staged_rec, new_rec)  # atomic, and refuses an existing record
+        require_clean_revision(revision)
+    except BaseException:
+        for path, staged in owned:
+            if path.exists() and os.path.samestat(path.stat(), staged):
+                if path.is_dir():
+                    shutil.rmtree(path)
+                else:
+                    path.unlink()
+        raise
 
 
 def refresh_snapshot(klt: str, revision: str, snapshot: Path, scratch: Path) -> int:
@@ -1205,20 +1262,9 @@ def refresh_snapshot(klt: str, revision: str, snapshot: Path, scratch: Path) -> 
     text = render_baseline_record(new_id, leaf_ids, revision, inputs, version,
                                   result, stale_by_id, when)
 
-    art_dir.mkdir(parents=True)  # refuses an existing directory
-    created_record = False
-    try:
-        (art_dir / BASELINE_ARTIFACTS[0]).write_bytes(report_bytes)
-        (art_dir / BASELINE_ARTIFACTS[1]).write_text(raw_version, encoding="utf-8")
-        with new_rec.open("x", encoding="utf-8") as record:
-            created_record = True
-            record.write(text)
-        require_clean_revision(revision)
-    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError):
-        shutil.rmtree(art_dir, ignore_errors=True)
-        if created_record:
-            new_rec.unlink(missing_ok=True)
-        raise
+    publish_baseline(revision, scratch, art_dir, new_rec,
+                     {BASELINE_ARTIFACTS[0]: report_bytes,
+                      BASELINE_ARTIFACTS[1]: raw_version.encode("utf-8")}, text)
     print(f"MINTED: {new_rec.relative_to(REPO_ROOT)} (supersedes {len(leaf_ids)} live "
           f"record{'s' if len(leaf_ids) != 1 else ''}: {', '.join(leaf_ids)}); "
           f"artifacts in {art_dir.relative_to(REPO_ROOT)}; review before commit")

@@ -858,6 +858,26 @@ def case_baseline_fork_with_invalid_supersession(repo: Path) -> None:
     _commit(repo, "fixture: one record whose supersedes names a nonexistent id")
 
 
+def _block_manifest(repo: Path) -> None:
+    (repo / "manifests").mkdir()
+    (repo / "manifests" / "sg13cmos5l-protocol-emulator.json").write_text(
+        "{}\n", encoding="utf-8")
+
+
+def case_baseline_missing(repo: Path) -> None:
+    """The block manifest and the baseline's records directory exist, the
+    only record belongs to another experiment."""
+    _block_manifest(repo)
+    (repo / "verification" / "records" / SB / "records").mkdir(parents=True)
+    _commit(repo, "fixture: a block manifest with no signoff baseline")
+
+
+def case_baseline_present(repo: Path) -> None:
+    _block_manifest(repo)
+    _write_record(repo, SB_LEAF_1, experiment=SB)
+    _commit(repo, "fixture: a block manifest with its one signoff baseline")
+
+
 def case_many_live_records_elsewhere_pass(repo: Path) -> None:
     """Only the single-baseline experiment is limited: another experiment
     with two live records, identical inputs included, is legitimate."""
@@ -934,6 +954,18 @@ CASES = [
         "`(../artifacts/20260106-000000-abc1234/test_icarus.log)` does not resolve",
     ),
     # --- #1081: the single-baseline rule ---
+    (
+        "a block manifest with zero live signoff-baseline records fails",
+        case_baseline_missing,
+        1,
+        "verification/records/signoff-baseline: no live record",
+    ),
+    (
+        "a block manifest with one live signoff-baseline record passes",
+        case_baseline_present,
+        0,
+        "PASS: all records valid",
+    ),
     (
         "two individually fresh live signoff-baseline records fail, both ids named",
         case_baseline_fork,
@@ -1500,6 +1532,10 @@ def tree_extract_scenarios(template: Path) -> list[tuple[str, list[str], str]]:
     """Cases run in an extract of the tree rather than in the fixture repo."""
     results = []
     plan = (
+        ("tree extract: a missing baseline is reported",
+         case_baseline_missing, 1,
+         ("SKIP: append-only check",
+          "verification/records/signoff-baseline: no live record")),
         ("tree extract: a baseline fork is still reported, both ids named",
          case_baseline_fork, 1,
          (f"== linting 3 record(s) ==", "SKIP: append-only check",
@@ -1564,7 +1600,7 @@ def main() -> int:
     )
     diff_modes = [(), ("--append-only",)]
     total = (len(stale_cases) + len(CASES) + len(diff_modes) * len(STRICT_DIFF_CASES)
-             + 2 + 8)
+             + 2 + 9)
     failures = 0
 
     print(f"== check_records.py self-test ({total} cases) ==")

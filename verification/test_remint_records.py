@@ -1035,6 +1035,69 @@ exit 0
                       and not baseline_artifacts(repo, "").exists(), out, failures)
 
 
+def refresh_pointer_cases(failures: list) -> None:
+    """A citation's JSON Pointer selects the envelope whose inputs are pinned,
+    for every pointer into one composite file."""
+    klt = lambda repo: str(repo / "klt-stub")
+    envelope = lambda name: {"provenance": {"input": {"path": name}}}
+    composite = {"drc": envelope("drc.gds"), "a/b": [envelope("lvs.gds")]}
+    manifest = {"evidence": {
+        "3": {"file": "evidence/composite.json", "pointer": "/drc"},
+        "4": [{"file": "evidence/composite.json", "pointer": "/a~1b/0"},
+              {"file": "evidence/composite.json", "pointer": "/absent"}]}}
+    with fixture_repo(build_baseline) as repo:
+        (repo / "evidence").mkdir()
+        (repo / "evidence/composite.json").write_text(json.dumps(composite), encoding="utf-8")
+        for name in ("drc.gds", "lvs.gds"):
+            (repo / "evidence" / name).write_text(name, encoding="utf-8")
+        (repo / BASE_MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
+        T._commit(repo, "cite envelopes by JSON Pointer")
+        code, out = tool(repo, "--refresh-baseline", "--klt", klt(repo))
+        new = new_baseline(repo)
+        text = T.record_path(repo, "signoff-baseline", new[0]).read_text(
+            encoding="utf-8") if new else ""
+        check("inputs of every pointer-selected envelope are pinned",
+              code == 0 and '"evidence/drc.gds"' in text and '"evidence/lvs.gds"' in text,
+              out + text, failures)
+
+
+# Interrupt the publication just after one of its filesystem calls has acted.
+INTERRUPTED_REFRESH = """
+import os, sys
+from pathlib import Path
+sys.path.insert(0, "verification")
+import remint_records as r
+owner, name = {"staging": (Path, "write_text"), "rename": (os, "rename"),
+               "link": (os, "link")}[sys.argv[1]]
+real = getattr(owner, name)
+def interrupted(*args, **kwargs):
+    real(*args, **kwargs)
+    if sys.argv[1] != "staging" or args[0].name == "record.md":
+        raise KeyboardInterrupt
+setattr(owner, name, interrupted)
+sys.exit(r.main(["--refresh-baseline", "--klt", sys.argv[2]]))
+"""
+
+
+def refresh_interrupt_cases(failures: list) -> None:
+    klt = lambda repo: str(repo / "klt-stub")
+    for point in ("staging", "rename", "link"):
+        with fixture_repo(build_baseline) as repo:
+            proc = subprocess.run(
+                [sys.executable, "-c", INTERRUPTED_REFRESH, point, klt(repo)],
+                cwd=repo, capture_output=True, text=True)
+            artifacts = baseline_artifacts(repo, "")
+            check(f"interrupted at {point}: no record and no artifact directory left",
+                  "KeyboardInterrupt" in proc.stderr and not new_baseline(repo)
+                  and not (artifacts.exists() and any(artifacts.iterdir())),
+                  proc.stdout + proc.stderr, failures)
+            code, out = tool(repo, "--refresh-baseline", "--klt", klt(repo))
+            check(f"interrupted at {point}: the retry publishes one complete mint",
+                  code == 0 and len(new_baseline(repo)) == 1
+                  and [p.name for p in artifacts.iterdir()] == new_baseline(repo),
+                  out, failures)
+
+
 def refresh_merge_cases(failures: list) -> None:
     with fixture_repo(build_baseline) as repo:
         candidate = "measurements/candidate.json"
@@ -1824,6 +1887,8 @@ def run_cases(failures: list) -> int:
     collapse_boundary_cases(failures)
     collapse_successor_cases(failures)
     refresh_baseline_cases(failures)
+    refresh_pointer_cases(failures)
+    refresh_interrupt_cases(failures)
     refresh_merge_cases(failures)
     results_xml_cases(failures)
     rerun_links_cases(failures)

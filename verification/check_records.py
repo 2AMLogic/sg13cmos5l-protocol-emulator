@@ -92,7 +92,8 @@ Checks, per record `verification/records/<experiment>/records/<record-id>.md`:
    history, but the artifact it cites must still be in the tree.
 9. **One live baseline** (#1081) -- in an experiment that states ONE current
    verdict for the whole block (`SINGLE_LIVE_RECORD_EXPERIMENTS`,
-   `signoff-baseline`), exactly one record may be live. Two branches can
+   `signoff-baseline`), exactly one record may be live, and a tree that
+   carries the block's signoff manifest must have one. Two branches can
    each pass every check above alone and add a timestamped record; their
    conflict-free merge then leaves both live, neither naming the other, and
    each pinning the evidence inventory of its own branch. Liveness is the
@@ -198,6 +199,9 @@ FRESHNESS_EXEMPT_INPUT_PATHS = frozenset({
 SINGLE_LIVE_RECORD_EXPERIMENTS = frozenset({
     "signoff-baseline",
 })
+# A tree that carries the block's signoff manifest has a verdict to state, so
+# each of those experiments must also have a live record there.
+BLOCK_SIGNOFF_MANIFEST = "manifests/sg13cmos5l-protocol-emulator.json"
 
 REQUIRED_META_KEYS = (
     "record_id",
@@ -959,15 +963,23 @@ def live_record_ids(metas_by_path: dict, superseded: set) -> dict[str, list[str]
     return {experiment: sorted(ids) for experiment, ids in live.items()}
 
 
-def single_live_record_errors(live: dict[str, list[str]]) -> list[str]:
+def single_live_record_errors(live: dict[str, list[str]],
+                              required: bool = False) -> list[str]:
     """Check 9 (#1081): every `SINGLE_LIVE_RECORD_EXPERIMENTS` experiment
-    with two or more live records, one error naming every live id. The
+    with two or more live records, one error naming every live id, and
+    (when `required`) every such experiment with none. The
     records are each valid on their own -- that is how the fork passed two
     CI runs -- so the error is the experiment's, not a record's, and says
     what one record must name to end it."""
     errors = []
     for experiment in sorted(SINGLE_LIVE_RECORD_EXPERIMENTS):
         ids = live.get(experiment, [])
+        if required and not ids:
+            errors.append(
+                f"verification/records/{experiment}: no live record, but the "
+                f"tree carries `{BLOCK_SIGNOFF_MANIFEST}`, which requires "
+                f"exactly one current baseline (#1081)"
+            )
         if len(ids) < 2:
             continue
         listed = ", ".join(f"`{i}`" for i in ids)
@@ -1109,7 +1121,8 @@ def lint_tree(args: argparse.Namespace) -> int:
     # Check 9 is an experiment's property, so it is reported once, after the
     # per-record results: each live record above may read OK alone.
     fork_errors = single_live_record_errors(
-        live_record_ids(metas_by_path, superseded))
+        live_record_ids(metas_by_path, superseded),
+        required=(REPO_ROOT / BLOCK_SIGNOFF_MANIFEST).is_file())
     for error in fork_errors:
         print(f"FAIL: {error}")
     all_errors.extend(fork_errors)
