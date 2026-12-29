@@ -1,6 +1,7 @@
 """Recognition tests for the original contest buses and two more differential links."""
 from bisect import bisect_left
 from statistics import median
+from typing import NamedTuple
 import re
 from zlib import crc32
 
@@ -172,38 +173,88 @@ def multichannel(w):
                 yield "jtag", "TMS reset, run-idle, instruction register scan followed by a data register scan."
 
 
+class _CanMatch(NamedTuple):
+    crc_ok: bool
+    evidence: str
+
+
 def can_frame(w, widths):
-    # Quantize run lengths and remove complementary stuff bits. Check the
-    # standard frame's reserved bits, DLC and CRC before accepting a name.
-    if not 14 <= len(widths) or not 44 <= min(widths[:14]) <= 1100:
+    """Try possible integer run lengths, then verify framing and CRC.
+
+    Even a zero-byte base frame contains 34 unstuffed bits before the
+    delimiter. The first six complete runs (at most 30 bits) therefore
+    belong to the stuffed region. Fit the clock to their total span so
+    that the jitter of interior edges cancels.
+    """
+    if len(widths) < 6 or w.events[0][1] != 1:
         return
-    step = min(widths[:14])
-    bits, prev, run = [], None, 0
-    for i, span in enumerate(widths[:120]):
-        count = round(span/step)
-        if not 1 <= count <= 5 or abs(span/step-count) > .16:
-            break
+    sample = widths[:6]
+    peak = max(sample)
+    if peak < 44 or peak > 5500:
+        return
+    damaged = None
+    for longest in range(1, 6):
+        counts = [round(span*longest/peak) for span in sample]
+        if min(counts) < 1:
+            continue
+        step = sum(sample)/sum(counts)
+        if 44 <= step <= 1100:
+            match = _base_frame(widths, step)
+            if match:
+                if match.crc_ok:
+                    return match
+                damaged = match
+    return damaged
+
+
+def _base_frame(widths, step):
+    # Stuffing ends after the CRC sequence, including any terminal stuff
+    # bit. The next bit must be a recessive delimiter. A long recessive
+    # run can include the delimiter, idle and a fractional inter-frame gap.
+    bits, prev, run, size = [], None, 0, None
+    for i in range(min(len(widths)+1, 120)):
         level = i % 2
-        for _ in range(count):
+        last = i == len(widths)
+        if last and not level:
+            return
+        cells = 6 if last else widths[i]/step
+        count = round(cells)
+        if level and cells >= 6:
+            count = 6
+        elif not 1 <= count <= 6 or abs(cells-count) > .2:
+            return
+        for j in range(count):
             if run == 5:
                 if prev == level:
                     return
                 run, prev = 1, level
                 continue
+            if len(bits) == size:
+                if not level:
+                    return
+                if remainder(number(bits), 0xC599):
+                    # A corrupt frame can also look like a short run of
+                    # valid UART characters. With a matching CAN tail,
+                    # abstain instead of naming a different protocol.
+                    ack = (i+2 == len(widths) and count-j == 1
+                           and abs(widths[i+1]/step-1) <= .2)
+                    if last or ack:
+                        return _CanMatch(False, "CAN-like framing but bad CRC-15")
+                    return
+                # A recording has no end timestamp. An unacknowledged
+                # transmission can merge trailing high CRC bits into idle.
+                proof = (f"CRC-15 fits if the final high lasts at least {j} bit cells"
+                         if last and j else "valid CRC-15")
+                return _CanMatch(True, f"Stuffed base frame, ID 0x{number(bits[1:12]):03X}, "
+                                 f"{number(bits[15:19])} bytes and {proof}.")
             run = run+1 if level == prev else 1
             prev = level
             bits.append(level)
-    # The final high CRC bit may be part of the recessive delimiter.
-    if len(bits) < 32 or bits[12:15] != [0, 0, 0]:
-        return
-    dlc = number(bits[15:19])
-    if dlc > 8:
-        return
-    size = 34+8*dlc
-    if len(bits) <= size and size-len(bits) <= 4:
-        bits += [1]*(size-len(bits))
-    if len(bits) >= size and remainder(number(bits[:size]), 0xC599) == 0:
-        return f"Stuffed base frame, ID 0x{number(bits[1:12]):03X}, {dlc} bytes and valid CRC-15."
+            if len(bits) == 19:
+                dlc = number(bits[15:19])
+                if bits[12:15] != [0, 0, 0] or dlc > 8:
+                    return
+                size = 34+8*dlc
 
 
 def crc16_ok(data):
@@ -236,7 +287,7 @@ def serial(w, widths):
     if len(widths) < 3:
         return
     smallest = min(widths)
-    if not 90 <= smallest <= 23_000:
+    if not 44 <= smallest <= 46_000:
         return
     if (len(widths) > 30 and near(widths[0], 4700, .14) and 340 <= widths[1] <= 700
             and near(smallest, 200) and near(widths[2], 1800)):
@@ -260,7 +311,7 @@ def serial(w, widths):
             yield "dali", f"Manchester start and {len(half)//2-1} bits at {25_000_000/period:,.0f} bit/s."
             return
     if not any(abs(rate*period/50_000_000-1) <= .045 for rate in
-               (2400, 4800, 9600, 19200, 31250, 38400, 57600, 115200, 230400, 460800)):
+               (1200, 2400, 4800, 9600, 19200, 31250, 38400, 57600, 115200, 230400, 312500, 460800, 1000000)):
         return
     low = widths[::2]
     if any(x/period > 9.15 or abs(x/period-round(x/period)) > .12 for x in low):
@@ -284,7 +335,7 @@ def serial(w, widths):
             yield "midi", f"31.25 kbaud, channel status 0x{data[0]:02X} with 7-bit data pairs."
             return
     # An 8N1 pattern alone conveys no application identity.
-    yield "uart", f"{len(data)} asynchronous 8N1 characters near {50_000_000/period:,.0f} baud."
+    yield "uart", f"{len(data)} 8N1-compatible characters near {50_000_000/period:,.0f} baud."
 
 
 def single(w):
@@ -301,7 +352,8 @@ def single(w):
         return
     can = can_frame(w, widths)
     if can:
-        yield "can_2a", can
+        if can.crc_ok:
+            yield "can_2a", can.evidence
         return
     if len(widths) >= 67 and near(widths[0], 450000, .15):
         unit = widths[0]/16

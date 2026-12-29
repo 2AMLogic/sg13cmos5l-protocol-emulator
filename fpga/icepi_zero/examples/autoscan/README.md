@@ -32,6 +32,32 @@ measurement functions have indistinguishable input pulses.
 impairments and includes 5,000 randomly timed controls. The seed is separate
 from the contest exams. These are development tests of the host software.
 
+## Dense UART and CAN traffic
+
+Run `python3 -m autoscan.dense` for the small regression, or
+`python3 -m autoscan.dense --seed 541993 --repeats 20` for a second draw.
+This is a single-wire host test. It does not score the firmware classifier,
+decode the UART payload for accuracy or update the frozen exams.
+
+The UART generator sends twelve characters per burst, text and binary,
+with one or two stop bits and zero to three additional idle cells. It
+uses twelve rates from 1,200 to 1,000,000 baud with up to 1.5% transmitter
+clock offset. The CAN generator uses the existing CAN 2.0A reference encoder
+at five rates with up to 0.5% offset. It covers zero to eight data bytes
+with and without acknowledgment, and repeats the test after flipping one CRC
+bit and reapplying bit stuffing. Each source is quantized at 50 MHz with
+and without independent edge displacement up to 4% of a bit period.
+
+The scanner tries integer lengths for the first six runs and estimates a
+CAN bit period from their total. It checks stuffing through the terminal
+bit and tests the CRC delimiter. When high CRC bits merge into idle and
+no ACK edge establishes their duration, the report states its assumption
+about the final level. A damaged CAN frame can also satisfy the timing of
+asynchronous characters. The scanner withholds the UART fallback on a
+recognizable CAN frame ending with a bad CRC. Generic pulse descriptions
+remain possible. Valid UART traffic can also fit application protocols such
+as Modbus by coincidence. Inspect the full answer counts for each rate.
+
 ## What the two boards did
 
 The [archive](../../../../site/sample/autoscan.json) contains raw bridge replies.
