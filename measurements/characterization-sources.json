@@ -5,13 +5,13 @@
     "1": {
       "target": "UART, SPI modes 0-3, I2C Standard+Fast as firmware",
       "measured": "Firmware passes the independent reference models at RTL, seeded constrained-random, zero-delay gate level, and 3-corner 4-state SDF (UART RX included; SPICE-calibrated finite-slew pad model + ngspice-47 PSP103 pad audit recorded, closing #304); fixed-count I2C margin under worst-case external t_r (#821) and taped-out silicon measurement (#530) remain open",
-      "conditions": "RTL / zero-delay gate level / 3-corner 4-state SDF, 50 MHz SDC clock",
+      "conditions": "RTL / zero-delay gate level / 3-corner 4-state SDF, 50 MHz SDC clock (physical simulation uses S.5)",
       "evidence": [
         {
           "experiment": "firmware-uart"
         },
         {
-          "record_id": "20261228-104512-5e6693b",
+          "record_id": "20261229-220512-551b4ae",
           "experiment": "firmware-uart-rx"
         },
         {
@@ -34,7 +34,7 @@
     "2": {
       "target": "Stretch protocols (aim only)",
       "measured": "DR 0015 Ratified (DR 0028): Low-Speed USB 1.1 TX firmware (`usb_ls_tx.asm`, P1 CRC-5/16 + P2 NRZI/bit-stuffing) passes RTL, 3-corner SDF, and ngspice crossover audit (`firmware-usb-ls`); 10BASE-T TX, clock-recovery RX, and DR 0011 explicitly deferred past 2027-01-18",
-      "conditions": "RTL / 3-corner SDF, 50 MHz SDC clock (row binds nothing numeric)",
+      "conditions": "RTL / 3-corner SDF, 50 MHz SDC clock (row binds nothing numeric) (physical simulation uses S.5)",
       "evidence": [
         {
           "experiment": "firmware-usb-ls"
@@ -51,6 +51,10 @@
         },
         {
           "experiment": "pin-write-latency"
+        },
+        {
+          "experiment": "formal-spine",
+          "record_id": "20261229-230828-a45fe0b"
         }
       ],
       "owner": {
@@ -62,7 +66,7 @@
     },
     "4": {
       "target": ">= 50 MHz timing closure",
-      "measured": "Closes at 60 MHz (16.6667 ns) on 3 of the 6 declared corners on BOTH flows, post-route, on the final 8x4 layout with five 1,024x16 memories. LibreLane: worst setup slack +0.0955 ns, worst hold slack +0.1153 ns, 0 max-cap, max-slew and max-fanout violations. At the default 50 MHz with 4 ns input and output delays the worst setup slack is +3.4288 ns (record 20261228-203500-222e0d4). klt also closes; it does not apply the 5 % derates or the clock transition, so its slacks are larger. See the Fmax table and the klt paragraph",
+      "measured": "S.5 layout `222e0d44c`. Closes at 60 MHz (16.6667 ns) on 3 of the 6 declared corners on BOTH flows, post-route, on the final 8x4 layout with five 1,024x16 memories. LibreLane: worst setup slack +0.0955 ns, worst hold slack +0.1153 ns, 0 max-cap, max-slew and max-fanout violations. At the default 50 MHz with 4 ns input and output delays the worst setup slack is +3.4288 ns (record 20261228-203500-222e0d4). klt also closes; it does not apply the 5 % derates or the clock transition, so its slacks are larger. See the Fmax table and the klt paragraph",
       "conditions": "post-route OpenSTA on the final 8x4 layout, 16.6667 ns clock, single nominal-RC SPEF",
       "evidence": [
         {
@@ -94,8 +98,8 @@
     },
     "6": {
       "target": "256x16 program memory, serial or boot-ROM load",
-      "measured": "The memory is larger than the target: 1,024x16 per engine in four pages, plus a shared 1,024x16 buffer (DR 0037, Proposed). Load, CRC integrity and boot paths pass on the 4-engine SRAM-macro-backed memory (DR 0005 and DR 0013 Ratified under DR 0028); no silicon clock demonstrated yet",
-      "conditions": "RTL / gate level / 3-corner SDF",
+      "measured": "Each of four engines has four pages of 256 program words (1,024 × 16 bits). S.5 adds a shared 1,024-word buffer under DR 0037. The S.6 candidate adds a second shared buffer, for 12 KiB in six SRAMs. The serial load, CRC and boot tests passed. Silicon frequency remains unmeasured.",
+      "conditions": "S.6 RTL, S.5 gate-level simulation and SDF at three corners",
       "evidence": [
         {
           "experiment": "program-load-phase"
@@ -105,6 +109,14 @@
         },
         {
           "experiment": "boot-rom"
+        },
+        {
+          "experiment": "memory-expansion",
+          "record_id": "20261229-230828-a45fe0b"
+        },
+        {
+          "experiment": "s6-dr0039",
+          "record_id": "20261229-231506-a45fe0b"
         }
       ],
       "owner": {
@@ -115,7 +127,7 @@
     },
     "7": {
       "target": "Area: submitted at the 8x4 allocation (DR 0026 supersedes the <=2x2 target; competition rules \"Update November 9th\")",
-      "measured": "Allocation is 8x4 (die 1724.16 x 710.64 um, 1,225,257.0624 um^2; core 1,208,172.672 um^2; DRs 0005, 0014, 0026 and 0027 all Ratified). On the LibreLane post-route flow (gds run 52359005000), placed standard cells (314,675 um^2, 20,301 instances) and the 6 macros (5 x RM_IHPSG13_1P_1024x16_c2_bm_bist SRAMs + tt_2am_owl_emblem, 474,573 um^2) occupy 65.33 % of the fixed 8x4 core. On the klt flow at placement (stage place, no CTS, routing or PDN), the study sizes the die from a 40 % utilization request, which gives 1,602,380 um^2, or 130.8 % of the 8x4 die; its estimated occupied area is 647,389 um^2, 53.6 % of the 8x4 core. The chip fits the tile only at the denser placement that LibreLane uses. A fixed-window full routing run on klt remains unverified",
+      "measured": "S.5 layout `222e0d44c`. Allocation is 8x4 (die 1724.16 x 710.64 um, 1,225,257.0624 um^2; core 1,208,172.672 um^2; DRs 0005, 0014, 0026 and 0027 all Ratified). On the LibreLane post-route flow (gds run 52359005000), placed standard cells (314,675 um^2, 20,301 instances) and the 6 macros (5 x RM_IHPSG13_1P_1024x16_c2_bm_bist SRAMs + tt_2am_owl_emblem, 474,573 um^2) occupy 65.33 % of the fixed 8x4 core. On the klt flow at placement (stage place, no CTS, routing or PDN), the study sizes the die from a 40 % utilization request, which gives 1,602,380 um^2, or 130.8 % of the 8x4 die; its estimated occupied area is 647,389 um^2, 53.6 % of the 8x4 core. The chip fits the tile only at the denser placement that LibreLane uses. A fixed-window full routing run on klt remains unverified",
       "conditions": "tt 8x4 core 1718.40 x 703.08 um (1,208,172.672 um^2; LibreLane post-route) and klt utilization-sized placement",
       "evidence": [
         {
@@ -138,7 +150,7 @@
     },
     "8": {
       "target": "cocotb + gate-level + formal + constrained-random",
-      "measured": "On the final 8x4 netlist, the zero-delay gate-level regression passes in one functional configuration. The SDF-annotated post-route regressions pass across three corners. Both include the 70/55 Fast-mode I2C images (#275 closed). The SDF runs use the FUNCTIONAL SRAM model with the clock-to-output delay from the SDF on every output bit. Icarus omits SDF setup/hold checks. Three-corner STA checks design paths using characterized delays and timing constraints at the SRAM pins. Timing inside the memory array remains unverified. The fast corner pairs −40 °C logic with −55 °C SRAM at 1.32 V ([DR 0007](../spec/decision-records/0007-row4-corner-set-under-the-macro.md#the-fast-corner-temperature-pairing)).",
+      "measured": "S.5 layout `222e0d44c`. On the final 8x4 netlist, the zero-delay gate-level regression passes in one functional configuration. The SDF-annotated post-route regressions pass across three corners. Both include the 70/55 Fast-mode I2C images (#275 closed). The SDF runs use the FUNCTIONAL SRAM model with the clock-to-output delay from the SDF on every output bit. Icarus omits SDF setup/hold checks. Three-corner STA checks design paths using characterized delays and timing constraints at the SRAM pins. Timing inside the memory array remains unverified. The fast corner pairs −40 °C logic with −55 °C SRAM at 1.32 V ([DR 0007](../spec/decision-records/0007-row4-corner-set-under-the-macro.md#the-fast-corner-temperature-pairing)).",
       "conditions": "LibreLane 8x4 post-route netlist with one zero-delay functional configuration and three SDF corners (20 ns SDC clock; the 10BASE-T transmit images at a 16,666 ps / 60 MHz bench clock)",
       "evidence": [
         {
@@ -160,7 +172,7 @@
     },
     "9": {
       "target": "Open-source Apache-2.0 TT CMOS5L submission",
-      "measured": "Licence set, template wired, gds workflow jobs green on the 8x4 design; final submission sign-off run still to come",
+      "measured": "The 8×4 S.5 design passed the Tiny Tapeout workflow. The S.6 candidate awaits the layout checks and final submission sign-off.",
       "conditions": "LibreLane (gds workflow, 8x4 allocation)",
       "evidence": [
         {
@@ -170,14 +182,14 @@
     },
     "10": {
       "target": "UART per-frame drift <= 2 %",
-      "measured": "SDF post-route TX measured in time units on the final 8x4 netlist at 20 ns, 3 corners x 6 rates (committed 50/434/5,208 and template 100/217/250 cycles/bit): worst per-frame last-edge drift 0.0070 % committed / 0.0035 % template of the bit period (bound 2 %); a 1.025x control fails at 20-22.5 %. RX sample timing measured the same way at 3 corners x 3 rates (50/434/5,208 cycles/bit): every sample is inside the sender's bit, cumulative per-frame drift 0, first-sample offset -3.28 / -0.38 / -0.03 % (the start-detect poll's constant offset, not drift); a 1.025x re-timed sender is still received at 19.5122 % drift (record 20261228-204700-222e0d4); pad and package timing unavailable",
+      "measured": "The extracted timing results use the S.5 layout. SDF post-route TX measured in time units on the final 8x4 netlist at 20 ns, 3 corners x 6 rates (committed 50/434/5,208 and template 100/217/250 cycles/bit): worst per-frame last-edge drift 0.0070 % committed / 0.0035 % template of the bit period (bound 2 %); a 1.025x control fails at 20-22.5 %. RX sample timing measured the same way at 3 corners x 3 rates (50/434/5,208 cycles/bit): every sample is inside the sender's bit, cumulative per-frame drift 0, first-sample offset -3.28 / -0.38 / -0.03 % (the start-detect poll's constant offset, not drift); a 1.025x re-timed sender is still received at 19.5122 % drift (record 20261228-204700-222e0d4); pad and package timing unavailable",
       "conditions": "SDF-annotated 8x4 post-route netlist (LibreLane gds run 52359005000), 20 ns SDC clock, nom_typ_1p20V_25C / nom_slow_1p08V_125C / nom_fast_1p32V_m40C; SRAM functional model with SDF clock-to-output delay, Icarus drops SDF TIMINGCHECKs, no pad, IO cell or package in the netlist (the PDK's sg13cmos5l_io models exist but no pad-instantiated netlist or SDF does); the random suite's rates measured from its own template on the routed netlist",
       "evidence": [
         {
           "experiment": "firmware-uart"
         },
         {
-          "record_id": "20261228-104512-5e6693b",
+          "record_id": "20261229-220512-551b4ae",
           "experiment": "firmware-uart-rx"
         },
         {
@@ -194,16 +206,16 @@
     },
     "11": {
       "target": "SPI modes 0-3, SCLK <= f_clk/4",
-      "measured": "All four modes at the f_clk/4 ceiling as a cycle ratio; in the ceiling and functional bursts of each single-byte program (spi_mode0 through spi_mode3), MOSI changes on the data edge -- the trailing edge for CPHA=0 (modes 0 and 2, issue #675), the leading edge for CPHA=1 (modes 1 and 3, issue #679) -- and is measured, from the captured waveform, stable for at least half the SCLK period before and after every sampling edge (2 core cycles on the 4-cycle ceiling burst, 5 on the 10-cycle functional burst; the minimum the independent model's own encoder emits), the same rows at RTL, on the zero-delay 8x4 gate-level netlist and under SDF at 3 corners; the MOSI level stable at the edges decodes the payload and the earlier zero-setup programs are rejected by the grade; the constrained-random SPI template carries the same timing at every SCLK period it sweeps and its bench grades it (issue #679); the mode-0 three-byte burst under one CS (`spi_mode0_burst3`, issue #286) moves MOSI on the trailing edge the same way and is graded at every one of its 24 sampling edges at RTL, its byte-boundary SCLK gap measured at [2, 2] cycles; ngspice-47 PSP103 quantifies sg13cmos5l_io push-pull slew (t_r = 0.728..1.258 ns), while pad-instantiated netlist SDF and silicon clock remain post-tape-out",
+      "measured": "The extracted timing results use the S.5 layout. All four modes at the f_clk/4 ceiling as a cycle ratio; in the ceiling and functional bursts of each single-byte program (spi_mode0 through spi_mode3), MOSI changes on the data edge -- the trailing edge for CPHA=0 (modes 0 and 2, issue #675), the leading edge for CPHA=1 (modes 1 and 3, issue #679) -- and is measured, from the captured waveform, stable for at least half the SCLK period before and after every sampling edge (2 core cycles on the 4-cycle ceiling burst, 5 on the 10-cycle functional burst; the minimum the independent model's own encoder emits), the same rows at RTL, on the zero-delay 8x4 gate-level netlist and under SDF at 3 corners; the MOSI level stable at the edges decodes the payload and the earlier zero-setup programs are rejected by the grade; the constrained-random SPI template carries the same timing at every SCLK period it sweeps and its bench grades it (issue #679); the mode-0 three-byte burst under one CS (`spi_mode0_burst3`, issue #286) moves MOSI on the trailing edge the same way and is graded at every one of its 24 sampling edges at RTL, its byte-boundary SCLK gap measured at [2, 2] cycles; ngspice-47 PSP103 quantifies sg13cmos5l_io push-pull slew (t_r = 0.728..1.258 ns), while pad-instantiated netlist SDF and silicon clock remain post-tape-out",
       "conditions": "Cycle counts: four single-byte programs at RTL, zero-delay 8x4 gate level and SDF at three corners. Three-byte mode-0 burst at RTL only",
       "evidence": [
         {
           "experiment": "firmware-spi",
-          "record_id": "20261228-104500-5e6693b"
+          "record_id": "20261229-220500-551b4ae"
         },
         {
           "experiment": "firmware-spi",
-          "record_id": "20261228-104505-5e6693b"
+          "record_id": "20261229-220457-551b4ae"
         },
         {
           "experiment": "firmware-gate-level"
@@ -222,7 +234,7 @@
     },
     "12": {
       "target": "I2C Standard and Fast-mode minimum timings",
-      "measured": "Minimums met in cycles on the logical + SPICE-calibrated pad model (70/55 Fast-mode images verified at RTL, bounded ACK formal, zero-delay gate level and 3-corner SDF on the 8x4 netlist; DRs 0008, 0012 and 0020 Ratified under DR 0028, #275 and #304 closed); fixed-count firmware margin under worst-case external pull-up t_r (#821) and silicon measurement remain open",
+      "measured": "The extracted timing results use the S.5 layout. Minimums met in cycles on the logical + SPICE-calibrated pad model (70/55 Fast-mode images verified at RTL, bounded ACK formal, zero-delay gate level and 3-corner SDF on the 8x4 netlist; DRs 0008, 0012 and 0020 Ratified under DR 0028, #275 and #304 closed); fixed-count firmware margin under worst-case external pull-up t_r (#821) and silicon measurement remain open",
       "conditions": "RTL, zero-delay gate level and 3-corner SDF on 8x4 netlist, logical + SPICE-calibrated pad model",
       "evidence": [
         {
@@ -249,7 +261,7 @@
     "13": {
       "target": "A protocol outside rows 1-2 as firmware",
       "measured": "Ratified as a target (DR 0028 alongside DRs 0012, 0017, 0018): WS2812 and PS/2 device (plus SWD probe and NEC IR RX) pass independent reference models at RTL, zero-delay gate level, and 3-corner 4-state SDF on the 8x4 netlist; pre-silicon scope",
-      "conditions": "RTL / zero-delay gate level / 3-corner SDF on 8x4 netlist",
+      "conditions": "RTL / zero-delay gate level / 3-corner SDF on 8x4 netlist (physical simulation uses S.5)",
       "evidence": [
         {
           "experiment": "firmware-ws2812"
@@ -270,7 +282,7 @@
     },
     "14": {
       "target": "Reset, power-up and reselect",
-      "measured": "Ratified as a target (DR 0028 alongside DR 0013): (a), (b), (c) and reselect pass zero-delay random/X power-up GL across all 1,352 state elements, 3-corner recovery/removal STA closes, and release-offset sweeps pass under 3-corner SDF; pad-instantiated reset-path SDF and silicon remain post-tape-out",
+      "measured": "S.5 layout `222e0d44c`. Ratified as a target (DR 0028 alongside DR 0013): (a), (b), (c) and reselect pass zero-delay random/X power-up GL across all 1,352 state elements, 3-corner recovery/removal STA closes, and release-offset sweeps pass under 3-corner SDF; pad-instantiated reset-path SDF and silicon remain post-tape-out",
       "conditions": "LibreLane 8x4 4-engine netlist, zero-delay and 3-corner SDF",
       "evidence": [
         {
