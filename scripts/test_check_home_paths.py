@@ -155,6 +155,11 @@ class HomePathCheck(unittest.TestCase):
         self.commit()
         self.assertEqual(self.run_main()[0], 0)
 
+    def test_emscripten_virtual_home_passes(self) -> None:
+        self.write("chip.js", 'ENV={HOME:"%s"};\n' % container_home("web_user"))
+        self.commit()
+        self.assertEqual(self.run_main()[0], 0)
+
     def test_relative_paths_and_urls_pass(self) -> None:
         self.write(
             "a.md",

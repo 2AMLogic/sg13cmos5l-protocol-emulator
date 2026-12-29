@@ -211,6 +211,67 @@ jobs:
       - name: Run the RTL benches (gate only, no records written)
         run: scripts/run-rtl-benches.sh
 
+  # Browser build of issue #899 (epic #889 phase 2): the committed WebAssembly
+  # (site/wasm/chip.js + chip.wasm, what demo/ serves) against the normal
+  # simulation. Icarus Verilog on `site/wasm/rtl/board_pair.v` + the unmodified
+  # RTL and the WebAssembly under node are compared cycle by cycle on every
+  # top-level output of both boards over two committed stimuli, with negative
+  # controls (site/wasm/check_cycle.py, ~2 min). The build is then made again
+  # from the clean checkout with a pinned Emscripten and the pinned OSS CAD
+  # Suite's Verilator, checked the same way, and its digests printed next to
+  # the committed ones (byte equality is expected only where Verilator's
+  # version is the one the committed build was made with).
+  wasm-cycle-check:
+    name: browser build cycle check (Icarus vs WebAssembly)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OSS_CAD_DATE: '20261009'
+      OSS_CAD_SHA256: 20b7bd2d24e187aa87bbb3a0b70369a6aa352dac2048033eb2e68439a477ca0d
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install iverilog
+        run: sudo apt-get update && sudo apt-get install -y iverilog
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Site tests (stimulus, on-demand loading, pinned build and licences)
+        run: |
+          node --test site/tests/runlog.test.mjs site/tests/timeline.test.mjs site/tests/playback.test.mjs site/tests/assets.test.mjs site/tests/scene.test.mjs site/tests/wasm.test.mjs
+          python3 site/wasm/check_images.py
+
+      - name: Cycle check on the committed build
+        run: python3 site/wasm/check_cycle.py
+
+      - name: Fetch pinned OSS CAD Suite (Verilator; checksum verified)
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/oss-cad"
+          mkdir -p "$d"
+          url="https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${OSS_CAD_DATE:0:4}-${OSS_CAD_DATE:4:2}-${OSS_CAD_DATE:6:2}/oss-cad-suite-linux-x64-${OSS_CAD_DATE}.tgz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/oss-cad.tgz" "$url"
+          echo "${OSS_CAD_SHA256}  $RUNNER_TEMP/oss-cad.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/oss-cad.tgz" -C "$d" --strip-components=1
+          echo "$d/bin" >> "$GITHUB_PATH"
+          echo "$d/lib" >> "$GITHUB_PATH"
+
+      - name: Rebuild from the clean checkout (pinned Emscripten)
+        run: |
+          verilator --version
+          site/wasm/build.sh --out "$RUNNER_TEMP/chip"
+
+      - name: Cycle check on the rebuilt build; digests of both
+        run: |
+          python3 site/wasm/check_cycle.py --chip "$RUNNER_TEMP/chip/chip.js"
+          echo "committed:"; (cd site/wasm && sha256sum -c SHA256SUMS)
+          echo "rebuilt:"; (cd "$RUNNER_TEMP/chip" && sha256sum chip.js chip.wasm)
+
+      - name: Nothing written under verification/records
+        run: test -z "$(git status --porcelain -- verification/records)"
+
   # Formal gate (issue #122): the Yosys+SMTBMC/ABC harnesses under
   # verification/formal/ (no klt, no PDK, no simulator). The toolchain is a
   # pinned OSS CAD Suite release (yosys, yosys-abc, yosys-smtbmc, z3) fetched
