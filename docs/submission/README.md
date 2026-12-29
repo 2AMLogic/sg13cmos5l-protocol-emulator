@@ -14,8 +14,10 @@ That file tracks spec rows and the template checklist; this one tracks the
 The [architecture](architecture.md#capturing-a-stream-while-another-engine-reads-it)
 and [programming guide](../product/programming-guide.pdf) describe two shared
 buffers and the new capture and reply controls. The [verification summary](verification.md#s6-candidate)
-separates candidate checks from earlier physical results. The form packet
-still describes S.5 while S.6 awaits review and physical verification.
+separates candidate checks from earlier physical results. The [form packet](form-answers.md) describes S.6 as a candidate.
+The FPGA results include [40 recorder tests and two controls](../../verification/records/fpga-s6-recorders/records/20261229-203805-c346d95.md).
+Review and physical verification are still open. Choose the revision for
+Q10 and its matching build for Q21 together.
 
 ## S.5 submission baseline
 
@@ -28,8 +30,7 @@ The [project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/) sho
 [Run 52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000)
 built the [two-layer owl and wordmark](../../art/README.md) on layout `222e0d44c`.
 The default clock is 50 MHz. The same layout closes in post-route timing
-at 60 MHz. For Q10 and Q21, confirm the [`S.5` tag](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/S.5)
-and the passing run on the tagged commit before submitting.
+at 60 MHz. This is the fallback design while the S.6 checks run.
 
 ## What the organizers require
 
@@ -93,12 +94,12 @@ The readiness states below refer to the S.5 package.
 
 | # | Deliverable | Judge-facing artifact (target) | What exists today | State |
 |---|---|---|---|---|
-| D1 | GDS and precheck | Passing workflow for the judged revision | [The layout run](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000) passed GDS, precheck and gate-level testing. The [`S.5` release notes](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/S.5) must link the `main` run for the judged commit, including the viewer. [Timing](../../verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md) and [power grid](../../verification/records/librelane-pdn-bridge/records/20261228-203200-222e0d4.md) cover five memories and the artwork. | **Ready** once that `main` run passes |
+| D1 | GDS and precheck | Passing workflow for the judged revision | [The layout run](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000) passed GDS, precheck and gate-level testing. The release notes must link the `main` run for the judged commit, including the viewer. [Timing](../../verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md) and [power grid](../../verification/records/librelane-pdn-bridge/records/20261228-203200-222e0d4.md) cover five memories and the artwork. | **Pending** until that `main` run passes |
 | D2 | Architecture and ISA | [Architecture](architecture.md) | The checked tables cover all 16 opcodes, S.5 controls through `0x29` and the proposed S.6 extension through `0x3B`. | **Ready** |
-| D3 | Assembler and examples | [Toolchain](../../firmware/README.md) and [programming guide](../product/programming-guide.pdf) | The [linker](../../firmware/tools/pages.py) combines up to four pages. The [SWD target](../../verification/records/firmware-swd-target/records/20261228-164610-5ab103e.md) uses 1,009 words. | **Ready** |
+| D3 | Assembler and examples | [Toolchain](../../firmware/README.md) and [programming guide](../product/programming-guide.pdf) | The [linker](../../firmware/tools/pages.py) combines up to four pages. The [SWD target](../../verification/records/firmware-swd-target/records/20261229-220530-551b4ae.md) uses 1,009 words. | **Ready** |
 | D4 | Verification | [Evidence by design revision](verification.md) | FPGA, three-corner timing and delay-annotated results are available, including CAN from power-up at all three corners. On the final layout, 54 of the 59 firmware images passed with extracted delays at all three corners ([audit](../silicon-assurance-audit.md)). The other five, the classifier and the SWD target, passed on the routed netlist without cell delays. | **Ready** |
 | D5 | AI use | [Workflow and limitations](ai-use.md) | Includes a case where a damaged trace exposed a weakness in a test. | **Ready** |
-| D6 | Demo | [Icepi Zero](../../fpga/icepi_zero/README.md) | [Sixteen protocol traces and eight external captures](../../verification/records/fpga-16-protocol-saleae/records/20261229-184738-a3dd07b.md) plus [12 two-board I²C and SWD cases](../../verification/records/fpga-twoboard-host-txn/records/20261229-003818-10fbb5c.md) passed. See the post-freeze examples for [WS2812](row13-ws2812.md), [PS/2](row13-ps2.md) and [SWD](row13-swd.md). | **Ready** |
+| D6 | Demo | [Icepi Zero](../../fpga/icepi_zero/README.md) | [Sixteen protocol traces and eight external captures](../../verification/records/fpga-16-protocol-saleae/records/20261229-231841-22157b7.md) plus [12 two-board I²C and SWD cases](../../verification/records/fpga-twoboard-host-txn/records/20261229-220623-551b4ae.md) passed. See the post-freeze examples for [WS2812](row13-ws2812.md), [PS/2](row13-ps2.md) and [SWD](row13-swd.md). | **Ready** |
 | D7 | Required external parts | Parts list in [`docs/info.md`](../info.md), aligned with Tiny Tapeout Pmod pinouts ([DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md)) and electrically audited in `ngspice` | [`docs/info.md`](../info.md) documents external I²C/1-Wire/PS/2 pull-ups, QSPI flash Pmod, USB-LS `27 Ω`/`1.5 kΩ` network, CAN/RS-485/DALI transceivers, and pin assignments on `uio[0..7]` / `uo_out[0..7]` / `ui_in[0..7]`, enforced by `scripts/check_protocol_pin_roles.py` and audited in [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md). | **Ready** (2026-12-12, Release `S.3`). DRs 0008 and 0010 ratified under DR 0028. |
 
 The dated updates below preserve the earlier design history. Use the

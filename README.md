@@ -113,7 +113,10 @@ each of two shared buffers its own pin-change recorder. A program can
 inspect one stream while another engine reads the second. The [four
 examples](firmware/examples/s6/README.md) include concurrent recording,
 an archive with playback and a probe that tries SPI, I²C and UART.
-The die image and ASIC timing results describe S.5.
+The [recorder traces](verification/records/fpga-s6-recorders/records/20261229-203805-c346d95.md)
+show all 40 runs on two Icepi Zero boards and both deliberately incorrect
+programs. [Build the site](site/home/README.md#hardware-demos) to replay
+the timestamps offline. The die image and ASIC timing results describe S.5.
 
 | | |
 |---|---|
@@ -142,7 +145,7 @@ The two counts measure different stages, so they are not expected to be equal.
   6,000 of 6,000 protocol switches
   ([record](verification/records/fpga-follow-demo/records/20261229-043000-ba2e5e0.md)) and two
   boards each passed all 150 cases of the example library at 50 MHz
-  ([record](verification/records/fpga-program-library/records/20261229-160335-95e4c65.md)).
+  ([record](verification/records/fpga-program-library/records/20261229-231710-22157b7.md)).
 - **Three I²C programs have too little timing margin on slow buses.** Data still
   decodes correctly, but `i2c_std`, `i2c_std_sr` and `i2c_fast_sr` can miss I²C
   minimum times when the lines rise slowly

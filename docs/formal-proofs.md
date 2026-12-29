@@ -30,11 +30,14 @@ state, pin inputs and other SRAM words cannot add or remove a clock cycle.
 | **Instruction timing, firmware-image & Boot-ROM tables** | Lean runtime export vs `asm.py`, `isa.py`, `56` `.cycles.txt` reports, Boot ROM, RTL and the four Layer 9 firmware images | **all 65,536** 16-bit words + **256 of 256** Boot-ROM words + **four 256-word firmware images** (`0.22 s` for the cycle-table and report check) |
 | **Planted bugs (negative controls)** | Synthetic faults across Layers 1–8 RTL/tables, Layer 9 Lean firmware timing/polarity/passive-listen proofs & `.hex` images, and the routed gate-level netlist | **28 of 28** caught (`53.52 s`; `20 of 20` active in `--quick`, `8` Lean-dependent mutants skipped) |
 
-The final 1,024-word design was checked on `2026-12-28`: PASS in `60 s` on an 18-core Mac,
-with all counts in the table ([record](../verification/records/formal-spine/records/20261229-000100-222e0d4.md)). The stage times in the table and below are
-from earlier runs, on the 256-word design. The Lean models of the loader and of concurrency still describe a
-256-word memory, which is one page of today's; page selection is checked by the RTL benches
-and by the equivalence with the routed netlist.
+On 29 December the [S.6 synthesis check](../verification/records/formal-spine/records/20261229-230828-a45fe0b.md)
+proved 69 of 69 equivalence checks across the six SRAM interfaces and
+external outputs. It also passed all 50 RTL and 27 PDR assertions, checked
+167 Lean theorems and caught 28 planted faults. The table’s routed
+netlist results describe [S.5](../verification/records/formal-spine/records/20261229-000100-222e0d4.md). <!-- superseded-ok: the five-memory routed proof, retained for comparison with S.6 synthesis -->
+The stage times come from earlier 256-word runs. The Lean loader and
+concurrency models cover one 256-word page. RTL benches check page
+selection, dual-buffer capture and the response timer.
 
 The stage timings come from a cold `python3 formal/verify_spine.py` run on
 `2026-12-26` on the merged firmware tree (`e65377b6e`), with `PDK_ROOT` unset and the SHA-256-pinned standard-cell model

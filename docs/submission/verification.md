@@ -3,17 +3,23 @@
 ## S.6 candidate
 
 The [new recorders and timer](architecture.md#capturing-a-stream-while-another-engine-reads-it)
-sit outside the four processor cores. The following checks ran on
-the RTL of `746591ac9` on 29 December 2026.
+sit outside the four processor cores. We tested revision `746591ac9`
+in simulation and implemented it on two Icepi Zero boards on 29 December 2026.
 
 | Check | Observation |
 |---|---|
-| [Independent capture and timer bench](../../verification/test_capture_watch_model.py) | Seven tests passed. The bench compares pin history with recorded values and timestamps, including dense inputs and a delayed output loop. |
+| [Independent capture and timer bench](../../verification/records/s6-dr0039/records/20261229-231506-a45fe0b.md) | Seven tests passed. The bench compares pin history with recorded values and timestamps, including dense inputs and a delayed output loop. |
 | [Extension and firmware bench](../../verification/test_s6_dr0039_extensions.py) | Twelve tests passed. They cover pointer wrap, recording during reads, mid-record stops, mask changes and the last timer tick. The [firmware replay](../../verification/s6_firmware_replay.py) compared outputs, output enables and engine run masks on 99,005 clocks across 29 scenarios. |
 | [Package pins](../../verification/test_s6_pins.py) | The loopback returned all six timestamps with one, two and three clocks of input delay. WATCH accepted a reply on the last tick. A reply one tick later gave a timeout. Both tests passed on RTL and a local KLT/Yosys zero-delay gate netlist. |
 | [Icepi Zero build](../../fpga/icepi_zero/build_metrics.json) | The complete design used 24 block RAMs with zero inferred latches. ECP5 static timing gave 51.314 MHz at the board's 50 MHz constraint. |
 | [Serial bridge loopback](../../fpga/icepi_zero/README.md#test-both-recorders-through-the-fpga-bridge) | In Icarus, both recorders returned three samples. The simulated B minus A falling-edge intervals were +8, −16 and 0 clocks. Substituting a timestamp from the other recorder failed the check even with a valid program CRC. |
 | [Two FPGA boards](../../verification/records/fpga-s6-recorders/records/20261229-203805-c346d95.md) | Each Icepi Zero drove and read back its own two pins at 50 MHz. All 40 runs (20 per board) returned 173/181, 229/213 and 5/5 modulo 256. The grader rejected the program that reported A’s time in place of B’s on both boards. |
+
+The [RTL regression](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/commit/a45fe0b97)
+contains 143 records that share 63 distinct Icarus reports. All 358 tests
+passed. We counted each report once. These runs cover the test cases listed
+in the reports. Some records also describe earlier timing, board or fault
+injection experiments. Those results belong to the builds that ran them.
 
 [Regrade the two boards offline](../../fpga/icepi_zero/check_s6_record.py)
 with `python3 fpga/icepi_zero/check_s6_record.py`. It expands the saved
@@ -26,14 +32,16 @@ missing. A writer can also lap a reader without that flag. The numbers
 above do not establish S.6 silicon timing or error-free capture outside
 the stated spacing and ring capacity.
 
-## S.5 baseline, 1,024 words per engine
+## Protocol tests by revision
 
-The [architecture](architecture.md) keeps the 16-opcode core and adds
-four program pages per engine, a shared memory and a cycle counter.
-[DR 0037](../../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md)
-describes the implementation and is ratified. The records below
-identify the exact revision for each experiment. The physical layout is
-`222e0d44c`. FPGA captures and RTL tests have their own build identifiers.
+Both revisions use the [same four processor cores](architecture.md) with
+1,024 program words each. [S.5](../../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md)
+has one shared buffer. S.6 adds a second buffer, two recorders and a
+response timer. The S.6 RTL tests cover the
+[classifier](../../verification/records/classifier-chip-exam/records/20261229-231835-8777d4a.md)
+and [UART replay](../../verification/records/firmware-classifier-replay-uart/records/20261229-220334-551b4ae.md).
+The classifier exams used S.6. The UART replay figures below come from
+the earlier S.5 exam. Each board and layout record identifies its build.
 
 ### Follow a word across two boards
 
@@ -45,11 +53,11 @@ Both boards ran our design over a three-wire link. The SWD clock was
 
 | Evidence | What was checked |
 |---|---|
-| [SWD target in RTL](../../verification/records/firmware-swd-target/records/20261228-164610-5ab103e.md) | Five tests passed on a 1,009-word image, linked across four pages and loaded through the serial pins. |
+| [S.6 SWD target in RTL](../../verification/records/firmware-swd-target/records/20261229-220530-551b4ae.md) | Five tests passed on a 1,009-word image, linked across four pages and loaded through the serial pins. |
 | [Two Icepi Zero boards](../../verification/records/fpga-twoboard-host-txn/records/20261229-003818-10fbb5c.md) | Four I²C and eight SWD cases passed, including clock stretching, WAIT and FAULT. A decoder reconstructed requests, replies and data from the pins. All 37 damaged traces failed as intended. |
 | [Single board and logic analyzer](../../verification/records/fpga-16-protocol-saleae/records/20261229-184738-a3dd07b.md) | At 50 MHz all 16 internal traces passed their checks. Eight external Saleae captures passed at 100 MS/s. The NEC infrared capture filled the internal trace memory after 30 of 32 bits. The external analyzer captured all 32. Regrading includes 92 damaged or mismatched traces, all rejected. |
-| [Classifier at the RTL pins](../../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md) | It named 92.33% of 3,000 signals from five protocols, 82.9% of 2,000 UART messages sent without pauses, and 97.5% of 1,200 CAN and WS2812 devices that repeat themselves. It assigned a wrong name to 13 of 4,200 inputs including noise, to 11 of the 2,000 messages and to 1 of the 1,200 devices. Median recognition time on the five protocols was 157 µs. CAN is weakest within the mixture, at 84.2%. These are the third set of tables. The first failed on UART without pauses. The second passed its simulated exams and then missed most CAN and WS2812 signals on real boards. This test asks the chip to identify traffic, a different task from generating the 16 protocols above. |
-| [UART replay from the first byte](../../verification/records/firmware-classifier-replay-uart/records/20261229-041100-31527ec.md) | Once the classifier names a UART signal, a fourth engine reads the message back from the shared buffer. In two exams of 400 signals each, 431 came back complete and none came back with a wrong byte. The other 369 ended in an explicit LOST status with no wrong byte before it (239), or were not named UART (130). RTL simulation, undamaged 8N1 and 8N2 signals. A glitch longer than 15 clock cycles inside a bit can still produce a wrong byte. Long messages without pauses stay complete up to 115,200 baud. |
+| [S.6 classifier at the RTL pins](../../verification/records/classifier-chip-exam/records/20261229-231835-8777d4a.md) | It named 92.33% of 3,000 signals from five protocols, 82.9% of 2,000 UART messages sent without pauses, and 97.5% of 1,200 CAN and WS2812 devices that repeat themselves. It assigned a wrong name to 13 of 4,200 inputs including noise, to 11 of the 2,000 messages and to 1 of the 1,200 devices. Median recognition time on the five protocols was 157 µs. Within the mixture UART scored 83.3% and CAN scored 84.2%. These are the third set of tables. The first failed on UART without pauses. The second passed its simulated exams and then missed most CAN and WS2812 signals on real boards. This test asks the chip to identify traffic, a different task from generating the 16 protocols above. |
+| [S.5 UART replay from the first byte](../../verification/records/firmware-classifier-replay-uart/records/20261229-041100-31527ec.md) | Once the classifier names a UART signal, a fourth engine reads the message back from the shared buffer. In two exams of 400 signals each, 431 came back complete and none came back with a wrong byte. The other 369 ended in an explicit LOST status with no wrong byte before it (239), or were not named UART (130). RTL simulation, undamaged 8N1 and 8N2 signals. A glitch longer than 15 clock cycles inside a bit can still produce a wrong byte. Long messages without pauses stay complete up to 115,200 baud. <!-- superseded-ok: S.5 held-out exam scores from the original traces. The S.6 unit tests did not repeat this exam. --> |
 | [Classifier on two FPGA boards](../../verification/records/fpga-chip-classifier/records/20261229-044300-ba2e5e0.md) | One board played the signals and the other named them. It named 4,442 of 4,560 UART, CAN, I²C and SPI signals, with no wrong names, and all 800 WS2812 signals within 79 to 110% of the nominal bit time. Of 1,600 UART signals without pauses it named 1,168 and gave 2 a wrong name. The senders are our own firmware, and we used them when choosing the tables' settings. This is an FPGA result, not silicon. |
 
 The FPGA tests establish behavior between our own implementations.
