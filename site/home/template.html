@@ -100,9 +100,9 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <section id="product"><div class="hero"><div>
 <h2>workbench-io: a bench instrument built around this chip</h2>
 <p>Plug it between your computer and a circuit board, and it speaks the board's language: I²C, SPI, SWD, JTAG or UART. Loading another program gives the same pins another protocol.</p>
-<p>It is designed so that software, including an AI agent, can work on real hardware: one command loads a program, checks the target and starts it.</p>
+<p>It is designed so that software, including an AI agent, can work on real hardware: one command loads a program, checks the target and starts it. Labeled lights show each line, the protocol and the result, and every test header has its own ground pin.</p>
 <div class="go"><a href="https://workbench-io.2amlogic.com/">Visit workbench-io</a><a href="@@WB@@">Design files</a><a href="@@WB@@/blob/main/docs/schematics.md">Schematics</a></div>
-</div><figure><img src="instrument.jpg" width="1450" height="1000" loading="lazy" alt="Green circuit board: USB-C at the top left, a slot for the emulator daughterboard at the left, rows of small chips in the middle, and two connectors to the target board at the right."><figcaption>Computer render of the main board, 120 × 80 mm. The daughterboard goes in the slot at the left.</figcaption></figure></div>
+</div><figure><img src="instrument.jpg" width="1450" height="1110" loading="lazy" alt="Green circuit board: USB-C at the top left, a slot for the emulator daughterboard at the left, rows of small chips in the middle, four rows of labeled lights at the bottom left, test headers along the top and bottom, and two connectors to the target board at the right."><figcaption>Computer render of the main board, 120 × 90 mm. The daughterboard goes in the slot at the left.</figcaption></figure></div>
 <div class="grid" style="margin-top:36px">
 <div><h3>Timing you can read</h3>Every instruction takes a fixed time, so the program itself tells you when each pin moves.</div>
 <div><h3>Follows the voltage</h3>It follows the target, from 1.8 V to 5 V. That is the design goal.</div>
