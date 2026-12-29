@@ -45,6 +45,11 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 #percussion .bar-link span:last-child{min-height:2px}
 #percussion .bar-link small{display:block;margin-top:8px;color:var(--dim)}
 #percussion .bar-link:hover small{color:var(--cy)}
+#recorders svg{display:block;width:100%;max-width:490px;margin:22px 0 12px;font:15px ui-monospace,monospace}
+#recorders .scoreline{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 12px;font-variant-numeric:tabular-nums}
+#recorders .scale{height:8px;margin:7px 0;background:#38434c}
+#recorders .scale span{display:block;height:100%;background:var(--cy)}
+#recorders .dim{font-size:15px;margin-bottom:17px}
 </style>
 <link rel="stylesheet" href="die-art/art.css">
 <script defer src="die-art/art.js"></script>
@@ -55,7 +60,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p>From nineteenth-century telegraphy to spacecraft instrumentation. Every interface is a program.</p>
 <p class="dim">Four programmable engines drive the pins of the 2AMPE4, our entry in the <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Jane Street Protocol Emulator ASIC Competition</a>, for an 8×4 Tiny Tapeout slot on the open IHP SG13CMOS5L process.</p>
 <div class="go"><a href="protocols.html">Explore the programs →</a><a href="demo/identify.html">Signal lab →</a><a href="datasheet.pdf">Datasheet</a><a href="@@REPO@@">Source</a></div>
-</div><figure class="die-entry"><a href="#die-art"><span class="die-photo"><img src="die.jpg" width="1800" height="743" alt="Routed die with four program memories, the shared buffer between them and an owl drawn in metal at the lower right."></span><span class="die-label"><span>Final layout · @@DIE@@ · Awaiting fabrication</span><strong>Explore the owl in color →</strong></span></a></figure></div></section>
+</div><figure class="die-entry"><a href="#die-art"><span class="die-photo"><img src="die.jpg" width="1800" height="743" alt="S.5 routed die with four program memories, the shared buffer between them and an owl drawn in metal at the lower right."></span><span class="die-label"><span>Final layout · @@DIE@@ · Awaiting fabrication</span><strong>Explore the owl in color →</strong></span></a></figure></div></section>
 
 <section class="up" id="entry"><h2>The entry, item by item</h2>
 <div class="wide"><p>What the competition asks for, and where to find it.</p></div>
@@ -69,11 +74,23 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <tr><td>Beyond the brief<td><a href="#product">workbench-io</a>, an open-hardware instrument designed around the chip
 </tbody></table></section>
 
+<section class="up" id="recorders"><div class="two">
+<div><h2>Which pin fell first?</h2>
+<p>Two S.6 recorders on one Icepi Zero timestamped the same three pairs of pulses in separate memories. Each clock took 20 ns.</p>
+@@PULSEPAIRS@@
+<p>Pin A led by 160 ns, then B led by 320 ns. Both fell together on the last pair. All 40 runs across two boards matched. Try the wrong program to see the error a valid CRC can miss.</p>
+<div class="go"><a href="recorder.html">Replay the two pins →</a></div></div>
+<div><h2>Can it name the signal?</h2>
+<p>One board played UART, CAN, I²C and SPI. A second board running S.6 had to name each signal. UART got harder when we removed the pauses between bytes.</p>
+@@SCORES@@
+<p><a href="@@V@@fpga-chip-classifier/records/20261229-221710-551b4ae.md">See the results by signal and rate</a></p></div>
+</div></section>
+
 <section><div class="two"><div><h2>A word travels between two boards</h2>
-<p>One Icepi Zero wrote <code>0xCAFEBABE</code> to the other board’s shared memory and read it back. A 156.25 kHz SWD probe program sent the signals through a three-wire serial link. The test used the larger design with 1,024 words per engine.</p>
-<p><a href="@@V@@fpga-twoboard-host-txn/records/20261229-003818-10fbb5c.md">See the four I²C and eight SWD tests</a></p></div>
+<p>One Icepi Zero wrote <code>0xCAFEBABE</code> to the other board’s shared memory and read it back. A 156.25 kHz SWD probe program sent the signals through a three-wire serial link. Both boards ran S.6 with 1,024 program words per engine.</p>
+<p><a href="@@V@@fpga-twoboard-host-txn/records/20261229-220623-551b4ae.md">See the four I²C and eight SWD tests</a></p></div>
 <div><h2>What reached the pins</h2><p>On a single board, all 16 internal traces passed their checks, including one partial capture. A separate logic analyzer recorded eight of those signals at 100 million samples per second. It caught all 32 bits of the infrared command when the internal trace memory filled after 30.</p>
-<p><a href="@@V@@fpga-16-protocol-saleae/records/20261229-184738-a3dd07b.md">Inspect the board and analyzer traces</a></p></div></div></section>
+<p><a href="@@V@@fpga-16-protocol-saleae/records/20261229-231841-22157b7.md">Inspect the board and analyzer traces</a></p></div></div></section>
 
 <section class="up" id="results"><h2>Board B recognized all @@N@@ protocol switches</h2>
 <div class="wide"><p>Two Icepi Zero boards ran the design with 1,024 words per engine. Board A chose at random among UART, CAN, I²C, SPI and WS2812. Board B had no advance notice. It had to identify the signal from the edges arriving over a three-wire link.</p>
@@ -102,7 +119,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p><a href="demo/recognition.html">Pause at the verdict and follow the first edge →</a></p></div>
 <div><h3>@@BEFORE@@ changes before identification</h3>
 <p>In five separate tests on each board, the chip returned all @@CHANGES@@ changes in order, including those @@BEFORE@@ early ones. We checked the first message for UART, CAN, I²C, SPI and WS2812. Very short pulses can escape sampling. A guard stops long bursts before the buffer wraps.</p>
-<p><a href="@@B@@docs/classifier-flowchart.md">Decision rules and limits</a> · <a href="@@V@@fpga-program-library/records/20261229-160335-95e4c65.md">Raw board evidence</a></p></div>
+<p><a href="@@B@@docs/classifier-flowchart.md">Decision rules and limits</a> · <a href="@@V@@fpga-program-library/records/20261229-231710-22157b7.md">S.5 board captures and S.6 simulation</a></p></div>
 </div></section>
 
 <section id="product"><div class="hero"><div>
@@ -155,7 +172,7 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <tr><td>Engines<td>4, each with 1,024 words of program memory
 <tr><td>Instructions<td>16, frozen before the last protocols were written
 <tr><td>Logic cells<td>@@CELLS@@ standard cells · @@USED@@ core utilization
-<tr><td>Memory<td>Five 1,024 × 16-bit SRAMs including the shared buffer
+<tr><td>Memory<td>Five 1,024 × 16-bit SRAMs on S.5. The S.6 candidate adds a second shared buffer.
 <tr><td>Default clock<td>50 MHz · <a href="@@V@@librelane-corner-timing/records/20261228-203500-222e0d4.md">@@SLACK@@ ns worst setup margin</a>
 <tr><td>Layout @@REV@@<td><a href="@@V@@librelane-corner-timing/records/20261228-203000-222e0d4.md">60 MHz static timing</a> meets setup and hold at all three corners with @@MARGIN@@ ns worst setup margin
 </tbody></table></section>

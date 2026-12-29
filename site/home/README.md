@@ -19,6 +19,13 @@ The source template is `protocols.html`. Open the copy under `preview/` after bu
 
 ## Hardware demos
 
+[Replay both S.6 recorders](http://127.0.0.1:8080/recorder.html) to see the
+output enables and the timestamp bytes returned from memory. The page builder
+runs [the offline grader](../../fpga/icepi_zero/check_s6_record.py) before
+embedding the 40 normal captures and both deliberately wrong programs’ traces.
+The browser compares the intervals again from those samples. The replay works
+offline and needs no connection to the boards.
+
 The [FPGA scope](http://127.0.0.1:8080/demo/captures.html) lets visitors switch between boards and inspect raw output changes. The [recognition timeline](http://127.0.0.1:8080/demo/recognition.html) shows the first edges, the reported decision and the readout of the shared buffer. The [60 MHz section](http://127.0.0.1:8080/demo/recognition.html#clock) covers a separate single-engine ROM build. Both built pages can be opened from disk. The build verifies the [board recordings](../../fpga/icepi_zero/examples/README.md) before embedding them.
 
 ## What visitors see
