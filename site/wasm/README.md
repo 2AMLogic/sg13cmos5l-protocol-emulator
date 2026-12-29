@@ -21,6 +21,7 @@ simulation, labelled as one, and whatever the run produced is what the page show
 | `images/` | `flash_watch.hex` (`mkflash` on `firmware/flash_layout_watch.json`) and board A's sender images, byte for byte from `firmware/build/`. |
 | `LICENSE.*` | the licences of everything linked into `chip.wasm` and `chip.js`. |
 | `../js/sim.js`, `../js/sim-worker.js`, `../js/sim-stimulus.js` | the panel, the worker, and the pure stimulus and decoding it shares with the tests. |
+| `../js/asm.js` | the assembler behind **Your own program**. |
 
 ## The two boards
 
@@ -133,7 +134,20 @@ shown while it runs and when it ends (between 0.0065x and 0.0078x real time, 130
 on the dispatch worker under node; the page measures its own). The committed 10 ms takes one to
 three seconds there.
 
-## Not in this change
+## The visitor's own program
 
-The visitor's own assembly program (the third cut of the curator's plan: a ported assembler giving
-the same hex as `firmware/tools/asm.py` for every committed program) is left for a follow-up.
+The card's third choice, **Your own program**, takes assembly source for board A. `../js/asm.js`, a
+port of the assembly pass of `firmware/tools/asm.py`, assembles it in the page (imported when the
+visitor first runs their own program); only the words reach the worker, and no request carries the
+source. A rejected source is reported with its line number and nothing runs. `asm.py` is the
+authority: `site/tests/wasm.test.mjs` requires the same words for every `firmware/asm/**/*.asm` it
+assembles, and the same rejected line for the others and for a set of bad sources. The port has no
+cycle report, no data-dependent-latency warnings and no `--allow-reserved`.
+
+The visitor picks the wires (crossed, or the shared bus). Nothing is known about what their program
+sends, so the card and the scene call it "your program", count no exchanges, take no timing measures
+and call no name from board B right or wrong. Board B is unchanged.
+
+A visitor's traffic can make board B name a protocol its flash has no program for (the example in
+the box, a 500 kHz square wave, is named WS2812). The status is shown as read, and the scene keeps B
+listening, not loading.
