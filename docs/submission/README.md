@@ -77,6 +77,28 @@ Two checks cover the documents in this directory:
 | D6 | Demo (post-freeze protocols + HIL & FPGA hardware twins) | Post-freeze unplanned protocols (`WS2812`, `PS/2` device, `SWD` probe) + board-level Digital Twin HIL + synthesizable Lattice ECP5 FPGA hardware twin | [`row13-ws2812.md`](row13-ws2812.md) (`ws2812.asm`), [`row13-ps2.md`](row13-ps2.md) (`ps2_device.asm`), `swd_probe.asm`, 4-engine live `UART RX -> SPI + WS2812` bridge, [`docs/digital-twin-hil.md`](../digital-twin-hil.md) (`scripts/run_digital_twin_hil.py`), and [`fpga/icepi_zero/`](../../fpga/icepi_zero/README.md) (`LFE5U-25F-6BG256C` 50 MHz bitstream + `fpga/icepi_zero/run_icepi_zero.py`, built in `.github/workflows/fpga.yaml`; two-board protocol-following demo run on physical boards, [record](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md)). | **Ready** (2026-12-12, Release `S.3`). Row 13 and DR 0018 ratified under DR 0028. |
 | D7 | Required external parts | Parts list in [`docs/info.md`](../info.md), aligned with Tiny Tapeout Pmod pinouts ([DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md)) and electrically audited in `ngspice` | [`docs/info.md`](../info.md) documents external I²C/1-Wire/PS/2 pull-ups, QSPI flash Pmod, USB-LS `27 Ω`/`1.5 kΩ` network, CAN/RS-485/DALI transceivers, and pin assignments on `uio[0..7]` / `uo_out[0..7]` / `ui_in[0..7]`, enforced by `scripts/check_protocol_pin_roles.py` and audited in [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md). | **Ready** (2026-12-12, Release `S.3`). DRs 0008 and 0010 ratified under DR 0028. |
 
+### D6 dated update, 2026-12-29 (issue #875)
+
+Reviewed commit: `main` @ `635820dcb`. The D6 row is left as written; this
+update adds the demo write-up and changes no state.
+
+- **The demo write-up and script exist:** [`demo.md`](demo.md). It has a
+  116 s hardware shot list (boards first, five switches at 10 s each, then
+  the explanation) and a 117 s simulation-only shot list that stands on its
+  own. Every scene is labelled hardware or simulation, the hopping scene
+  shows the drop, name and first-reply times, and the rules-versus-learning
+  table with each approach's errors is copied from
+  [`classifier-contest.md`](classifier-contest.md): neither qualified.
+- **No video exists.** Filming, editing and publishing need a person with
+  the boards, and #875 stays open for that step. The filer's dates are a
+  simulation-only cut by 2027-01-14 and the final cut by 2027-01-17.
+- **Which CAN sender a take runs.** The hardware record
+  ([`20261228-222846-a900051`](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md))
+  measured the stepped CAN sender of revision `8298d1a52`. `main` carries
+  the regenerated one from #1074, which has no hardware measurement. The
+  write-up's filming check names both by SHA-256 so a take is not captioned
+  with figures it did not produce.
+
 ### D4 and D6 dated update, 2026-12-27 (issues #873, #874, #886)
 
 The unmodified design has now run on physical FPGA boards (Icepi Zero, Lattice
