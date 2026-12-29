@@ -52,11 +52,16 @@ With default activity at the typical corner and 60 MHz, [OpenROAD](../../verific
 estimates 18.9 mW, a 12.3 mV worst supply drop and a 15.0 mV worst ground
 rise. The timing and power figures are pre-silicon estimates.
 
-**Delay-annotated simulation.** The first end-to-end CAN runs failed at
-the slow and fast corners with zero access delay on the simulated SRAM.
-A rerun with the memory output delays from the layout is pending. The
-gate-level check in the official build and the static timing reports above
-do not establish a passing delay-annotated CAN run.
+**Delay-annotated simulation.** With the layout's extracted delays at 50 MHz,
+the chip starts from power-up, hears a CAN node it was not told about, loads the
+CAN program from flash and acknowledges the frame. With UART traffic it loads
+the UART program instead. All six cases pass at all three corners
+([end to end](../../verification/records/post-layout-sdf-regression/records/20261229-002700-222e0d4.md)).
+The [core and reset benches](../../verification/records/post-layout-sdf-regression/records/20261228-204500-222e0d4.md)
+and the [UART, SPI and I²C benches](../../verification/records/post-layout-sdf-regression/records/20261228-204700-222e0d4.md)
+pass there too. An earlier CAN run failed because the simulated SRAM had no
+output delay. The SRAM outputs now use their delays from the layout. The
+simulator applies no setup or hold checks; the static timing above does.
 
 ### Reproduce the checks
 
