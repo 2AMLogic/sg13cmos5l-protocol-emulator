@@ -40,6 +40,8 @@ imports from `rtl/`, `src/`, `firmware/`, or any cocotb bench:
 
 from __future__ import annotations
 
+import bisect
+import random
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -306,6 +308,180 @@ def render_ls_waveform(
 
 
 # ---------------------------------------------------------------------------
+# Host model: a low-speed host on a modelled line (issue #913, DR 0031 s.5.3)
+# ---------------------------------------------------------------------------
+#: USB 2.0 Table 7-5, "Jitter Specification" for a low-speed device on a
+#: directly connected host: 71 ns of edge displacement (host source 14 ns,
+#: hub with the low-speed device 45 ns, remaining hubs 12 ns). The note to
+#: the table makes a directly connected host meet the row by itself.
+LS_EDGE_JITTER_NS: float = 71.0
+# USB 2.0 s.7.1.4: receiver crossover SE0 excursions shorter than 210 ns.
+LS_SE0_CROSSOVER_MAX_NS: float = 210.0
+
+#: USB 2.0 s.7.1.11: a low-speed device's bit rate is 1.50 Mbit/s +-1.5 %.
+#: Modelled here as the host's bit period against the device's 50 MHz clock.
+LS_HOST_CLOCK_OFFSET_PCT: float = 1.5
+
+#: Nominal low-speed bit period in nanoseconds.
+LS_BIT_PERIOD_NS: float = 1_000.0 / 1.5  # 666.666...
+
+#: USB 2.0 s.7.1.13.2.1: a receiver may see as little as 670 ns of EOP SE0.
+LS_EOP_SE0_MIN_NS: float = 670.0
+
+#: USB 2.0 s.7.1.4: a receiver may ignore an SE0 shorter than this at a transition.
+LS_SE0_GLITCH_NS: float = 210.0
+
+
+@dataclass
+class LsHostPacket:
+    """One packet as a host sends it, before NRZI and (optionally) stuffing.
+
+    `bits` are the unstuffed bits in transmission order (SYNC first): use
+    `encode_token_bits` or `encode_data_bits`. The remaining fields are the
+    knobs a negative control turns.
+
+    stuff:        insert the stuffed 0s (USB 2.0 s.7.1.9) when True.
+    dribble_bits: held bit times added after the last bit, before the EOP
+                  (s.7.1.9.1: a receiver must accept one).
+    eop_se0_ns:   SE0 length of the EOP; None sends no EOP at all (the line
+                  simply returns to idle J after the last bit).
+    cut_wire_bits: drop the wire bit stream after this many bits (a packet
+                  cut off mid-byte), then send the EOP as usual.
+    glitch_after_wire_bit: `(wire index, duration ns)` -- an SE0 glitch of
+                  that length starting at the transition into that wire bit
+                  (the crossover).
+    slip_after_wire_bit: `(wire index, delay ns)` -- move the transition
+                  into that wire bit late by `delay ns` (an edge displaced
+                  past the receiver's window).
+    """
+
+    bits: Sequence[int]
+    stuff: bool = True
+    dribble_bits: int = 0
+    eop_se0_ns: Optional[float] = 2.0 * LS_BIT_PERIOD_NS
+    cut_wire_bits: Optional[int] = None
+    glitch_after_wire_bit: Optional[Tuple[int, float]] = None
+    slip_after_wire_bit: Optional[Tuple[int, float]] = None
+
+    def wire_bits(self) -> List[int]:
+        wire = usb_stuff_bits(self.bits)[0] if self.stuff else list(self.bits)
+        if self.cut_wire_bits is not None:
+            wire = wire[: self.cut_wire_bits]
+        return wire
+
+
+@dataclass
+class LsHostWaveform:
+    """Piecewise-constant `(t_ns, d_plus, d_minus)` levels of a host's packets.
+
+    `levels` starts with idle J at `t_ns = 0` and every later entry is a
+    transition. `level_at(t)` is the level a sample at `t` sees.
+    """
+
+    levels: List[Tuple[float, int, int]]
+    packets: List[LsHostPacket]
+    bit_period_ns: float
+    edge_jitter_ns: float
+    packet_starts_ns: List[float]
+    end_ns: float
+
+    def level_at(self, t_ns: float) -> Tuple[int, int]:
+        i = bisect.bisect_right([lv[0] for lv in self.levels], t_ns) - 1
+        _, dp, dm = self.levels[max(0, i)]
+        return dp, dm
+
+    def pin_byte_at(self, t_ns: float) -> int:
+        """The level as `uio_in` bits [1:0]: bit 0 = D+, bit 1 = D-."""
+        dp, dm = self.level_at(t_ns)
+        return (dm << 1) | dp
+
+    def samples_every_ns(self, step_ns: float) -> List[Tuple[float, int, int]]:
+        """`(t, d_plus, d_minus)` every `step_ns` to the waveform's end, with
+        `t` in units of `step_ns`, for `UsbLsReceiver.decode`."""
+        out = []
+        n = int(self.end_ns / step_ns)
+        for k in range(n + 1):
+            out.append((float(k), *self.level_at(k * step_ns)))
+        return out
+
+
+def render_ls_host_waveform(
+    packets: Sequence[LsHostPacket],
+    *,
+    bit_period_ns: float = LS_BIT_PERIOD_NS,
+    edge_jitter_ns: float = 0.0,
+    jitter_seed: int = 0,
+    idle_bits: float = 3.0,
+    t0_ns: float = 0.0,
+) -> LsHostWaveform:
+    """Render `packets` as a low-speed host's line, with edge jitter.
+
+    The host's bit period is `bit_period_ns`: divide the nominal period by
+    1 plus the fractional bit-rate offset. Every NRZI transition after a packet's first
+    is displaced from its nominal time by a uniform random amount in
+    `+-edge_jitter_ns` (seeded, so a bench and its record name the same
+    line); two consecutive transitions are then up to `2 * edge_jitter_ns`
+    apart from their nominal spacing, the whole Table 7-5 row at
+    `LS_EDGE_JITTER_NS`. The idle gap before each packet is `idle_bits`
+    nominal bit times.
+    """
+    rng = random.Random(f"ls-host:{jitter_seed}:{len(packets)}")
+    events = {0.0: state_to_pins("J")}
+    starts: List[float] = []
+    t = t0_ns + idle_bits * bit_period_ns
+    for pkt in packets:
+        wire = pkt.wire_bits()
+        states = nrzi_encode_ls(wire, initial_state="J")
+        starts.append(t)
+        prev = "J"
+        for i, st in enumerate(states):
+            ts = t + i * bit_period_ns
+            if i:
+                ts += rng.uniform(-edge_jitter_ns, edge_jitter_ns)
+            if pkt.slip_after_wire_bit and pkt.slip_after_wire_bit[0] == i:
+                ts += pkt.slip_after_wire_bit[1]
+            if pkt.glitch_after_wire_bit and pkt.glitch_after_wire_bit[0] == i:
+                # During a crossover the line enters SE0 before reaching st.
+                events[ts] = (0, 0)
+                events[ts + pkt.glitch_after_wire_bit[1]] = state_to_pins(st)
+            elif st != prev:
+                events[ts] = state_to_pins(st)
+            prev = st
+        t_end_bits = t + (len(states) + pkt.dribble_bits) * bit_period_ns
+        t_next = t_end_bits
+        if pkt.eop_se0_ns is not None:
+            events[t_end_bits] = (0, 0)
+            t_next += pkt.eop_se0_ns
+        events[t_next] = state_to_pins("J")
+        t = t_next + idle_bits * bit_period_ns
+    levels: List[Tuple[float, int, int]] = []
+    for time, pins in sorted(events.items()):
+        if not levels or levels[-1][1:] != pins:
+            levels.append((time, *pins))
+    return LsHostWaveform(
+        levels=levels,
+        packets=list(packets),
+        bit_period_ns=bit_period_ns,
+        edge_jitter_ns=edge_jitter_ns,
+        packet_starts_ns=starts,
+        end_ns=t,
+    )
+
+
+def expected_ls_bytes(pkt: LsHostPacket) -> List[int]:
+    """The bytes a correct receiver reports for `pkt`, in Engine 2's order
+    (first received bit in bit 7): SYNC first, de-stuffed, without stuff bits.
+    A packet cut mid-byte loses its partial last byte."""
+    wire = pkt.wire_bits()
+    destuffed, _idx, _err = usb_destuff_bits(wire)
+    out = []
+    for k in range(len(destuffed) // 8):
+        chunk = destuffed[8 * k : 8 * k + 8]
+        out.append(sum(b << (7 - j) for j, b in enumerate(chunk)))
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Reference decoder / verifier
 # ---------------------------------------------------------------------------
 @dataclass
@@ -363,7 +539,10 @@ def _compress_spans(
     """Convert timestamped `(t, d_plus, d_minus)` samples/transitions into contiguous spans."""
     if not samples:
         return []
-    ordered = sorted((float(t), int(bool(dp)), int(bool(dm))) for t, dp, dm in samples)
+    ordered = sorted(
+        ((float(t), int(bool(dp)), int(bool(dm))) for t, dp, dm in samples),
+        key=lambda sample: sample[0],
+    )
     if t_end is None:
         if len(ordered) >= 2:
             step = ordered[-1][0] - ordered[-2][0]
@@ -388,6 +567,23 @@ def _compress_spans(
     return spans
 
 
+def _filter_se0_crossovers(spans: List[_StateSpan], limit: float) -> List[_StateSpan]:
+    """Use the onset of a short differential crossover as its edge time."""
+    filtered: List[_StateSpan] = []
+    for i, span in enumerate(spans):
+        if (span.state == "SE0" and span.duration < limit and 0 < i < len(spans) - 1
+                and spans[i - 1].state in ("J", "K") and spans[i + 1].state in ("J", "K")):
+            continue
+        if filtered and filtered[-1].state == span.state:
+            # A short SE0 excursion returning to the same level is no edge.
+            filtered[-1] = _StateSpan(span.state, filtered[-1].t_start, span.t_end)
+        elif filtered and filtered[-1].t_end < span.t_start:
+            filtered.append(_StateSpan(span.state, filtered[-1].t_end, span.t_end))
+        else:
+            filtered.append(span)
+    return filtered
+
+
 class UsbLsReceiver:
     """Independent Low-Speed USB 1.1 waveform decoder and timing/protocol grader."""
 
@@ -397,7 +593,25 @@ class UsbLsReceiver:
         *,
         rate_tolerance_pct: float = LS_TX_RATE_TOLERANCE_PCT,
         max_data_payload_bytes: int = 8,
+        edge_tolerance: float = 0.0,
+        eop_se0_min: Optional[float] = None,
+        accept_dribble: bool = False,
+        se0_crossover_limit: float = 0.0,
+        sample_resolution: float = 0.0,
     ):
+        #: Edge displacement (in sample time units) a *receiving* device must
+        #: tolerate. 0, the default, is the transmitter grader.
+        self.edge_tolerance = float(edge_tolerance)
+        #: Receiving-device EOP floor in sample time units (USB 2.0
+        #: s.7.1.13.2.1); None keeps the transmitter's 1.25 bit times.
+        self.eop_se0_min = None if eop_se0_min is None else float(eop_se0_min)
+        #: Receiving-device dribble rule (s.7.1.9.1): ignore one held bit
+        #: past a byte boundary before the EOP.
+        self.accept_dribble = bool(accept_dribble)
+        #: Receiving-device SE0 crossover limit and edge timestamp resolution
+        #: in sample time units. Zero keeps the transmitter's strict grading.
+        self.se0_crossover_limit = float(se0_crossover_limit)
+        self.sample_resolution = float(sample_resolution)
         self.nominal_bit_period = float(nominal_bit_period)
         self.rate_tolerance_pct = float(rate_tolerance_pct)
         self.max_data_payload_bytes = int(max_data_payload_bytes)
@@ -406,6 +620,24 @@ class UsbLsReceiver:
         if bit_period <= 0:
             return 100.0
         return ((self.nominal_bit_period / bit_period) - 1.0) * 100.0
+
+    def _edges_fit_one_clock(self, edges: Sequence[Tuple[int, float]]) -> bool:
+        """True if some `t0` and in-range period `T` put every `(k, t)` edge
+        within `edge_tolerance` of `t0 + k*T`. Subtracting two timestamps
+        allows both edge errors and up to one sampling step of relative
+        rounding. Intersect every pair's allowed period range.
+        """
+        rate = self.rate_tolerance_pct / 100.0
+        lo = self.nominal_bit_period / (1.0 + rate)
+        hi = self.nominal_bit_period / (1.0 - rate)
+        slack = 2 * self.edge_tolerance + self.sample_resolution + 1e-9
+        for n, (k0, t0) in enumerate(edges):
+            for k1, t1 in edges[n + 1:]:
+                lo = max(lo, (t1 - t0 - slack) / (k1 - k0))
+                hi = min(hi, (t1 - t0 + slack) / (k1 - k0))
+                if lo > hi:
+                    return False
+        return True
 
     def decode(
         self,
@@ -417,6 +649,8 @@ class UsbLsReceiver:
         spans = _compress_spans(samples, t_end=t_end)
         if not spans:
             return res
+        if self.se0_crossover_limit > 0:
+            spans = _filter_se0_crossovers(spans, self.se0_crossover_limit + self.sample_resolution)
 
         # 1. Zero illegal SE1 states anywhere on the waveform.
         for sp in spans:
@@ -445,7 +679,7 @@ class UsbLsReceiver:
                         sp.t_start,
                     )
                 )
-            elif prev_sp.duration < PRE_SYNC_IDLE_MIN_BITS * min_bit:
+            elif prev_sp.duration + self.sample_resolution < PRE_SYNC_IDLE_MIN_BITS * min_bit:
                 res.violations.append(
                     UsbViolation(
                         "idle",
@@ -492,12 +726,15 @@ class UsbLsReceiver:
             pkt.se0_duration = eop_sp.duration
             pkt.t_eop_end = eop_sp.t_end
             se0_bits = eop_sp.duration / self.nominal_bit_period
-            if not (EOP_SE0_MIN_BITS <= se0_bits <= EOP_SE0_MAX_BITS):
+            se0_min_bits = (EOP_SE0_MIN_BITS if self.eop_se0_min is None
+                            else self.eop_se0_min / self.nominal_bit_period)
+            resolution_bits = self.sample_resolution / self.nominal_bit_period
+            if not (se0_min_bits - resolution_bits <= se0_bits <= EOP_SE0_MAX_BITS + resolution_bits):
                 res.violations.append(
                     UsbViolation(
                         "eop",
                         f"EOP SE0 duration {eop_sp.duration:.2f} ({se0_bits:.3f} nominal bit times) "
-                        f"outside [{EOP_SE0_MIN_BITS:.2f}, {EOP_SE0_MAX_BITS:.2f}]",
+                        f"outside [{se0_min_bits:.2f}, {EOP_SE0_MAX_BITS:.2f}]",
                         eop_sp.t_start,
                     )
                 )
@@ -512,7 +749,7 @@ class UsbLsReceiver:
                 )
             else:
                 pkt.post_eop_j_duration = post_sp.duration
-                if post_sp.duration < EOP_J_MIN_BITS * min_bit:
+                if post_sp.duration + self.sample_resolution < EOP_J_MIN_BITS * min_bit:
                     res.violations.append(
                         UsbViolation(
                             "eop",
@@ -521,49 +758,67 @@ class UsbLsReceiver:
                         )
                     )
 
-        # --- Quantize each differential span against the nominal 1.50 Mb/s clock ---
-        # Because 6-ones bit stuffing bounds any valid differential run to <= 7 bit
-        # times (and 7 * 0.05 < 0.5), edge-to-edge quantization against the nominal
-        # receiver clock recovers the exact symbol run while grading every span and
-        # the full-packet average rate against USB 1.1 section 7.1.11 (+-1.50%).
-        ref_period = self.nominal_bit_period
-
+        # The nominal clock identifies the integer run length between edges.
+        # Receiving-device timing is graded once against a shared packet clock.
+        # The default transmitter grader still checks each span and the average.
+        device_timing = self.edge_tolerance > 0 or self.sample_resolution > 0
+        edges = [(0, t_start)]
         wire_states: List[str] = []
         for sp in body_spans:
             pkt.span_durations.append(sp.duration)
-            nbits = max(1, int(round(sp.duration / ref_period)))
+            nbits = max(1, int(round(sp.duration / self.nominal_bit_period)))
             per_bit = sp.duration / nbits
             pkt.bit_periods.append(per_bit)
-            span_rate_err = self._rate_err_pct(per_bit)
-            if abs(span_rate_err) > self.rate_tolerance_pct:
+            wire_states.extend([sp.state] * nbits)
+            edges.append((len(wire_states), sp.t_end))
+            if not device_timing:
+                span_rate_err = self._rate_err_pct(per_bit)
+                if abs(span_rate_err) > self.rate_tolerance_pct + 1e-9:
+                    res.violations.append(
+                        UsbViolation(
+                            "bit-timing",
+                            f"span at {sp.t_start:.1f} ({nbits} bit(s), {per_bit:.3f}/bit) deviates "
+                            f"{span_rate_err:+.2f}% from nominal (limit +-{self.rate_tolerance_pct:.2f}%)",
+                            sp.t_start,
+                        )
+                    )
+
+        pkt.wire_bit_count = len(wire_states)
+        pkt.avg_bit_period = (t_body_end - t_start) / pkt.wire_bit_count
+        pkt.rate_error_pct = self._rate_err_pct(pkt.avg_bit_period)
+        if device_timing:
+            if eop_sp is None:
+                edges.pop()  # the capture ended without a line transition
+            if not self._edges_fit_one_clock(edges):
                 res.violations.append(
                     UsbViolation(
                         "bit-timing",
-                        f"span at {sp.t_start:.1f} ({nbits} bit(s), {per_bit:.3f}/bit) deviates "
-                        f"{span_rate_err:+.2f}% from nominal (limit +-{self.rate_tolerance_pct:.2f}%)",
-                        sp.t_start,
-                    )
-                )
-            wire_states.extend([sp.state] * nbits)
-
-        pkt.wire_bit_count = len(wire_states)
-        if pkt.wire_bit_count > 0:
-            pkt.avg_bit_period = (t_body_end - t_start) / pkt.wire_bit_count
-            pkt.rate_error_pct = self._rate_err_pct(pkt.avg_bit_period)
-            if abs(pkt.rate_error_pct) > self.rate_tolerance_pct:
-                res.violations.append(
-                    UsbViolation(
-                        "bit-rate",
-                        f"packet bit rate error {pkt.rate_error_pct:+.2f}% "
-                        f"(avg period {pkt.avg_bit_period:.3f} vs nominal {self.nominal_bit_period:.3f}) "
-                        f"exceeds +-{self.rate_tolerance_pct:.2f}%",
+                        f"no single bit period within +-{self.rate_tolerance_pct:.2f}% fits "
+                        f"every edge within +-{self.edge_tolerance:.2f} "
+                        f"and sampling resolution {self.sample_resolution:.2f}",
                         t_start,
                     )
                 )
+        elif abs(pkt.rate_error_pct) > self.rate_tolerance_pct + 1e-9:
+            res.violations.append(
+                UsbViolation(
+                    "bit-rate",
+                    f"packet bit rate error {pkt.rate_error_pct:+.2f}% "
+                    f"(avg period {pkt.avg_bit_period:.3f} vs nominal {self.nominal_bit_period:.3f}) "
+                    f"exceeds +-{self.rate_tolerance_pct:.2f}%",
+                    t_start,
+                )
+            )
 
         # --- Independent NRZI decoding and 6-ones bit-destuffing ---
         wire_bits = nrzi_decode_ls(wire_states, initial_state="J")
         destuffed, stuffed_idx, stuff_err = usb_destuff_bits(wire_bits)
+        # A held bit (a 1) is dribble only if the packet without it is whole
+        # bytes; a trailing transition is a 0 and stays in the packet.
+        if self.accept_dribble and wire_bits and wire_bits[-1] == 1:
+            held = usb_destuff_bits(wire_bits[:-1])
+            if held[2] is None and len(held[0]) % 8 == 0:
+                destuffed, stuffed_idx, stuff_err = held
         pkt.stuffed_bit_indices = stuffed_idx
         pkt.destuffed_bit_count = len(destuffed)
         if stuff_err is not None:

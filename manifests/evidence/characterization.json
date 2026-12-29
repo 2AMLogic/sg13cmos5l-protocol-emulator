@@ -11,7 +11,7 @@
     "pdk": null,
     "deck": null,
     "input": {
-      "content_hash": "sha256:ed323be07a2ec8e3cc8a9b06fbe9d681ed8dfab4c3aa4f4c83851d99542b0b6b",
+      "content_hash": "sha256:c83de442a8306774963836526a304e728e4153321a5e2ee5c08c7cd6e9e5e798",
       "path": {
         "path": "measurements/characterization.md",
         "scope": "repo"
