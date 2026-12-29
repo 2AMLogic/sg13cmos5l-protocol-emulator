@@ -111,7 +111,7 @@ class Run:
                 self.answer = (int(self.dut.eng3_wdata.value), int(get_sim_time("ns")) // NS)
                 return
 
-    async def play(self, wires, settle=12000, limit=250_000):
+    async def play(self, wires, settle=20000, limit=250_000):
         dut = self.dut
         await self.load()
         level = sum(v << i for i, (v, _) in enumerate(wires))
