@@ -565,6 +565,7 @@ experiment  firmware-edge-capture  verification/test_firmware_edge_capture.py + 
 experiment  firmware-swd-target  verification/test_firmware_swd_target.py + firmware/asm/swd_target/; `klt functional-verification verification/request-firmware-swd-target.json --format json`
 experiment  firmware-swd-target-gate-level  verification/test_firmware_swd_target.py on the routed netlist; `flow/run-swd-target-gate-level.sh`
 experiment  lockstep-gate-level  flow/run_lockstep_gate_level.py: the RTL benches with the routed netlist compared every clock cycle; `python3 flow/run_lockstep_gate_level.py --netlist <netlist>`
+experiment  firmware-classifier-replay-uart  verification/test_firmware_classifier_replay_uart.py + firmware/asm/replay/; `klt functional-verification verification/request-firmware-classifier-replay-uart.json --format json`; exam `python3 verification/classifier/replay_uart_exam.py`
 experiment  classifier-chip-exam  verification/classifier/exam/run.py: 4,200 signals into the RTL pins, answers read from the pins; `python3 verification/classifier/exam/run.py <name> --scale 3`
 experiment  formal-spine  formal/verify_spine.py + verification/formal/run-serial-load-shift-in.sh; `python3 formal/verify_spine.py; verification/formal/run-serial-load-shift-in.sh`
 experiment  fpga-chip-classifier  fpga/icepi_zero/chip_classifier.py, two Icepi Zero boards; `python3 fpga/icepi_zero/chip_classifier.py (needs two boards)`

@@ -255,7 +255,10 @@ The table pairs each top-level [assembly source](../firmware/asm) with its
 [SWD target](../verification/records/firmware-swd-target/records/20261228-164610-5ab103e.md)
 occupies 1,009 words across four pages. The
 [on-chip classifier](../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md)
-splits the work across three engines. Candidate
+splits the work across three engines. The
+[UART replay](../verification/records/firmware-classifier-replay-uart/records/20261229-041100-31527ec.md)
+adds the fourth: it reads a UART message back from the shared buffer, from the
+first byte, once the classifier has named the signal. Candidate
 protocols beyond the built set — every seed protocol ranked by sourced
 demand and fit — are cataloged in [`protocols.md`](protocols.md).
 

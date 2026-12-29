@@ -129,6 +129,7 @@
         "classifier_decide",
         "classifier_listen",
         "classifier_measure",
+        "classifier_replay",
         "classify_learned",
         "classify_rules",
         "dali_master",
@@ -187,6 +188,7 @@
         "classifier_decide": "lockstep-gate-level",
         "classifier_listen": "lockstep-gate-level",
         "classifier_measure": "lockstep-gate-level",
+        "classifier_replay": "lockstep-gate-level",
         "edge_capture": "lockstep-gate-level",
         "swd_target": "firmware-swd-target-gate-level"
       },

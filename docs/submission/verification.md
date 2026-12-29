@@ -23,6 +23,7 @@ Both boards ran our design over a three-wire link. The SWD clock was
 | [Two Icepi Zero boards](../../verification/records/fpga-twoboard-host-txn/records/20261229-003818-10fbb5c.md) | Four I²C and eight SWD cases passed, including clock stretching, WAIT and FAULT. A decoder reconstructed requests, replies and data from the pins. All 37 damaged traces failed as intended. |
 | [Single board and logic analyzer](../../verification/records/fpga-16-protocol-saleae/records/20261229-001600-776211c.md) | At 50 MHz all 16 internal traces passed their checks. Eight external Saleae captures passed at 100 MS/s. The NEC infrared capture filled the internal trace memory after 30 of 32 bits. The external analyzer captured all 32. Regrading includes 92 damaged or mismatched traces, all rejected. |
 | [Classifier at the RTL pins](../../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md) | It named 92.33% of 3,000 signals from five protocols, 82.9% of 2,000 UART messages sent without pauses, and 97.5% of 1,200 CAN and WS2812 devices that repeat themselves. It assigned a wrong name to 13 of 4,200 inputs including noise, to 11 of the 2,000 messages and to 1 of the 1,200 devices. Median recognition time on the five protocols was 157 µs. CAN is weakest within the mixture, at 84.2%. These are the third set of tables. The first failed on UART without pauses. The second passed its simulated exams and then missed most CAN and WS2812 signals on real boards. This test asks the chip to identify traffic, a different task from generating the 16 protocols above. |
+| [UART replay from the first byte](../../verification/records/firmware-classifier-replay-uart/records/20261229-041100-31527ec.md) | Once the classifier names a UART signal, a fourth engine reads the message back from the shared buffer. In two exams of 400 signals each, 431 came back complete and none came back with a wrong byte. The other 369 ended in an explicit LOST status after a correct start (239), or were not named UART (130). RTL simulation, undamaged 8N1 and 8N2 signals. A glitch longer than 15 clock cycles inside a bit can still produce a wrong byte. Long messages without pauses stay complete up to 115,200 baud. |
 | [Classifier on two FPGA boards](../../verification/records/fpga-chip-classifier/records/20261229-022000-1db34e3.md) | One board played the signals and the other named them. It named 4,410 of 4,560 UART, CAN, I²C and SPI signals, with no wrong names, and all 800 WS2812 signals within 79 to 110% of the nominal bit time. Of 1,600 UART signals without pauses it named 1,168 and gave 2 a wrong name. The senders are our own firmware, and we used them when choosing the tables' settings. This is an FPGA result, not silicon. |
 
 The FPGA tests establish behavior between our own implementations.
@@ -329,8 +330,8 @@ header of `flow/run-post-layout-sdf.sh`:
   - **Track 1** covers all 54 loadable images that fit one 256-word page, on the final layout.
     52 single-engine images across 16 protocols (`156/156` corner runs) and the
     10BASE-T pair inside one of 4 multi-engine workloads (`12/12`). All
-    ran in one pass. The other five committed images (the four classifier programs and
-    the SWD target) need several program pages or the shared buffer. They run
+    ran in one pass. The other six committed images (the four classifier programs, the
+    UART replay and the SWD target) need several program pages or the shared buffer. They run
     on the same netlist without cell delays, in their own benches. At the output strobe
     (16 ns at 50 MHz, 12.666 ns at 60 MHz), every sampled driven output
     was known and matched the 4-state RTL reference. Each workload passed its
