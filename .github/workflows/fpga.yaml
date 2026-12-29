@@ -51,7 +51,13 @@ jobs:
 
       - name: Synthesize, place-and-route, and pack 4-engine ECP5 bitstream
         run: |
-          bash fpga/icepi_zero/build.sh
+          # The same tool release places the design differently on Linux x64 than on
+          # macOS, where the board bitstream was built. Seed 4 at timing weight 120
+          # closes here. build.sh is a hashed input of the board records, so the
+          # extra try is added to a copy.
+          sed 's/^for PNR_TRY in /&4:120 /' fpga/icepi_zero/build.sh > fpga/icepi_zero/build-linux.sh
+          grep -q '^for PNR_TRY in 4:120 ' fpga/icepi_zero/build-linux.sh
+          bash fpga/icepi_zero/build-linux.sh
           git checkout -- fpga/icepi_zero/build_metrics.json docs/data/icepi_zero_fpga.json
 
       - name: Run 7-job Icepi Zero hardware-bridge simulation loopback & unit tests
