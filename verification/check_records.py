@@ -545,13 +545,17 @@ def input_error(path: Path, item) -> str | None:
     prefix = f"{path}: record-meta.provenance.inputs entry"
     if not isinstance(item, dict) or "path" not in item or "content_hash" not in item:
         return f"{prefix} needs `path` and `content_hash`"
-    rel_path = item["path"]
     content_hash = item["content_hash"]
     if not isinstance(content_hash, str) or not CONTENT_HASH_RE.match(content_hash):
         return (
-            f"{prefix} `{rel_path}` has content_hash {content_hash!r}; "
+            f"{prefix} `{item['path']}` has content_hash {content_hash!r}; "
             f"expected `sha256:` followed by 64 lowercase hex digits"
         )
+    return input_path_error(prefix, item["path"])
+
+
+def input_path_error(prefix: str, rel_path) -> str | None:
+    """Validate an input spelling before resolving or hashing it."""
     if not isinstance(rel_path, str) or not rel_path.strip():
         return f"{prefix} has an empty or non-string path {rel_path!r}"
     if rel_path.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", rel_path):

@@ -72,10 +72,10 @@ Every prose field is written from the run -- the verdict with each item's
 status and reason read from the report, the grader identity, the HEAD
 revision, the command -- so the record needs no manual edits and passes
 `check_records.py` as minted; a report with unmet items is a valid render
-(the runner exits 0 on them). The input set is the union of what the live
-leaves hashed, re-hashed from an isolated checkout of the pinned HEAD
-commit. Nothing is written unless the grader identifies itself, the runner
-exits 0, every input is tracked and resolves inside that snapshot, and the
+(the runner exits 0 on them). The record pins the manifest, its current
+file citations and every inherited input from the live leaves. All hashes
+come from an isolated checkout of HEAD. Nothing is written unless the grader
+identifies itself, the runner exits 0, every input is tracked and resolves inside that snapshot, and the
 original checkout is still clean at the pinned revision. A worktree-local
 lock covers draft discovery through publication; a pending draft or
 concurrent mint is refused. A failed publication removes its partial
@@ -97,6 +97,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import fcntl
+import gzip
 import hashlib
 import json
 import os
@@ -107,6 +108,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
@@ -138,6 +140,7 @@ COLLAPSIBLE_EXPERIMENTS = frozenset({
 # one real re-run: the committed report is that script's render (#1081).
 BASELINE_EXPERIMENT = "signoff-baseline"
 SIGNOFF_RUNNER = "scripts/signoff-report.sh"
+SIGNOFF_MANIFEST = "manifests/sg13cmos5l-protocol-emulator.json"
 BASELINE_ARTIFACTS = ("signoff-report.json", "klt-version.json")
 
 HOST_TXN_REQUEST = "verification/request-firmware-host-txn.json"
@@ -782,25 +785,16 @@ def mint_collapsed(template: dict, supersede_ids: list[str], new_id: str,
     return new_rec
 
 
-def pending_collapse_drafts(experiment: str, leaf_ids: set[str]) -> list[Path]:
-    """Untracked (not yet committed) records of `experiment` whose
-    `supersedes` already names any of `leaf_ids`: a collapse draft minted by
-    an earlier invocation. Tracked-only discovery cannot see them, so a retry
-    would otherwise mint a second, differently named draft (#472)."""
-    out = run_git("ls-files", "-z", "--others", "--exclude-standard", "--",
-                  f"verification/records/{experiment}/records/*.md")
-    drafts = []
-    for name in out.split("\0"):
-        if not name:
-            continue
-        path = REPO_ROOT / name
-        try:
-            meta = cr._extract_meta_block(path.read_text(encoding="utf-8"), path)
-        except (cr.LintError, OSError):
-            continue
-        if not leaf_ids.isdisjoint(cr.supersedes_ids(meta.get("supersedes"))):
-            drafts.append(path)
-    return sorted(drafts)
+def require_no_pending_draft(experiment: str) -> None:
+    """A rebase can change every live leaf and leave an untracked draft intact."""
+    directory = Path("verification/records") / experiment / "records"
+    names = run_git("ls-files", "-z", "--others", "--", f"{directory}/*.md")
+    drafts = [name for name in names.split("\0") if Path(name).parent == directory
+              and cr.RECORD_ID_RE.fullmatch(Path(name).stem)]
+    if drafts:
+        raise RuntimeError(f"{experiment}: a draft is already pending: {', '.join(drafts)}. "
+                           "Review it against the current leaves before committing or "
+                           "discarding it. Its edits are preserved.")
 
 
 def _mint_context() -> tuple[str, str, dt.datetime]:
@@ -833,15 +827,7 @@ def collapse(experiment: str) -> int:
             f"them with --rerun instead (a collapse mint would skip the runs)"
         )
         return 1
-    drafts = pending_collapse_drafts(experiment, {e["record_id"] for e in report})
-    if drafts:
-        print(
-            f"ERROR: {experiment}: a collapse draft is already pending: "
-            f"{', '.join(str(d.relative_to(REPO_ROOT)) for d in drafts)}; fill "
-            f"it in and commit it (edits are preserved), or delete it to start "
-            f"over -- not minting a second one"
-        )
-        return 1
+    require_no_pending_draft(experiment)
     try:
         fingerprints = {_collapse_fingerprint(e) for e in report}
     except (ValueError, cr.LintError) as exc:
@@ -916,16 +902,16 @@ def report_result(report: dict, digest: str) -> str:
         raise ValueError("report carries no `items` list")
     t1 = [i for i in items if i.get("tier") == "T1"]
 
-    def ids_with(status: str) -> list[str]:
-        return [str(i.get("id")) for i in t1 if i.get("status") == status]
-
-    met, not_applicable = ids_with("met"), ids_with("not_applicable")
-    unmet = [f"{i.get('id')} {i.get('reason')}" for i in t1 if i.get("status") == "unmet"]
-    parts = [f"{len(met)} of {report.get('t1_item_count', len(t1))} T1 items met "
-             f"({', '.join(met) or 'none'})"]
-    if not_applicable:
-        parts.append(f"{len(not_applicable)} not applicable ({', '.join(not_applicable)})")
-    parts.append("unmet: " + ("; ".join(unmet) if unmet else "none"))
+    met = report.get("t1_met_count", sum(i.get("status") == "met" for i in t1))
+    parts = [f"{met} of {report.get('t1_item_count', len(t1))} T1 items met"]
+    for item in t1:
+        if item.get("id") is None or not isinstance(item.get("status"), str) or not item["status"]:
+            raise ValueError("T1 report row needs an id and status")
+        label = str(item["id"])
+        if item.get("partition"):
+            label += f".{item['partition']}"
+        reason = f" ({item['reason']})" if item.get("reason") else ""
+        parts.append(f"item {label} {item['status']}{reason}")
     tier = report.get("tier")
     parts.append(f"the overall tier is `{'null' if tier is None else tier}`")
     parts.append(f"report SHA-256 `{digest}`")
@@ -1012,14 +998,6 @@ def require_clean_revision(revision: str, root: Path = REPO_ROOT) -> None:
                            "them first and retry on the revision to be graded")
 
 
-def require_no_baseline_draft(leaf_ids: list[str]) -> None:
-    drafts = pending_collapse_drafts(BASELINE_EXPERIMENT, set(leaf_ids))
-    if drafts:
-        raise RuntimeError("a refresh draft is already pending: "
-                           + ", ".join(str(d.relative_to(REPO_ROOT)) for d in drafts)
-                           + "; commit it (edits are preserved) or delete it to start over")
-
-
 def refresh_baseline(klt: str | None) -> int:
     """Grade and hash a pinned committed snapshot, then publish one successor
     to every live baseline leaf while holding the worktree-local lock."""
@@ -1045,6 +1023,7 @@ def refresh_baseline(klt: str | None) -> int:
         with baseline_mint_lock() as git_dir:
             revision = run_git("rev-parse", "HEAD")
             require_clean_revision(revision)
+            require_no_pending_draft(BASELINE_EXPERIMENT)
             # Clone only the metadata and share objects. The checkout is
             # independent of the caller's index, tracked and untracked files,
             # and any branch movement while the grader runs. Use the repo's
@@ -1061,18 +1040,103 @@ def refresh_baseline(klt: str | None) -> int:
         return 1
 
 
-def refresh_snapshot(klt: str, revision: str, snapshot: Path, scratch: Path) -> int:
-    leaves = live_records(BASELINE_EXPERIMENT, source_root=snapshot)
-    if not leaves:
-        raise RuntimeError(f"no live {BASELINE_EXPERIMENT} record to refresh")
-    leaf_ids = sorted(path.stem for path, _ in leaves)
-    require_no_baseline_draft(leaf_ids)
+def citation_paths(value, *, shorthand: bool = False) -> Iterator[str]:
+    """File references may be nested (compound items and N/A spec/statement).
+    A bare string is a filename only in evidence-entry position, including
+    a member of a list of entries. Other strings can be hashes or prose.
+    """
+    if isinstance(value, list):
+        for member in value:
+            yield from citation_paths(member, shorthand=shorthand)
+    elif isinstance(value, dict):
+        for key, member in value.items():
+            if key in {"file", "request", "artifact_manifest", "bare_cell_layout", "bare_cell_report"}:
+                yield member
+            else:
+                yield from citation_paths(member)
+    elif shorthand and isinstance(value, str):
+        yield value
 
-    # Newest leaf first, preserving the input union and its ordering. Validate
-    # each entry using the linter's own rules before hashing the snapshot bytes.
+
+def manifest_citations(manifest, pin: Callable[[str], Path], visited: set[str]) -> Iterator[str]:
+    """Read file citations from pinned manifests, including composed blocks."""
+    if isinstance(manifest, str):
+        if manifest in visited:
+            return
+        visited.add(manifest)
+        manifest = json.loads(pin(manifest).read_bytes())
+    if not isinstance(manifest, dict):
+        raise ValueError("signoff manifest must be an object")
+    evidence = manifest.get("evidence", {})
+    if not isinstance(evidence, dict):
+        raise ValueError("signoff manifest evidence must be an object")
+    for entry in evidence.values():
+        yield from citation_paths(entry, shorthand=True)
+    for key, value in manifest.items():
+        if key not in {"evidence", "composed_of"}:
+            yield from citation_paths(value)
+    sub_blocks = manifest.get("composed_of", [])
+    if not isinstance(sub_blocks, list):
+        raise ValueError("signoff manifest composed_of must be a list")
+    for sub_block in sub_blocks:
+        yield from manifest_citations(sub_block, pin, visited)
+
+
+def envelope_input_paths(citation: str, ctx: cr.InputContext) -> Iterator[str]:
+    """Tracked bindings of a cited klt envelope, including native layout
+    inputs and generic provenance.input.path / paths. Native evidence can
+    also name unavailable production scratch paths, which have no tree bytes.
+    """
+    try:
+        opener = gzip.open if citation.endswith(".gz") else open
+        with opener(ctx.repo_root / citation, "rb") as stream:
+            envelope = json.load(stream)
+    except (UnicodeDecodeError, json.JSONDecodeError, gzip.BadGzipFile, EOFError):
+        return  # Markdown specs and non-JSON evidence are still pinned themselves.
+    if not isinstance(envelope, dict):
+        return
+    provenance = envelope.get("provenance")
+    inputs = provenance.get("input") if isinstance(provenance, dict) else None
+    if not isinstance(inputs, dict):
+        return
+    bindings = [envelope.get(key) for key in
+                ("file", "layout", "reference", "netlist", "def_path", "verilog_path", "samples")]
+    bindings.append(inputs.get("path"))
+    members = inputs.get("paths")
+    if isinstance(members, list):
+        bindings.extend(member.get("path") for member in members if isinstance(member, dict))
+    directory = Path(citation).parent
+    for binding in bindings:
+        if isinstance(binding, dict):
+            name = binding.get("path")
+            if binding.get("scope") == "repo" and isinstance(name, str) and name in ctx.inventory:
+                yield name
+        elif isinstance(binding, str) and Path(binding).name:
+            # A legacy producer path can resolve beside the archived envelope.
+            local = Path(binding).name if Path(binding).is_absolute() else binding
+            for candidate in (binding, posixpath.normpath(directory / local)):
+                if candidate in ctx.inventory:
+                    yield candidate
+
+
+def baseline_inputs(snapshot: Path, leaves: list) -> tuple[dict, dict]:
+    """Re-hash the leaves' input union and the current manifest's file citations."""
     ctx = cr.InputContext(snapshot)
     current = cr.InputContext()
-    hashes = {}
+
+    def pin(rel: str) -> Path:
+        error = cr.input_path_error("baseline input", rel)
+        if error:
+            raise RuntimeError(error)
+        if rel not in ctx.hashes:
+            for input_ctx in (current, ctx):
+                error = cr.live_input_error(Path(SIGNOFF_MANIFEST), rel, input_ctx)
+                if error:
+                    raise RuntimeError(error)
+            if current.sha256(rel) != ctx.sha256(rel):
+                raise RuntimeError(f"input `{rel}` differs from the pinned revision")
+        return snapshot / rel
+
     stale_by_id = {}
     for path, meta in sorted(leaves, reverse=True):
         items = (meta.get("provenance") or {}).get("inputs")
@@ -1084,18 +1148,29 @@ def refresh_snapshot(klt: str, revision: str, snapshot: Path, scratch: Path) -> 
             if error:
                 raise RuntimeError(error)
             rel = item["path"]
-            if rel not in hashes:
-                for input_ctx in (current, ctx):
-                    error = cr.live_input_error(path, rel, input_ctx)
-                    if error:
-                        raise RuntimeError(error)
-                hashes[rel] = ctx.sha256(rel)
-                if current.sha256(rel) != hashes[rel]:
-                    raise RuntimeError(f"input `{rel}` differs from the pinned revision")
+            pin(rel)
             if (rel not in cr.FRESHNESS_EXEMPT_INPUT_PATHS
-                    and hashes[rel] != item["content_hash"]):
+                    and ctx.hashes[rel] != item["content_hash"]):
                 stale.append(rel)
         stale_by_id[path.stem] = sorted(set(stale))
+
+    citations = set()
+    for citation in manifest_citations(SIGNOFF_MANIFEST, pin, set()):
+        pin(citation)
+        if citation in citations:
+            continue
+        citations.add(citation)
+        for rel in envelope_input_paths(citation, ctx):
+            pin(rel)
+    return ctx.hashes, stale_by_id
+
+
+def refresh_snapshot(klt: str, revision: str, snapshot: Path, scratch: Path) -> int:
+    leaves = live_records(BASELINE_EXPERIMENT, source_root=snapshot)
+    if not leaves:
+        raise RuntimeError(f"no live {BASELINE_EXPERIMENT} record to refresh")
+    leaf_ids = sorted(path.stem for path, _ in leaves)
+    hashes, stale_by_id = baseline_inputs(snapshot, leaves)
 
     raw_version, version = grader_identity(klt, snapshot)
     report_file = scratch / BASELINE_ARTIFACTS[0]
@@ -1111,7 +1186,7 @@ def refresh_snapshot(klt: str, revision: str, snapshot: Path, scratch: Path) -> 
     # changed. Also recheck draft presence before publishing any output.
     require_clean_revision(revision, snapshot)
     require_clean_revision(revision)
-    require_no_baseline_draft(leaf_ids)
+    require_no_pending_draft(BASELINE_EXPERIMENT)
     current = cr.InputContext()
     for rel, digest in hashes.items():
         error = cr.live_input_error(leaves[0][0], rel, current)

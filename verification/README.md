@@ -1154,14 +1154,18 @@ Every prose field is written from the run — the verdict with each T1
 item's status and reason read from the report, the grader identity, the HEAD
 revision, the command — so the record passes `check_records.py` as minted
 and needs no manual edits; a report with unmet items is a valid render (the
-runner exits 0 on them) and is recorded as what it says. The input set is
-the union of what the live leaves hashed. The command pins HEAD and runs
+runner exits 0 on them) and is recorded as what it says. The record pins
+the current manifest, the files it cites (including sub-block manifests
+and their citations), the tracked layout and provenance inputs named in
+cited klt envelopes, and the inputs inherited from every live leaf.
+The command pins HEAD and runs
 the grader and hashes the inputs in an isolated checkout of that commit,
 validating each input against the linter's tracked-file and repository
 boundary rules. Publication requires the caller's tracked checkout to stay
 clean at the pinned HEAD with the same input hashes. A per-worktree lock
-covers draft discovery, rendering and publication, and a pending draft
-or concurrent mint is refused. Nothing is published on a failing run
+covers draft discovery, rendering and publication. An untracked baseline
+draft blocks a second mint even if a rebase superseded its predecessors.
+Nothing is published on a failing run
 and a failed publication removes its partial outputs.
 
 Ordering (#558): merge or rebase onto the current `origin/main` **before**

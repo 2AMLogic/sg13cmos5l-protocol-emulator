@@ -707,6 +707,8 @@ BASE_ITEMS = [
     {"tier": "T1", "id": 1, "status": "met"},
     {"tier": "T1", "id": 2, "status": "met"},
     {"tier": "T1", "id": 3, "status": "unmet", "reason": "check_failed"},
+    {"tier": "T1", "id": 4, "partition": "digital", "status": "met_by_composition",
+     "reason": "composed_from_sub_blocks_only"},
     {"tier": "T1", "id": 6, "status": "not_applicable"},
     {"tier": "T2", "id": 12, "status": "unmet", "reason": "tier_not_supported"},
 ]
@@ -723,10 +725,12 @@ BASE_KLT = ("#!/bin/sh\ncase \"$1\" in\n  version)\n" + _heredoc(BASE_IDENTITY)
             + "  exit 0;;\n  signoff)\n" + _heredoc(BASE_REPORT)
             + "  exit 3;;\nesac\nexit 1\n")
 # Exit 3 from `klt signoff` is the normal all-unmet render; the runner maps it to 0.
-BASE_RUNNER = ("""#!/bin/sh
-[ "$1" = --out ] || { echo "usage: --out FILE" >&2; exit 1; }
-[ -n "${KLT_BIN:-}" ] || { echo "KLT_BIN unset" >&2; exit 1; }
-"$KLT_BIN" signoff --manifest m.json --format json > "$2"
+BASE_MANIFEST = "manifests/sg13cmos5l-protocol-emulator.json"
+BASE_MANIFEST_TEXT = json.dumps({"evidence": {"3": {"file": "rtl/dut.v"}}})
+BASE_RUNNER = (f"""#!/bin/sh
+[ "$1" = --out ] || {{ echo "usage: --out FILE" >&2; exit 1; }}
+[ -n "${{KLT_BIN:-}}" ] || {{ echo "KLT_BIN unset" >&2; exit 1; }}
+"$KLT_BIN" signoff --manifest {BASE_MANIFEST} --format json > "$2"
 case $? in 0|3) exit 0 ;; *) exit 1 ;; esac
 """)
 BASE_RUNNER_FAIL = "#!/bin/sh\necho 'error: klt signoff exitted 1' >&2\nexit 1\n"
@@ -748,6 +752,8 @@ def build_baseline(tmp: Path, leaves: int = 1, vary: bool = False,
     repo = init_fixture_repo(tmp, *SCRIPTS)
     (repo / "scripts").mkdir()
     (repo / "scripts" / "signoff-report.sh").write_text(runner, encoding="utf-8")
+    (repo / BASE_MANIFEST).parent.mkdir()
+    (repo / BASE_MANIFEST).write_text(BASE_MANIFEST_TEXT, encoding="utf-8")
     (repo / EXTRA_INPUT).parent.mkdir(parents=True)
     (repo / EXTRA_INPUT).write_text(EXTRA_BODY, encoding="utf-8")
     records_dir(repo, "signoff-baseline").mkdir(parents=True)
@@ -791,11 +797,15 @@ def refresh_baseline_cases(failures: list) -> None:
         check("refresh supersedes exactly the live leaf and re-hashes its input",
               meta["supersedes"] == LEAF_IDS[0] and meta["git_revision"] == T._git(repo, "rev-parse", "HEAD").strip()
               and meta["provenance"]["klt_version"] == "9.9.9"
-              and meta["provenance"]["inputs"] == [{"path": "rtl/dut.v", "content_hash": T._sha256_text(NEW_RTL)}],
+              and meta["provenance"]["inputs"] == [
+                  {"path": "rtl/dut.v", "content_hash": T._sha256_text(NEW_RTL)},
+                  {"path": BASE_MANIFEST, "content_hash": T._sha256_text(BASE_MANIFEST_TEXT)}],
               text, failures)
-        check("Result is read from the rendered report, unmet items named",
-              "- **Result**: 2 of 11 T1 items met (1, 2); 1 not applicable (6); "
-              "unmet: 3 check_failed; the overall tier is `null`" in text
+        check("Result renders each T1 row, partition, status and applicable reason",
+              "- **Result**: 2 of 11 T1 items met; item 1 met; item 2 met; "
+              "item 3 unmet (check_failed); item 4.digital met_by_composition "
+              "(composed_from_sub_blocks_only); item 6 not_applicable; the overall tier is `null`" in text
+              and "tier_not_supported" not in text
               and f"report SHA-256 `{BASE_DIGEST}`" in text,
               text, failures)
         check("Supersedes prose names the stale input; grader identity is the stub's",
@@ -836,7 +846,8 @@ def refresh_baseline_cases(failures: list) -> None:
             check("supersedes lists exactly the stale and the fresh leaf",
                   meta["supersedes"] == LEAF_IDS, text, failures)
             check("input set is the union of the leaves', re-hashed from the tree",
-                  [i["path"] for i in meta["provenance"]["inputs"]] == [EXTRA_INPUT, "rtl/dut.v"]
+                  [i["path"] for i in meta["provenance"]["inputs"]] ==
+                  [EXTRA_INPUT, "rtl/dut.v", BASE_MANIFEST]
                   and T._sha256_text(NEW_RTL) in text and T._sha256_text(EXTRA_BODY) in text,
                   text, failures)
             check("Supersedes prose tells the stale leaf from the fresh one",
@@ -1022,6 +1033,80 @@ exit 0
                 check(f"{change}: checkout change during grading refuses publication",
                       proc.returncode == 1 and "checkout changed" in out and not new
                       and not baseline_artifacts(repo, "").exists(), out, failures)
+
+
+def refresh_merge_cases(failures: list) -> None:
+    with fixture_repo(build_baseline) as repo:
+        candidate = "measurements/candidate.json"
+        (repo / candidate).parent.mkdir()
+        layout = "measurements/new-layout.gds"
+        spec = "measurements/spec.json"
+        (repo / layout).write_text("layout bytes")
+        (repo / spec).write_text("{}")
+        (repo / candidate).write_text(json.dumps({
+            "status": "clean", "file": {"scope": "repo", "path": layout},
+            "provenance": {"input": {"content_hash": T._sha256_text("layout bytes")}}}))
+        T._commit(repo, "add a candidate measurement")
+        T._git(repo, "branch", "update-measurement")
+        T._git(repo, "switch", "-c", "use-measurement")
+        sub = "manifests/sub-block.json"
+        (repo / sub).write_text(json.dumps({"block": "child", "evidence": {"7": EXTRA_INPUT}}))
+        manifest = {"evidence": {"3": {"file": candidate},
+                                 "5": [[candidate, candidate]],
+                                 "6": {"not_applicable": {"spec": {"file": spec},
+                                                          "statement": {"file": "rtl/dut.v"}}}},
+                    "composed_of": [sub]}
+        (repo / BASE_MANIFEST).write_text(json.dumps(manifest))
+        T._commit(repo, "switch the DRC citation")
+        code, out = tool(repo, "--refresh-baseline", "--klt", str(repo / "klt-stub"))
+        new = new_baseline(repo)
+        check("refresh after a citation switches paths", code == 0 and len(new) == 1, out, failures)
+        if new:
+            record = T.record_path(repo, "signoff-baseline", new[0]).read_text()
+            meta = json.loads(record.split("-->", 1)[0].split("record-meta", 1)[1])
+            inputs = meta["provenance"]["inputs"]
+            expected = {"rtl/dut.v", BASE_MANIFEST, candidate, layout, spec, EXTRA_INPUT, sub}
+            check("pin the current citations and inherited inputs once each",
+                  len(inputs) == len(expected) and {i["path"]: i["content_hash"] for i in inputs}
+                  == {p: T._sha256_text((repo / p).read_text()) for p in expected}, record, failures)
+            T._commit(repo, "commit the refresh")
+            check("citation-change branch passes record lint", lint(repo).returncode == 0, "", failures)
+            T._git(repo, "switch", "update-measurement")
+            (repo / candidate).write_text('{"status": "violations"}')
+            T._commit(repo, "revise the candidate while it is uncited")
+            check("measurement-change branch passes record lint", lint(repo).returncode == 0, "", failures)
+            T._git(repo, "merge", "--no-edit", "use-measurement")
+            result = lint(repo)
+            check("the conflict-free merge fails on the newly cited measurement",
+                  result.returncode == 1 and candidate in result.stdout and new[0] in result.stdout,
+                  result.stdout, failures)
+
+    with fixture_repo(build_baseline) as repo:
+        T._git(repo, "switch", "-c", "upstream")
+        other = "20260102-010000-abc1234"
+        T.record_path(repo, "signoff-baseline", other).write_text(
+            T.make_record(other, "signoff-baseline", supersedes=LEAF_IDS[0],
+                          inputs=[("rtl/dut.v", T._sha256_text(T.DUMMY_RTL))]))
+        T._commit(repo, "independently supersede the original leaf")
+        T._git(repo, "switch", "-c", "topic", "HEAD^")
+        (repo / EXTRA_INPUT).write_text("topic\n")
+        T._commit(repo, "topic work")
+        code, out = tool(repo, "--refresh-baseline", "--klt", str(repo / "klt-stub"))
+        new = new_baseline(repo)
+        check("mint a topic draft before rebasing", code == 0 and len(new) == 1, out, failures)
+        if new:
+            draft = T.record_path(repo, "signoff-baseline", new[0])
+            with draft.open("a") as f:
+                f.write("\nReviewer's local edit.\n")
+            files = [draft, *baseline_artifacts(repo, new[0]).iterdir()]
+            original = {p: p.read_bytes() for p in files}
+            T._git(repo, "rebase", "upstream")
+            code, out = tool(repo, "--refresh-baseline", "--klt", str(repo / "klt-stub"))
+            check("rebased draft is named and preserved with its original artifacts",
+                  code == 1 and "already pending" in out and str(draft.relative_to(repo)) in out
+                  and set(new_baseline(repo)) == {other, new[0]}
+                  and list(baseline_artifacts(repo, "").iterdir()) == [baseline_artifacts(repo, new[0])]
+                  and original == {p: p.read_bytes() for p in files}, out, failures)
 
 
 def results_xml_cases(failures: list) -> None:
@@ -1739,6 +1824,7 @@ def run_cases(failures: list) -> int:
     collapse_boundary_cases(failures)
     collapse_successor_cases(failures)
     refresh_baseline_cases(failures)
+    refresh_merge_cases(failures)
     results_xml_cases(failures)
     rerun_links_cases(failures)
     grand_predecessor_cases(failures)

@@ -906,7 +906,8 @@ capture, PVT corner sweeps, or Monte Carlo.
      differing or not -- with its own `artifacts/<new-id>/signoff-report.json`
      and `klt-version.json`, every prose field written from the run, and
      needs no manual edits. It pins HEAD before grading, validates and
-     hashes inputs in an isolated checkout of that revision, and refuses
+     hashes the manifest, its file citations and the inherited inputs in
+     an isolated checkout of that revision, and refuses
      publication if the caller's tracked checkout changes. A worktree-local
      lock covers the entire mint. Omitting `--klt` honors `KLT_BIN` and then
      PATH. A report with unmet items is a valid render.
