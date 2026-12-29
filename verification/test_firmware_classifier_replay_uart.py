@@ -175,7 +175,7 @@ async def test_pages_uio_and_swapped_wire_glitch_recovery(dut):
     part_names = ("handoff", "uart_scan", "uart_solve", "uart_stream")
     words, progs = pages.link([(n, (ASM_REPLAY / f"{n}.asm").read_text()) for n in part_names])
     assert words == IMAGES[0]
-    assert len(progs["uart_solve"].words) <= 218
+    assert len(progs["uart_solve"].words) <= 214
 
     payload = [0x53, 0xA6] + TAIL[:8]
     gaps = [2.0, 38.0] + TAIL_GAPS[:8]
@@ -201,8 +201,8 @@ async def test_cyc_wrap_low_baud_and_high_baud_clock_offset(dut):
     """Verify 16-bit CYC wrap unwrapping at 9,600 baud (>3 wraps) and 460,800 baud (+1.5% offset)."""
     cocotb.start_soon(Clock(dut.clk, NS, unit="ns").start())
 
-    # 1. 9,600 baud (T = 5,208 cycles) across > 350,000 cycles (>5 wraps of 16-bit CYC, >=64 edges).
-    low_payload = [0x4B, 0x96] + TAIL
+    # 1. 9,600 baud (T = 5,208 cycles) across > 350,000 cycles (>5 wraps of 16-bit CYC, non-2x-aliasing prefix).
+    low_payload = [0x41, 0x42] + TAIL
     low_gaps = [1.0, 38.0] + TAIL_GAPS
     tr_low = replay_uart_exam.make_uart_trace(low_payload, 9600, gap_bits=low_gaps, wire_idx=1)
     flv_low, ev_low = replay_uart_exam.trace_to_sim_events(tr_low, start_offset=15)
@@ -217,10 +217,9 @@ async def test_cyc_wrap_low_baud_and_high_baud_clock_offset(dut):
     assert res_low["code"] == 2, res_low
     assert res_low["bytes"] == low_payload
 
-    # 2. 460,800 baud with +1.5% transmitter baud offset on wire 3.
-    hi_payload = [0x4B, 0x96] + TAIL
-    hi_gaps = [1.0, 38.0] + TAIL_GAPS
-    tr_hi = replay_uart_exam.make_uart_trace(hi_payload, int(round(460800 * 1.015)), gap_bits=hi_gaps, wire_idx=3)
+    # 2. 460,800 baud with +1.5% transmitter baud offset on wire 3 + gapless 46-byte (>256-edge) burst.
+    hi_payload = list(b"The quick brown fox jumps over 42 lazy dogs!!?")
+    tr_hi = replay_uart_exam.make_uart_trace(hi_payload, int(round(460800 * 1.015)), gap_bits=0.0, wire_idx=3)
     flv_hi, ev_hi = replay_uart_exam.trace_to_sim_events(tr_hi, start_offset=9)
     res_hi = await run_trace_on_dut(
         dut,
@@ -238,9 +237,9 @@ async def test_condition3_no_1t_pulse_and_self_aliasing_unsure(dut):
     """Condition 3: recover no-1T-pulse payload from byte #0, and flag 2x-baud self-alias as LOST 0x04."""
     cocotb.start_soon(Clock(dut.clk, NS, unit="ns").start())
 
-    # 1. [0x3C]*4 has pulses (3T, 4T, 2T, 2T) -- zero 1T pulses in the entire 12-edge solver window!
-    c3_payload = [0x3C] * 4 + TAIL
-    c3_gaps = [1.0, 1.0, 1.0, 38.0] + TAIL_GAPS
+    # 1. [0x3C]*6 has 24 edges of (3T, 4T, 2T, 2T) -- zero 1T pulses in the entire MAX_CLEAN=22 solver window!
+    c3_payload = [0x3C] * 6 + TAIL[:4]
+    c3_gaps = [1.0] * 5 + [38.0] + TAIL_GAPS[:4]
     tr_c3 = replay_uart_exam.make_uart_trace(c3_payload, 230400, gap_bits=c3_gaps, wire_idx=0)
     flv_c3, ev_c3 = replay_uart_exam.trace_to_sim_events(tr_c3, start_offset=8)
     res_c3 = await run_trace_on_dut(
@@ -253,12 +252,12 @@ async def test_condition3_no_1t_pulse_and_self_aliasing_unsure(dut):
     assert res_c3["code"] == 2, res_c3
     assert res_c3["bytes"] == c3_payload
 
-    # 2. Self-aliasing prefix: [0x9C]*4 with gap=1.0 is valid 8N1 at both 1x and 2x baud -> LOST 0x04 ('unsure').
-    alias_payload = [0x9C] * 4 + TAIL
-    alias_gaps = [1.0, 1.0, 1.0, 38.0] + TAIL_GAPS
+    # 2. Self-aliasing prefix: [0x9C]*6 with gap=1.0 is valid 8N1 at both 1x and 2x baud across all 22 edges -> LOST 0x04 ('unsure').
+    alias_payload = [0x9C] * 6 + TAIL[:4]
+    alias_gaps = [1.0] * 5 + [38.0] + TAIL_GAPS[:4]
     tr_al = replay_uart_exam.make_uart_trace(alias_payload, 230400, gap_bits=alias_gaps, wire_idx=1)
     flv_al, ev_al = replay_uart_exam.trace_to_sim_events(tr_al, start_offset=8)
-    res_al = await run_trace_on_dut(dut, flv_al, ev_al, settle=40_000)
+    res_al = await run_trace_on_dut(dut, flv_al, ev_al, settle=120_000)
     assert res_al["code"] == 1 and res_al["bytes"] == [0x04], res_al
 
     # 3. Mutant negative control: patch k_init `LDI R1, 6` -> `LDI R1, 1` so solver only checks k=1.
@@ -296,7 +295,7 @@ async def test_non_uart_forwarding_and_fault_codes(dut):
     # 1. Non-UART forwarding: SPI -> UO_OUT[7:5] == 6 (0xC0), zero byte strobes.
     tr_spi = generate.one(generate.TEST, "spi", random.Random("dev-nu/spi/0"), generate.GENERATOR, 0)
     flv_spi, ev_spi = replay_uart_exam.trace_to_sim_events(tr_spi, start_offset=5)
-    res_spi = await run_trace_on_dut(dut, flv_spi, ev_spi, settle=35_000)
+    res_spi = await run_trace_on_dut(dut, flv_spi, ev_spi, settle=120_000)
     assert res_spi["code"] == 6 and res_spi["bytes"] == [], res_spi
 
     # 2. Buffer lap (> 384 buffered edges -> LOST 0x01).
@@ -306,19 +305,19 @@ async def test_non_uart_forwarding_and_fault_codes(dut):
         gap_bits=[1.0, 1.0, 1.0, 38.0] + TAIL_GAPS + [1.0] * 60,
     )
     flv_lap, ev_lap = replay_uart_exam.trace_to_sim_events(tr_lap, start_offset=5)
-    res_lap = await run_trace_on_dut(dut, flv_lap, ev_lap, settle=40_000)
+    res_lap = await run_trace_on_dut(dut, flv_lap, ev_lap, settle=180_000)
     assert res_lap["code"] == 1 and res_lap["bytes"][-1] == 0x01, res_lap
 
-    # 3. Framing violation (bad stop bit 0 on byte #6 -> prefix bytes 0..5 match, then LOST 0x03).
-    stop_payload = [0x3C] * 4 + TAIL
+    # 3. Framing violation (bad stop bit 0 on byte #12 -> prefix bytes 0..11 match, then LOST 0x03).
+    stop_payload = [0x3C] * 10 + TAIL[:4]
     tr_stop = replay_uart_exam.make_uart_trace(
         stop_payload,
         230400,
-        gap_bits=[1.0, 1.0, 1.0, 38.0] + TAIL_GAPS,
-        stop_bit_override={6: 0},
+        gap_bits=[1.0] * 9 + [38.0] + TAIL_GAPS[:4],
+        stop_bit_override={12: 0},
     )
     flv_stop, ev_stop = replay_uart_exam.trace_to_sim_events(tr_stop, start_offset=5)
-    res_stop = await run_trace_on_dut(dut, flv_stop, ev_stop, settle=40_000)
+    res_stop = await run_trace_on_dut(dut, flv_stop, ev_stop, settle=180_000)
     assert res_stop["code"] == 1 and res_stop["bytes"][-1] == 0x03, res_stop
     assert res_stop["bytes"][:-1] == stop_payload[: len(res_stop["bytes"]) - 1], res_stop
 

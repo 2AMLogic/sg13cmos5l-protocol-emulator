@@ -143,11 +143,7 @@ sh_ok:  LDI   R2, V_PMIN
 
 div128_round:
         MOV   R3, R1
-        WCTL  PM_ADDR, R0
-        LDI   R0, 1
-        ADD   R3, R0
         SHF   R3, RIGHT
-        RCTL  R0, PM_ADDR
         ADD   R2, R3
         LDI   R3, 0x80
         AND   R3, R2
@@ -157,8 +153,7 @@ div128_round:
         ADD   R0, R3
 dv_go:  RCTL  R3, CRC_CFG
         WCTL  LINE_CFG, R3
-dv_lp:  RCTL  R3, LINE_CFG
-        OR    R3, R3
+dv_lp:  OR    R3, R3
         BZ    dv_q10
         SUB   R2, R1
         LDI   R3, 0x80
@@ -183,7 +178,6 @@ dv_end: RCTL  R0, CRC_CFG
         WCTL  PM_ADDR, R2
         LDI   R2, 80
         SUB   R3, R2
-        RCTL  R2, PM_ADDR
         BNZ   dv_qdn
 
 ; Preserves R1 = k (1..6) on jump to handoff.kl_ini!

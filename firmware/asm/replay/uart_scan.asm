@@ -45,7 +45,7 @@ pe_rd:  WAIT  15
         LDI   R0, at(uart_scan.pe_settle)
         JMP   unwrap_rec
 
-pl_aft: LDI   R2, V_NCLEAN
+pl_aft: LDI   R2, V_WMASK
         WCTL  PM_ADDR, R2
         RCTL  R2, PM_DATA_HI
         OR    R2, R2
@@ -91,7 +91,6 @@ pe_keep:
         RCTL  R2, PM_DATA_HI
         OR    R2, R2
         BNZ   pe_lck
-        LDI   R2, 0
         SUB   R2, R1
         AND   R2, R1
         AND   R0, R2
@@ -192,6 +191,8 @@ s24_nz: MOV   R2, R0
         BNZ   s24_rt
         LDI   R1, 1
 s24_rt: RCTL  R2, LINE_CFG
+        LDI   R3, 1
+        AND   R2, R3
 pe_ret: LDI   R3, V_RET
         WCTL  PM_ADDR, R3
         RCTL  R3, PM_DATA_HI
@@ -223,16 +224,15 @@ unwrap_rec:
         AND   R3, R2
         BZ    uw_got
         RCTL  R0, PM_DATA_LO
-uw_got: LDI   R3, 1
-        AND   R3, R0
-        BNZ   uw_nb
+uw_got: LDI   R2, 1
+        XOR   R0, R2
+        AND   R2, R0
+        SHF   R0, RIGHT
         LDI   R3, 0x80
         AND   R3, R1
         BZ    uw_nb
-        LDI   R2, 2
         SUB   R0, R2
-uw_nb:  SHF   R0, RIGHT
-        LDI   R2, V_CUR
+uw_nb:  LDI   R2, V_CUR
         WCTL  PM_ADDR, R2
         RCTL  R2, PM_DATA_HI
         SUB   R0, R2

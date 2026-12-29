@@ -3,21 +3,21 @@
 ; rare glitch-undo, kl_ini + shared call_rew, k_next, finish_solve, emit_byte.
 ; PIN_UIO_MASK is cleared to 0x00 at start so uio_oe == 0x00 always.
 
-.equ V_META_CNT  218     ; .hi = meta_cnt (0..48 pre-handoff edges in META_BASE)
-.equ V_RET       219     ; .hi = pull_ret_page, .lo = pull_ret_pc
-.equ V_RAW_IDX   220     ; .hi = raw_idx  [rewind clear start, right after V_RET!]
-.equ V_WMASK     221     ; .hi = wmask (0x10..0x80)
-.equ V_NCLEAN    222     ; .hi = n_clean (also p_valid when != 0)
-.equ V_CUR       223     ; .hi = cur_ep, .lo = cur_shi [rewind clear end]
-.equ V_PREV      224     ; 224..226: 3 words (.hi = prev_slo, prev_shi, prev_ep)
-.equ V_SH        227     ; .hi = sh_s (immediately after V_PREV+2 = 226!)
-.equ V_PMIN      228     ; .hi = pmin_hi7, .lo = pmin_lo7 (after V_SH = 227!)
-.equ V_MK        229     ; .hi = m_pulses (3..11), .lo = k (6..1)
-.equ V_FLAGS     230     ; .hi = flags (0x10 == unique non-aliasing k)
-.equ V_BEST      231     ; .hi = best_tc, .lo = best_sh (after V_FLAGS = 230!)
-.equ META_BASE   232     ; 232..255 (24 words = 48 bytes of (chi&0x80)|(ep&0x7F))
-.equ META_CAP    48
-.equ MAX_CLEAN   12
+.equ V_META_CNT  214     ; .hi = meta_cnt (0..56 pre-handoff edges in META_BASE)
+.equ V_RET       215     ; .hi = pull_ret_page, .lo = pull_ret_pc
+.equ V_RAW_IDX   216     ; .hi = raw_idx  [rewind clear start, right after V_RET!]
+.equ V_WMASK     217     ; .hi = wmask (0x10..0x80)
+.equ V_NCLEAN    218     ; .hi = n_clean
+.equ V_CUR       219     ; .hi = cur_ep, .lo = cur_shi [rewind clear end]
+.equ V_PREV      220     ; 220..222: 3 words (.hi = prev_slo, prev_shi, prev_ep)
+.equ V_SH        223     ; .hi = sh_s (immediately after V_PREV+2 = 222!)
+.equ V_PMIN      224     ; .hi = pmin_hi7, .lo = pmin_lo7 (after V_SH = 223!)
+.equ V_MK        225     ; .hi = m_pulses (3..35), .lo = k (6..1)
+.equ V_FLAGS     226     ; .hi = flags (0x10 == unique non-aliasing k)
+.equ V_BEST      227     ; .hi = best_tc, .lo = best_sh (after V_FLAGS = 226!)
+.equ META_BASE   228     ; 228..255 (28 words = 56 bytes of (chi&0x80)|(ep&0x7F))
+.equ META_CAP    56
+.equ MAX_CLEAN   22
 
 start:
         LDI   R3, 0x00          ; R3 = meta_cnt (0..48)
@@ -187,22 +187,20 @@ gr_go1: LDI   R3, page(uart_scan, 2)
 
 ; Entry from uart_solve.kl_tx: R0 = T (34..76), R1 = k (1..6)
 kl_ini: WCTL  UIO_DIR, R0
-        SHF   R0, RIGHT
-        SHF   R0, RIGHT
-        LDI   R2, 5
-        SUB   R1, R2
-        LDI   R2, 0x80
-        AND   R1, R2
-        BNZ   ki_st
-        SHF   R0, RIGHT
-ki_st:  LDI   R1, 0
-        WCTL  UIO_OD, R1
-        LDI   R3, 0x88
         LDI   R2, 0x3F
         WCTL  CRC_CFG, R2
+        LDI   R3, 0x88
         WCTL  CRC_POLY, R3      ; poly[0] = biased sum_hd (0x88)
-        WCTL  CRC_POLY, R0      ; poly[1] = tol
         WCTL  MBOX_DATA, R3
+        SHF   R0, RIGHT         ; R0 = T >> 1
+        MOV   R2, R0
+        SHF   R2, RIGHT         ; R2 = T >> 2 (base tol)
+        WCTL  CRC_POLY, R2      ; poly[1] = T >> 2
+        LDI   R3, 1
+        SUB   R1, R3
+        BZ    kl_w2
+        MOV   R0, R2            ; k != 1 -> poly[2] = T >> 2
+kl_w2:  WCTL  CRC_POLY, R0      ; poly[2] = (T >> 1) if k==1 else (T >> 2)
         LDI   R0, page(uart_stream, 2)
         LDI   R1, at(uart_stream.pb_ret)
 
@@ -212,6 +210,7 @@ call_rew:
         WCTL  PM_DATA_HI, R0
         WCTL  PM_DATA_LO, R1    ; PM_ADDR -> V_RAW_IDX
         LDI   R0, 0
+        WCTL  UIO_OD, R0
         WCTL  BUF_RLO, R0
         WCTL  BUF_RHI, R0
 rp_clr: WCTL  PM_DATA_HI, R0

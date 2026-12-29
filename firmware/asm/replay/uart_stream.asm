@@ -25,44 +25,41 @@ pb_quant:
         LDI   R3, at(uart_solve.div128_round)
         WCTL  RUN, R3
 
-q_10:   LDI   R1, 0
-        JMP   ps_gap
-
 ; Entry from div128_round: R0 = q (0..9), R1 = T, R2 = rem - T
 q_dn:   OR    R0, R0
         BZ    go_kn3
         WCTL  LINE_CFG, R0      ; q (1..9)
         ADD   R2, R1            ; rem (0..T-1)
-        LDI   R3, 1
-        ADD   R1, R3
-        SHF   R1, RIGHT         ; th1 = (T + 1) >> 1
+        SHF   R1, RIGHT         ; th1 = T >> 1
         MOV   R0, R2
         SHF   R0, RIGHT
         MOV   R3, R1
         SHF   R3, RIGHT
         SUB   R0, R3            ; hd = (rem >> 1) - (th1 >> 1)
+        WCTL  PM_ADDR, R0
         SUB   R2, R1            ; signed diff = rem - th1
-        LDI   R3, 0
-        LDI   R1, 0x80
-        AND   R1, R2
-        BZ    qd_tol
-        LDI   R3, 2
-        LDI   R1, 0
-        SUB   R1, R2
-        MOV   R2, R1
-qd_tol: LDI   R1, 0x3F
+        LDI   R1, 0x3F
         WCTL  CRC_CFG, R1
         RCTL  R1, CRC_POLY
-        RCTL  R1, CRC_POLY      ; poly[1] = tol
-        SUB   R1, R2
-        LDI   R2, 0x80
+        RCTL  R1, CRC_POLY      ; poly[1] = T >> 2 (tol)
+        LDI   R3, 0x80
+        AND   R3, R2
+        BNZ   qd_neg
+        RCTL  R0, LINE_CFG      ; q (1..9)
+        LDI   R3, 0x04
+        AND   R3, R0            ; q in 4..7? (R3 in {0,4}: bits 7 and 0 are 0!)
+        BZ    qd_pos
+        RCTL  R1, CRC_POLY      ; poly[2] = (T >> 1) if k==1 else (T >> 2)
+qd_pos: SUB   R1, R2
+        JMP   qd_chk
+qd_neg: ADD   R1, R2            ; tol - |diff|
+qd_chk: LDI   R2, 0x80
         AND   R1, R2
         LDI   R1, 1
         BZ    pb_step
         MOV   R1, R3
 
 pb_step:
-        WCTL  PM_ADDR, R0
         RCTL  R0, LINE_CFG
         RCTL  R3, UIO_OD
         MOV   R2, R3
@@ -75,24 +72,27 @@ pb_step:
         LDI   R3, 10
         SUB   R2, R3
         LDI   R3, 0x80
-        AND   R2, R3
+        AND   R3, R2
         BNZ   ps_in
-ps_gap: RCTL  R3, MBOX_DATA
+ps_gap: OR    R2, R2
+        BNZ   q_10
+        LDI   R0, 0x80
+        AND   R0, R1
+        BNZ   go_kn3
+q_10:   RCTL  R3, MBOX_DATA
         LDI   R0, 1
         AND   R3, R0
         BZ    go_kn3
-        OR    R2, R2
-        BNZ   ps_sr
-        LDI   R0, 2
-        AND   R0, R1
-        BNZ   go_kn3
-ps_sr:  LDI   R0, 0
-        LDI   R1, 0
+        LDI   R0, 0
         JMP   ps_uo
 
 ps_in:  LDI   R3, 1
         AND   R3, R1
         BZ    go_kn3
+        RCTL  R1, MBOX_DATA
+        LDI   R2, 0xF8
+        AND   R1, R2
+        BNZ   ps_nhd
         RCTL  R3, PM_ADDR
         LDI   R2, 0x3F
         WCTL  CRC_CFG, R2
@@ -100,7 +100,7 @@ ps_in:  LDI   R3, 1
         ADD   R1, R3
         WCTL  CRC_CFG, R2
         WCTL  CRC_POLY, R1
-        SHF   R0, LEFT
+ps_nhd: SHF   R0, LEFT
         SHF   R0, LEFT
         SHF   R0, LEFT
         SHF   R0, LEFT
@@ -109,11 +109,11 @@ ps_in:  LDI   R3, 1
         ADD   R2, R1
         WCTL  PM_ADDR, R2
         RCTL  R1, PM_DATA_HI
+        OR    R0, R1
 ps_uo:  RCTL  R3, UIO_OD
         LDI   R2, 0x0F
         AND   R3, R2
         OR    R3, R0
-        OR    R3, R1
         WCTL  UIO_OD, R3
 
 ps_inc: RCTL  R3, MBOX_DATA
@@ -135,8 +135,7 @@ record_k:
         LDI   R3, 1
         OR    R1, R3
         WCTL  PIN_UO_MASK, R1
-        LDI   R3, 0x0F
-        SUB   R2, R3
+        SUB   R2, R0
         BNZ   go_kn3
         LDI   R2, V_SH
         WCTL  PM_ADDR, R2
@@ -256,8 +255,7 @@ st_stp: LDI   R2, 0x80
         LDI   R1, at(handoff.emit_byte)
         JMP   go_h3
 
-st_bdn: LDI   R2, 0
-        SUB   R2, R1
+st_bdn: SUB   R2, R1
         WCTL  MBOX_DATA, R2
         LDI   R0, 0x80
         XOR   R3, R0

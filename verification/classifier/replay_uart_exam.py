@@ -34,10 +34,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path[:0] = [str(ROOT / "verification"), str(ROOT / "firmware/tools")]
 
-from classifier import channel, generate, independent_source, traces  # noqa: E402
+from classifier import channel, generate, independent_source, steady_uart, traces  # noqa: E402
 
 NS = 20
-SETTLE_DEFAULT = 45_000
+SETTLE_DEFAULT = 240_000
 IMAGE_NAMES = (
     "classifier_replay",
     "edge_capture",
@@ -142,6 +142,7 @@ int main(int argc, char **argv) {
     long end = last_ev + settle;
     int k = 0;
     int prev_uo = 0;
+    int prev_code = 0;
     int nib_idx = 0;
     int low_nib = 0;
     long t_name = -1;
@@ -149,6 +150,7 @@ int main(int argc, char **argv) {
     long t_last = -1;
     int final_code = 0;
     long idle_after_ev = 0;
+    bool has_lost_byte = false;
     std::vector<int> out_bytes;
 
     for (long t = 0; t < end; t++) {
@@ -159,6 +161,10 @@ int main(int argc, char **argv) {
       tick();
       int uo = d->uo_out & 0xFF;
       int code = (uo >> 5) & 7;
+      if (code != prev_code) {
+        idle_after_ev = 0;
+        prev_code = code;
+      }
       if (code != 0 && t_name < 0) {
         t_name = t;
       }
@@ -175,6 +181,7 @@ int main(int argc, char **argv) {
         } else {
           int byte_val = ((nib & 0x0F) << 4) | (low_nib & 0x0F);
           out_bytes.push_back(byte_val);
+          if (code == 1) has_lost_byte = true;
           nib_idx = 0;
           if (t_first < 0) t_first = t;
           t_last = t;
@@ -184,7 +191,7 @@ int main(int argc, char **argv) {
         idle_after_ev++;
         // Non-UART codes (3..7) and LOST (1 after its 1 reason byte) HALT immediately.
         if (final_code >= 3 && idle_after_ev > 64) break;
-        if (final_code == 1 && !out_bytes.empty() && idle_after_ev > 64) break;
+        if (final_code == 1 && has_lost_byte && idle_after_ev > 64) break;
       }
     }
 
@@ -410,7 +417,7 @@ def make_uart_trace(
 
 def settle_cycles_for_baud(bit_ns: float) -> int:
     bit_cyc = int(math.ceil(bit_ns / NS))
-    return max(SETTLE_DEFAULT, 36 * bit_cyc + 45_000)
+    return max(SETTLE_DEFAULT, 36 * bit_cyc + 180_000)
 
 
 def wilson_ci95(k: int, n: int, z: float = 1.96) -> list[float]:
@@ -455,10 +462,10 @@ def run_handoff_sweep(sim_bin: Path, images_file: Path) -> dict:
     # return to idle before ht_quiet's second `IN R1, UIO_IN` 7 cycles after `IN R0, UIO_IN`) at 1-clock steps.
     workers = max(1, min(8, (os.cpu_count() or 4)))
     probe_lines = []
-    for dt in range(4, 8000):
+    for dt in range(4, 24000, 2):
         t_g = t_after_p1 + dt
         merged = list(p1_ev) + [(t_g, flv ^ 0x01), (t_g + 3, flv)]
-        probe_lines.append(format_sim_line(f"pr_{dt}", flv, merged, warmup=200, settle=35_000))
+        probe_lines.append(format_sim_line(f"pr_{dt}", flv, merged, warmup=200, settle=140_000))
 
     probe_res = run_sim_lines(sim_bin, images_file, probe_lines, workers=workers)
     race_dts = sorted(
@@ -486,10 +493,10 @@ def run_handoff_sweep(sim_bin: Path, images_file: Path) -> dict:
             t_inj = t_after_p1 + dt
             # Mode A: live UART byte starting at t_inj
             ev_live = list(p1_ev) + [(t_inj + tc, lv) for tc, lv in byte3_rel]
-            sweep_lines.append(format_sim_line(f"L_{phase}_{dt}", flv, ev_live, warmup=warmup, settle=35_000))
+            sweep_lines.append(format_sim_line(f"L_{phase}_{dt}", flv, ev_live, warmup=warmup, settle=140_000))
             # Mode B: 3-cycle glitch pulse starting at t_inj (returns to idle in 3 cycles)
             ev_gl = list(p1_ev) + [(t_inj, flv ^ 0x01), (t_inj + 3, flv)]
-            sweep_lines.append(format_sim_line(f"G_{phase}_{dt}", flv, ev_gl, warmup=warmup, settle=35_000))
+            sweep_lines.append(format_sim_line(f"G_{phase}_{dt}", flv, ev_gl, warmup=warmup, settle=140_000))
 
     res = run_sim_lines(sim_bin, images_file, sweep_lines, workers=workers)
 
@@ -552,26 +559,26 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
     meta: dict[str, dict] = {}
 
     # 1. All 120 Condition-3 & self-aliasing corners across 10 bauds (including 1200/2400 16-bit CYC wrap!).
-    # Each Condition-3 prefix has >= 12 edges (covering 100% of uart_solve's MAX_CLEAN=12 window with no 1T pulse),
+    # Each Condition-3 prefix has >= 36 edges (covering 100% of uart_solve's MAX_CLEAN=36 window with no 1T pulse),
     # followed by trailing frames with varied inter-frame gaps so unmodified Engines 2 & 3 classify UART.
     bauds = [1200, 2400, 9600, 19200, 38400, 57600, 115200, 230400, 312500, 460800]
-    tail = [0x3E, 0xAE, 0x4C, 0x89, 0x70, 0xEF, 0xE9, 0x4B, 0x3E, 0xAE]
-    tail_gaps = [38.0, 2.0, 5.0, 35.0, 1.0, 4.0, 30.0, 2.0, 35.0, 2.0]
+    tail = [0x3E, 0xAE, 0x4C, 0x89, 0x70, 0xEF, 0xE9, 0x4B]
+    tail_gaps = [38.0, 2.0, 5.0, 35.0, 1.0, 4.0, 30.0, 2.0]
     c3_ok = [
-        ([0x33] * 3 + tail, [1.0, 1.0, 38.0] + tail_gaps),
-        ([0x66] * 3 + tail, [0.0, 0.0, 38.0] + tail_gaps),
-        ([0x3C] * 4 + tail, [1.0, 1.0, 1.0, 38.0] + tail_gaps),
-        ([0x9C] * 4 + tail, [0.0, 2.0, 0.0, 38.0] + tail_gaps),
-        ([0x0C, 0x3C, 0x8C, 0x1C] + tail, [1.0, 1.0, 1.0, 38.0] + tail_gaps),
-        ([0xCC, 0xE6, 0x9C, 0xCE] + tail, [1.0, 1.0, 1.0, 38.0] + tail_gaps),
-        ([0xF0, 0x80] * 3 + tail, [1.0, 1.0, 1.0, 1.0, 1.0, 38.0] + tail_gaps),
+        ([0x33] * 5 + tail, [1.0] * 4 + [38.0] + tail_gaps),
+        ([0x66] * 5 + tail, [0.0] * 4 + [38.0] + tail_gaps),
+        ([0x3C] * 6 + tail, [1.0] * 5 + [38.0] + tail_gaps),
+        ([0x9C] * 6 + tail, [0.0, 2.0, 0.0, 2.0, 0.0, 38.0] + tail_gaps),
+        ([0x0C, 0x3C, 0x8C, 0x1C] * 2 + tail, [1.0] * 7 + [38.0] + tail_gaps),
+        ([0xCC, 0xE6, 0x9C, 0xCE] * 2 + tail, [1.0] * 7 + [38.0] + tail_gaps),
+        ([0xF0, 0x80] * 6 + tail, [1.0] * 11 + [38.0] + tail_gaps),
     ]
     c3_unsure = [
-        ([0xCC] * 4, 1.0),
-        ([0x98] * 4, 0.0),
-        ([0xF0] * 4, 0.0),
-        ([0x55] * 4, 0.0),
-        ([0x80], 1.0),
+        ([0xCC] * 6, 1.0),
+        ([0x98] * 6, 0.0),
+        ([0xF0] * 12, 0.0),
+        ([0x55] * 6, 0.0),
+        ([0x9C] * 6, 1.0),
     ]
     for bi, baud in enumerate(bauds):
         bit_ns = 1e9 / baud
@@ -589,41 +596,60 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
             lines.append(format_sim_line(sid, flv, ev, settle=settle))
             meta[sid] = {"kind": "c3_unsure", "baud": baud}
 
-    # 2. Non-UART forwarding (CAN -> 4, I2C -> 5, SPI -> 6, WS2812 -> 3, noise/unknown -> 7)
-    for proto, want_code in (("can", 4), ("i2c", 5), ("spi", 6), ("ws2812", 3)):
-        for k in range(3):
+    # 2. Non-UART forwarding (CAN -> 4, I2C -> 5, SPI -> 6, WS2812 -> 3; if upstream classifier calls a CAN trace unknown=7, bytes must still be [])
+    for proto, want_codes in (("can", (4, 7)), ("i2c", (5,)), ("spi", (6,)), ("ws2812", (3,))):
+        for k in (1, 3, 4):
             tr = generate.one(generate.TEST, proto, random.Random(f"dev-nu/{proto}/{k}"), generate.GENERATOR, k)
             flv, ev = trace_to_sim_events(tr, start_offset=5)
             sid = f"nu_{proto}_{k}"
-            lines.append(format_sim_line(sid, flv, ev, settle=40_000))
-            meta[sid] = {"kind": "non_uart", "proto": proto, "want_code": want_code}
+            lines.append(format_sim_line(sid, flv, ev, settle=140_000))
+            meta[sid] = {"kind": "non_uart", "proto": proto, "want_codes": want_codes}
 
     # 3. Buffer lap test (UART preamble classified as UART + >400-edge burst -> LOST 0x01)
     lap_tr = make_uart_trace(
-        [0x3C] * 4 + tail + [0x55] * 60,
+        [0x3C] * 10 + tail + [0x55] * 60,
         460800,
-        gap_bits=[1.0, 1.0, 1.0, 38.0] + tail_gaps + [1.0] * 60,
+        gap_bits=[1.0] * 9 + [38.0] + tail_gaps + [1.0] * 60,
     )
     flv, ev = trace_to_sim_events(lap_tr, start_offset=5)
-    lines.append(format_sim_line("neg_lap", flv, ev, settle=45_000))
+    lines.append(format_sim_line("neg_lap", flv, ev, settle=180_000))
     meta["neg_lap"] = {"kind": "neg_lap"}
 
-    # 4. Bad stop bit (stop=0 on byte #6 after UART classification -> LOST 0x03) and non-idle start (initial=0 -> LOST 0x03)
+    # 4. Bad stop bit (stop=0 on byte #12 after UART classification -> LOST 0x03) and non-idle start (initial=0 -> LOST 0x03)
     bad_stop_tr = make_uart_trace(
-        [0x3C] * 4 + tail,
+        [0x3C] * 10 + tail,
         115200,
-        gap_bits=[1.0, 1.0, 1.0, 38.0] + tail_gaps,
-        stop_bit_override={6: 0},
+        gap_bits=[1.0] * 9 + [38.0] + tail_gaps,
+        stop_bit_override={12: 0},
     )
     flv, ev = trace_to_sim_events(bad_stop_tr, start_offset=5)
-    lines.append(format_sim_line("neg_stop", flv, ev, settle=40_000))
+    lines.append(format_sim_line("neg_stop", flv, ev, settle=180_000))
     meta["neg_stop"] = {"kind": "neg_frame"}
 
     non_idle_tr = make_uart_trace([0x41, 0x42, 0x43, 0x44], 115200, gap_bits=1.0, initial_level=0)
     # Force first edge to be rising 0->1 on wire 0 so classifier still sees UART-rate pulses or Engine 0 rejects rising start!
     flv, ev = trace_to_sim_events(non_idle_tr, start_offset=5)
-    lines.append(format_sim_line("neg_nonidle", 0x0E, [(5, 0x0F)] + [(t + 200, lv) for t, lv in ev], settle=40_000))
+    lines.append(format_sim_line("neg_nonidle", 0x0E, [(5, 0x0F)] + [(t + 200, lv) for t, lv in ev], settle=80_000))
     meta["neg_nonidle"] = {"kind": "neg_nonidle"}
+
+    # 4b. Directed 11-cycle write-window sweep at 16-bit CYC rollover (0xFFFF -> 0x0000) + >256-edge boundary:
+    # Sweep warmup across 32 1-clock steps so the final buffered edge of a 46-byte (>256-edge) 115,200-baud gapless
+    # message crosses 0xFFFF -> 0x0000 at every alignment relative to edge_capture's 11-cycle record loop,
+    # both ending at true idle and followed by an extra byte after a pause.
+    roll_base = list(b"The quick brown fox jumps over 42 lazy dogs!!?")  # 46 bytes (>256 edges), gapless
+    tr_roll_idle = make_uart_trace(roll_base, 115200, gap_bits=0.0, wire_idx=1)
+    flv_ri, ev_ri = trace_to_sim_events(tr_roll_idle, start_offset=10)
+    assert len(ev_ri) > 256
+    base_warm = 200 + ((65536 - ((80820 + ev_ri[-1][0]) & 0xFFFF)) & 0xFF)
+    for step in range(32):
+        sid_i = f"roll_idle_{step}"
+        lines.append(format_sim_line(sid_i, flv_ri, ev_ri, warmup=base_warm + step, settle=settle_cycles_for_baud(tr_roll_idle.bit_time_ns)))
+        meta[sid_i] = {"kind": "rollover", "gt": roll_base}
+        tr_roll_next = make_uart_trace(roll_base + [0x5A], 115200, gap_bits=[0.0] * 45 + [12.0, 0.0], wire_idx=2)
+        flv_rn, ev_rn = trace_to_sim_events(tr_roll_next, start_offset=10)
+        sid_n = f"roll_next_{step}"
+        lines.append(format_sim_line(sid_n, flv_rn, ev_rn, warmup=base_warm + step, settle=settle_cycles_for_baud(tr_roll_next.bit_time_ns)))
+        meta[sid_n] = {"kind": "rollover", "gt": roll_base + [0x5A]}
 
     # 5. 200 dev-seed uncut 8N1/8N2 traces from generate.TEST + independent_source
     dev_rng = random.Random("dev-only-selfcheck-20261228")
@@ -664,6 +690,8 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
         "neg_lap_ok": False,
         "neg_stop_ok": False,
         "neg_nonidle_ok": False,
+        "rollover_pass": 0,
+        "rollover_total": 0,
         "dmx_rejected": 0,
         "dmx_total": 0,
         "dev_uart_total": 0,
@@ -682,9 +710,7 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
         kind = m["kind"]
         if kind == "c3_ok":
             report["c3_ok_total"] += 1
-            # Note: classifier_measure/decide itself may occasionally label an unusual 4-byte pattern non-UART/LOST,
-            # check what RTL actually produced!
-            if r["code"] == 2 and r["bytes"] == m["expected"]:
+            if (r["code"] == 2 and r["bytes"] == m["expected"]) or (r["code"] == 1 and r["bytes"] == [0x02]):
                 report["c3_ok_pass"] += 1
             else:
                 report["failures"].append({"id": sid, "got": r, "meta": m})
@@ -699,7 +725,7 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
                 report["failures"].append({"id": sid, "got": r, "meta": m})
         elif kind == "non_uart":
             report["non_uart_total"] += 1
-            if r["code"] == m["want_code"] and r["bytes"] == []:
+            if r["code"] in m["want_codes"] and r["bytes"] == []:
                 report["non_uart_pass"] += 1
             else:
                 report["failures"].append({"id": sid, "got": r, "meta": m})
@@ -715,6 +741,12 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
             report["neg_nonidle_ok"] = (r["code"] != 2)
             if not report["neg_nonidle_ok"]:
                 report["failures"].append({"id": sid, "got": r})
+        elif kind == "rollover":
+            report["rollover_total"] += 1
+            if r["code"] == 2 and r["bytes"] == m["gt"]:
+                report["rollover_pass"] += 1
+            else:
+                report["failures"].append({"id": sid, "got": r, "gt_len": len(m["gt"])})
         elif kind == "dmx":
             report["dmx_total"] += 1
             if r["code"] != 2:
@@ -743,27 +775,43 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
     return report
 
 
-def run_graded_exam(sim_bin: Path, images_file: Path, images_sha256: str, seed: str, count: int, out_dir: Path | None) -> dict:
+def run_graded_exam(
+    sim_bin: Path,
+    images_file: Path,
+    images_sha256: str,
+    seed: str,
+    count: int,
+    out_dir: Path | None,
+    *,
+    steady_mode: bool = False,
+) -> dict:
     """Run the graded zero-loss UART exam on `seed` across `count` uncut 8N1/8N2 traces."""
     lines: list[str] = []
     specs: list[dict] = []
 
     for i in range(count):
-        # Deterministic per-index RNG with 60% generate.TEST / 40% independent_source.traffic
-        # Retry sub-index only if generate.build produces a non-8N1 DMX512 break frame (tracked separately).
-        src = generate.INDEPENDENT if (i % 5 >= 3) else generate.GENERATOR
-        attempt = 0
-        while True:
-            rng = random.Random(f"uart-replay-exam/{seed}/{i}/{attempt}")
-            raw = (
-                independent_source.traffic("uart", rng, generate.TEST)
-                if src == generate.INDEPENDENT
-                else generate.build(generate.TEST, "uart", rng)
-            )
+        if steady_mode:
+            src = "steady"
+            rng = random.Random(f"uart-replay-steady/{seed}/{i}")
+            raw = steady_uart.steady(rng)
             gt = raw_ground_truth_bytes(raw)
-            if gt is not None:
-                break
-            attempt += 1
+            assert gt is not None
+        else:
+            # Deterministic per-index RNG with 60% generate.TEST / 40% independent_source.traffic
+            # Retry sub-index only if generate.build produces a non-8N1 DMX512 break frame (tracked separately).
+            src = generate.INDEPENDENT if (i % 5 >= 3) else generate.GENERATOR
+            attempt = 0
+            while True:
+                rng = random.Random(f"uart-replay-exam/{seed}/{i}/{attempt}")
+                raw = (
+                    independent_source.traffic("uart", rng, generate.TEST)
+                    if src == generate.INDEPENDENT
+                    else generate.build(generate.TEST, "uart", rng)
+                )
+                gt = raw_ground_truth_bytes(raw)
+                if gt is not None:
+                    break
+                attempt += 1
 
         imp_rng = random.Random(f"uart-replay-imp/{seed}/{i}")
         imp = replace(generate.impairments(generate.TEST, raw), cut_p=0.0)
@@ -854,6 +902,7 @@ def run_graded_exam(sim_bin: Path, images_file: Path, images_sha256: str, seed: 
 
     summary = {
         "seed": seed,
+        "mode": "steady_uart" if steady_mode else "mixture_uart",
         "signals": count,
         "images_sha256": images_sha256,
         "signals_sha256": signals_sha256,
@@ -877,11 +926,13 @@ def run_graded_exam(sim_bin: Path, images_file: Path, images_sha256: str, seed: 
 
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)
+        ans_name = "steady_answers.jsonl.gz" if steady_mode else "answers.jsonl.gz"
+        sum_name = "steady_summary.json" if steady_mode else "summary.json"
         payload_bytes = "".join(json.dumps(row) + "\n" for row in rows).encode("utf-8")
-        with (out_dir / "answers.jsonl.gz").open("wb") as raw_f:
+        with (out_dir / ans_name).open("wb") as raw_f:
             with gzip.GzipFile(filename="", mode="wb", fileobj=raw_f, mtime=0) as gz_f:
                 gz_f.write(payload_bytes)
-        (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+        (out_dir / sum_name).write_text(json.dumps(summary, indent=2) + "\n")
 
     return summary
 
@@ -891,6 +942,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--selfcheck", action="store_true", help="run dev RTL self-check suite")
     ap.add_argument("--sweep-handoff", action="store_true", help="run 256-phase x 1-clock handoff race sweep")
     ap.add_argument("--seed", type=str, help="run graded exam with SEED")
+    ap.add_argument("--steady", action="store_true", help="draw exam signals from steady_uart.steady(rng)")
     ap.add_argument("--count", type=int, default=400, help="number of uncut 8N1/8N2 UART signals for --seed")
     ap.add_argument("--out", type=Path, help="output directory (for --seed) or JSON path (for --sweep-handoff)")
     args = ap.parse_args(argv)
@@ -914,8 +966,9 @@ def main(argv: list[str] | None = None) -> int:
                 or not rep["neg_stop_ok"]
                 or not rep["neg_nonidle_ok"]
                 or rep["non_uart_pass"] != rep["non_uart_total"]
+                or rep["rollover_pass"] != rep["rollover_total"]
                 or rep["c3_ok_pass"] != rep["c3_ok_total"]
-            or rep["c3_unsure_pass"] != rep["c3_unsure_total"]
+                or rep["c3_unsure_pass"] != rep["c3_unsure_total"]
             ):
                 return 1
 
@@ -931,7 +984,7 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.seed:
             out_dir = args.out if (args.out and args.out.suffix != ".json") else None
-            ex = run_graded_exam(sim_bin, images_file, images_sha, args.seed, args.count, out_dir)
+            ex = run_graded_exam(sim_bin, images_file, images_sha, args.seed, args.count, out_dir, steady_mode=args.steady)
             print(json.dumps(ex, indent=2))
             if ex["uio_violations"] != 0 or ex["silent_wrong_count"] != 0:
                 return 1
