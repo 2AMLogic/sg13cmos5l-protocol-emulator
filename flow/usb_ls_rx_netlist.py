@@ -50,12 +50,7 @@ FROZEN = REPO / "verification/records/post-layout-sdf-regression/artifacts/20261
 TOP = "tt_um_2amlogic_protocol_emulator"
 CORNERS = ("nom_typ_1p20V_25C", "nom_slow_1p08V_125C", "nom_fast_1p32V_m40C")
 MODULES = {"gates": "usb_ls_rx_pins", "control": "usb_ls_rx_pins", "sdf": "usb_ls_rx_envelope"}
-ENVELOPE_TESTS = (
-    "test_rate_limits_with_jitter",
-    "test_broken_packets_and_recovery",
-    "test_dribble_after_five_ones",
-    "test_shortest_eop_and_idle",
-)
+ENVELOPE_TESTS = ("test_receive_envelope",)
 SCRATCH = REPO / "flow/post-layout-sdf/usb-ls-rx"
 CONTROL_TEST = "test_report_pins_and_no_drive_on_the_pair"
 EXPECTED_TESTS = (

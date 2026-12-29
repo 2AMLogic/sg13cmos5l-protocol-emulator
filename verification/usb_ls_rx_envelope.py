@@ -14,8 +14,9 @@ pin-only entry point (`usb_ls_rx_pins`) as the full bench:
 - the shortest EOP (670 ns) with one bit of idle, at both rate limits and the
   back-to-back OUT train.
 
-The first test loads; the later ones reuse the running receiver, so a failed
-load fails every one of them rather than hiding behind a reload.
+All of it is **one** cocotb test with one clock. Split into several tests,
+the routed (SDF) simulation ran out of events at the first test boundary and
+`vvp` ended early.
 """
 
 from __future__ import annotations
@@ -23,7 +24,6 @@ from __future__ import annotations
 from dataclasses import replace
 
 import cocotb
-from cocotb.clock import Clock
 
 import usb_ls_rx_pins as pins
 
@@ -31,18 +31,12 @@ bench = pins.bench
 U = bench.U
 
 
-def _resume(dut) -> None:
-    cocotb.start_soon(Clock(dut.clk, bench.CLK_NS, unit="ns").start())
-
-
 async def _run(dut, name, pkts, exp, **wave_kw):
     rep = await bench.run_waveform(dut, U.render_ls_host_waveform(pkts, **wave_kw))
     bench.grade(name, rep, exp)
 
 
-@cocotb.test()
-async def test_rate_limits_with_jitter(dut):
-    await bench.start(dut)
+async def rate_limits_with_jitter(dut):
     pkts = [bench.good_token(), bench.data(0x3, bytes([0x80, 0x06, 0xFF, 0x01, 0, 0, 0x12, 0])),
             bench.data(0xB, bytes([0xFF] * 8)), bench.handshake(0x2)]
     exp = [(bench.expected_bytes(p), bench.V_NO_CRC if i == 3 else bench.V_OK)
@@ -52,9 +46,7 @@ async def test_rate_limits_with_jitter(dut):
                    edge_jitter_ns=71.0, jitter_seed=1, t0_ns=lead * bench.CLK_NS)
 
 
-@cocotb.test()
-async def test_broken_packets_and_recovery(dut):
-    _resume(dut)
+async def broken_packets_and_recovery(dut):
     wanted = ("CRC-16 error", "CRC-5 error", "a seventh 1 (bit-stuffing error)",
               "truncated mid-byte", "an edge slipped past the window")
     controls = [c for c in bench._controls() if c[0] in wanted]
@@ -72,9 +64,7 @@ async def test_broken_packets_and_recovery(dut):
         assert got[2 * k + 1] == (bench.expected_bytes(good), bench.V_OK), f"{name}: no recovery"
 
 
-@cocotb.test()
-async def test_dribble_after_five_ones(dut):
-    _resume(dut)
+async def dribble_after_five_ones(dut):
     pkts = [replace(p, dribble_bits=1) for p in bench._five_ones_packets()] + [bench.good_token()]
     exp = [(bench.expected_bytes(p), bench.V_OK) for p in pkts]
     for off in (-0.015, 0.015):
@@ -82,9 +72,7 @@ async def test_dribble_after_five_ones(dut):
                    edge_jitter_ns=71.0, jitter_seed=7)
 
 
-@cocotb.test()
-async def test_shortest_eop_and_idle(dut):
-    _resume(dut)
+async def shortest_eop_and_idle(dut):
     wanted = ("shortest EOP, rate -1.500% seed 1", "shortest EOP, rate +1.500% seed 0",
               "shortest OUT train, seed 7")
     cases = [c for c in bench._shortest_eop_cases() if c[0] in wanted]
@@ -92,3 +80,12 @@ async def test_shortest_eop_and_idle(dut):
     for name, _pkts, exp, wave in cases:
         rep = await bench.run_waveform(dut, wave)
         bench.grade(name, rep, exp)
+
+
+@cocotb.test()
+async def test_receive_envelope(dut):
+    await bench.start(dut)
+    for case in (rate_limits_with_jitter, broken_packets_and_recovery,
+                 dribble_after_five_ones, shortest_eop_and_idle):
+        await case(dut)
+        dut._log.info("envelope case passed: %s", case.__name__)
