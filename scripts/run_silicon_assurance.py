@@ -6598,9 +6598,9 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
     buf4_cnt = dout_cell_bd.get("sg13cmos5l_buf_4", 0)
     buf8_cnt = dout_cell_bd.get("sg13cmos5l_buf_8", 0)
 
-    def _cls_slk(c5: dict[str, Any], kind: str, key: str) -> float | None:
+    def _cls_slk(c5: dict[str, Any], kind: str, key: str) -> str:
         entry = c5[f"{kind}_endpoint_classes"].get(key)
-        return entry["worst_slack_ns"] if entry else None
+        return f"{entry['worst_slack_ns']:+.4f}" if entry else "not listed"
 
     corner_note = ""
     if "firmware_inventory" in t1:
@@ -6818,15 +6818,15 @@ Track 5 audits multi-corner static timing closure at the target **`50.0 MHz` (`2
 
 | Path Class (`Start -> End`) | Architectural Role | Setup Worst Slack (`slow` / `typ` / `fast`) | Hold Worst Slack (`slow` / `typ` / `fast`) | Violations |
 |---|---|---|---|---:|
-| **`sram -> flop`** | `<pfx>.u_sram/A_DOUT` -> `u_dout_buf_*` -> instruction decode -> core ALU / control registers (critical `fmax` path at `slow`) | **`{_cls_slk(c5_slow, 'setup', 'sram->flop'):+.4f} / {_cls_slk(c5_typ, 'setup', 'sram->flop'):+.4f} / {_cls_slk(c5_fast, 'setup', 'sram->flop'):+.4f} ns`** | *(not among the listed worst paths)* | `0` |
-| **`sram -> sram`** | `<pfx>.u_sram/A_DOUT` -> instruction decode / `PM_CRC` / `PM_DATA` -> `<pfx>.u_sram`  | `{_cls_slk(c5_slow, 'setup', 'sram->sram'):+.4f} / {_cls_slk(c5_typ, 'setup', 'sram->sram'):+.4f} / {_cls_slk(c5_fast, 'setup', 'sram->sram'):+.4f} ns` | *(covered by `flop->sram` & macro min delay)* | `0` |
-| **`in -> out`** | Combinational load-phase `ui_in[1]` byte-select -> `uo_out[7:0]` banked `PM_CRC` mux (`4.0 + 4.0 = 8.0 ns` boundary budget; overall WS limiter at `typ`/`fast`) | `{_cls_slk(c5_slow, 'setup', 'in->out'):+.4f} / {_cls_slk(c5_typ, 'setup', 'in->out'):+.4f} / {_cls_slk(c5_fast, 'setup', 'in->out'):+.4f} ns` | *(unclocked combinational mux)* | `0` |
-| **`flop -> out`** | Registered `uo_out`, `uio_out`, `uio_oe` -> crossbar -> top-level tile pins | *(not listed at `slow`)* / `{_cls_slk(c5_typ, 'setup', 'flop->out'):+.4f} / {_cls_slk(c5_fast, 'setup', 'flop->out'):+.4f} ns` | *(positive output hold margin)* | `0` |
-| **`in -> flop` / `in -> sram`** | `ui_in[7:0]` (`MODE`, bank `ui_in[3:2]`, `SDATA`, RX) & `uio_in[7:0]` -> core / loader flops & SRAMs | *(not listed at `slow`)* / `{_cls_slk(c5_typ, 'setup', 'in->flop'):+.4f} / {_cls_slk(c5_fast, 'setup', 'in->flop'):+.4f} ns` | *(positive input hold margin)* | `0` |
-| **`flop -> sram`** | `PC` / `PM_ADDR` / `PM_DATA` flops -> `{nb['input_driver_count']}` `sg13cmos5l_buf_4` drivers -> `{sram_n} × u_sram` | *(above the top-1,000 cutoff)* | `{_cls_slk(c5_slow, 'hold', 'flop->sram'):+.4f} / {_cls_slk(c5_typ, 'hold', 'flop->sram'):+.4f} / {_cls_slk(c5_fast, 'hold', 'flop->sram'):+.4f} ns` | `0` |
-| **`flop -> flop`** | Core & mailbox register-to-register paths | *(above the top-1,000 cutoff)* | **`{_cls_slk(c5_slow, 'hold', 'flop->flop'):+.4f} / {_cls_slk(c5_typ, 'hold', 'flop->flop'):+.4f} / {_cls_slk(c5_fast, 'hold', 'flop->flop'):+.4f} ns`** | `0` |
-| **`flop -> async_flop`** | Supervisor `eng_run_mask` gated reset release -> secondary Engine `1..3` `sg13cmos5l_dfrbpq_1/RESET_B` | *(covered under `asynchronous` group)* | `{_cls_slk(c5_slow, 'hold', 'flop->async_flop'):+.4f} / {_cls_slk(c5_typ, 'hold', 'flop->async_flop'):+.4f} / {_cls_slk(c5_fast, 'hold', 'flop->async_flop'):+.4f} ns` | `0` |
-| **`in -> async_flop`** | Top-level `rst_n` -> buffered reset tree -> `sg13cmos5l_dfrbpq_1/RESET_B` (async recovery / removal) | `{_cls_slk(c5_slow, 'setup', 'in->async_flop'):+.4f} / {_cls_slk(c5_typ, 'setup', 'in->async_flop'):+.4f} / {_cls_slk(c5_fast, 'setup', 'in->async_flop'):+.4f} ns` | `{_cls_slk(c5_slow, 'hold', 'in->async_flop'):+.4f} / {_cls_slk(c5_typ, 'hold', 'in->async_flop'):+.4f} / {_cls_slk(c5_fast, 'hold', 'in->async_flop'):+.4f} ns` | `0` |
+| **`sram -> flop`** | `<pfx>.u_sram/A_DOUT` -> `u_dout_buf_*` -> instruction decode -> core ALU / control registers (critical `fmax` path at `slow`) | **`{_cls_slk(c5_slow, 'setup', 'sram->flop')} / {_cls_slk(c5_typ, 'setup', 'sram->flop')} / {_cls_slk(c5_fast, 'setup', 'sram->flop')} ns`** | *(not among the listed worst paths)* | `0` |
+| **`sram -> sram`** | `<pfx>.u_sram/A_DOUT` -> instruction decode / `PM_CRC` / `PM_DATA` -> `<pfx>.u_sram`  | `{_cls_slk(c5_slow, 'setup', 'sram->sram')} / {_cls_slk(c5_typ, 'setup', 'sram->sram')} / {_cls_slk(c5_fast, 'setup', 'sram->sram')} ns` | *(covered by `flop->sram` & macro min delay)* | `0` |
+| **`in -> out`** | Combinational load-phase `ui_in[1]` byte-select -> `uo_out[7:0]` banked `PM_CRC` mux (`4.0 + 4.0 = 8.0 ns` boundary budget; overall WS limiter at `typ`/`fast`) | `{_cls_slk(c5_slow, 'setup', 'in->out')} / {_cls_slk(c5_typ, 'setup', 'in->out')} / {_cls_slk(c5_fast, 'setup', 'in->out')} ns` | *(unclocked combinational mux)* | `0` |
+| **`flop -> out`** | Registered `uo_out`, `uio_out`, `uio_oe` -> crossbar -> top-level tile pins | *(not listed at `slow`)* / `{_cls_slk(c5_typ, 'setup', 'flop->out')} / {_cls_slk(c5_fast, 'setup', 'flop->out')} ns` | *(positive output hold margin)* | `0` |
+| **`in -> flop` / `in -> sram`** | `ui_in[7:0]` (`MODE`, bank `ui_in[3:2]`, `SDATA`, RX) & `uio_in[7:0]` -> core / loader flops & SRAMs | *(not listed at `slow`)* / `{_cls_slk(c5_typ, 'setup', 'in->flop')} / {_cls_slk(c5_fast, 'setup', 'in->flop')} ns` | *(positive input hold margin)* | `0` |
+| **`flop -> sram`** | `PC` / `PM_ADDR` / `PM_DATA` flops -> `{nb['input_driver_count']}` `sg13cmos5l_buf_4` drivers -> `{sram_n} × u_sram` | *(above the top-1,000 cutoff)* | `{_cls_slk(c5_slow, 'hold', 'flop->sram')} / {_cls_slk(c5_typ, 'hold', 'flop->sram')} / {_cls_slk(c5_fast, 'hold', 'flop->sram')} ns` | `0` |
+| **`flop -> flop`** | Core & mailbox register-to-register paths | *(above the top-1,000 cutoff)* | **`{_cls_slk(c5_slow, 'hold', 'flop->flop')} / {_cls_slk(c5_typ, 'hold', 'flop->flop')} / {_cls_slk(c5_fast, 'hold', 'flop->flop')} ns`** | `0` |
+| **`flop -> async_flop`** | Supervisor `eng_run_mask` gated reset release -> secondary Engine `1..3` `sg13cmos5l_dfrbpq_1/RESET_B` | *(covered under `asynchronous` group)* | `{_cls_slk(c5_slow, 'hold', 'flop->async_flop')} / {_cls_slk(c5_typ, 'hold', 'flop->async_flop')} / {_cls_slk(c5_fast, 'hold', 'flop->async_flop')} ns` | `0` |
+| **`in -> async_flop`** | Top-level `rst_n` -> buffered reset tree -> `sg13cmos5l_dfrbpq_1/RESET_B` (async recovery / removal) | `{_cls_slk(c5_slow, 'setup', 'in->async_flop')} / {_cls_slk(c5_typ, 'setup', 'in->async_flop')} / {_cls_slk(c5_fast, 'setup', 'in->async_flop')} ns` | `{_cls_slk(c5_slow, 'hold', 'in->async_flop')} / {_cls_slk(c5_typ, 'hold', 'in->async_flop')} / {_cls_slk(c5_fast, 'hold', 'in->async_flop')} ns` | `0` |
 
 *(Cross-flow transparency note per [`spec/decision-records/0007-row4-corner-set-under-the-macro.md`](../spec/decision-records/0007-row4-corner-set-under-the-macro.md) and issues #522 / #677: the LibreLane post-PnR numbers above include propagated CTS clock trees across all `{prov['sequential_ff_count']:,}` flip-flops and `{sram_n}` SRAM macros, post-route SPEF parasitics, `0.95`/`1.05` OCV derating, and OpenROAD post-route hold-buffer repair, closing fast-corner hold at `+{c5_fast['hold_ws_ns'] * 1000.0:.1f} ps`. By contrast, the repository's separate pre-CTS, pre-route, ideal-clock `klt sta` netlist estimator has no hold-repair pass; per project policy the two flows are never averaged or conflated.)*
 
@@ -6888,6 +6888,10 @@ python3 scripts/test_silicon_assurance.py
 def write_assurance_outputs(doc: dict, output: Path, doc_output: Path | None, *, image_trial: bool = False) -> None:
     """Publish a full-inventory headline only after checking the measured firmware bindings."""
     track = doc["tracks"]["track1_post_pnr_sdf_protocols"]
+    # The runs take hours: keep their data on disk before any check or rendering can fail.
+    output.parent.mkdir(parents=True, exist_ok=True)
+    unchecked = output.with_name(output.name + ".unchecked")
+    unchecked.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     headline = doc["headline_summary"]
     full = "track1_all_firmware_image_corner_runs"
     selected = "track1_selected_image_corner_runs"
@@ -6909,6 +6913,7 @@ def write_assurance_outputs(doc: dict, output: Path, doc_output: Path | None, *,
         doc_output.parent.mkdir(parents=True, exist_ok=True)
         doc_output.write_text(markdown, encoding="utf-8")
     output.write_text(serialized, encoding="utf-8")
+    unchecked.unlink()
     print(f"Wrote {output}", file=sys.stderr)
 
 

@@ -154,7 +154,7 @@ ROUTED_ORDER = tuple(name for name, spec in CASES.items() if spec["routed"])
 
 FLOW = (
     "routed netlist, SDF and SDC: the frozen copies of Tiny Tapeout LibreLane gds run "
-    "48902157729 (post-layout-sdf-regression record 20261212-022000-420f513), prepared by "
+    "52359005000 (post-layout-sdf-regression record 20261228-204500-222e0d4), prepared by "
     "scripts/run_silicon_assurance.py's prepare_sim_netlist / normalize_sdf_text (the "
     "transforms flow/run-post-layout-sdf.sh documents); simulation: Icarus + cocotb through "
     "klt functional-verification with options.sdf. No synthesis or STA number is produced "
