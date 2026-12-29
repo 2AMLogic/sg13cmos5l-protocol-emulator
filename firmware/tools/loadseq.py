@@ -42,7 +42,9 @@ board's USB-UART bridge, Tiny Tapeout option B (RX `ui_in[1]`, TX `uo_out[0]`):
 
     0xA5   N-1   ~(N-1)   2N image bytes, each word high byte first   CRC-16/XMODEM
 
-N is at most 256: the boot ROM loads one page.
+N is at most 256: the boot ROM loads one page. Both `--check --uart` and
+`--uart` emission reject longer images. Plain `--check` checks the direct
+pin load and also checks the UART frame when the image fits one page.
 
 The third byte is the count's ones' complement, `0xFF - (N-1)` (issue #211,
 DR 0013 finding F8): the chip checks it before it commits any word and answers
@@ -298,8 +300,8 @@ def to_python(words, steps):
                encode_steps(steps)))
 
 
-def check_image(path):
-    """Read-only validation of one image; returns a list of problems."""
+def check_image(path, *, uart=False):
+    """Check the pin sequence and require a valid frame when UART is selected."""
     words = parse_words(Path(path).read_text(encoding="utf-8"), str(path))
     steps = generate_steps(words)
     problems = []
@@ -315,7 +317,7 @@ def check_image(path):
             problems.append("model replay loads different words")
     except LoadSeqError as exc:
         problems.append("model replay: %s" % exc)
-    if len(words) > UART_MAX_WORDS:         # pin load only
+    if not uart and len(words) > UART_MAX_WORDS:
         return problems
     frame = uart_frame(words)
     if (len(frame) != 2 * len(words) + 5 or frame[0] != UART_MAGIC or frame[1] != len(words) - 1
@@ -339,7 +341,7 @@ def main(argv=None):
         if args.check:
             bad = 0
             for img in args.images:
-                for p in check_image(img):
+                for p in check_image(img, uart=args.uart):
                     print("FAIL %s: %s" % (img, p))
                     bad += 1
             print("loadseq --check: %d image(s), %d problem(s)" % (len(args.images), bad))

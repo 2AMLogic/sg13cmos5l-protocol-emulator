@@ -175,6 +175,25 @@ class Cli(unittest.TestCase):
         r = self.run_cli("--check", *map(str, hexes))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_check_and_emission_respect_transport_limits(self):
+        with tempfile.TemporaryDirectory() as d:
+            for count, uart_status in ((256, 0), (257, 2), (1024, 2)):
+                with self.subTest(words=count):
+                    image = Path(d) / f"{count}.hex"
+                    image.write_text("0001\n" * count)
+                    frame = image.with_suffix(".bin")
+                    checked = self.run_cli("--check", "--uart", str(image))
+                    emitted = self.run_cli("--uart", str(image), "-o", str(frame))
+                    self.assertEqual(checked.returncode, uart_status, checked.stderr)
+                    self.assertEqual(emitted.returncode, uart_status, emitted.stderr)
+                    self.assertEqual(frame.exists(), uart_status == 0)
+
+                    checked = self.run_cli("--check", str(image))
+                    self.assertEqual(checked.returncode, 0, checked.stderr)
+                    emitted = self.run_cli(str(image))
+                    self.assertEqual(emitted.returncode, 0, emitted.stderr)
+                    self.assertEqual(len(json.loads(emitted.stdout)["steps"]), 12 + 16 * count)
+
     def test_check_fails_on_generator_regression_and_writes_nothing(self):
         hexes = sorted((ROOT / "firmware" / "build").glob("*.hex"))
         before = {h: h.read_bytes() for h in hexes}
