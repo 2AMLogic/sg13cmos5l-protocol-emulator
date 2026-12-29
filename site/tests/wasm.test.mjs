@@ -296,30 +296,41 @@ test("a late recording cannot replace a run, and a late viewer receives the late
 
 /* js/sim.js on a stand-in page: enough DOM to press its button, a worker that records what it is sent. */
 test("one start at a time; an early stop claims no run and no speed", async () => {
-  const nodes = [];
+  const nodes = [], paths = [];
+  let frame;
+  const context = {
+    clearRect() { paths.length = 0; },
+    beginPath() { paths.push([]); },
+    moveTo(x, y) { paths.at(-1).push(["move", x, y]); },
+    lineTo(x, y) { paths.at(-1).push(["line", x, y]); },
+    stroke() {}, fillText() {},
+  };
   const node = () => {
     const n = { children: [], listeners: {}, textContent: "", value: "", disabled: false, clientWidth: 0,
       classList: { toggle() {} }, setAttribute(key, value) { if (key === "id") n.id = value; },
       append(...c) { n.children.push(...c); }, replaceChildren(...c) { n.children = c; },
       addEventListener(type, f) { n.listeners[type] = f; },
-      getContext: () => new Proxy({}, { get: () => () => {} }) };
+      getContext: () => context };
     nodes.push(n);
     return n;
   };
   const posted = [], fetches = [];
   let worker = null;
   Object.assign(globalThis, {
-    document: { readyState: "complete", baseURI: "http://site/", head: node(), body: node(),
+    document: { readyState: "loading", addEventListener() {}, baseURI: "http://site/", head: node(), body: node(),
       createElement: (tag) => Object.assign(node(), tag === "select" ? { value: "uart" } : {}), querySelector: () => null },
     window: { dispatchEvent() {} },
     devicePixelRatio: 1,
     ResizeObserver: class { observe() {} },
-    requestAnimationFrame: () => 1,
+    requestAnimationFrame(draw) { frame = draw; return 1; },
     Worker: class { constructor() { worker = this; } postMessage(m) { posted.push(m); } terminate() {} },
     fetch: (url) => new Promise((answer) => fetches.push(() =>
       answer({ ok: true, text: async () => read(`wasm/images/${String(url).split("/").pop()}`) }))),
   });
-  await import("../js/sim.js");
+  const { mount } = await import("../js/sim.js");
+  const card = mount();
+  const boardA = () => card.facts.children.find((row) => row.children[0].textContent.startsWith("Board A"))
+    .children.map((cell) => cell.textContent);
   const button = nodes.find((n) => n.id === "sim-run");
   const program = nodes.find((n) => n.id === "sim-program");
   const message = nodes.find((n) => n.id === undefined && n.textContent.startsWith("Nothing has run yet"));
@@ -345,26 +356,52 @@ test("one start at a time; an early stop claims no run and no speed", async () =
 
   const source = nodes.find((n) => n.id === "sim-source");
   const wiring = nodes.find((n) => n.id === "sim-wiring");
-  const error = () => nodes.find((n) => n.textContent.startsWith("Not assembled"));
-  const pause = () => new Promise((r) => setTimeout(r, 50));
+  const afterAssembly = () => import("../js/asm.js").then(() => new Promise(setImmediate));
   program.value = "own";
-  source.value = "NOP\nBOGUS";
   posted.length = 0;
+  // Stop before the deferred import resolves, then edit the unsubmitted text.
+  source.value = "HALT";
   button.listeners.click();
-  await pause();
-  assert.match(error().textContent, /line 2: unknown mnemonic/);
+  button.listeners.click();
+  source.value = "LDI";
+  await afterAssembly();
+  assert.equal(card.error.textContent, "");
+  assert.deepEqual([posted.length, fetches.length], [0, 0]);
+
+  source.value = "NOP\nBOGUS";
+  button.listeners.click();
+  await afterAssembly();
+  assert.match(card.error.textContent, /line 2: unknown mnemonic/);
   assert.deepEqual([posted.length, fetches.length, button.textContent], [0, 0, "Run the simulation"]);
 
   source.value = "HALT";
   wiring.value = "shared";
   button.listeners.click();
-  await pause();
+  await afterAssembly();
   assert.equal(fetches.length, 1, "only board B's flash image: the source needs nothing from the network");
+  frame();
+  assert.deepEqual(boardA(), ["Board A uo_out now", "not yet read"]);
+  button.listeners.click();
+  await settle();
+  assert.deepEqual(boardA(), ["Board A uo_out now", "not yet read"]);
+  assert.equal(posted.length, 0);
+
+  button.listeners.click();
+  await afterAssembly();
   await settle();
   const expected = stimulus("shared", assemble("HALT"));
   assert.deepEqual(posted.map((m) => m.type), ["run"]);
   assert.deepEqual(posted[0].load, expected.load);
   assert.equal(posted[0].run, expected.run);
+
+  // A drives low and B stays idle high. The last edge is older than the 2 ms window.
+  worker.onmessage({ data: { type: "events", events: [
+    { cycle: 62, pins: 0x2000000000000000n, obA: 0n, obB: 0n },
+  ] } });
+  worker.onmessage({ data: { type: "done", cycle: 200_000, realtime: null } });
+  frame();
+  assert.deepEqual(boardA(), ["Board A uo_out now", "0x00"]);
+  assert.deepEqual(paths, [96 * 0.42, 96 * 0.95 - 14].map((y) => [["move", 0, y], ["line", 300, y]]));
 });
 
 /* asm.py's own answer for each source: its words, or the line it rejects. */

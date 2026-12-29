@@ -35,7 +35,7 @@ export function createObserver(program, loadCycles) {
     { t: loadStart, kind: "load_start", board: "A", engine: 0, program, by: "a_log" },
   ];
   const facts = {
-    a: { uo: 0, good: 0, failed: 0, firstFailureAt: null },
+    a: { uo: custom ? null : 0, good: 0, failed: 0, firstFailureAt: null },
     b: { status: null, acceptedAt: null, runMask: 0 },
     edges: [{ cycle: 0, aToB: 1, bToA: 1 }],   // the two wires at each change
   };

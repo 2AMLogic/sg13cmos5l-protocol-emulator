@@ -21,9 +21,9 @@ const EXAMPLE = `; Board A runs this. It transmits on uio[5] and receives on uio
         WCTL UIO_DIR, R0      ; drive uio[5]
         LDI  R1, 0x00
 loop:   OUT  UIO_OUT, R0      ; line high
-        WAIT 49               ; 50 cycles = 1 us at 50 MHz
+        WAIT 49               ; 51 cycles high including OUT
         OUT  UIO_OUT, R1      ; line low
-        WAIT 48
+        WAIT 48               ; 51 cycles low including JMP and OUT
         JMP  loop
 `;
 
@@ -72,7 +72,7 @@ function summarise() {
   lines.push(["Board B status", b.status === null ? "not yet read" : statusText(b.status)]);
   if (b.acceptedAt !== null) lines.push(["Board B named a protocol at", ms(b.acceptedAt)]);
   lines.push(["Board B engines running", [..."0123"].filter((i) => (b.runMask >> i) & 1).map((i) => `E${i}`).join(" ") || "none"]);
-  lines.push(state.custom ? ["Board A uo_out now", `0x${a.uo.toString(16).padStart(2, "0")}`]
+  lines.push(state.custom ? ["Board A uo_out now", a.uo === null ? "not yet read" : `0x${a.uo.toString(16).padStart(2, "0")}`]
                           : ["Board A exchanges", `${a.good} answered, ${a.failed} failed or timed out`]);
   lines.push(["Clock", `${state.cycle.toLocaleString()} cycles = ${ms(state.cycle)}`]);
   if (state.rate !== null) {
@@ -123,25 +123,25 @@ function draw() {
   const end = Math.max(state.cycle, WINDOW_CYCLES);
   const start = end - WINDOW_CYCLES;
   const x = (cycle) => ((cycle - start) / WINDOW_CYCLES) * width;
+  // The initial idle edge at cycle zero precedes or starts every window.
+  const { edges } = state.observer.facts;
+  const first = edges.findLastIndex((edge) => edge.cycle <= start);
   const lane = (y, pick) => {
     ctx.strokeStyle = "#7fd1ff";
     ctx.lineWidth = Math.max(1.5, devicePixelRatio);
     ctx.beginPath();
-    let level = 1, begun = false, px = 0;
-    for (const edge of state.observer.facts.edges) {
-      if (edge.cycle < start) { level = pick(edge); continue; }
-      if (!begun) { begun = true; px = 0; ctx.moveTo(px, y - level * 14 * devicePixelRatio); }
-      const nx = x(edge.cycle);
+    let level = pick(edges[first]);
+    ctx.moveTo(0, y - level * 14 * devicePixelRatio);
+    for (let i = first + 1; i < edges.length; i++) {
+      const edge = edges[i];
       const next = pick(edge);
-      if (next !== level) {
-        ctx.lineTo(nx, y - level * 14 * devicePixelRatio);
-        ctx.lineTo(nx, y - next * 14 * devicePixelRatio);
-        level = next;
-      }
-      px = nx;
+      if (next === level) continue;
+      const nx = x(edge.cycle);
+      ctx.lineTo(nx, y - level * 14 * devicePixelRatio);
+      ctx.lineTo(nx, y - next * 14 * devicePixelRatio);
+      level = next;
     }
     ctx.lineTo(width, y - level * 14 * devicePixelRatio);
-    if (!begun) ctx.lineTo(width, y - 14 * devicePixelRatio);
     ctx.stroke();
     ctx.fillStyle = "rgba(255,255,255,0.6)";
     ctx.font = `${11 * devicePixelRatio}px system-ui, sans-serif`;
@@ -182,10 +182,9 @@ function fail(message) {
 
 /* The visitor's source, assembled in the page; null when it is rejected (the reason is shown).
    The source goes no further than this: only the words reach the worker. */
-async function assembleSource() {
-  const { assemble } = await import("./asm.js");
+function assembleSource(assemble, source) {
   try {
-    const words = assemble(ui.source.value);
+    const words = assemble(source);
     if (!words.length) throw new Error("the program has no instructions");
     return words;
   } catch (error) {
@@ -204,20 +203,23 @@ async function start() {
   ui.error.textContent = "";
   let own = null;
   if (custom) {
+    const source = ui.source.value;
+    let assembler;
     try {
-      own = await assembleSource();
+      assembler = await import("./asm.js");
     } catch (error) {
       if (token === state.token) fail(`Could not load the assembler: ${error.message}`);
       return;
     }
     if (token !== state.token) return;
+    own = assembleSource(assembler.assemble, source);
     if (!own) {
       setPhase("idle");
       return;
     }
   }
   ui.message.textContent = "Fetching the WebAssembly build and the firmware images...";
-  resetState();
+  resetState(program);
   state.dirty = true;
   scheduleDraw();
   try {

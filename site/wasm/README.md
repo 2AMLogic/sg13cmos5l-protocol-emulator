@@ -149,5 +149,5 @@ sends, so the card and the scene call it "your program", count no exchanges, tak
 and call no name from board B right or wrong. Board B is unchanged.
 
 A visitor's traffic can make board B name a protocol its flash has no program for (the example in
-the box, a 500 kHz square wave, is named WS2812). The status is shown as read, and the scene keeps B
-listening, not loading.
+the box, a square wave with a period of 102 clocks at 50 MHz (about 490.2 kHz), is named WS2812).
+The status is shown as read, and the scene keeps B listening, not loading.
