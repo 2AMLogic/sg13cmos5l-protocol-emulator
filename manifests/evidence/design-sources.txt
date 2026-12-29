@@ -1,6 +1,13 @@
 # T1 item 1 (Design sources), Digital column: the committed RTL sources and
 # the synthesized gate-level netlists derived from them.
 #
+# Refreshed 2026-12-28 for the 1,024-word design (DR 0037): four 1,024 x 16
+# program memories, one shared 1,024 x 16 buffer (rtl/protocol_extension.v)
+# and the color owl artwork. The two derived netlists of record describe the
+# official gds run 52359005000 at 222e0d44c (LibreLane 3.1.0rc1; 0 max_slew,
+# 0 max_cap, 0 max_fanout, 0 LVS, 0 antenna) and librelane-gds-signoff-check
+# 20261228-204000-222e0d4. Older notes below describe older designs.
+#
 # Refreshed 2026-12-12 for the S.2 4-engine + 2AM owl emblem release (DR 0027
 # Ratified, 8x4 tiles per DR 0026): src/tt_um_2amlogic_protocol_emulator.v
 # instantiates 4 homogeneous protocol engines with rtl/protocol_engine_shim.v
@@ -75,13 +82,14 @@
 
 ## RTL, as the klt/Yosys synthesis request and the Tiny Tapeout template read it
 
-sha256:29eec37b183406c05e7c479488d171e7264e39d7598329f18d25785260a694c2  src/tt_um_2amlogic_protocol_emulator.v
+sha256:d0f188c9f2bcef1fb278f3cfedd5f08ac057a149c0166c02d5659fe0a6dba923  src/tt_um_2amlogic_protocol_emulator.v
 sha256:d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a  rtl/protocol_core.v
-sha256:d3cc4acf674ad1bb8b4d8da3e38cffa6fdfaa5db7e0d891f96d613c6d4e50022  rtl/protocol_program_memory.v
+sha256:094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd  rtl/protocol_program_memory.v
 sha256:329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe  rtl/protocol_boot_rom.v
-sha256:284547cde1b682f81fc99db5c3ab24beacc03530bbb599ae9eab43d410a4cebf  rtl/protocol_engine_shim.v
+sha256:d1c470505c5688c16bd4b1999bb9c0e5430c3cb4da57f04ae46cf737b38dd5fd  rtl/protocol_engine_shim.v
+sha256:6fef58f68c8dd9374dbc73fad962575327a9c0b30dfa46ec563a297b50966691  rtl/protocol_extension.v
 sha256:9ccbb919900e186a3c255d40e08d512a03a8b54895a66378b8c31402337eaf0d  art/tt_2am_owl_emblem.v
-sha256:4b3c8bacf1abe64165e7b00737aa56ee559cce524d0c273ffe0285deac78ba43  art/tt_2am_owl_emblem.gds
+sha256:93880b50223e85d4719152d98133f34b34325f9eace315c39c1ac81956dfa107  art/tt_2am_owl_emblem.gds
 sha256:5a826b9cbdb5d57024a8f8e4ec1cd9888aa4367efdcb3208568a504f1233e307  art/tt_2am_owl_emblem.lef
 sha256:b6aa0426b8b49c68367580218eb4004b80c1fd83f60b5a9aeae30136b198819b  art/tt_2am_owl_emblem.lib
 
@@ -104,38 +112,36 @@ sha256:5d5fc8a5c52577476563329c9bf9014ee5c0e2cf87eca33af32fc64edf1d1ab1  firmwar
 # Not RTL of this repository: a PDK hard block. The klt/Yosys leg reads this
 # port-list declaration as a black box; the LibreLane leg reads the PDK's
 # LEF/liberty named in src/config.json.
-sha256:f6db947091f94805d4e178cf31cbaa2d185bed36d4747ad165c34c592e07ac6f  flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v
+sha256:3f1bc50fdbc28f991822984ac858511f0fc434e8ec8a682537675ee187cf9109  flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v
 # Simulation only (vendored byte-for-byte from the PDK; provenance and licence
 # in rtl/vendor/README.md). Never synthesized.
-sha256:9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a  rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v
+sha256:c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11  rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v
 sha256:e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787  rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v
 
 ## How the netlists are derived (two flows, named separately per CLAUDE.md)
 
 # klt/Yosys flow: the synthesis request (sources, top, cell library
 # sg13cmos5l_stdcell, corner typ_1p20V_25C, 20 ns).
-sha256:f84368c8a417ae8998be94204cbd22c5cb452c1306b7b761e954ed6579c1778a  flow/synthesize-protocol-emulator.json
+sha256:bc553fbcb09be72f1187de79315d35bac91307373407b379c0f5e999f30027d1  flow/synthesize-protocol-emulator.json
 # LibreLane flow (the competition's, via the gds workflow): the template's
 # project file and this design's LibreLane configuration. src/config.json is
 # also pinned by the GDS-check record's provenance; info.yaml and
 # src/pdn_cfg.tcl carry no logic and are listed for presence only.
-sha256:61dc51fbb4452b05972eb449c57fab253be1b5c8174bf54a874a48d905aaf299  src/config.json
+sha256:e6ec78440d2a4aeca0639596c1ffc4f254081a36401342f3b334d6c227c638fd  src/config.json
 file  info.yaml
 file  src/pdn_cfg.tcl
 
 ## The derived gate-level netlists of record
 
 # klt/Yosys flow: `klt synthesize flow/synthesize-protocol-emulator.json`
-# run by synthesis-baseline record 20261011-114659-e5a0bae and frozen by
-# librelane-gds-signoff-check record 20261011-144308-e5a0bae (2,526 instances,
-# 35,224.3836 um^2 on that flow, Yosys 0.69+post). This is the reference T1
+# frozen by librelane-gds-signoff-check record 20261228-204000-222e0d4. This is the reference T1
 # item 4's LVS compares against.
-sha256:2e6534e94a2b02eeda497990a498599a44ee9a31ca90308549051beaed834881  verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-klt-yosys.v
+sha256:f35dd1be6447c5321cd8846ce8cc2517b2102a0fd300acd50a1c79f4d715fe2d  verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-klt-yosys.v
 
-# LibreLane flow: the post-route netlist of gds run 48902157729 at 5566c9eb5
+# LibreLane flow: the post-route netlist of gds run 52359005000 at 222e0d44c
 # (tt_submission artifact), frozen by librelane-gds-signoff-check record
-# 20261212-021600-420f513 and byte-identical to the one frozen by the
-# post-layout-sdf-regression record 20261212-022000-420f513. It is the netlist
+# 20261228-204000-222e0d4 and byte-identical to the one frozen by the
+# post-layout-sdf-regression record 20261228-204500-222e0d4. It is the netlist
 # the committed GDS (T1 item 2) was routed as, and the one the post-layout SDF
 # regression (T1 item 7) simulates.
-sha256:49f333b305d3345c903000c84d627b6e1cc2d7d3b801c7d67822abb9d8c27bdf  verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v
+sha256:9f4a893376fe0314e8ae120edadaa84bc1fcf20d1066c692dfaa75c680018a6f  verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v

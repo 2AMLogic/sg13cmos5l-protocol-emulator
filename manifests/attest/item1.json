@@ -9,6 +9,7 @@
     "rtl/protocol_program_memory.v",
     "rtl/protocol_boot_rom.v",
     "rtl/protocol_engine_shim.v",
+    "rtl/protocol_extension.v",
     "art/tt_2am_owl_emblem.v",
     "art/tt_2am_owl_emblem.gds",
     "art/tt_2am_owl_emblem.lef",
@@ -25,7 +26,7 @@
   ],
   "derived": [
     {
-      "path": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-klt-yosys.v",
+      "path": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-klt-yosys.v",
       "generator": "klt synthesize flow/synthesize-protocol-emulator.json",
       "check": {
         "argv": [
@@ -37,7 +38,7 @@
       }
     },
     {
-      "path": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v",
+      "path": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v",
       "generator": "LibreLane (gds workflow, TinyTapeout/tt-gds-action@ihp-cmos5l)",
       "check": {
         "argv": [
