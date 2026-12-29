@@ -1,0 +1,131 @@
+// Each frame is an optical calculation at the angle in tenths of a degree.
+(() => {
+  const byId = name => document.getElementById("art-" + name);
+  const stage = byId("stage"), frame = byId("frame"), tilt = byId("tilt");
+  const power = byId("power"), inspect = byId("inspect"), lens = byId("lens");
+  const pair = byId("pair"), early = byId("early"), pictures = pair.querySelectorAll("img");
+  const buttons = byId("controls").querySelectorAll("button[data-mode]");
+  const modes = {
+    owl: [byId("caption").textContent, frame.alt, byId("info").textContent],
+    wordmark: ["Metal2 · Horizontal lines", "2AM in gold above LOGIC in cyan.",
+      "Horizontal lines in Metal2 spell 2AM LOGIC. The camera sees them through the gaps in the owl above."],
+    bright: ["Both layers · Overhead", "The two sets of crossed metal lines under overhead illumination.",
+      "With the light directly overhead, the camera sees a fine grid. The thickness of the films over the metal affects the tint."],
+  };
+  let mode = "owl", pending;
+  const path = (name, degrees) => "die-art/" + name + "-" + Math.round(degrees * 10) + ".webp";
+
+  function update() {
+    const bright = mode === "bright";
+    const [caption, description, explanation] = modes[mode];
+    const covered = power.checked;
+    const url = bright
+      ? "die-art/bright" + (covered ? "-covered" : "") + ".webp"
+      : path(mode, tilt.value);
+    if (frame.getAttribute("src") !== url) frame.src = url;
+    frame.alt = description + (covered ? " Twelve power straps cross the image." : "");
+    byId("caption").textContent = caption;
+    byId("info").textContent = explanation;
+    byId("route").hidden = !covered;
+    byId("key").querySelector("span").hidden = !covered;
+    byId("rails").hidden = bright || !covered;
+    lens.classList.toggle("covered", covered);
+    stage.classList.toggle("bright", bright);
+    stage.classList.toggle("wordmark", mode === "wordmark");
+    tilt.disabled = bright;
+    byId("degrees").value = bright ? "0°" : Number(tilt.value).toFixed(1) + "°";
+    tilt.setAttribute("aria-valuetext", byId("degrees").value);
+    for (const button of buttons) {
+      button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+    }
+  }
+
+  // The lens spans 50 µm. Align its centre with the corresponding point
+  // on both layout maps, including when the circle clips the edge.
+  function move(x, y) {
+    const clamp = v => Math.max(0, Math.min(1, v));
+    x = clamp(x);
+    y = clamp(y);
+    lens.style.left = x * 100 + "%";
+    lens.style.top = y * 100 + "%";
+    lens.style.backgroundPosition =
+      (x * 288 - 25) / (288 - 50) * 100 + "% " +
+      (y * 264.6 - 25) / (264.6 - 50) * 100 + "%";
+  }
+
+  function toggleLens(on) {
+    inspect.setAttribute("aria-pressed", String(on));
+    inspect.textContent = on ? "Close lens" : "Inspect metal";
+    lens.hidden = byId("key").hidden = !on;
+    stage.classList.toggle("inspecting", on);
+    if (on) {
+      move(.39, .51);
+      stage.tabIndex = 0;
+      stage.setAttribute("role", "group");
+      stage.setAttribute("aria-label", "Metal layout lens. Move with the arrow keys or press Escape to close.");
+      stage.focus({preventScroll: true});
+      stage.scrollIntoView({block: "nearest"});
+    } else {
+      for (const attr of ["tabindex", "role", "aria-label"]) stage.removeAttribute(attr);
+    }
+  }
+
+  function point(event) {
+    if (lens.hidden) return;
+    const box = stage.getBoundingClientRect();
+    move((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
+  }
+  stage.addEventListener("pointermove", point);
+  stage.addEventListener("pointerdown", point);
+  stage.addEventListener("keydown", event => {
+    if (lens.hidden) return;
+    if (event.key === "Escape") {
+      toggleLens(false);
+      inspect.focus();
+      return;
+    }
+    const delta = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    move((parseFloat(lens.style.left) + delta[0] * 3) / 100,
+         (parseFloat(lens.style.top) + delta[1] * 3) / 100);
+  });
+
+  function compare() {
+    // The earlier study has a single reference frame at the design tilt.
+    const degrees = early.checked || mode === "bright" ? 13.5 : Number(tilt.value);
+    pictures[0].src = path("owl", degrees);
+    pictures[1].src = early.checked ? "die-art/trace-study.png" : path("wordmark", degrees);
+    pictures[1].alt = early.checked ? "2AM LOGIC above the UART, SPI, I²C and USB traces." : modes.wordmark[1];
+    byId("second").textContent = early.checked ? "Earlier sketch · 90°" : "Wordmark · 90°";
+    byId("early-note").hidden = !early.checked;
+    byId("pair-info").textContent = "Optical simulation · " + degrees.toFixed(1) + "° tilt · Power straps hidden";
+  }
+
+  for (const button of buttons) button.addEventListener("click", () => {
+    mode = button.dataset.mode;
+    update();
+  });
+  tilt.addEventListener("input", () => {
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(update);
+  });
+  power.addEventListener("change", update);
+  inspect.addEventListener("click", () => toggleLens(lens.hidden));
+  byId("compare").addEventListener("click", () => {
+    early.checked = false;
+    compare();
+    pair.showModal();
+    pair.scrollTop = 0;
+  });
+  early.addEventListener("change", compare);
+  byId("reset").addEventListener("click", () => {
+    mode = "owl";
+    tilt.value = "13.5";
+    power.checked = false;
+    toggleLens(false);
+    update();
+  });
+  byId("controls").hidden = false;
+  update();
+})();
