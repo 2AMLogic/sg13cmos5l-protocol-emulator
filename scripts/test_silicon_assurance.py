@@ -125,13 +125,13 @@ def test_schema_provenance_and_public_hygiene(summary_path: Path = SUMMARY_JSON)
         assert prov["fill_decap_instance_count"] == 90343
     else:
         assert prov["engine_count"] == 4
-        assert prov["sram_macro_instance_count"] == 4
-        assert prov["macro_instance_count"] in (4, 5)
+        assert prov["sram_macro_instance_count"] == 5
+        assert prov["macro_instance_count"] == 6
         if prov.get("artwork_macro_instance_count", 0) > 0:
             assert prov["artwork_macro_cell"] == "tt_2am_owl_emblem"
         assert prov["sequential_ff_count"] >= 1000
         assert prov["stdcell_instance_count"] >= 12000
-        assert prov["fill_decap_instance_count"] >= 50000
+        assert prov["fill_decap_instance_count"] >= 30000
 
     shas = prov["artifacts_sha256"]
     for key in (
@@ -217,7 +217,9 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
     assert t1["total_sdf_corner_runs"] == expected_sdf_runs
     assert t1["passed_sdf_corner_runs"] == expected_sdf_runs
     assert t1["total_rtl_reference_runs"] == len(audited)
-    errors = rsa.track1_coverage_errors(t1, REPO_ROOT / "firmware/build", set())
+    errors = rsa.track1_coverage_errors(
+        t1, REPO_ROOT / "firmware/build", set(), frozenset(rsa.IMAGES_CHECKED_ELSEWHERE)
+    )
     assert not errors, errors
 
     expected_stdcell_sha = doc["signoff_provenance"]["artifacts_sha256"]["stdcell_verilog_v"]
@@ -462,7 +464,7 @@ def test_track2_boot_straps_and_async_reset_offsets_3corner_sdf(summary_path: Pa
             assert o["pass"] is True
             assert o["x_errors"] == 0
             assert o["banner_sequence_complete"] is True
-            assert o["capture_edge_delta_cycles"] in (0, 1)
+            assert o["capture_edge_delta_cycles"] == o["first_banner_cycle"] - 2329
             assert o["first_banner_cycle"] in rsa.reset_offset_banner_cycles(o["offset_ns"])
             assert o["first_banner_cycle"] >= prev_banner_cyc
             prev_banner_cyc = o["first_banner_cycle"]
@@ -512,17 +514,17 @@ def test_track4_sram_buffering_and_drc_electrical_margins(summary_path: Path = S
 
     nb = t4["netlist_buffer_audit"]
     sram_n = nb["sram_macro_count"]
-    assert sram_n == (1 if doc["milestone"] == "S.1" else 4)
+    assert sram_n == (1 if doc["milestone"] == "S.1" else 5)
     assert nb["input_driver_cell"] == "sg13cmos5l_buf_4"
-    assert nb["input_driver_count"] == 27 * sram_n
+    assert nb["input_driver_count"] == 29 * sram_n
     assert nb["output_isolation_cell"] == "sg13cmos5l_buf_4"
     assert nb["output_isolation_count"] == 16 * sram_n
-    assert nb["total_explicit_sram_buffers"] == 43 * sram_n
+    assert nb["total_explicit_sram_buffers"] == 45 * sram_n
     if sram_n == 1:
         assert nb["sequential_dfrbpq_1_count"] == 264
     else:
         assert nb["sequential_dfrbpq_1_count"] >= 1000
-        assert nb["sram_prefixes"] == ["u_prog_mem", "u_eng1_pm", "u_eng2_pm", "u_eng3_pm"]
+        assert nb["sram_prefixes"] == ["u_prog_mem", "u_eng1_pm", "u_eng2_pm", "u_eng3_pm", "u_ext"]
 
     for cname in EXPECTED_CORNERS:
         c4 = t4["per_corner"][cname]
@@ -571,13 +573,14 @@ def test_track5_multicorner_sta_setup_hold_and_classification(summary_path: Path
         assert abs(pc["nom_typ_1p20V_25C"]["fmax_mhz"] - 120.1277) < 0.05
         assert abs(pc["nom_fast_1p32V_m40C"]["fmax_mhz"] - 184.0398) < 0.05
     else:
-        assert pc["nom_slow_1p08V_125C"]["setup_ws_ns"] >= 5.0
-        assert pc["nom_typ_1p20V_25C"]["setup_ws_ns"] >= 8.0
+        # Against a 16.67 ns period, not 20 ns.
+        assert pc["nom_slow_1p08V_125C"]["setup_ws_ns"] > 0.0
+        assert pc["nom_typ_1p20V_25C"]["setup_ws_ns"] >= 6.0
         assert pc["nom_fast_1p32V_m40C"]["setup_ws_ns"] >= 8.0
         assert pc["nom_fast_1p32V_m40C"]["hold_ws_ns"] >= 0.04
         assert pc["nom_fast_1p32V_m40C"]["hold_r2r_ws_ns"] >= 0.04
         assert (
-            70.0
+            60.0
             <= pc["nom_slow_1p08V_125C"]["fmax_mhz"]
             < pc["nom_typ_1p20V_25C"]["fmax_mhz"]
             < pc["nom_fast_1p32V_m40C"]["fmax_mhz"]
@@ -593,7 +596,9 @@ def test_track5_multicorner_sta_setup_hold_and_classification(summary_path: Path
         assert abs(c5["opensta_live_recheck_hold_ws_ns"] - c5["hold_ws_ns"]) < 0.002
         setup_cls = c5["setup_endpoint_classes"]
         hold_cls = c5["hold_endpoint_classes"]
-        for req_setup in ("sram->flop", "sram->sram", "in->out", "in->async_flop"):
+        # At the slow corner the 1,000 worst paths all start at a memory, so in->out is not among them.
+        slow = doc["milestone"] != "S.1" and cname == "nom_slow_1p08V_125C"
+        for req_setup in ("sram->flop", "sram->sram", "in->async_flop") + (() if slow else ("in->out",)):
             assert req_setup in setup_cls, (cname, req_setup)
         for req_hold in ("flop->flop", "flop->sram", "in->async_flop"):
             assert req_hold in hold_cls, (cname, req_hold)
@@ -603,7 +608,10 @@ def test_track5_multicorner_sta_setup_hold_and_classification(summary_path: Path
             assert hold_cls["in->async_flop"]["path_count"] == expected_ff_count
         else:
             # LibreLane reports top 1,000 paths per group (`-group_count 1000`)
-            assert setup_cls["in->async_flop"]["path_count"] == min(expected_ff_count, 1000)
+            async_setup_total = setup_cls["in->async_flop"]["path_count"] + setup_cls.get(
+                "flop->async_flop", {"path_count": 0}
+            )["path_count"]
+            assert async_setup_total == min(expected_ff_count, 1000)
             async_hold_total = hold_cls["in->async_flop"]["path_count"] + hold_cls.get(
                 "flop->async_flop", {"path_count": 0}
             )["path_count"]
@@ -617,7 +625,7 @@ def test_track5_multicorner_sta_setup_hold_and_classification(summary_path: Path
 def test_track6_pdn_irdrop_lvs_and_foundry_drc(summary_path: Path = SUMMARY_JSON) -> None:
     doc = _load_summary(summary_path)
     t6 = doc["tracks"]["track6_pdn_irdrop_lvs_and_drc_signoff"]
-    sram_n = 1 if doc["milestone"] == "S.1" else 4
+    sram_n = 1 if doc["milestone"] == "S.1" else 5
 
     ir = t6["pdn_ir_drop"]
     assert ir["supply_voltage_v"] == 1.20
@@ -663,8 +671,8 @@ def test_track6_pdn_irdrop_lvs_and_foundry_drc(summary_path: Path = SUMMARY_JSON
     assert fdrc_rep["item_count"] == 0
 
     klt_sram = drc["klt_deck_sram_marker_25_0_findings"]
-    assert klt_sram["total"] == 4484 * sram_n
-    assert klt_sram["nwell.enclosing.pactiv.1"] == 4352 * sram_n
+    assert klt_sram["total"] == 17540 * sram_n
+    assert klt_sram["nwell.enclosing.pactiv.1"] == 17408 * sram_n
     assert klt_sram["nwell.space.2"] == 132 * sram_n
     assert klt_sram["bound_gds_sha256"] == gds_sha
     assert SHA64_RE.fullmatch(klt_sram["source_sha256"])
@@ -740,7 +748,7 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
     # 1b. Multi-SRAM + upsized buffer (`sg13cmos5l_buf_8`) + passive owl artwork netlist audit
     in_names = (
         ["u_ren_drv", "u_men_drv", "u_wen_drv"]
-        + [f"u_addr_drv_{i}" for i in range(8)]
+        + [f"u_addr_drv_{i}" for i in range(10)]
         + [f"u_din_drv_{i}" for i in range(16)]
     )
     nl_4sram_lines = ["module top;", " tt_2am_owl_emblem u_owl_art ();"]
@@ -756,14 +764,17 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
     buf_audit_4 = rsa._audit_sram_buffers_in_netlist("\n".join(nl_4sram_lines))
     assert buf_audit_4["sram_macro_count"] == 4
     assert buf_audit_4["sram_prefixes"] == ["u_prog_mem", "u_eng1_pm", "u_eng2_pm", "u_eng3_pm"]
-    assert buf_audit_4["input_driver_count"] == 108
+    assert buf_audit_4["input_driver_count"] == 116
     assert buf_audit_4["output_isolation_count"] == 64
-    assert buf_audit_4["total_explicit_sram_buffers"] == 172
+    assert buf_audit_4["total_explicit_sram_buffers"] == 180
     assert buf_audit_4["output_isolation_cell_breakdown"] == {"sg13cmos5l_buf_4": 61, "sg13cmos5l_buf_8": 3}
     assert buf_audit_4["artwork_macro_cell"] == "tt_2am_owl_emblem"
     assert buf_audit_4["artwork_macro_count"] == 1
 
     # 2. SDF normalization fills header typ, drops zero interconnects & RM_* macro CELL blocks, renames instances
+    sram_delays = "".join(
+        f"    (IOPATH A_CLK A_DOUT[{b}] (3.{b:02d}::3.{b:02d}) (3.{b:02d}::3.{b:02d}))\n" for b in range(16)
+    )
     sample_sdf = (
         "(DELAYFILE\n"
         " (VOLTAGE 1.08::1.08)\n"
@@ -785,11 +796,13 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
         " (CELL\n"
         '  (CELLTYPE "RM_IHPSG13_1P_1024x16_c2_bm_bist")\n'
         "  (INSTANCE u_prog_mem\\.u_sram)\n"
-        " )\n"
+        + sram_delays
+        + " )\n"
         " (CELL\n"
         '  (CELLTYPE "RM_IHPSG13_1P_1024x16_c2_bm_bist")\n'
         "  (INSTANCE u_eng2_pm\\.u_sram)\n"
-        " )\n"
+        + sram_delays
+        + " )\n"
         ")\n"
     )
     norm_sdf, stats = rsa.normalize_sdf_text(sample_sdf, renames)
@@ -799,6 +812,13 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
     assert "(INTERCONNECT ui_in[5] _1_.A (0.041:0.043:0.046))" in norm_sdf
     assert "RM_IHPSG13_1P_1024x16_c2_bm_bist" not in norm_sdf
     assert "u_prog_mem_u_dout_buf_0.X" in norm_sdf
+    # The memories' clock-to-output delays move to the 16 output buffers of each model.
+    for inst in ("u_prog_mem_u_sram", "u_eng2_pm_u_sram"):
+        for b in range(16):
+            assert f"(INSTANCE {inst}.i_SRAM_1P_behavioral_bm_bist.b{b})" in norm_sdf
+    assert norm_sdf.count("(IOPATH A X (3.07:") == 2
+    with TestCase().assertRaisesRegex(ValueError, "not 0..15"):
+        rsa.normalize_sdf_text(sample_sdf.replace("A_DOUT[7] (3.07", "A_DOUT[6] (3.07"), renames)
     assert "u_eng2_pm_u_sram.A_DOUT[4]" in norm_sdf
     assert stats["header_triplets_typ_filled"] == 2
     assert stats["zero_delay_interconnects_dropped"] == 1
@@ -1251,6 +1271,9 @@ def test_render_archived_pre_ethernet_summary() -> None:
     with tempfile.TemporaryDirectory() as temp:
         summary = Path(temp) / "archive.json"
         audit = Path(temp) / "archive.md"
+        t5 = doc["tracks"]["track5_multicorner_sta_setup_and_hold"]
+        t5.update(target_clock_mhz=50.0, target_clock_period_ns=20.0)  # as for the layouts of that time
+        del t5["io_delay_ns"]
         before = json.dumps(doc)
         summary.write_text(before)
         argv = ["runner", "--render-doc-only", "--output", str(summary), "--doc-output", str(audit)]
@@ -1291,7 +1314,9 @@ endmodule
                 tb = work / "tb.sv"
                 writer(tb, sdf_path=sdf_path)
                 if writer is rsa._write_multi_engine_runner_tb:
-                    assert "PM_CRC probe leaves < 4.0 ns" in tb.read_text(encoding="utf-8")
+                    text = tb.read_text(encoding="utf-8")
+                    # Clock held low for the PM_CRC read; the next inputs keep the SDC's 4.0 ns.
+                    assert "wait (!hold_low)" in text and "#(2.0 * clk_half_ns - 4.0) hold_low = 1'b0;" in text
                 proc = subprocess.run(
                     ["iverilog", "-g2012", "-t", "null", str(tb), str(stub_v)],
                     capture_output=True,

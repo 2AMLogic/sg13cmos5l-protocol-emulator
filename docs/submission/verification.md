@@ -326,10 +326,12 @@ header of `flow/run-post-layout-sdf.sh`:
   `scripts/run_silicon_assurance.py`, summary
   [`docs/data/silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)).
 
-  - **Track 1** covers all 54 loadable images from that release.
+  - **Track 1** covers 54 of the 59 committed images on the final 1,024-word layout.
     52 single-engine images across 16 protocols (`156/156` corner runs) and the
-    10BASE-T pair inside one of 4 multi-engine workloads (`12/12`). The aggregate
-    combines per-image runs from multiple branches. At the SDC output strobe
+    10BASE-T pair inside one of 4 multi-engine workloads (`12/12`). All
+    ran in one pass. The other five images (the four classifier programs and
+    the SWD target) need several program pages or the shared buffer. They run
+    on the same netlist without cell delays, in their own benches. At the output strobe
     (16 ns at 50 MHz, 12.666 ns at 60 MHz), every sampled driven output
     was known and matched the 4-state RTL reference. Each workload passed its
     reference-model checks. The single-engine images also matched the ISS.
@@ -337,12 +339,13 @@ header of `flow/run-post-layout-sdf.sh`:
     boot paths check outcomes including payload execution, rejection of
     corrupt images, and fallback to idle (`27/27`). For each of ten `rst_n`
     release offsets (`30/30`), the bench requires zero X errors, the first
-    `0xA5` banner on cycle 2329 or 2330, and both `0x5A` and `0xA0`.
+    `0xA5` banner within one cycle of cycle 2329, and both `0x5A` and `0xA0`.
 
   The two SDF suites use Icarus and share the frozen netlist, SDC and three
   raw corner SDFs, as verified by SHA-256. The silicon-assurance normalizer
-  additionally drops four interconnects to antenna diodes per corner. Both
-  suites use functional SRAM models and omit SDF timing checks. The
+  additionally drops 15 interconnects to antenna diodes per corner. Both
+  suites use functional SRAM models with the clock-to-output delays from the
+  SDF, and omit SDF timing checks. The
   silicon-assurance summary lives outside the append-only record series.
   CI checks its schema and provenance (`scripts/test_silicon_assurance.py`)
   without rerunning the simulations. The constrained-random regression runs
@@ -504,7 +507,7 @@ added four complementary verification layers:
    4-state (`0/1/X/Z`) 3-corner post-route SDF GLS across all 16 protocol
    families, all 4 multi-engine concurrent workloads, all 4 boot modes, and 10
    asynchronous `rst_n` release offsets (`224/224` Track 1 runs PASS: `168`
-   SDF corner runs and `56` 4-state RTL reference runs; Track 2 `27/27`
+   SDF corner runs and `56` 4-state RTL reference runs, on the final layout; Track 2 `27/27`
    boot-case and `30/30` offset corner runs PASS), plus `ngspice-47`
    PSP103 transistor-level `sg13cmos5l_io` pad + Pmod pull-up transient audits
    (`docs/data/spice_pad_audit.json`).

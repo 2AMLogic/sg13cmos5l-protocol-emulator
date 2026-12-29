@@ -638,7 +638,7 @@ record.
   `formal/lean/Layer5BootRom.lean`; a coordinated multi-bit
   corruption that flips count and complement consistently while also colliding
   CRC-16/XMODEM (`2^-16`) remains the mathematical CRC residual.
-- **Earlier layout, 3-corner 4-state SDF & transistor-level SPICE pad coverage.** Beyond the
+- **3-corner 4-state SDF & transistor-level SPICE pad coverage.** Beyond the
   `klt` routed-SDF core and 4-protocol records cited above, the 6-track silicon
   assurance suite ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md))
   runs 3-corner 4-state (`0/1/X/Z`) SDF GLS across all 16 single-engine

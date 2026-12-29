@@ -5320,6 +5320,12 @@ def count_def_pdn_straps(def_text: str) -> dict[str, Any]:
     }
 
 
+def _buffer_mix(cells: dict[str, int]) -> str:
+    """Name each buffer size and its count; OpenROAD upsizes some of the `buf_4` in the source."""
+    order = sorted(cells, key=lambda c: int(c.rsplit("_", 1)[1]))
+    return " + ".join(f"`{cells[c]} × {c}`" for c in order)
+
+
 def layout_clock(sdc_text: str) -> dict[str, float]:
     """The clock and pin delays static timing was run at, read from the layout's own SDC."""
     period = float(re.search(r"^create_clock .*-period ([0-9.]+)", sdc_text, re.M).group(1))
@@ -6270,7 +6276,6 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
     min_dout_slack = min(
         t4["per_corner"][c.name]["a_dout_min_spef_slack_ff"] for c in CORNER_SPECS
     )
-    dout_cell_bd = nb["output_isolation_cell_breakdown"]
 
     c5_slow = t5["per_corner"]["nom_slow_1p08V_125C"]
     c5_typ = t5["per_corner"]["nom_typ_1p20V_25C"]
@@ -6459,7 +6464,7 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
         eth_fw_cnt = len(d_eth["firmware_images"])
         coverage_note = (
             f"**Full `firmware/build/*.hex` Track 1 coverage (`{len(covered)}/{len(inventory)}` committed images):** "
-            f"`{fw_count}` single-engine images run in the `50 MHz` per-image matrix, and the remaining `{eth_fw_cnt}` "
+            f"`{fw_count}` single-engine images run in the `50 MHz` per-image matrix, and `{eth_fw_cnt}` more "
             "(`firmware/build/eth_10bt_p.hex`, Engine 0 `TD+` on `uo_out[0]`, and `firmware/build/eth_10bt_n.hex`, "
             "Engine 1 `TD-` on `uio[0]`, [`spec/decision-records/0029-10base-t-transmit-in-firmware.md`](../spec/decision-records/0029-10base-t-transmit-in-firmware.md)) "
             "run together in lockstep at `60 MHz` (`16.666 ns`) in `multi_engine_eth_10bt`, bound by hex SHA-256 in "
@@ -6604,8 +6609,8 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
     vcrs_lo, vcrs_hi = t3["usb_low_speed_1p5mbps_tx"]["rs33_vcrs_range_v"]
     edge_lo, edge_hi = t3["usb_low_speed_1p5mbps_tx"]["rs33_edge_range_ns"]
 
-    buf4_cnt = dout_cell_bd.get("sg13cmos5l_buf_4", 0)
-    buf8_cnt = dout_cell_bd.get("sg13cmos5l_buf_8", 0)
+    dout_loads = [r["loads"] for r in t4["per_corner"]["nom_slow_1p08V_125C"]["a_dout_pins"]]
+    lone_dout = f"`{dout_loads.count(1)}/{len(dout_loads)}`"
 
     def _cls_slk(c5: dict[str, Any], kind: str, key: str) -> str:
         entry = c5[f"{kind}_endpoint_classes"].get(key)
@@ -6668,7 +6673,7 @@ This report records the pre-tapeout **S.2 Six-Track Silicon Assurance Audit** ex
 | **Track 1** | 4-state (`0/1/X/Z`) 3-corner `1 ps`-logged post-PnR SDF GLS across {single_scope} **plus {concurrent_scope} concurrent multi-engine SDF GLS** ({demo_names}) | Icarus Verilog `13.0` (`-g2012 -gspecify -ginterconnect`, `-Tmax`/`-Ttyp`/`-Tmin`, `$realtime` `1 ps` event logger) + {lockstep_model} + independent `verification/reference_models/*.py` decoders | **`{canon_pass}/{canon_runs}` canonical (`{fw_sdf_pass}/{fw_sdf_runs}` total `.hex`{aggregate_caveat}) + `{me_sdf_pass}/{me_sdf_runs}` multi-engine SDF corner runs PASS** (`+ {tot_rtl_runs}/{tot_rtl_runs}` 4-state RTL runs = **`{tot_t1_pass}/{tot_t1_runs}` PASS**); **`{t1['total_x_or_z_errors']}` `X`/`Z` errors** on driven outputs in `run_phase`; **`{t1['total_rtl_lockstep_mismatches'] + t1['total_iss_lockstep_mismatches']}` RTL/ISS lockstep mismatches**; **`0` protocol decoder violations** | **{t1['status']}** |
 | **Track 2** | All 4 boot straps (`MODE=1` serial + `PM_CRC`; `MODE=0` `2'b00` UART, `2'b01` SPI flash `0x03`, `2'b10` warm start + `2'b11` fallback) & 10 swept async `rst_n` release offsets | 4-state 3-corner `1 ps`-logged post-PnR SDF GLS (`slow`, `typ`, `fast`) + `UartDecoder`, `SpiFlashModel`, & `binascii.crc_hqx` | **`27/27` boot-case corner runs PASS** (including bad-complement/bad-CRC UART `0x15` NAKs and corrupt SPI/warm-start rejections); **`{t2['passed_offset_corner_runs']}/{t2['total_offset_corner_runs']}` async `rst_n` offset runs (`0.0 .. 19.8 ns`) PASS** with **`{t2['persistent_x_lockups']}` persistent `X`-lockups** | **{t2['status']}** |
 | **Track 3** | Transistor-level SG13CMOS5L `3.3 V` I/O padring & external Pmod RC transient audit (issue #304) | `ngspice-47` + foundry `sg13cmos5l_io.spice` (PSP103, `rhigh`/`rppd`, `cparasitic`) across `slow`/`typ`/`fast` (`156` runs, [`spice_pad_audit.json`](data/spice_pad_audit.json)) | **I2C 400 kHz `70/55`: `{t3['i2c_fast_mode_400khz_um10204']['firmware_70_55_pass_ratio']}` valid UM10204 RC loads PASS** (vs `{t3['i2c_fast_mode_400khz_um10204']['legacy_62_63_fail_ratio_on_valid_loads']}` failing under legacy `62/63`); **DR 0020 `{t3['dr0020_open_drain_glitch_audit']['dr0020_pmos_contention_current_ma']:.1f} mA` PMOS contention** (vs `{t3['dr0020_open_drain_glitch_audit']['naive_unpatched_1200ps_mux_skew_peak_current_ma']:.2f} mA` naive skew); **SPI `12.5 MHz` `{t3['spi_12p5mhz_and_push_pull']['spi_12p5mhz_30mA_runs_passed']}/{t3['spi_12p5mhz_and_push_pull']['spi_12p5mhz_30mA_runs_total']}` PASS**; **USB-LS `30 mA` `33 Ω` `V_CRS` `{t3['usb_low_speed_1p5mbps_tx']['rs33_vcrs_pass_count']}/{t3['usb_low_speed_1p5mbps_tx']['rs33_runs_total']}` PASS (`{vcrs_lo:.3f} .. {vcrs_hi:.3f} V`)** | **{t3['status']}** |
-| **Track 4** | Whole-die quad-SRAM macro pin capacitance, input slew & `A_DOUT` buffering audit (issues #173, #201, #208, #261, #490; DR 0027) | OpenSTA (`OpenROAD`) on routed `.v` + `.nom.spef` across `nom_slow_1p08V_125C`, `nom_typ_1p20V_25C`, `nom_fast_1p32V_m40C` | **`{nb['input_driver_count']}` input (`{sram_n} × 29`) + `{nb['output_isolation_count']}` `A_DOUT` (`{sram_n} × 16`) explicit buffers (`{nb['total_explicit_sram_buffers']}` total across `{sram_n}` SRAM macros)**; **`{t4['total_max_cap_violations_all_corners']}` `max_cap`, `{t4['total_max_slew_violations_all_corners']}` `max_slew`, `{t4['total_max_fanout_violations_all_corners']}` `max_fanout` violations** across all 3 corners; worst `A_DOUT` load **`{worst_dout_lo:.2f} .. {worst_dout_hi:.2f} fF <= 64.00 fF`** (`64/64` pins at fanout `1`, `>= +{min_dout_slack:.2f} fF` margin) | **{t4['status']}** |
+| **Track 4** | Whole-die SRAM macro pin capacitance, input slew & `A_DOUT` buffering audit (issues #173, #201, #208, #261, #490; DR 0027) | OpenSTA (`OpenROAD`) on routed `.v` + `.nom.spef` across `nom_slow_1p08V_125C`, `nom_typ_1p20V_25C`, `nom_fast_1p32V_m40C` | **`{nb['input_driver_count']}` input (`{sram_n} × 29`) + `{nb['output_isolation_count']}` `A_DOUT` (`{sram_n} × 16`) explicit buffers (`{nb['total_explicit_sram_buffers']}` total across `{sram_n}` SRAM macros)**; **`{t4['total_max_cap_violations_all_corners']}` `max_cap`, `{t4['total_max_slew_violations_all_corners']}` `max_slew`, `{t4['total_max_fanout_violations_all_corners']}` `max_fanout` violations** across all 3 corners; worst `A_DOUT` load **`{worst_dout_lo:.2f} .. {worst_dout_hi:.2f} fF <= 64.00 fF`** ({lone_dout} pins at fanout `1`, `>= +{min_dout_slack:.2f} fF` margin) | **{t4['status']}** |
 | **Track 5** | Multi-corner `{t5['target_clock_mhz']:g} MHz` (`{t5['target_clock_period_ns']:g} ns`) setup & fast-corner hold endpoint classification (issues #522, #677; DR 0007) | LibreLane post-PnR OpenSTA (`0.25 ns` clock uncertainty, `0.95`/`1.05` early/late derate, `{t5.get('io_delay_ns', 4.0):g} ns` I/O delay) + live OpenSTA re-verification | **Setup WS `{c5_slow['setup_ws_ns']:+.4f} ns` slow / `{c5_typ['setup_ws_ns']:+.4f} ns` typ / `{c5_fast['setup_ws_ns']:+.4f} ns` fast** (`fmax` **`{c5_slow['fmax_mhz']:.2f} / {c5_typ['fmax_mhz']:.2f} / {c5_fast['fmax_mhz']:.2f} MHz`**); **Hold WS `{c5_slow['hold_ws_ns']:+.4f} ns` slow / `{c5_typ['hold_ws_ns']:+.4f} ns` typ / `{c5_fast['hold_ws_ns']:+.4f} ns` fast**; **`{t5['total_setup_violations_all_corners']}` setup & `{t5['total_hold_violations_all_corners']}` hold violations** across all path classes | **{t5['status']}** |
 | **Track 6** | Whole-die `Metal4` PDN IR-drop, Netgen LVS & foundry KLayout SG13CMOS5L DRC sign-off (issues #60, #329, #350, #360, #365; DR 0023) | OpenROAD PSM (`nom_typ_1p20V_25C`), Netgen LVS, TritonRoute antenna/DRC, parsed `{fdrc_rep['artifact']}` & `klt drc` report ([`{klt_rec_id}`](../{klt_rec_rel})) | **`{ir['vpwr_worst_drop_mv']:.2f} mV` worst `VPWR` IR drop (`{ir['vpwr_worst_drop_pct']:.2f}%` of `1.20 V`), `{ir['vpwr_avg_drop_mv']:.2f} mV` avg** across **`{pgeom['total_vertical_strap_columns']}` `Metal4` strap columns** (`{pgeom['core_grid_2p10um_columns']}` core + `{pgeom['sram_bridge_2p81um_columns']}` SRAM bridge columns / `{pgeom['sram_bridge_2p81um_segments']}` bridge segments); **`{lvs['netgen_lvs_errors']}` LVS, `{lvs['route_antenna_violations']}` antenna, `{drc['klayout_pdk_sg13cmos5l_drc_violations']}` KLayout SG13CMOS5L DRC violations** | **{t6['status']}** |
 
@@ -6798,8 +6803,8 @@ Digital gate-level simulation stops at the core macro pins (`uo_out`, `uio_out`,
 
 In earlier unbuffered trials, long post-route nets on `{MACRO_CELL}` outputs (`A_DOUT[15:0]`, whose foundry Liberty table enforces `max_capacitance = 0.064 pF = 64.0 fF`) and unbuffered or `sg13cmos5l_buf_1`-resized macro inputs (`max_transition = 0.5952 ns` at slow / `0.476 ns` at typ / `0.380 ns` at fast) risked electrical DRC violations (issues #173, #201, #208, #261, #490). In the `8x4` quad-engine RTL (`rtl/protocol_program_memory.v`) and `src/config.json` (`RSZ_DONT_USE_CELLS` excluding `sg13cmos5l_buf_1`), all `{sram_n}` `{MACRO_CELL}` instances are isolated on every active signal pin by **`{nb['total_explicit_sram_buffers']}` dedicated explicit buffers (`{nb['total_explicit_sram_buffers'] // sram_n}` per macro)**:
 
-- **`{nb['input_driver_count']}` explicit `sg13cmos5l_buf_4` input drivers (`{sram_n} × 29`)**: per macro, `u_ren_drv` (`A_REN`), `u_men_drv` (`A_MEN`), `u_wen_drv` (`A_WEN`), `u_addr_drv_0..9` (`A_ADDR[9:0]`), and `u_din_drv_0..15` (`A_DIN[15:0]`).
-- **`{nb['output_isolation_count']}` explicit `A_DOUT` output isolation buffers (`{sram_n} × 16`)**: per macro, `u_dout_buf_0..15` (`{buf4_cnt} × sg13cmos5l_buf_4` + `{buf8_cnt} ×` OpenROAD-upsized `sg13cmos5l_buf_8`), isolating **all `{sram_n * 16}` `<pfx>.mem_dout[15:0]` nets at fanout = `1`** from downstream instruction-decode and `PM_CRC` logic.
+- **`{nb['input_driver_count']}` explicit input drivers (`{sram_n} × 29`; {_buffer_mix(nb['input_driver_cell_breakdown'])})**: per macro, `u_ren_drv` (`A_REN`), `u_men_drv` (`A_MEN`), `u_wen_drv` (`A_WEN`), `u_addr_drv_0..9` (`A_ADDR[9:0]`), and `u_din_drv_0..15` (`A_DIN[15:0]`).
+- **`{nb['output_isolation_count']}` explicit `A_DOUT` output isolation buffers (`{sram_n} × 16`)**: per macro, `u_dout_buf_0..15` ({_buffer_mix(nb['output_isolation_cell_breakdown'])}), isolating **all `{sram_n * 16}` `<pfx>.mem_dout[15:0]` nets at fanout = `1`** from downstream instruction-decode and `PM_CRC` logic.
 
 ### 3-Corner OpenSTA Electrical DRC Summary (`0` Violations Across Whole Die & All {sram_n} SRAM Macros)
 
@@ -6832,7 +6837,7 @@ Track 5 audits multi-corner static timing closure at the target **`{t5['target_c
 | **`in -> out`** | Combinational load-phase `ui_in[1]` byte-select -> `uo_out[7:0]` banked `PM_CRC` mux (input plus output delay: `{2 * t5.get('io_delay_ns', 4.0):g} ns` of the period) | `{_cls_slk(c5_slow, 'setup', 'in->out')} / {_cls_slk(c5_typ, 'setup', 'in->out')} / {_cls_slk(c5_fast, 'setup', 'in->out')} ns` | *(unclocked combinational mux)* | `0` |
 | **`flop -> out`** | Registered `uo_out`, `uio_out`, `uio_oe` -> crossbar -> top-level tile pins | *(not listed at `slow`)* / `{_cls_slk(c5_typ, 'setup', 'flop->out')} / {_cls_slk(c5_fast, 'setup', 'flop->out')} ns` | *(positive output hold margin)* | `0` |
 | **`in -> flop` / `in -> sram`** | `ui_in[7:0]` (`MODE`, bank `ui_in[3:2]`, `SDATA`, RX) & `uio_in[7:0]` -> core / loader flops & SRAMs | *(not listed at `slow`)* / `{_cls_slk(c5_typ, 'setup', 'in->flop')} / {_cls_slk(c5_fast, 'setup', 'in->flop')} ns` | *(positive input hold margin)* | `0` |
-| **`flop -> sram`** | `PC` / `PM_ADDR` / `PM_DATA` flops -> `{nb['input_driver_count']}` `sg13cmos5l_buf_4` drivers -> `{sram_n} × u_sram` | *(above the top-1,000 cutoff)* | `{_cls_slk(c5_slow, 'hold', 'flop->sram')} / {_cls_slk(c5_typ, 'hold', 'flop->sram')} / {_cls_slk(c5_fast, 'hold', 'flop->sram')} ns` | `0` |
+| **`flop -> sram`** | `PC` / `PM_ADDR` / `PM_DATA` flops -> `{nb['input_driver_count']}` input drivers -> `{sram_n} × u_sram` | *(above the top-1,000 cutoff)* | `{_cls_slk(c5_slow, 'hold', 'flop->sram')} / {_cls_slk(c5_typ, 'hold', 'flop->sram')} / {_cls_slk(c5_fast, 'hold', 'flop->sram')} ns` | `0` |
 | **`flop -> flop`** | Core & mailbox register-to-register paths | *(above the top-1,000 cutoff)* | **`{_cls_slk(c5_slow, 'hold', 'flop->flop')} / {_cls_slk(c5_typ, 'hold', 'flop->flop')} / {_cls_slk(c5_fast, 'hold', 'flop->flop')} ns`** | `0` |
 | **`flop -> async_flop`** | Supervisor `eng_run_mask` gated reset release -> secondary Engine `1..3` `sg13cmos5l_dfrbpq_1/RESET_B` | *(covered under `asynchronous` group)* | `{_cls_slk(c5_slow, 'hold', 'flop->async_flop')} / {_cls_slk(c5_typ, 'hold', 'flop->async_flop')} / {_cls_slk(c5_fast, 'hold', 'flop->async_flop')} ns` | `0` |
 | **`in -> async_flop`** | Top-level `rst_n` -> buffered reset tree -> `sg13cmos5l_dfrbpq_1/RESET_B` (async recovery / removal) | `{_cls_slk(c5_slow, 'setup', 'in->async_flop')} / {_cls_slk(c5_typ, 'setup', 'in->async_flop')} / {_cls_slk(c5_fast, 'setup', 'in->async_flop')} ns` | `{_cls_slk(c5_slow, 'hold', 'in->async_flop')} / {_cls_slk(c5_typ, 'hold', 'in->async_flop')} / {_cls_slk(c5_fast, 'hold', 'in->async_flop')} ns` | `0` |
@@ -6908,7 +6913,9 @@ def write_assurance_outputs(doc: dict, output: Path, doc_output: Path | None, *,
         headline.pop(full, None)
         scope = selected
     else:
-        errors = track1_coverage_errors(track, REPO_ROOT / "firmware" / "build", set())
+        errors = track1_coverage_errors(
+            track, REPO_ROOT / "firmware" / "build", set(), frozenset(IMAGES_CHECKED_ELSEWHERE)
+        )
         if errors:
             raise ValueError("\n".join(errors))
         headline.pop(selected, None)
