@@ -92,7 +92,7 @@ Two checks cover the documents in this directory:
 
 The dated updates below preserve the earlier design history. Use the
 candidate results above for the 1,024-word design. On its final layout,
-`224/224` Track 1 runs of the [silicon assurance audit](../silicon-assurance-audit.md) passed (`168` post-route SDF corner runs and `56` 4-state RTL runs).
+`224/224` Track 1 runs passed (`168` post-route SDF corner runs and `56` 4-state RTL runs); see the [silicon assurance audit](../silicon-assurance-audit.md).
 
 ### D4 and D6 dated update, 2026-12-27 (issues #873, #874, #886)
 

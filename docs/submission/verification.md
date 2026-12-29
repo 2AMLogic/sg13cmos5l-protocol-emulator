@@ -326,10 +326,10 @@ header of `flow/run-post-layout-sdf.sh`:
   `scripts/run_silicon_assurance.py`, summary
   [`docs/data/silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)).
 
-  - **Track 1** covers 54 of the 59 committed images on the final 1,024-word layout.
+  - **Track 1** covers all 54 loadable images that fit one 256-word page, on the final layout.
     52 single-engine images across 16 protocols (`156/156` corner runs) and the
     10BASE-T pair inside one of 4 multi-engine workloads (`12/12`). All
-    ran in one pass. The other five images (the four classifier programs and
+    ran in one pass. The other five committed images (the four classifier programs and
     the SWD target) need several program pages or the shared buffer. They run
     on the same netlist without cell delays, in their own benches. At the output strobe
     (16 ns at 50 MHz, 12.666 ns at 60 MHz), every sampled driven output
