@@ -55,6 +55,8 @@ if align.ALIGNMENT is not None:
         finally:
             monitor.stop()
         REPORT.add_capture(rep.cycles, monitor)
+        enable_changes = monitor.stats["uio_oe"][0]
+        assert enable_changes == 0, f"uio_oe changed {enable_changes} time(s) during receive capture"
         assert not monitor.violations, (
             f"{len(monitor.violations)} output transition(s) not before the observe point: "
             f"{monitor.violations[:5]}")

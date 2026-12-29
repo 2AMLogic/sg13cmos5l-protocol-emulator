@@ -14,17 +14,17 @@ one program load, because the full bench is hours per annotated corner). The net
     python3 flow/usb_ls_rx_netlist.py sdf [--corner C ...] [--jobs 2]
 
 `gates`: the golden run plus two negative controls on mutated copies, each a
-targeted test that must FAIL with a parsed result: Engine 1's `wait_cnt[0]`
+targeted test that must FAIL with its receive-stage assertion: Engine 1's `wait_cnt[0]`
 stuck at 0 (sampling timing) and `uio_oe[3]` stuck at 0 (report enable).
 
 `sdf`: one run per corner with that corner's delays; `klt` must report
 `environment.sdf.annotated` true, and the measured report-pin delays must be
-non-zero (no silent zero-delay fallback) and before the observe point.
+non-zero and before the observe point. The receive enable mask must be static.
 
 Environment: `KLT_BIN` (a klt whose interpreter has cocotb 2.1), `PDK_ROOT`
 (default ~/share/pdk; use IHP-Open-PDK e73adb4045731ddec21634146d536380057f6a26
 for the cell models from gds run 48902157729). Writes `flow/post-layout-sdf/usb-ls-rx/<mode>[-<corner>]/`
-(git-ignored); `--out DIR` additionally freezes the publishable artifacts.
+(git-ignored); `--out DIR` freezes the artifacts in an empty directory inside the repository.
 Exit 0 only if every run is as required.
 """
 
@@ -44,8 +44,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, str(REPO / "flow"))
+sys.path.insert(0, str(REPO / "verification"))
 
-from post_layout_end_to_end import alignment  # noqa: E402
+import results_report  # noqa: E402
+from post_layout_end_to_end import alignment, publish  # noqa: E402
 
 FROZEN = REPO / "verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513"
 TOP = "tt_um_2amlogic_protocol_emulator"
@@ -54,6 +56,11 @@ MODULES = {"gates": "usb_ls_rx_pins", "control": "usb_ls_rx_pins", "sdf": "usb_l
 ENVELOPE_TESTS = ("test_receive_envelope",)
 SCRATCH = REPO / "flow/post-layout-sdf/usb-ls-rx"
 CONTROL_TEST = "test_report_pins_and_no_drive_on_the_pair"
+# These assertions follow all four successful PM_CRC checks and the pin capture.
+CONTROL_FAILURES = {
+    "mutant-eng1-wait_cnt0-stuck0": r"pin check: 0 packets reported, expected 1: \[\]",
+    "mutant-uio_oe3-stuck0": r"pin check: uio_oe was not 0x18 \([1-9][0-9]* cycles\)",
+}
 EXPECTED_TESTS = (
     "test_committed_images_are_fresh",
     CONTROL_TEST,
@@ -133,26 +140,33 @@ def prepare(run_dir: Path, pdk: Path, corners) -> dict:
         doc["sdf"][corner] = {"source": str(src.relative_to(REPO)), "source_sha256": sha(src),
                               "normalized_sha256": sha(dst), **stats}
     (run_dir / "prepare.json").write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
-    return {"doc": doc, "sim": sim, "wrapper": wrapper, "stdcell": stdcell, "udp": udp}
+    return {"doc": doc, "pdk": pdk, "sim": sim, "wrapper": wrapper, "stdcell": stdcell, "udp": udp}
 
 
 def grade(kind: str, envelope: dict, rc: int, report: dict | None,
-          sdf_sha256: str | None) -> list[str]:
+          sdf_sha256: str | None, *, name: str | None = None) -> list[str]:
     """Reasons a run is not as required (empty = as required). `kind` is
     `gates`, `sdf` or `control`."""
     reasons = []
-    tests = {t.get("name"): t.get("status") for t in envelope.get("tests") or []}
+    cases = envelope.get("tests") or []
+    tests = {t.get("name"): t.get("status") for t in cases}
     if kind == "control":
-        if rc == 0 or envelope.get("status") == "pass":
-            reasons.append("the faulted netlist passed")
-        if tests.get(CONTROL_TEST) != "failed":
-            reasons.append(f"no parsed failure of {CONTROL_TEST}: {tests}")
+        if rc != 3 or envelope.get("status") != "fail":
+            reasons.append(f"expected a failed simulation test, got exit {rc}, status {envelope.get('status')!r}")
+        if len(cases) != 1 or tests != {CONTROL_TEST: "failed"}:
+            return reasons + [f"expected only a parsed failure of {CONTROL_TEST}: {tests}"]
+        failure = cases[0]
+        message = failure.get("error_message") or ""
+        pattern = CONTROL_FAILURES.get(name)
+        if (failure.get("error_type") != "AssertionError" or pattern is None
+                or not re.fullmatch(pattern, message)):
+            reasons.append(f"{name}: unexpected failure of {CONTROL_TEST}: {message!r}")
         return reasons
     if rc != 0 or envelope.get("status") != "pass":
         reasons.append(f"klt exit {rc}, status {envelope.get('status')!r}")
-    for name in ENVELOPE_TESTS if kind == "sdf" else EXPECTED_TESTS:
-        if tests.get(name) != "passed":
-            reasons.append(f"{name}: {tests.get(name, 'missing')}")
+    for test in ENVELOPE_TESTS if kind == "sdf" else EXPECTED_TESTS:
+        if tests.get(test) != "passed":
+            reasons.append(f"{test}: {tests.get(test, 'missing')}")
     if envelope.get("skipped_count") != 0 or envelope.get("failed_count") != 0:
         reasons.append("skipped or failed tests")
     if kind == "sdf":
@@ -167,6 +181,9 @@ def grade(kind: str, envelope: dict, rc: int, report: dict | None,
             reasons.append("no sampled receive cycles")
         if report.get("contract_violation_count") != 0:
             reasons.append(f"{report.get('contract_violation_count')} late output transitions")
+        enable_events = report["pin_events"].get("uio_oe", {}).get("count")
+        if enable_events != 0:
+            reasons.append(f"expected zero uio_oe transitions during reception, got {enable_events!r}")
         for pin in ("uo_out", "uio_out"):
             stats = report["pin_events"][pin]
             if not stats["count"] or stats["zero_delay"] or not (stats["min_delay_ps"] or 0) > 0:
@@ -214,7 +231,7 @@ def run_one(name: str, kind: str, run_dir: Path, netlist: Path, prep: dict, corn
         envelope = {}
     report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() else None
     sdf_sha256 = prep["doc"]["sdf"][corner]["normalized_sha256"] if kind == "sdf" else None
-    reasons = grade(kind, envelope, rc, report, sdf_sha256)
+    reasons = grade(kind, envelope, rc, report, sdf_sha256, name=name)
     entry = {"run": name, "kind": kind, "corner": corner, "rc": rc, "elapsed_s": elapsed,
              "as_required": not reasons, "reasons": reasons,
              "netlist_sha256": sha(netlist),
@@ -223,40 +240,33 @@ def run_one(name: str, kind: str, run_dir: Path, netlist: Path, prep: dict, corn
              "pin_events": (report or {}).get("pin_events") if kind == "sdf" else None}
     if out is not None and envelope:
         dest = out / name
-        dest.mkdir(parents=True, exist_ok=True)
-        rc_pub = subprocess.run(
-            [sys.executable, str(REPO / "flow/post_layout_end_to_end.py"), "publish",
-             "--envelope", str(cell / "klt.json"), "--dst", str(dest / "results_icarus.xml"),
-             "--output-envelope", str(dest / "klt-functional-verification.json"),
-             "--repo-root", str(REPO)], check=False).returncode
-        if rc_pub:
+        dest.mkdir(parents=True)
+        xml = dest / "results_icarus.xml"
+        published = dest / "klt-functional-verification.json"
+        if publish(cell / "klt.json", xml, published, REPO, results_report):
             entry["as_required"] = False
             entry["reasons"].append("results XML not published")
+        else:
+            xml.write_text(public_text(xml, prep["pdk"]), encoding="utf-8")
+            doc = json.loads(public_text(published, prep["pdk"]))
+            doc["environment"]["results_xml"]["sha256"] = sha(xml)
+            published.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
         for src in (cell / "request.json", report_path):
             if src.is_file() and (src != report_path or kind == "sdf"):
-                (dest / src.name).write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+                (dest / src.name).write_text(public_text(src, prep["pdk"]), encoding="utf-8")
     print(f"== {name}: {'as required' if entry['as_required'] else entry['reasons']} ({elapsed}s)",
           flush=True)
     return entry
 
 
-def scrub(out: Path, pdk: Path) -> None:
-    """Replace host paths in every frozen artifact."""
-    for path in out.rglob("*"):
-        if path.suffix in (".json", ".xml"):
-            text = path.read_text(encoding="utf-8")
-            new = text
-            for root, label in ((str(REPO), "<repo>"), (str(pdk), "<PDK_ROOT>"),
-                                (str(pdk.resolve()), "<PDK_ROOT>"), (str(Path.home()), "<home>")):
-                new = new.replace(root, label.replace("<", "&lt;").replace(">", "&gt;")
-                                  if path.suffix == ".xml" else label)
-            if new != text:
-                path.write_text(new, encoding="utf-8")
-    # an envelope cites its report's digest: restate it over the final bytes
-    for env_path in out.rglob("klt-functional-verification.json"):
-        doc = json.loads(env_path.read_text(encoding="utf-8"))
-        doc["environment"]["results_xml"]["sha256"] = sha(env_path.parent / "results_icarus.xml")
-        env_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+def public_text(path: Path, pdk: Path) -> str:
+    """Remove host paths from this run's JSON or published JUnit XML."""
+    text = path.read_text(encoding="utf-8")
+    for root, label in ((REPO, "repo"), (pdk, "PDK_ROOT"), (pdk.resolve(), "PDK_ROOT"),
+                        (Path.home(), "home")):
+        replacement = f"&lt;{label}&gt;" if path.suffix == ".xml" else f"<{label}>"
+        text = text.replace(str(root), replacement)
+    return text
 
 
 def main(argv=None) -> int:
@@ -270,9 +280,14 @@ def main(argv=None) -> int:
     pdk = Path(os.environ.get("PDK_ROOT") or Path.home() / "share/pdk")
     # a corner subset gets its own scratch, so corners can run as separate processes
     run_dir = SCRATCH / "-".join((args.mode, *(args.corner or ())))
+    out = args.out.resolve() if args.out else None
+    if out is not None:
+        if not out.is_relative_to(REPO) or out.is_relative_to(run_dir) or run_dir.is_relative_to(out):
+            parser.error("--out must be inside the repository and separate from the simulation directory")
+        if out.exists() and (not out.is_dir() or any(out.iterdir())):
+            parser.error("--out must be a new or empty directory")
     run_dir.mkdir(parents=True, exist_ok=True)
     prep = prepare(run_dir, pdk, corners)
-    out = args.out.resolve() if args.out else None
     cells = []
     if args.mode == "gates":
         text = prep["sim"].read_text(encoding="utf-8")
@@ -299,8 +314,7 @@ def main(argv=None) -> int:
     results.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
-        (out / "results.json").write_text(results.read_text(encoding="utf-8"), encoding="utf-8")
-        scrub(out, pdk)
+        (out / "results.json").write_text(public_text(results, pdk), encoding="utf-8")
     return 0 if doc["all_as_required"] else 1
 
 

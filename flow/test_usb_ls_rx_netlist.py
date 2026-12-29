@@ -1,0 +1,70 @@
+"""Regression tests for the USB receive evidence grader and publisher."""
+
+import contextlib
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest import mock
+
+import usb_ls_rx_netlist as runner
+
+
+# Replay the route-matched simulation results through the same grader as a new run.
+ARTIFACTS = (runner.REPO / "verification/records/firmware-usb-ls-rx"
+             / "artifacts/20261229-021946-583fbf8")
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+class ReceiveGrading(unittest.TestCase):
+    def test_routed_corners_and_early_enable_pulse(self):
+        for label, corner in zip(("typ", "slow", "fast"), runner.CORNERS):
+            with self.subTest(corner=corner):
+                cell = ARTIFACTS / label / corner
+                env = read(cell / "klt-functional-verification.json")
+                report = read(cell / "protocol-report.json")
+                prep = read(cell.parent / "results.json")["prepare"]
+                sdf = prep["sdf"][corner]["normalized_sha256"]
+                self.assertEqual(runner.grade("sdf", env, 0, report, sdf), [])
+
+                # D+ enabled at 1 ns, disabled at 2 ns. The 3 ns mask and
+                # all packet/delay checks still pass.
+                report["pin_events"]["uio_oe"].update(count=2, min_delay_ps=1000, max_delay_ps=2000)
+                self.assertTrue(any("uio_oe" in reason for reason in
+                                    runner.grade("sdf", env, 0, report, sdf)))
+                del report["pin_events"]["uio_oe"]
+                self.assertTrue(runner.grade("sdf", env, 0, report, sdf))
+
+    def test_each_control_requires_its_receive_assertion(self):
+        gates = ARTIFACTS / "gates"
+        names = ("mutant-eng1-wait_cnt0-stuck0", "mutant-uio_oe3-stuck0")
+        for name, other in (names, names[::-1]):
+            with self.subTest(mutant=name):
+                env = read(gates / name / "klt-functional-verification.json")
+                self.assertEqual(runner.grade("control", env, 3, None, None, name=name), [])
+                self.assertTrue(runner.grade("control", env, 3, None, None, name=other))
+                env["tests"][0]["error_message"] = "bank 0 PM_CRC 0x0000 != 0x1315"
+                self.assertTrue(runner.grade("control", env, 3, None, None, name=name))
+
+    def test_publication_preserves_previous_run(self):
+        with tempfile.TemporaryDirectory(dir=runner.REPO) as tmp:
+            out = Path(tmp)
+            previous = out / "prior" / "klt-functional-verification.json"
+            previous.parent.mkdir()
+            original = json.dumps({"engine": "verilator", "note": str(runner.REPO)})
+            previous.write_text(original)
+            with mock.patch.object(runner, "prepare") as prepare:
+                with self.assertRaises(SystemExit) as refused, contextlib.redirect_stderr(io.StringIO()):
+                    runner.main(["gates", "--out", str(out)])
+                self.assertEqual(refused.exception.code, 2)
+                prepare.assert_not_called()
+            self.assertEqual(previous.read_text(), original)
+            self.assertEqual(list(out.iterdir()), [previous.parent])
+
+
+if __name__ == "__main__":
+    unittest.main()
