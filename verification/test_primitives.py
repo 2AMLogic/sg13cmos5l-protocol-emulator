@@ -10,7 +10,7 @@ tests are the ones DR 0012 and DR 0015 record in their 2026-10-10 notes:
 
     0x10 CRC_CFG    0x11 CRC_POLY   0x12 CRC_STATE  0x13 CRC_BIT
     0x14 CRC_BYTE   0x15 CRC_NEXT   0x16 LINE_CFG   0x17 LINE_PUT
-    0x18 LINE_OUT   0x19 LINE_STUF  (0x1A-0x1F stay unassigned)
+    0x18 LINE_OUT   0x19 LINE_STUF
 
 The oracles, and why each is independent of the RTL:
 
@@ -82,9 +82,9 @@ RUN_ENTRY_EDGES = 2  # DR 0005: edge 1 primes the fetch, edge 2 retires pc=0
 # The index map (DR 0012 / DR 0015 dated notes, 2026-10-10), written out here.
 CRC_CFG, CRC_POLY, CRC_STATE, CRC_BIT, CRC_BYTE, CRC_NEXT = 0x10, 0x11, 0x12, 0x13, 0x14, 0x15
 LINE_CFG, LINE_PUT, LINE_OUT, LINE_STUF = 0x16, 0x17, 0x18, 0x19
-# DR 0027 assigned 0x1A..0x1F to multi-engine control/mailbox registers; probe
-# the six control indices DR 0037 leaves unassigned, 0x2A..0x2F.
-UNASSIGNED = (0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F)
+# DR 0039 assigns 0x2A..0x2F to capture and watch. Exercise the remaining
+# gaps within the extension, plus the first address above its decode range.
+UNASSIGNED = (0x30, 0x3C, 0x3D, 0x3E, 0x3F, 0x40)
 
 OP_IN, OP_OUT, OP_WAIT = 0x9, 0xA, 0xB
 PM_DATA_HI, PM_DATA_LO, RUN = 0x03, 0x04, 0x05
@@ -745,7 +745,7 @@ async def test_fixed_latency_is_data_independent(dut):
 async def test_no_flag_side_effects_and_unassigned(dut):
     """No new access changes Z or C (a BZ after the block follows the Z set
     before it; white-box flag reads in an RTL run), and the six unassigned
-    indices 0x2A-0x2F change nothing on writes and return 0x00 on reads."""
+    indices under test change nothing on writes and return 0x00 on reads."""
     start_clock(dut)
     c = core(dut)
     for z in (1, 0):
@@ -782,7 +782,8 @@ async def test_no_flag_side_effects_and_unassigned(dut):
         final = trace[-1]["uo_out"]
         assert final == (0x22 if z else 0x11), f"Z={z}: branch went the wrong way"
         outs = [i for i, line in enumerate(p.lines[:br]) if line.startswith("OUT")]
-        for i in outs:
-            assert trace[p.edge(i)]["uo_out"] == 0x00, "a read of 0x2A-0x2F returned non-zero"
+        assert len(outs) == len(UNASSIGNED)
+        for i, k in zip(outs, UNASSIGNED):
+            assert trace[p.edge(i)]["uo_out"] == 0x00, f"a read of {k:#04x} returned non-zero"
         if c is not None:
             assert seen and all(s == (z, z) for s in seen), f"flags moved: {set(seen)}"

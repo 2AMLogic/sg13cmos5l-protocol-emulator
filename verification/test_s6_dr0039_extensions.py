@@ -446,3 +446,197 @@ async def test_05_two_simultaneous_independent_channels(dut):
 async def test_06_firmware_replay(dut):
     """Match every run cycle of the wire-level firmware fixtures against RTL."""
     await replay_firmware(dut, load_banks)
+
+
+async def _control_trace(dut, program, pins, *, start_clock=True):
+    """Run a straight-line program. All RCTLs target R1. Edge 0 primes the fetch.
+
+    pins maps monitor cycles to (UI, UIO). Drive the inputs two cycles
+    earlier, before the two-flop synchronizer. Independent expectations
+    below check that the sampled levels and timestamps line up with RCTL.
+    """
+    assert all(cycle >= 2 for cycle in pins)
+    images = {0: program + [HALT]}
+    origin = await load_banks(dut, images, start_clock=start_clock)
+    model = MultiEngineEmulator(images, cyc=origin)
+    ui = uio = 0
+    reads = []
+    for edge in range(1024):
+        ui, uio = pins.get(edge + 2, (ui, uio))
+        dut.ui_in.value = ui
+        dut.uio_in.value = uio
+        reading = edge and int(dut.eng0_ext_rctl.value)
+        if reading:
+            addr = int(dut.eng0_ext_addr.value)
+            data = int(dut.eng0_ext_rdata.value)
+        await RisingEdge(dut.clk)
+        model.step(ui, uio)
+        await ReadOnly()
+        if reading:
+            want = model.engines[0].regs[1]
+            assert data == want, f"edge {edge} RCTL {addr:#x}: RTL {data:#x}, model {want:#x}"
+            reads.append(data)
+        if model.engines[0].halted:
+            assert int(dut.u_core.halted.value) == 1
+            return origin, reads
+        await FallingEdge(dut.clk)
+    raise AssertionError("control trace did not halt")
+
+
+@cocotb.test()
+async def test_07_capture_and_read_across_wrap(dut):
+    """Both SRAMs sustain capture while read, on either phase, across address 1023."""
+    for phase in (0, 1):
+        program = [
+            ldi(0, 0xFF), wctl(BUF_WLO, 0), wctl(BUF_RLO, 0), wctl(BUF2_WLO, 0), wctl(BUF2_RLO, 0),
+            ldi(0, 3), wctl(BUF_WHI, 0), wctl(BUF_RHI, 0), wctl(BUF2_WHI, 0), wctl(BUF2_RHI, 0),
+            wctl(CAP_MASK, 0), wctl(CAP2_MASK, 0),
+            ldi(0, 2), wctl(CAP_CFG, 0),     # fast UIO
+            ldi(0, 5), wctl(CAP2_CFG, 0),    # two-word UI
+        ]
+        first = len(program) + 1 + phase
+        # Change unmasked bits every clock to distinguish sample time from SRAM write time.
+        pins = {first + i: (((i + 1) << 2) | ((1 + i // 4) & 1),
+                            (i << 2) | ((1 + i // 2) & 1)) for i in range(16)}
+        commit = first + 3 + phase  # word 1 uses the second even slot after the event
+        program += [NOP] * (commit - 1 - len(program))
+        program += [rctl(1, BUF2_WLO), rctl(1, BUF2_WLO), rctl(1, BUF2_WHI)]
+        # First read two cycles after observing the move. Subsequent reads are
+        # exactly four cycles after auto-increment, as specified by DR 0037.
+        program += [rctl(1, BUF2_HI), rctl(1, BUF2_LO), rctl(1, BUF_HI), rctl(1, BUF_LO), NOP] * 8
+        program += [rctl(1, k) for k in (CAP_CFG, CAP2_CFG, BUF_WLO, BUF2_WLO, BUF_RLO, BUF2_RLO)]
+        origin, got = await _control_trace(dut, program, pins, start_clock=phase == 0)
+        assert got[:3] == [0xFF, 1, 0], f"phase {phase}: non-atomic two-word wrap {got[:3]}"
+        expected = []
+        for i in range(8):
+            edge = first + 2 * i
+            stamp = (origin + edge) & 0xFFFF
+            expected += [pins[edge - 2][0], 1] if i & 1 else [stamp & 0xFF, stamp >> 8]
+            expected += [pins[edge][1], stamp & 0xFF]
+        assert got[3:-6] == expected, f"phase {phase}: wrong pin sample, mask, or timestamp"
+        assert got[-6:] == [2, 5, 7, 7, 7, 7], f"phase {phase}: unexpected status/pointers {got[-6:]}"
+
+
+@cocotb.test()
+async def test_08_capture_overflow_and_disarm(dut):
+    """A blocked event sets sticky overflow. Disarm and rearm drain accepted records."""
+    for cfg, mask, wlo, hi, lo in (
+        (CAP_CFG, CAP_MASK, BUF_WLO, BUF_HI, BUF_LO),
+        (CAP2_CFG, CAP2_MASK, BUF2_WLO, BUF2_HI, BUF2_LO),
+    ):
+        for mode in (1, 2):
+            program = [
+                ldi(0, 3), wctl(mask, 0), ldi(0, mode), wctl(cfg, 0),
+                ldi(2, 2), wctl(mask, 2),  # edge 6 still uses the old mask
+                NOP, NOP, NOP, NOP, rctl(1, cfg),
+                NOP, wctl(cfg, 3), rctl(1, cfg),  # stop one clock after event 2
+                wctl(cfg, 2), rctl(1, wlo), rctl(1, wlo), rctl(1, cfg),
+            ]
+            words = 4 if mode == 1 else 3
+            program += [rctl(1, hi), rctl(1, lo), NOP, NOP, NOP] * words
+            pins = {6: (0, 1), 13: (0, 0), 15: (0, 3)}
+            if mode == 1:
+                # A one-clock pulse exactly on the word-0 SRAM write.
+                pins.update({8: (0, 3), 9: (0, 1), 12: (0, 3)})
+            else:
+                # This change persists beyond the blocked slot. It must set
+                # overflow, then record the resting state at the next slot.
+                pins.update({7: (0, 3), 12: (0, 1)})
+            origin, got = await _control_trace(dut, program, pins, start_clock=cfg == CAP_CFG and mode == 1)
+            before_publish = 2 if mode == 1 else 3
+            assert got[:5] == [0x40 | mode, 0xC0, before_publish, words, 2], (cfg, mode, got[:5])
+            expected = []
+            if mode == 1:
+                for edge, changed in ((6, 1), (12, 2)):
+                    stamp = (origin + edge) & 0xFFFF
+                    expected += [stamp & 0xFF, stamp >> 8, pins[edge][1], changed]
+            else:
+                # The change first seen at clock 7 is recorded at clock 8.
+                for edge, value in ((6, 1), (8, 3), (12, 1)):
+                    expected += [value, (origin + edge) & 0xFF]
+            assert got[5:] == expected, (cfg, mode, got[5:], expected)
+
+
+@cocotb.test()
+async def test_09_watch_reply_at_deadline(dut):
+    """The final sample wins over expiry. A reply one clock later is ignored."""
+    for prescale, divisor in enumerate((1, 16, 256)):
+        for on_time in (False, True):
+            program = [
+                ldi(0, 1), wctl(WATCH_MASK, 0), wctl(WATCH_LO, 0),
+                ldi(0, 4 | prescale), wctl(WATCH_CFG, 0),  # use UI, keep counting after reply
+            ]
+            deadline = len(program) + divisor
+            if divisor > 1:
+                program += [wait(divisor - 2)]
+            program += [rctl(1, WATCH_CFG), rctl(1, WATCH_CFG), rctl(1, WATCH_LO)]
+            # The arm edge defines the baseline. UIO noise must never count as a UI reply.
+            pins = {5: (1, 0), deadline: (0 if on_time else 1, 1), deadline + 1: (0, 0)}
+            _, got = await _control_trace(dut, program, pins, start_clock=prescale == 0 and not on_time)
+            assert got == [0x11, 0x12 if on_time else 0x14, 0], (divisor, on_time, got)
+
+
+@cocotb.test()
+async def test_10_watch_snapshot_zero_and_level_ack(dut):
+    """High-byte snapshot across borrow, zero reload, and a low ACK held since arm."""
+    program = [
+        ldi(2, 1), wctl(WATCH_HI, 2), wctl(WATCH_MASK, 2), wctl(WATCH_CFG, 3),
+        rctl(1, WATCH_LO), rctl(1, WATCH_HI),  # 0x0100 -> 0x00ff between reads
+        ldi(0, 3), wctl(WATCH_CFG, 0), wctl(WATCH_HI, 3),
+        ldi(0, 0x30), wctl(WATCH_CFG, 0), rctl(1, WATCH_CFG),  # zero reload
+        wctl(WATCH_LO, 2), wctl(WATCH_CFG, 0), rctl(1, WATCH_CFG),
+        rctl(1, WATCH_CFG), rctl(1, WATCH_LO),  # freeze wins on the last tick
+        wctl(WATCH_CFG, 0), wctl(WATCH_MASK, 3), rctl(1, WATCH_CFG),
+        wctl(WATCH_CFG, 0), rctl(1, WATCH_CFG), rctl(1, WATCH_CFG),
+    ]
+    # The mask write on edge 19 still observes the previous mask. The next
+    # window has a zero mask, so an equally low line times out.
+    _, got = await _control_trace(dut, program, {})
+    assert got == [0, 1, 0x64, 0x61, 0x62, 1, 0x62, 0x61, 0x64], got
+
+
+@cocotb.test()
+async def test_11_watch_contention_per_pin(dut):
+    """A second pin switching every clock must not hide a stable pin mismatch."""
+    # UIO[0] toggles while UIO[1] drives zero. Pin 2 is open drain and
+    # pin 3 is an input. Both disagree with their output latches throughout.
+    def out_uio(rs):
+        return 0xA300 | (rs << 10)
+
+    program = [
+        ldi(0, 3), wctl(UIO_DIR, 0), ldi(0, 4), wctl(UIO_OD, 0),
+        ldi(0, 0x80), wctl(WATCH_MASK, 0),
+        ldi(0, 16), wctl(WATCH_LO, 0), wctl(WATCH_CFG, 3), ldi(2, 1),
+    ] + [out_uio(2), out_uio(3)] * 5 + [
+        rctl(1, WATCH_CFG), rctl(1, WATCH_CFG), wait(3),
+        rctl(1, WATCH_CFG), wctl(WATCH_CFG, 3), rctl(1, WATCH_CFG),
+    ]
+    # A one-cycle round trip plus two sampler stages on UIO[0].
+    pins = {3: (0, 0x0C)}
+    for edge in range(11, 21):
+        pins[edge + 4] = (0, 0x0C | (edge & 1))
+    for contend in (False, True):
+        if contend:
+            for sample in range(21, 25):
+                pins[sample] = (0, pins[sample][1] | 2)
+        _, got = await _control_trace(dut, program, pins, start_clock=not contend)
+        assert got == ([1, 9, 0x0C, 1] if contend else [1, 1, 4, 1]), (contend, got)
+
+
+@cocotb.test()
+async def test_12_capture_ignores_changes_while_masked(dut):
+    """Enabling a held level is neither a transition nor writer overflow."""
+    for cfg, mask, wlo in (
+        (CAP_CFG, CAP_MASK, BUF_WLO), (CAP2_CFG, CAP2_MASK, BUF2_WLO),
+    ):
+        for mode in (1, 2):
+            program = [
+                ldi(0, mode), wctl(cfg, 0),  # initially no pins selected
+                ldi(0, 1), NOP, NOP, wctl(mask, 0),
+                wait(5), rctl(1, cfg), rctl(1, wlo),
+                wait(5), rctl(1, cfg), rctl(1, wlo),
+            ]
+            # A rise before unmask, followed by a single selected falling edge.
+            _, got = await _control_trace(dut, program, {4: (0, 1), 15: (0, 0)},
+                                          start_clock=cfg == CAP_CFG and mode == 1)
+            assert got == [mode, 0, mode, 2 if mode == 1 else 1], (cfg, mode, got)
