@@ -63,6 +63,13 @@ Three broken peers generated in memory by `firmware/tools/gen_can_peer.py`
 (`crc_poly=0x4598`, `reply_delta=0`, `bit_cycles=480`) and never committed:
 each must fail where the committed image passes.
 
+Stuff bit after the CRC (issue #1074)
+-------------------------------------
+A CRC sequence ending in five equal bits owes one more stuff bit before the
+CRC delimiter. Both programs are tested receiving and sending such frames, in
+both polarities, and `can_peer` drains a 12-frame queue from the independent
+`reference_models/can_node.CanNode`.
+
 Deterministic: fixed images, fixed scripts, no randomisation.
 """
 
@@ -99,6 +106,7 @@ from reference_models.can_2a import (  # noqa: E402
     frame_bits,
     stuff_bits,
 )
+from reference_models.can_node import CanNode as NodeModel  # noqa: E402
 from reference_models.waveform import Signal  # noqa: E402
 
 from uio_pads import UioPads  # noqa: E402
@@ -120,7 +128,7 @@ SENDER = REPO_ROOT / "firmware" / "build" / "can_sender.hex"
 SUPERVISOR = (
     REPO_ROOT / "verification" / "cocotb" / "can_peer" / "eng0_can_peer_supervisor.hex"
 )
-PEER_WORDS, SENDER_WORDS, SUPERVISOR_WORDS = 219, 247, 27
+PEER_WORDS, SENDER_WORDS, SUPERVISOR_WORDS = 220, 248, 27
 
 
 def _int(handle):
@@ -311,6 +319,7 @@ async def run_single_node(
     words: list[int],
     total_cycles: int,
     ext_bus_fn=None,
+    until=None,
 ):
     """Load `words` into one copy (`u_a` or `u_b`), then step `total_cycles`
     run-phase cycles on a wired-AND CAN bus (`own_delayed_txd & ext_bus_fn`)."""
@@ -340,7 +349,13 @@ async def run_single_node(
     await Timer(CLK_PERIOD_NS, unit="ns")
     await load(inst, loadseq.generate_multibank_steps({0: words}))
     i_run = len(node.t)
-    await ClockCycles(inst.clk, total_cycles)
+    if until is None:
+        await ClockCycles(inst.clk, total_cycles)
+    else:
+        for _ in range(total_cycles // BIT_CYCLES):
+            await ClockCycles(inst.clk, BIT_CYCLES)
+            if until():
+                break
     running = False
     await Timer(2, unit="ns")
     bus_task.kill()
@@ -979,3 +994,236 @@ async def test_model_rejects_broken_peers(dut):
         "CAN_NEGATIVES bad_crc_poly=no_ack_no_reply; echo_delta0=wrong_payload; "
         "bit_480=CanReceiver_bit_timing_violation"
     )
+
+
+# ------------------------------------- the stuff bit after the CRC (#1074)
+# A CRC sequence that ends in five equal bits is followed by one more stuff
+# bit, before the CRC delimiter. Request payloads for ID 0x321 and reply
+# payloads for ID 0x322 that have one, recessive or dominant:
+TRAIL_REQ = {"recessive": 0x02, "dominant": 0x2F}   # replies 0x03 / 0x30
+TRAIL_REP = {"recessive": 0x0B, "dominant": 0x26}   # replies to 0x0A / 0x25
+
+
+def has_trailing_stuff(can_id: int, byte: int) -> bool:
+    full, _ = encode_frame(can_id, bytes([byte]))
+    short, _ = encode_frame(can_id, bytes([byte]), terminal_stuff=False)
+    return len(full) == len(short) + 1
+
+
+def wire_at_sample_points(node: CanNode, sof: int, n: int) -> list[int]:
+    return [node.txd_hist[sof + k * BIT_CYCLES + SP_CYCLES] for k in range(n)]
+
+
+def check_single_ack(node: CanNode, start: int, end: int, ack0: int, what: str):
+    """`node` drives dominant in `[start, end)` for one bit time, in the ACK
+    slot that begins at cycle `ack0`, and nowhere else."""
+    dom = [i for i in range(start, end) if node.txd_hist[i] == 0]
+    assert dom, f"{what}: no ACK"
+    assert dom == list(range(dom[0], dom[0] + BIT_CYCLES)), (
+        f"{what}: dominant cycles are not one bit time: {dom[0]}..{dom[-1]} ({len(dom)})"
+    )
+    assert abs(dom[0] - ack0) <= 20, f"{what}: ACK starts {dom[0] - ack0} cycles off the slot"
+
+
+@cocotb.test()
+async def test_peer_trailing_stuff_bit(dut):
+    """`can_peer` against a scripted transmitter. A request whose CRC ends in
+    a stuff bit (either polarity) is acknowledged in the ACK slot only and
+    answered with `byte + 1`; the reply carries its own trailing stuff bit
+    where its CRC calls for one. A request whose trailing stuff bit is
+    inverted (either polarity) or omitted sees recessive in the transmitter's
+    ACK slot. With a missing recessive bit the receiver takes the delimiter
+    for that bit and drives dominant one bit late, in the ACK delimiter."""
+    for pol in ("recessive", "dominant"):
+        assert has_trailing_stuff(REQ_ID, TRAIL_REQ[pol])
+        assert has_trailing_stuff(REP_ID, TRAIL_REP[pol])
+    dut.clk_b.value = 0
+    dut.u_b.rst_n.value = 0
+    dut.u_b.ena.value = 0
+
+    # Bus samples at the transmitter's CRC delimiter, ACK slot and ACK delimiter.
+    ack, silent, late = (1, 0, 1), (1, 1, 1), (1, 1, 0)
+    script: list[tuple[str, int, list[int], tuple[int, int, int]]] = []
+    for pol, byte in TRAIL_REQ.items():
+        wire = list(encode_frame(REQ_ID, bytes([byte]))[0])
+        assert wire[-1] == (1 if pol == "recessive" else 0)
+        script.append((f"inverted {pol} stuff bit", byte, wire[:-1] + [1 - wire[-1]], silent))
+        if pol == "dominant":
+            script.append(("omitted dominant stuff bit", byte, wire[:-1], silent))
+        script.append((f"{pol} trailing stuff", byte, wire, ack))
+    for pol, byte in TRAIL_REP.items():
+        wire = list(encode_frame(REQ_ID, bytes([byte - 1]))[0])
+        script.append((f"{pol} trailing stuff in the reply", byte - 1, wire, ack))
+
+    # End with the misaligned receiver. It can start a reply after its late
+    # dominant pulse while the malformed transmitter already considers the frame lost.
+    byte = TRAIL_REQ["recessive"]
+    wire, _ = encode_frame(REQ_ID, bytes([byte]), terminal_stuff=False)
+    script.append(("omitted recessive stuff bit", byte, list(wire), late))
+
+    scheduled: dict[int, int] = {}
+    starts: list[int] = []
+    replies: list[int] = []
+    quiet = [0]
+    awaiting_reply = [False]
+
+    def ext_bus(cyc: int, node: CanNode) -> int:
+        if node.uio_oe[-1] != (1 << TX_BIT):
+            return 1
+        ext = scheduled.get(cyc, 1)
+        if awaiting_reply[0] and node.txd_hist[-2:] == [1, 0]:
+            # the reply's SOF (the request's ACK is over): acknowledge it
+            if cyc > starts[-1] + (len(script[len(starts) - 1][2]) + 4) * BIT_CYCLES:
+                awaiting_reply[0] = False
+                replies.append(cyc)
+                rep = (script[len(starts) - 1][1] + 1) & 0xFF
+                ack0 = cyc + (len(encode_frame(REP_ID, bytes([rep]))[0]) + 1) * BIT_CYCLES
+                for c in range(ack0 + 4, ack0 + BIT_CYCLES - 4):
+                    scheduled[c] = 0
+        quiet[0] = quiet[0] + 1 if ext and node.delayed_txd() else 0
+        if len(starts) < len(script) and quiet[0] >= 16 * BIT_CYCLES:
+            wire = script[len(starts)][2]
+            starts.append(cyc + 1)
+            for k, level in enumerate(wire + [1] * 10):
+                for c in range(cyc + 1 + k * BIT_CYCLES, cyc + 1 + (k + 1) * BIT_CYCLES):
+                    scheduled[c] = level
+            awaiting_reply[0] = script[len(starts) - 1][3] == ack
+            quiet[0] = 0
+        return ext
+
+    a, i_run, bus = await run_single_node(
+        dut.u_a, "a", parse_hex_image(PEER), 170 * BIT_CYCLES * len(script), ext_bus
+    )
+    check_pins(a, "peer trailing stuff", i_run)
+    assert len(starts) == len(script), (len(starts), len(script))
+
+    want_replies = 0
+    for k, (what, byte, wire, expected_tail) in enumerate(script):
+        end = starts[k + 1] if k + 1 < len(starts) else len(a.txd_hist)
+        delimiter_sample = starts[k] + len(wire) * BIT_CYCLES + SP_CYCLES
+        tail = tuple(bus[delimiter_sample + bit * BIT_CYCLES] for bit in range(3))
+        assert tail == expected_tail, f"{what}: transmitter sampled {tail}"
+        if expected_tail == late:
+            continue
+        if expected_tail == silent:
+            dom = [i for i in range(starts[k], end) if a.txd_hist[i] == 0]
+            assert not dom, f"{what}: peer drove dominant at {dom[0] - starts[k]}"
+            continue
+        sof = replies[want_replies]
+        want_replies += 1
+        assert starts[k] < sof < end, f"{what}: no reply"
+        check_single_ack(a, starts[k], sof, starts[k] + (len(wire) + 1) * BIT_CYCLES, what)
+        rep, _ = encode_frame(REP_ID, bytes([(byte + 1) & 0xFF]))
+        got = wire_at_sample_points(a, sof, len(rep) + 10)
+        assert got == list(rep) + [1] * 10, f"{what}: reply wire bits differ: {got}"
+    assert len(replies) == want_replies
+
+
+@cocotb.test()
+async def test_sender_trailing_stuff_bit(dut):
+    """`can_sender`, with its first byte chosen in memory so that the request
+    or the expected reply ends its CRC in a stuff bit: the request is on the
+    wire with that stuff bit, the reply is acknowledged in the ACK slot only,
+    and the exchange is reported good. A reply with that stuff bit inverted
+    is not acknowledged and is reported failed."""
+    dut.clk_b.value = 0
+    dut.u_b.rst_n.value = 0
+    dut.u_b.ena.value = 0
+
+    cases = [(v, False) for v in TRAIL_REQ.values()]
+    cases += [(v - 1, bad) for v in TRAIL_REP.values() for bad in (False, True)]
+    for first, bad in cases:
+        rep_byte = (first + 1) & 0xFF
+        req, _ = encode_frame(REQ_ID, bytes([first]))
+        rep, _ = encode_frame(REP_ID, bytes([rep_byte]))
+        sent_rep = rep[:-1] + [1 - rep[-1]] if bad else rep
+        words = asm.assemble_text(
+            gen.generate_sender(first_value=first), "can_sender"
+        ).words
+        scheduled: dict[int, int] = {}
+        marks: list[int] = []      # request SOF, reply SOF
+
+        def ext_bus(cyc: int, node: CanNode) -> int:
+            if not marks and node.txd_hist[-2:] == [1, 0]:
+                sof = cyc
+                ack0 = sof + (len(req) + 1) * BIT_CYCLES
+                for c in range(ack0 + 4, ack0 + BIT_CYCLES - 4):
+                    scheduled[c] = 0
+                rep_start = ack0 + 12 * BIT_CYCLES
+                marks.extend([sof, rep_start])
+                for k, level in enumerate(sent_rep + [1] * 10):
+                    for c in range(rep_start + k * BIT_CYCLES,
+                                   rep_start + (k + 1) * BIT_CYCLES):
+                        scheduled[c] = level
+            return scheduled.get(cyc, 1)
+
+        a, i_run, _bus = await run_single_node(
+            dut.u_a, "a", words, 190 * BIT_CYCLES, ext_bus
+        )
+        what = f"sender v=0x{first:02X}" + (" bad reply stuff bit" if bad else "")
+        check_pins(a, what, i_run)
+        assert marks, f"{what}: nothing sent"
+        sof, rep_start = marks
+        got = wire_at_sample_points(a, sof, len(req) + 10)
+        assert got == list(req) + [1] * 10, f"{what}: request wire bits differ: {got}"
+        # The window runs on into the sender's next (unanswered) request, so
+        # only the first status pulse belongs to this exchange.
+        good, fail = a.pulses(1, i_run), a.pulses(0, i_run)
+        first_pulse = min((c, k) for k, cs in (("good", good), ("fail", fail)) for c in cs)
+        if bad:
+            end = rep_start + (len(rep) + 10) * BIT_CYCLES
+            assert all(a.txd_hist[i] == 1 for i in range(rep_start, end)), f"{what}: ACKed"
+            assert first_pulse[1] == "fail", f"{what}: good {good}, fail {fail}"
+            continue
+        check_single_ack(
+            a, rep_start, rep_start + (len(rep) + 10) * BIT_CYCLES,
+            rep_start + (len(rep) + 1) * BIT_CYCLES, what,
+        )
+        assert first_pulse[1] == "good", f"{what}: good {good}, fail {fail}"
+
+
+@cocotb.test()
+async def test_peer_drains_error_passive_node_queue(dut):
+    """The independent `reference_models/can_node.CanNode`, error passive
+    (`tec=128`) with 12 queued frames (payloads `FE FF 00 01 02 ...`; the
+    fifth ends its CRC in a stuff bit). Its bit period is 0.2 % longer than
+    the peer's, as in the protocol-switch regression."""
+    dut.clk_b.value = 0
+    dut.u_b.rst_n.value = 0
+    dut.u_b.ena.value = 0
+    node_model = NodeModel(BIT_NS * 1.002, tec=128)
+    node_model.queue.extend(
+        (REQ_ID, bytes([(FIRST_VALUE + k) & 0xFF])) for k in range(12)
+    )
+    last = [1]
+    started = [False]
+
+    def ext_bus(cyc: int, node: CanNode) -> int:
+        if node.uio_oe[-1] != (1 << TX_BIT):
+            return 1
+        now = node.t[cyc]
+        if not started[0]:
+            node_model.start(now + 20 * BIT_NS)    # after the peer's idle window
+            started[0] = True
+        while (ev := node_model.pop_event()) is not None and ev[1] <= now:
+            seen = node.delayed_txd() & node_model.txd if ev[0] == "sample" else None
+            node_model.fire(ev[0], seen)
+        bus = node.delayed_txd() & node_model.txd
+        if bus != last[0]:
+            node_model.on_edge(now, bus)
+            last[0] = bus
+        return node_model.txd
+
+    cap = 2_000_000
+    a, i_run, _bus = await run_single_node(
+        dut.u_a, "a", parse_hex_image(PEER), cap, ext_bus,
+        until=lambda: not node_model.queue,
+    )
+    kinds = [d.kind for d in node_model.log]
+    errors = [d for d in node_model.log if d.kind.endswith("_error")]
+    dut._log.info(
+        f"CAN_DRAIN cycles={len(a.t) - i_run} left={len(node_model.queue)} "
+        f"acked={kinds.count('ack_ok')} errors={errors[:8]}"
+    )
+    assert not node_model.queue, (len(node_model.queue), errors[:8])
+    assert kinds.count("ack_ok") == 12
