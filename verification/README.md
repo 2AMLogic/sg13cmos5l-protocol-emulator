@@ -395,6 +395,12 @@ gates. The host-side loader is issue #118.
   Simulator-free: `python3 verification/test_classifier_traces.py`,
   `python3 verification/test_classifier_score.py`,
   `python3 verification/test_sigrok_import.py` (all three in `npm run lint`).
+- `classifier_study/pilot.py` — the Phase 1 **pilot** of epic #909 (issue
+  #910): four arms (direct, distilled, compressed, direct with the same rules)
+  at 128 and 256 words, one shared kernel, 10 seeds, fixed plan in
+  `classifier_study/PILOT_PLAN.md`, results in `records/classifier-pilot/`.
+  Simulator-free self-test: `python3 verification/test_classifier_study.py`
+  (in `npm run lint`).
 - `classifier_study/` — the shared study harness for epic #909
   (*"Compress or Train Small? Fitting a Classifier into 256 Instructions"*,
   issue #917; `classifier_study/README.md`). `harness.py` defines the
