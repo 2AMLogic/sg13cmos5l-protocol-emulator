@@ -425,7 +425,7 @@ header of `flow/run-post-layout-sdf.sh`:
   and on the final layout's netlist, zero-delay
   ([firmware-ws2812-gate-level 20261228-205000](../../verification/records/firmware-ws2812-gate-level/records/20261228-205000-222e0d4.md): 6/6, wait-counter stuck-at fails 5 of 6).
   Its only SDF-annotated run is the silicon-assurance run (section 5).
-  The [two-board demo](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md)
+  The [two-board demo](../../verification/records/fpga-follow-demo/records/20261229-043000-ba2e5e0.md)
   used a separate WS2812 sender. The [later FPGA capture](row13-ws2812.md)
   covers `ws2812.asm` itself. Stretch column, a PS/2
   device on two open-drain lines (#235, closed; [`row13-ps2.md`](row13-ps2.md)),
@@ -522,7 +522,8 @@ added four complementary verification layers:
 
    | Test | Result | Record |
    |---|---|---|
-   | Board B follows Board A's random protocol switches, 1,024-word design | 30,601 of 30,601 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20261228-232500](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md) |
+   | Board B follows Board A's random protocol switches, 1,024-word design | 30,601 of 30,601 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20261228-232500](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md) <!-- superseded-ok: the longer run, made before the CAN programs were corrected --> |
+   | The same with the corrected CAN programs (#1074) | 6,000 of 6,000 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20261229-043000](../../verification/records/fpga-follow-demo/records/20261229-043000-ba2e5e0.md) |
    | Same, earlier 256-word design | 20,000 of 20,000 named | same record |
    | CAN 2.0A frames between two boards | 511 of 511 acknowledged (earlier 256-word design: 1,042 of 1,043 over two board pairs) | [fpga-can-handshake 20261229-003712](../../verification/records/fpga-can-handshake/records/20261229-003712-10fbb5c.md) |
    | Example protocol library at 50 MHz | all 150 cases pass on each of two boards | [fpga-program-library 20261229-001700](../../verification/records/fpga-program-library/records/20261229-001700-776211c.md) |

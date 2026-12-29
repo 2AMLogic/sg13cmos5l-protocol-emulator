@@ -102,7 +102,9 @@ ECP5, 50 MHz). These are FPGA results, not silicon.
 - **Two-board demo:** Board A switches protocol at random and Board B follows.
   On the 1,024-word design Board B named 30,601 of 30,601 switches, none
   wrongly, and never lost a name while its protocol played
-  ([record](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md)).
+  ([record](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md)). <!-- superseded-ok: the longer run, made before the CAN programs were corrected -->
+  With the corrected CAN programs (#1074) a repeat named 6,000 of 6,000
+  ([record](../../verification/records/fpga-follow-demo/records/20261229-043000-ba2e5e0.md)).
 - **CAN between boards:** 511 of 511 frames acknowledged on the 1,024-word
   design ([record](../../verification/records/fpga-can-handshake/records/20261229-003712-10fbb5c.md)).
   The earlier design had 1,042 of 1,043 over both board pairs.
