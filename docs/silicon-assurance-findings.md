@@ -149,6 +149,14 @@ artifacts and the same `e73adb40` `sg13cmos5l_stdcell.v` /
 `sg13cmos5l_udp.v` SHA-256 digests; see its entry in
 `docs/data/silicon_assurance_summary.json` for the per-corner results.
 
+Addendum (2026-12-28, issue #1074): the `can_peer` (220 words) and
+`can_sender` (248 words) images changed to receive and send the stuff bit owed
+after the last CRC bit. Both were refreshed with `--refresh-images` against the
+same CI run `48902157729` artifacts and the same `e73adb40` library digests:
+RTL and all three SDF corners passed. This audit's stimulus has no frame with a
+trailing stuff bit; those frames are covered by
+`verification/test_firmware_can_peer.py` on RTL, not at gate level.
+
 ## F4 (2026-12-29): full run on the final 1,024-word layout, and two corrections to its summary
 
 All six tracks ran in one pass on the artifacts of CI run `52359005000`

@@ -67,7 +67,13 @@ LINE_CFG_WORD = 0xD8  # level=1 (recessive), N=5, equal-bits rule, NRZ mode
 #   0xFC: TX chunk 3 { data, 8 } -- dynamic payload byte
 #   0xFD: sentinel PM_ADDR after chunk 3 -> latch P1 CRC_NEXT
 #   0xFE: { rx_byte, _ } during RX; TX chunk 5 { crc_lo, 8 } during TX CRC
-#   0xFF: sentinel PM_ADDR after chunk 5 -> exit to CRC delimiter; { v, _ } in can_sender
+#   0xFF: sentinel PM_ADDR after chunk 5 -> send the CRC delimiter; { v, _ } in can_sender
+# PM_ADDR = 0x00 marks that the CRC delimiter has been sent (no memory access).
+#
+# The CRC sequence may end in five equal bits, so a stuff bit can precede the
+# CRC delimiter (issue #1074). Both directions handle it by putting the
+# delimiter through the P2 stuffer like a data bit: TX sends it as a one-bit
+# sixth chunk, RX counts it as one more bit of the receive loop.
 SCRATCH_BASE = 0xFA
 ADDR_CH1 = 0xFA
 ADDR_DATA = 0xFC
@@ -77,7 +83,8 @@ ADDR_RX_BYTE = 0xFE
 ADDR_TX_END = 0xFF
 ADDR_SENDER_VAL = 0xFF
 
-RX_POST_SOF_BITS = 18 + 8 * DLC + 15  # 41 destuffed bits after SOF
+# destuffed bits after SOF: 41 up to the end of the CRC, then the CRC delimiter
+RX_POST_SOF_BITS = 18 + 8 * DLC + 15 + 1
 
 
 def header_chunks(can_id: int) -> tuple[int, int, int]:
@@ -96,7 +103,7 @@ def derive_waits(bit_cycles: int) -> dict[str, int]:
     assert bit_cycles % 2 == 0
     sp = (bit_cycles * 3) // 4
     tail_budget = bit_cycles - 15 - (sp + 2)
-    wr = bit_cycles - 29
+    wr = bit_cycles - 30
     wrs = (bit_cycles + sp - 14) - wr
     half_eif = (bit_cycles // 2) - 2
     w = {
@@ -104,17 +111,16 @@ def derive_waits(bit_cycles: int) -> dict[str, int]:
         "wc": sp + 1,
         "wd": tail_budget - 4,
         "wb": tail_budget - 17,
-        "we": tail_budget - 27,
-        "wf": tail_budget - 38,
-        "wexit": bit_cycles - sp - 24,
-        "wdel": bit_cycles + sp - 1,
+        "we": tail_budget - 29,
+        "wf": tail_budget - 40,
+        "wg": tail_budget - 24,
+        "wdel": bit_cycles - 25,
         "wafin": bit_cycles - sp - 2,
         "wheif": half_eif,
         "wr": wr,
         "wrs": wrs,
-        "wrs2": 12,
-        "wdelim_sp": bit_cycles - 34,
-        "wack_start": (bit_cycles - sp) - 4,
+        "wrs2": 13,
+        "wack_start": (bit_cycles - sp) - 36,
         "wack_hold": bit_cycles - 2,
     }
     assert all(v >= 1 for v in w.values()), w
@@ -272,7 +278,9 @@ def _emit_tx_engine(
     e.op("RCTL  R3, PM_ADDR")
     e.op(f"LDI   R2, 0x{ADDR_TX_END:02X}")
     e.op("SUB   R2, R3")
-    e.op("BZ    tx_delim")
+    e.op("BZ    tx_last           ; CRC sent")
+    e.op("OR    R3, R3")
+    e.op("BZ    tx_delim          ; CRC delimiter sent")
     e.op(f"LDI   R2, 0x{ADDR_CRC_SENTINEL:02X}")
     e.op("SUB   R2, R3")
     e.op("BZ    tx_load_crc")
@@ -298,11 +306,15 @@ def _emit_tx_engine(
     e.wait("wf", "CRC-latch pad")
     e.op("JMP   tx_bit")
 
+    e.label("tx_last")
+    e.op("WCTL  PM_ADDR, R2       ; R2 == 0: mark the delimiter chunk")
+    e.op("LDI   R0, 0x80          ; CRC delimiter (1), after any pending stuff bit")
+    e.op("LDI   R2, 1")
+    e.wait("wg", "delimiter-load pad")
+    e.op("JMP   tx_bit")
+
     e.label("tx_delim")
-    e.wait("wexit", "finish last CRC bit window")
-    e.op("LDI   R2, 0x20")
-    e.op("OUT   UIO_OUT, R2       ; recessive CRC delimiter")
-    e.wait("wdel", "CRC delimiter + 75% into ACK slot")
+    e.wait("wdel", "rest of CRC delimiter + 75% into ACK slot")
     e.op("IN    R3, UIO_IN")
     e.op("AND   R3, R1")
     e.op(f"BNZ   {err_target}      ; no dominant ACK seen")
@@ -379,23 +391,24 @@ def _emit_rx_engine(
     e.op("RCTL  R3, LINE_STUF")
     e.op("OR    R3, R3")
     e.op("BNZ   rx_skip")
-    e.op("WCTL  CRC_BIT, R2")
     e.op("RCTL  R3, PM_ADDR")
     e.op("SHF   R3, LEFT")
     e.op("OR    R3, R2")
     e.op("WCTL  PM_ADDR, R3")
-    e.op("LDI   R2, 1")
-    e.op("SUB   R0, R2")
-    e.op("BZ    rx_check")
-    e.op("LDI   R2, 15")
+    e.op("LDI   R3, 1")
+    e.op("SUB   R0, R3")
+    e.op("BZ    rx_check          ; R2 = CRC delimiter, not fed to the CRC")
+    e.op("WCTL  CRC_BIT, R2")
+    e.op("LDI   R2, 16")
     e.op("SUB   R2, R0")
+    e.op("RCTL  R3, PM_ADDR       ; rx_shift again, for rx_save")
     e.op("BZ    rx_save")
     e.op("NOP")
     e.op("JMP   rx_bit")
     e.endsec()
 
     e.label("rx_save")
-    e.op("WCTL  PM_DATA_HI, R3    ; latch 8-bit data byte at R0 == 15")
+    e.op("WCTL  PM_DATA_HI, R3    ; latch 8-bit data byte at R0 == 16")
     e.op("JMP   rx_bit")
 
     e.label("rx_skip")
@@ -403,6 +416,8 @@ def _emit_rx_engine(
     e.op("JMP   rx_bit")
 
     e.label("rx_check")
+    e.op("OR    R2, R2")
+    e.op(f"BZ    {err_target}      ; dominant CRC delimiter -> form error, no ACK")
     e.op(f"LDI   R2, 0x{ADDR_RX_BYTE:02X}")
     e.op("WCTL  PM_ADDR, R2")
     e.op("WCTL  PM_DATA_LO, R2    ; PM[0xFE] = {rx_byte, _}; PM_ADDR -> 0xFF")
@@ -412,10 +427,6 @@ def _emit_rx_engine(
     e.op("RCTL  R3, CRC_NEXT")
     e.op("OR    R2, R3")
     e.op(f"BNZ   {err_target}      ; non-zero CRC-15 remainder -> no ACK")
-    e.wait("wdelim_sp", "to CRC delimiter 75% sample point")
-    e.op("IN    R2, UIO_IN")
-    e.op("AND   R2, R1")
-    e.op(f"BZ    {err_target}      ; dominant CRC delimiter -> form error, no ACK")
     e.wait("wack_start", "to ACK slot start")
     e.op("LDI   R2, 0x00")
     e.op("OUT   UIO_OUT, R2       ; drive dominant ACK")
@@ -513,13 +524,14 @@ def generate_sender(
     *,
     crc_poly: int = CRC_POLY,
     bit_cycles: int = BIT,
+    first_value: int = FIRST_VALUE,
 ) -> str:
     """Generate `firmware/asm/can_sender.asm`."""
     assert 0 <= crc_poly <= 0x7FFF
     waits = derive_waits(bit_cycles)
 
     e = Emitter()
-    _emit_setup(e, REQ_ID, crc_poly, init_sender_val=FIRST_VALUE)
+    _emit_setup(e, REQ_ID, crc_poly, init_sender_val=first_value)
     _emit_idle_window(e, include_restart_label=False)
 
     h0_req, _, _ = header_chunks(REQ_ID)
