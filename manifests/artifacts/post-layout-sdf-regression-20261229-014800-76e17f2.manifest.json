@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "sha256": "6b8e7173acfe0f58c4264088645c85509e3c87e9821f99b800b6b3b92657b761",
+      "size": 49594694,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.15.dev615+ga14b44f11295",
+        "loom.repo": "2AMLogic/sg13cmos5l-protocol-emulator",
+        "commit": "76e17f27b9765fb63441302034c711717b25f5ef"
+      },
+      "uri": "artifact:evidence/2AMLogic__sg13cmos5l-protocol-emulator/6b/6b8e7173acfe0f58c4264088645c85509e3c87e9821f99b800b6b3b92657b761",
+      "name": "verification/.artifact-scratch/20261229-014800-76e17f2/routed-traffic.tar.gz",
+      "media_type": "application/x-tar"
+    },
+    {
+      "sha256": "9a315972ff6c70f93be304d675ca87413f8f09ca8e09697e49eba633ac463b5f",
+      "size": 2004,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.15.dev615+ga14b44f11295",
+        "loom.repo": "2AMLogic/sg13cmos5l-protocol-emulator",
+        "commit": "76e17f27b9765fb63441302034c711717b25f5ef"
+      },
+      "uri": "artifact:evidence/2AMLogic__sg13cmos5l-protocol-emulator/9a/9a315972ff6c70f93be304d675ca87413f8f09ca8e09697e49eba633ac463b5f",
+      "name": "verification/.artifact-scratch/20261229-014800-76e17f2/fleet-job.tar.gz",
+      "media_type": "application/x-tar"
+    }
+  ]
+}
