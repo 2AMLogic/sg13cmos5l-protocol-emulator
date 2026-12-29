@@ -304,7 +304,7 @@
         "role": "testbench",
         "path": "scripts/test_spice_pad_audit.py",
         "passed": true,
-        "content_hash": "sha256:4e3cc17547c1a27c32da9057a79e20f67b6e02dedd88b41bacb4cf13b4d8aea3"
+        "content_hash": "sha256:d594d8674b325ed97a3562713899da260bdeffdc019366b34dfc614936256226"
       },
       {
         "check": "present",
