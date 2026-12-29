@@ -347,19 +347,23 @@ large. The seeded traces are milliseconds long, so these counts do not say
 how often a switch is detected on traffic that keeps running.
 
 **Steady traffic**, seed 886002, clean channel, 10 traces of 60 s per rate.
-The CAN rows were remeasured on 2026-12-29 with fully stuffed frames; the
-earlier generator omitted a final stuff bit on some of them. The switch
-corpus keeps its recorded encoding.
+On 2026-12-29 the CAN generator was corrected to fully stuffed frames (the
+earlier one omitted a final stuff bit on some of them). Only the 125 kbit/s
+CAN rows have been remeasured since. The earlier 500 kbit/s and 1 Mbaud CAN
+rows are withdrawn until `switch_measure.py --write` is run again; the
+switch corpus keeps its recorded encoding.
 
 | Protocol | Rates (baud) | Simulated hours | Drops of a correctly held name |
 |---|---|---:|---:|
-| UART | 9,600; 19,200; 38,400 | 0.5 | 0 |
-| CAN | 125,000; 500,000; 1,000,000 | 0.5 | 0 |
+| UART | 9,600; 19,200; 38,400 | 0.50 | 0 |
+| CAN | 125,000 | 0.17 | 0 |
+| CAN | 500,000; 1,000,000 | - | not yet remeasured |
 
-No false rejection in 1.0 simulated hour: the 95 % upper bound is about 3.0
-per hour (about 6 per hour for either protocol alone). The FPGA tracking run
-of #1055 saw CAN dropped on real boards; this clean-channel model does not
-contradict or explain that.
+No false rejection in 0.67 simulated hour: the 95 % upper bound is about 4.5
+per hour (6 per hour for UART, 18 per hour for CAN). This is short of the
+thirty minutes per protocol of section 3 for CAN, which stays open. The FPGA
+tracking run of #1055 saw CAN dropped on real boards; this clean-channel
+model does not contradict or explain that.
 
 ### 5.6 Both directions on the RTL (2026-12-28)
 
