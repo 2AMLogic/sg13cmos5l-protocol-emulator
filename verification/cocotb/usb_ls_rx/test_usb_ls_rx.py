@@ -84,8 +84,16 @@ V_NAMES = {V_OK: "CRC_OK", V_CRC_BAD: "CRC_BAD", V_STUFF: "STUFF_ERR", V_TRUNC: 
            V_NO_CRC: "NO_CRC_FIELD", V_INCOMPLETE: "INCOMPLETE", V_BAD_PID: "BAD_PID",
            V_FRAME: "BAD_FRAME", V_SE1: "SE1"}
 
-REPORT_STROBE = 0x10
-REPORT_STATUS = 0x08
+#: `uio` bit numbers: the host drives the pair, Engine 3 drives the report pins
+#: (DR 0010 `usb_ls_rx`, held by scripts/check_protocol_pin_roles.py).
+RX_DP_BIT = 0
+RX_DM_BIT = 1
+RX_STATUS_BIT = 3
+RX_STROBE_BIT = 4
+REPORT_STROBE = 1 << RX_STROBE_BIT
+REPORT_STATUS = 1 << RX_STATUS_BIT
+#: `uio_oe` for the whole of reception: the two report pins and nothing else.
+REPORT_OE = REPORT_STROBE | REPORT_STATUS
 
 # Netlist knobs, set only by `verification/usb_ls_rx_pins.py` (the gate-level
 # and SDF entry point). The RTL request leaves every one at its default.
@@ -174,7 +182,8 @@ async def load_banks(dut) -> None:
             assert (hi << 8) | lo == exp, (
                 f"bank {bank} PM_CRC 0x{(hi << 8) | lo:04X} != 0x{exp:04X}")
     dut.ui_in.value = 0
-    dut.uio_in.value = U.state_to_pins("J")[1] << 1 | U.state_to_pins("J")[0]
+    j_dp, j_dm = U.state_to_pins("J")
+    dut.uio_in.value = j_dm << RX_DM_BIT | j_dp << RX_DP_BIT
 
 
 class Report:
@@ -223,13 +232,11 @@ async def monitor(dut, rep: Report, stop: dict, check_inbox: bool) -> None:
                     eop_write = None
         await ReadOnly()
         oe = int(dut.uio_oe.value)
-        if oe & 0x23:  # uio[1:0] (the pair) and uio[7:5] are never driven
+        if oe != REPORT_OE:  # the pair is never driven; the report pins always are
             rep.oe_violations += 1
         uio = int(dut.uio_out.value)
         strobe = (uio >> 4) & 1
         if strobe != prev_strobe:
-            if oe & 0x18 != 0x18:  # a report on a pin that is not enabled
-                rep.oe_violations += 1
             rep.records.append((rep.cycles, int(dut.uo_out.value), (uio >> 3) & 1))
             prev_strobe = strobe
 
@@ -259,7 +266,7 @@ async def run_waveform(
 
 def grade(name: str, rep: Report, expected: list[tuple[list[int] | None, int | None]]) -> None:
     got = rep.packets()
-    assert rep.oe_violations == 0, f"{name}: uio_oe drove a pin it must not ({rep.oe_violations} cycles)"
+    assert rep.oe_violations == 0, f"{name}: uio_oe was not 0x{REPORT_OE:02X} ({rep.oe_violations} cycles)"
     assert len(got) == len(expected), (
         f"{name}: {len(got)} packets reported, expected {len(expected)}: "
         f"{[([hex(b) for b in g[0]], V_NAMES.get(g[1], g[1])) for g in got]}")
@@ -311,7 +318,7 @@ async def test_report_pins_and_no_drive_on_the_pair(dut):
     grade("pin check", rep, [(expected_bytes(good_token()), V_OK)])
     await ReadOnly()
     oe = int(dut.uio_oe.value)
-    assert oe & 0x23 == 0 and oe & 0x18 == 0x18, f"uio_oe = 0x{oe:02X}"
+    assert oe == REPORT_OE, f"uio_oe = 0x{oe:02X}"
 
 
 #: USB 2.0 s.7.1.11's endpoints, as offsets of the host's bit *rate*.
