@@ -43,7 +43,7 @@ one was not.
 ## Result on `roster-v4`
 
 The RTL gave the host model's answer and commit time on all 1,000 traces
-(see the [RTL replay record](../../verification/records/firmware-classify-roster-tree/records/20261228-224044-5348218.md)).
+(see the [RTL replay record](../../verification/records/firmware-classify-roster-tree/records/20261229-005907-da366af.md)).
 
 | One-step condition (DR 0036) | Result | Verdict |
 |---|---|---|
