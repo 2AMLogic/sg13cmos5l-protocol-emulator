@@ -22,7 +22,7 @@ stuck at 0 (sampling timing) and `uio_oe[3]` stuck at 0 (report enable).
 non-zero (no silent zero-delay fallback) and before the observe point.
 
 Environment: `KLT_BIN` (a klt whose interpreter has cocotb 2.1), `PDK_ROOT`
-(default ~/share/pdk). Writes `flow/post-layout-sdf/usb-ls-rx/<mode>/`
+(default ~/share/pdk). Writes `flow/post-layout-sdf/usb-ls-rx/<mode>[-<corner>]/`
 (git-ignored); `--out DIR` additionally freezes the publishable artifacts.
 Exit 0 only if every run is as required.
 """
@@ -263,7 +263,8 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     corners = tuple(args.corner or CORNERS) if args.mode == "sdf" else ()
     pdk = Path(os.environ.get("PDK_ROOT") or Path.home() / "share/pdk")
-    run_dir = SCRATCH / args.mode
+    # a corner subset gets its own scratch, so corners can run as separate processes
+    run_dir = SCRATCH / "-".join((args.mode, *(args.corner or ())))
     run_dir.mkdir(parents=True, exist_ok=True)
     prep = prepare(run_dir, pdk, corners)
     out = args.out.resolve() if args.out else None
