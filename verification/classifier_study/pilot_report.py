@@ -134,7 +134,7 @@ def table(results) -> str:
     lines = [
         f"Test split: {n} traces. Errors = wrong + unknown. Mean over seeds [min, max].",
         "",
-        "| words | arm | used | wrong | unknown | error % | median time to decision, µs |",
+        "| word budget | arm | most words used | wrong | unknown | error % | median time to decision, µs |",
         "|---|---|---|---|---|---|---|",
     ]
 
