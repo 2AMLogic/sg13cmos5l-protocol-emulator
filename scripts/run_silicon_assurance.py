@@ -353,6 +353,7 @@ IMAGES_CHECKED_ELSEWHERE: dict[str, str] = {
     "classifier_decide": "lockstep-gate-level",
     "classifier_listen": "lockstep-gate-level",
     "classifier_measure": "lockstep-gate-level",
+    "classifier_replay": "lockstep-gate-level",
     "edge_capture": "lockstep-gate-level",
     "swd_target": "firmware-swd-target-gate-level",
 }

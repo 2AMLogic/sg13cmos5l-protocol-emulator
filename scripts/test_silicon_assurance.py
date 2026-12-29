@@ -694,7 +694,8 @@ def test_runner_pure_helpers_and_negative_controls() -> None:
     assert multi_covered == {"eth_10bt_p", "eth_10bt_n"}
     elsewhere = set(rsa.IMAGES_CHECKED_ELSEWHERE)
     assert elsewhere == {
-        "classifier_decide", "classifier_listen", "classifier_measure", "edge_capture", "swd_target",
+        "classifier_decide", "classifier_listen", "classifier_measure", "classifier_replay",
+        "edge_capture", "swd_target",
     }
     all_expected_stems = covered | multi_covered | pending | elsewhere
     assert rsa.audited_images(all_expected_stems) == sorted(covered)

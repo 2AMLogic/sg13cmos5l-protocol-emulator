@@ -66,6 +66,7 @@ include memory-expansion
 include firmware-edge-capture
 include protocol-examples
 include firmware-classifier
+include firmware-classifier-replay-uart
 include primitives
 include firmware-spi-burst
 include reset-release-offsets

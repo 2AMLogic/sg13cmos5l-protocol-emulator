@@ -45,6 +45,7 @@ PORTS = ("A_ADDR", "A_DIN", "A_DOUT", "A_WEN", "A_MEN", "A_REN")
 #: bench module -> the net held at 0 in its negative control (an engine it uses)
 MODULES = {
     "test_firmware_classifier": r"\u_ext.cyc[2] ",
+    "test_firmware_classifier_replay_uart": r"\u_ext.cyc[2] ",
     "test_firmware_edge_capture": r"\u_ext.cyc[2] ",
 }
 
