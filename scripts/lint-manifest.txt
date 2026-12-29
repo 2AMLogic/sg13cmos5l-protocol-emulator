@@ -75,6 +75,7 @@ python3 firmware/tools/test_host_txn.py
 python3 verification/test_firmware_artifacts.py
 python3 firmware/tools/test_gen_boot_rom.py
 python3 firmware/tools/test_asm.py
+python3 firmware/tools/test_s6_examples.py
 python3 firmware/tools/test_pages.py
 python3 firmware/tools/pages.py firmware/build/swd_target.hex firmware/asm/swd_target/conn.asm firmware/asm/swd_target/dp_ap.asm firmware/asm/swd_target/wire_io.asm firmware/asm/swd_target/commit.asm --check
 python3 firmware/tools/gen_classifier.py --check

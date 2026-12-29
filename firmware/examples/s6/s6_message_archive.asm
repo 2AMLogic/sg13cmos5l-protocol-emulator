@@ -1,14 +1,16 @@
 ; s6_message_archive.asm -- DR 0039 2-KB past-message history archive in BUF2
 ;
-; Receives framed byte pairs arriving on UI_IN (bit 7 = strobe, bits 6:4 = tag,
-; bits 3:0 = nibble; two strobes assemble one {tag, byte} message, tag 7 = query
-; mode where nibble selects message index 0..15 to play back onto UO_OUT).
+; UI_IN[7] strobes two nibbles, high first. UI_IN[6:4] tags the first
+; strobe. The test fixture holds the first strobe for 14 clocks, the second
+; for 48, and leaves 10 low clocks after each. Tag 7 queries a physical
+; slot 0..15 in one strobe. An unwritten slot returns 0xFF and halts.
 ;
 ; Each stored message occupies 2 words (4 bytes) in BUF2 (up to 512 messages =
 ; 2,048 bytes in u_ext.u_sram_b while BUF stays 100% free for live capture):
 ;   word 0 (even addr 2*i):     {proto_tag_and_hi_nibble, payload_byte}
 ;   word 1 (odd  addr 2*i + 1): {crc8_check, cyc_lo_timestamp}
-; Commits WCTL MSG_COUNT after each archived message.
+; MSG_COUNT acknowledges each commit modulo 256. After 512 records the
+; write pointer wraps and the next message replaces slot 0.
 
         LDI  R0, 0x00
         WCTL BUF2_CFG, R0       ; Engine 0 writes & reads BUF2, clears MSG_COUNT
@@ -81,6 +83,14 @@ wait_lo:
         ; Emit current MSG_COUNT on UO_OUT as live ack, wait strobe drop
         RCTL R0, MSG_COUNT
         OUT  UO_OUT, R0
+
+        ; Until the one-shot query, use RLO to count valid query slots.
+        ; Saturate at 16 so MSG_COUNT rollover cannot hide stored records.
+        RCTL R1, BUF2_RLO
+        LDI  R2, 16
+        SUB  R1, R2
+        BZ   drop2
+        WCTL BUF2_RLO, R0
 drop2:  IN   R1, UI_IN
         LDI  R2, 0x80
         AND  R1, R2
@@ -91,6 +101,12 @@ do_query:
         ; R0[3:0] = requested message index i -> BUF2 word address = 2 * i
         LDI  R2, 0x0F
         AND  R0, R2
+        RCTL R1, BUF2_RLO
+        MOV  R3, R0
+        SUB  R3, R1             ; index - valid_count lies in [-16, 15]
+        LDI  R2, 0x80
+        AND  R3, R2
+        BZ   unwritten          ; never expose uninitialized SRAM
         SHF  R0, LEFT
         LDI  R2, 0x00
         WCTL BUF2_RHI, R2
@@ -98,7 +114,8 @@ do_query:
         NOP
         NOP
         NOP
-        ; Stream the 4 archived bytes onto UO_OUT: header, payload, crc8, ts_lo
+        ; UO_OUT holds header for 1 clock, payload for 4, CRC for 1,
+        ; then timestamp until reset. Equal adjacent bytes are valid.
         RCTL R1, BUF2_HI
         RCTL R2, BUF2_LO
         OUT  UO_OUT, R1
@@ -108,4 +125,9 @@ do_query:
         RCTL R2, BUF2_LO
         OUT  UO_OUT, R1
         OUT  UO_OUT, R2
+        HALT
+
+unwritten:
+        LDI  R0, 0xFF           ; outside the valid header range 0x00..0x6F
+        OUT  UO_OUT, R0
         HALT

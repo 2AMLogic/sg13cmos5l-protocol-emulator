@@ -7,12 +7,13 @@
    - Mode `10` (1-word fast `40 ns` / 2-cycle sustained capture).
    - Mode `01` (2-word `edge_capture.asm`-compatible format with atomic even `wptr`
      updates and zero Engine 1 CPU overhead).
-3. Committed firmware capability demos:
+3. Watch timer deadlines, masked replies, freeze and per-pin contention.
+4. Committed firmware capability demos:
    - `s6_message_archive.asm`: 2-KB past-message history archive in `BUF2` with
      hardware CRC-8, timestamps, `MSG_COUNT`, and random-access query playback.
    - `s6_auto_adapt_tx.asm`: closed-loop automatic protocol adaptation probing
-     SPI -> I2C -> UART across four peer environments (SPI contention -> I2C ACK,
-     SPI clean MISO reply, UART RX reply, and all-timeout fallback).
+     SPI -> I2C -> UART (SPI contention -> I2C ACK, clean MISO reply, valid
+     or malformed UART reply, and all-timeout fallback).
    - `s6_dual_channel_{a,b}.asm`: two simultaneous independent channels (`UIO[4]`
      -> `CAP1`/`BUF1` -> Engine 0 `UO[3:0]` and `UIO[6]` -> `CAP2`/`BUF2` ->
      Engine 2 `UO[7:4]`) with zero crosstalk and Engines 1 & 3 completely free.
@@ -31,7 +32,9 @@ sys.path.insert(0, str(REPO_ROOT / "verification"))
 
 import asm  # noqa: E402
 from reference_models.isa import MultiEngineEmulator  # noqa: E402
+from s6_firmware_replay import replay_firmware  # noqa: E402
 
+UIO_DIR, UIO_OD = 0x00, 0x01
 ENG_CTRL = 0x1A
 BUF_CFG, BUF_WLO, BUF_WHI, BUF_RLO, BUF_RHI, BUF_HI, BUF_LO, CYC_LO, CYC_HI = range(0x21, 0x2A)
 CAP_CFG, CAP_MASK, WATCH_CFG, WATCH_MASK, WATCH_LO, WATCH_HI = range(0x2A, 0x30)
@@ -305,10 +308,15 @@ async def test_04_closed_loop_auto_adaptation_firmware(dut):
     """Committed `s6_auto_adapt_tx.asm` tries SPI -> I2C -> UART and locks onto whichever peer answers cleanly."""
     prog = _load_s6_prog("s6_auto_adapt_tx")
 
+    def check_result(expected):
+        assert int(dut.u_core.halted.value) == 1, f"no HALT for expected result {expected:#04x}"
+        assert int(dut.uo_out.value) == expected, f"expected {expected:#04x}, got {int(dut.uo_out.value):#04x}"
+        assert int(dut.u_ext.msg_count.value) == 1, "expected exactly one archived result"
+
     # Scenario A: Peer responds to SPI (toggles MISO = UIO[2] when CS_N = UIO[0] drops low)
     await load_banks(dut, {0: prog.words}, start_clock=True)
     dut.uio_in.value = 0x0C
-    for _ in range(200):
+    for _ in range(250):
         await RisingEdge(dut.clk)
         await ReadOnly()
         oe = int(dut.uio_oe.value)
@@ -320,81 +328,78 @@ async def test_04_closed_loop_auto_adaptation_firmware(dut):
         cs_low = (oe & 0x01) and not (out_v & 0x01)
         peer_idle = 0x08 if cs_low else 0x0C  # UIO[2] drops 1 -> 0 when CS_N=0
         dut.uio_in.value = (peer_idle & ~oe) | (out_v & oe)
-    assert (int(dut.uo_out.value) & 0xF0) == 0x10, f"Scenario A expected SPI winner 0x1x, got {int(dut.uo_out.value):#04x}"
+    check_result(0x12)
 
     # Scenario B: External peer holds UIO[1] low (causing push-pull CONTEND on SPI even if UIO[2] moves!),
-    # then ACKs Open-Drain I2C by pulling SDA (UIO[3]) low during the 9th clock!
+    # then ACKs the I2C address and data bytes by pulling SDA low on clocks 9 and 18.
     await load_banks(dut, {0: prog.words}, start_clock=False)
-    dut.uio_in.value = 0x0C
-    saw_i2c_od = False
-    for _ in range(350):
+    dut.uio_in.value = 0x1C
+    scl_high, ack = True, False
+    rises = 0
+    ack_clocks = []
+    for _ in range(3500):
         await RisingEdge(dut.clk)
         await ReadOnly()
         if int(dut.u_core.halted.value) == 1:
             break
         od = int(dut.uio_od.value)
         oe = int(dut.uio_oe.value)
+        out_v = int(dut.uio_out.value)
         await FallingEdge(dut.clk)
+        peer = 0x1C
         if od == 0 and (oe & 0x02):
-            # Force contention on UIO[1] AND fake MISO toggle on UIO[2]: CONTEND must reject SPI!
-            dut.uio_in.value = 0x00
+            # Toggle MISO exactly as in scenario A. Only MOSI disagrees with the chip.
+            if (oe & 0x01) and not (out_v & 0x01):
+                peer &= ~0x04
+            out_v &= ~0x02
         elif od == 0x0C:
-            saw_i2c_od = True
-            # Pull SDA (UIO[3]) low as I2C target ACK when chip releases both SCL & SDA (oe == 0)
-            dut.uio_in.value = 0x04 if oe == 0x00 else 0x0C
-        else:
-            dut.uio_in.value = 0x1C
-    assert saw_i2c_od
-    assert (int(dut.uo_out.value) & 0xF0) == 0x20, f"Scenario B expected I2C winner 0x2x, got {int(dut.uo_out.value):#04x}"
+            # Set the ACK during SCL low and hold it through the entire high phase.
+            if scl_high and (oe & 0x04):
+                ack = rises in (8, 17)
+            elif not scl_high and not (oe & 0x04):
+                rises += 1
+                if ack:
+                    assert not (oe & 0x08), f"SDA still driven at ACK clock {rises}"
+                    ack_clocks.append(rises)
+            scl_high = not (oe & 0x04)
+            if ack:
+                peer &= ~0x08
+        dut.uio_in.value = (peer & ~oe) | (out_v & oe)
+    assert ack_clocks == [9, 18], f"Unexpected I2C ACK slots {ack_clocks}"
+    check_result(0x22)
 
-    # Scenario C: Silence on SPI and I2C (pull-ups stay 1), then UART peer sees start bit on UO[0]
-    # and replies with an ACK byte (0x55) on UIO[4] — captured into BUF1 by CAP_CFG!
-    await load_banks(dut, {0: prog.words}, start_clock=False)
-    dut.uio_in.value = 0x1C
-    uart_tx_low_seen = False
-    reply_countdown = None
-    reply_bits = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1]  # start + 0x55 + stop
-    bit_idx = 0
-    for _ in range(600):
-        await RisingEdge(dut.clk)
-        await ReadOnly()
-        if int(dut.u_core.halted.value) == 1 and bit_idx >= len(reply_bits) * 2:
-            break
-        oe = int(dut.uio_oe.value)
-        out_v = int(dut.uio_out.value)
-        uo_v = int(dut.uo_out.value)
-        if int(dut.run_phase.value) == 1 and int(dut.u_ext.cap_mode.value) == 2 and (uo_v & 1) == 0 and not uart_tx_low_seen:
-            uart_tx_low_seen = True
-            reply_countdown = 112
-        await FallingEdge(dut.clk)
-        # Follow chip's driven pins (no contention, I2C NACK = high)
-        base_uio = (0x1C & ~oe) | (out_v & oe)
-        if reply_countdown is not None:
-            if reply_countdown > 0:
-                reply_countdown -= 1
-            elif bit_idx < len(reply_bits) * 2:
-                rx_bit = reply_bits[bit_idx // 2]  # 2 clocks (40 ns) per bit = 25 Mbaud!
-                bit_idx += 1
-                base_uio = (base_uio & ~0x10) | (rx_bit << 4)
-        dut.uio_in.value = base_uio
-    for _ in range(4):
-        await RisingEdge(dut.clk)
-    assert (int(dut.uo_out.value) & 0xF0) == 0x30, f"Scenario C expected UART winner 0x3x, got {int(dut.uo_out.value):#04x}"
-    assert int(dut.u_ext.wnext.value) == 10, f"Expected CAP_CFG to capture all 10 25-Mbaud UART reply edges into BUF1, got {int(dut.u_ext.wnext.value)}"
-
-    # Scenario D: Unplugged cable (no peer answers any of SPI, I2C, or UART) -> clean 0xF4 timeout report!
-    await load_banks(dut, {0: prog.words}, start_clock=False)
-    dut.uio_in.value = 0x1C
-    for _ in range(600):
-        await RisingEdge(dut.clk)
-        await ReadOnly()
-        if int(dut.u_core.halted.value) == 1:
-            break
-        oe = int(dut.uio_oe.value)
-        out_v = int(dut.uio_out.value)
-        await FallingEdge(dut.clk)
-        dut.uio_in.value = (0x1C & ~oe) | (out_v & oe)
-    assert int(dut.uo_out.value) == 0xF4, f"Scenario D expected unplugged timeout 0xF4, got {int(dut.uo_out.value):#04x}"
+    # SPI silence and an I2C NACK lead to UART. Start + 0x55 + stop gives
+    # ten edges at two clocks per bit. Stretch one bit to keep the count
+    # identical while testing that the firmware actually checks timestamps.
+    reply = [0, 0, 1, 1] * 5
+    stretched = reply[:10] + [reply[9]] + reply[10:]
+    for samples, expected in ((reply, 0x32), (stretched, 0xF2), ([], 0xF4)):
+        await load_banks(dut, {0: prog.words}, start_clock=False)
+        dut.uio_in.value = 0x1C
+        reply_countdown = None
+        index = 0
+        for _ in range(3500):
+            await RisingEdge(dut.clk)
+            await ReadOnly()
+            if int(dut.u_core.halted.value) == 1:
+                break
+            oe = int(dut.uio_oe.value)
+            out_v = int(dut.uio_out.value)
+            tx_low = (int(dut.uo_out.value) & 1) == 0
+            if reply_countdown is None and int(dut.u_ext.cap_mode.value) == 2 and tx_low:
+                reply_countdown = 112
+            await FallingEdge(dut.clk)
+            base_uio = (0x1C & ~oe) | (out_v & oe)
+            if reply_countdown is not None:
+                if reply_countdown > 0:
+                    reply_countdown -= 1
+                elif index < len(samples):
+                    base_uio = (base_uio & ~0x10) | (samples[index] << 4)
+                    index += 1
+            dut.uio_in.value = base_uio
+        assert reply_countdown == 0 and index == len(samples), "UART exchange ended early"
+        assert int(dut.u_ext.wnext.value) == (10 if samples else 0)
+        check_result(expected)
 
 
 @cocotb.test()
@@ -435,3 +440,9 @@ async def test_05_two_simultaneous_independent_channels(dut):
     assert int(dut.uo_out.value) == 0x66, f"Expected UO_OUT = 0x66 (6 edges on ChB | 6 edges on ChA), got {int(dut.uo_out.value):#04x}"
     # Verify Engines 1 and 3 were NEVER even started (completely free for TX or classification!)
     assert (int(dut.eng_run_mask.value) & 0x0A) == 0
+
+
+@cocotb.test()
+async def test_06_firmware_replay(dut):
+    """Match every run cycle of the wire-level firmware fixtures against RTL."""
+    await replay_firmware(dut, load_banks)
