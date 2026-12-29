@@ -262,7 +262,7 @@ amendment are still needed for that demo. Replies and enumeration belong to
 
 | Leg | Coverage | Evidence |
 |---|---|---|
-| RTL | Full suite, including engine ownership, mailbox overrun and shortest EOP/idle checks | [12/12 passed](../../verification/records/firmware-usb-ls-rx/records/20261229-005719-8e354f9.md) |
+| RTL | Full suite, including engine ownership, mailbox overrun and shortest EOP/idle checks | [12/12 passed](../../verification/records/firmware-usb-ls-rx/records/20261229-221950-081f96d.md) |
 | Zero-delay routed gates | Full suite with external byte, verdict and enable grading. Two injected faults exercise E1 timing and the status output enable. | [Gate results](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-021946-583fbf8/gates/results.json) |
 | Routed SDF | One load and eight waveform captures per corner on the four-engine LibreLane netlist from gds run 48902157729 | [Typical](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-021946-583fbf8/typ/results.json), [slow](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-021946-583fbf8/slow/results.json), [fast](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-021946-583fbf8/fast/results.json) |
 
