@@ -14,36 +14,36 @@
     "site": "M1",
     "net": "$glbnet$clk_50mhz$TRELLIS_IO_IN",
     "target_mhz": 50.0,
-    "fmax_mhz": 50.798,
-    "slack_ns": 0.314,
+    "fmax_mhz": 51.314,
+    "slack_ns": 0.512,
     "meets_50mhz": true
   },
   "summary": {
-    "lut4": 12171,
-    "trellis_comb": 12173,
-    "trellis_ff": 2882,
+    "lut4": 12367,
+    "trellis_comb": 12369,
+    "trellis_ff": 2969,
     "dp16kd_ebr": 24,
     "trellis_io": 38,
     "latch_count": 0
   },
   "yosys_cells": {
     "DP16KD": 24,
-    "L6MUX21": 1063,
-    "LUT4": 12171,
-    "PFUMX": 3238,
-    "TRELLIS_FF": 2882,
+    "L6MUX21": 1006,
+    "LUT4": 12367,
+    "PFUMX": 3170,
+    "TRELLIS_FF": 2969,
     "TRELLIS_IO": 8
   },
   "nextpnr_utilization": {
     "TRELLIS_COMB": {
-      "used": 12173,
+      "used": 12369,
       "available": 24288,
-      "utilization_pct": 50.12
+      "utilization_pct": 50.93
     },
     "TRELLIS_FF": {
-      "used": 2882,
+      "used": 2969,
       "available": 24288,
-      "utilization_pct": 11.87
+      "utilization_pct": 12.22
     },
     "DP16KD": {
       "used": 24,
@@ -74,8 +74,8 @@
   "bitstream": {
     "path": "fpga/icepi_zero/build/icepi_zero.bit",
     "compressed": true,
-    "size_bytes": 333454,
-    "sha256": "7c8594faf6d5f3f25bbfdacf91b0c9d71eacffd76a93f27e9e62348b931f8a12"
+    "size_bytes": 334489,
+    "sha256": "91ff4438f1fcf051717f7c760c01815d9ddb0de72d3716d34f09c020f153a3d0"
   },
   "toolchain": {
     "yosys": "Yosys 0.69+272 (git sha1 230fb23f8, Release, Clang /usr/local/osxcross/target/bin/aarch64-apple-darwin25.5-clang++ 21.1.8)",

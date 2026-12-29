@@ -4,15 +4,15 @@
 # Physical EBR floorplan for `icepi_zero_top` on `LFE5U-25F-6BG256C` (`nextpnr-ecp5 --pre-place`).
 #
 # Why this exists:
-#   The unmodified 4-engine ASIC DUT (`u_dut`: 1 boot ROM `DP16KD` + 4 engine 1024x16
-#   SRAM `DP16KD`s = 5 EBRs) and all 38 40-pin header / clock I/O pads sit in the West
-#   half of the `LFE5U-25F` die (`X <= 44`), whereas the FPGA bench wrapper adds 14
+#   The unmodified 4-engine ASIC DUT (`u_dut`: 1 boot ROM + 4 engines + 2 shared
+#   buffer SRAMs = 7 EBRs) and all 38 40-pin header / clock I/O pads sit in the West
+#   half of the `LFE5U-25F` die (`X <= 44`), whereas the FPGA bench wrapper adds 17
 #   non-timing-critical support EBRs (`8` in `u_spi_flash_bram` for the 16 KiB SPI flash
-#   responder + `6` in `u_host_bridge` for program staging and RLE trace capture).
+#   responder + `9` in `u_host_bridge` for program staging and RLE trace capture).
 #
 #   Without floorplanning, the analytical placer scatters wrapper EBRs into the West EBR
 #   slots (`X = 4..39`), wedging apart `u_dut`'s `u_boot_rom` -> `u_sram` critical path
-#   (~49.3 MHz). Pinning the 14 wrapper EBRs into the East EBR wing (`X >= 46` across
+#   (~49.3 MHz). Pinning the 17 wrapper EBRs into the East EBR wing (`X >= 46` across
 #   `Y = 25` and `Y = 37`, 20 sites available), anchoring `u_dut`'s 7 memories in the
 #   West wing (`X = 19, 28, 33, 35`), and keeping each engine's unique `AD*` address
 #   cone within a local rectangular region around its EBR closes >50.7 MHz on the full
