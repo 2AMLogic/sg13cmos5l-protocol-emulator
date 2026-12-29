@@ -16,3 +16,4 @@ fpga/icepi_zero/examples/autoscan/test_ring_tx.py :: package module, run by fpga
 fpga/icepi_zero/examples/autoscan/test_sent_rx.py :: package module, run by fpga/icepi_zero/examples/test_autoscan.py
 fpga/icepi_zero/examples/autoscan/test_tty_id.py :: package module, run by fpga/icepi_zero/examples/test_autoscan.py
 fpga/icepi_zero/examples/autoscan/test_video_tx.py :: package module, run by fpga/icepi_zero/examples/test_autoscan.py
+site/tests/test_render_art.py :: needs the optional renderer packages (klayout, chip-art, numpy, scipy, pillow); see site/home/README.md
