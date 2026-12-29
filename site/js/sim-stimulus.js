@@ -75,6 +75,7 @@ export function decode(cycle, pins, obA, obB) {
       runMask: Number((v >> 48n) & 0xFn),
       uoMask2: Number((v >> 40n) & 0xFFn),
       uioMask2: Number((v >> 32n) & 0xFFn),
+      secLoaded: (Number((v >> 31n) & 1n) << 1) | (Number((v >> 30n) & 1n) << 2) | (Number((v >> 29n) & 1n) << 3),
       eng2Loaded: Number((v >> 28n) & 1n),
       eng0FetchRom: Number((v >> 27n) & 1n),
       eng0Pc: Number((v >> 19n) & 0xFFn),

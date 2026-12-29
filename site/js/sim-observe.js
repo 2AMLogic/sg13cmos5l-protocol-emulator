@@ -1,0 +1,103 @@
+/*
+  Copyright (c) 2026 2AMLogic
+  SPDX-License-Identifier: Apache-2.0
+
+  What a live run showed (issue #899): the worker's decoded samples in, the
+  panel's facts and the run-log events the scene's timeline reads out. Pure:
+  no DOM, no worker. Every event comes from a pin or observation word of the
+  run, except board A's load and switch marker, which are the input words the
+  page itself fed to board A.
+*/
+
+import { CLOCK_HZ, RESET_CYCLES } from "./sim-stimulus.js";
+
+export const NS_PER_CYCLE = 1e9 / CLOCK_HZ;
+const PROTOCOLS = { 0x42: "uart", 0x44: "can", 0x45: "i2c", 0x46: "spi", 0x47: "ws2812" };
+
+/**
+ * `program` is board A's ("uart" or "can"); `loadCycles` the number of load
+ * words, the last of which is run-phase edge 0.
+ */
+export function createObserver(program, loadCycles) {
+  const runStart = loadCycles - 1;
+  const loadStart = (RESET_CYCLES + 1) * NS_PER_CYCLE;
+  const events = [
+    { t: loadStart, kind: "load_start", board: "A", engine: 0, program, by: "a_log" },
+    { t: loadStart, kind: "load_start", board: "B", engine: 0, program: "supervisor", by: "sim" },
+  ];
+  const facts = {
+    a: { uo: 0, good: 0, failed: 0, firstFailureAt: null },
+    b: { status: null, acceptedAt: null, runMask: 0 },
+    edges: [{ cycle: 0, aToB: 1, bToA: 1 }],   // the two wires at each change
+  };
+  let switched = false, booted = false, protocol = null, loaded = 0;
+
+  function sample({ cycle, a, b, obB }) {
+    const t = cycle * NS_PER_CYCLE;
+    /* A sample is taken at every pin change, and MODE dropping is not one: stamp these at run-phase edge 0. */
+    if (!switched && cycle >= runStart) {
+      switched = true;
+      const at = runStart * NS_PER_CYCLE;
+      events.push(
+        { t: at, kind: "load_end", board: "A", engine: 0, program, by: "a_log" },
+        { t: at, kind: "switch", from: "idle", to: program, priorProtocol: null, by: "a_log" });
+    }
+    const aToB = (b.uioIn >> 6) & 1, bToA = (a.uioIn >> 6) & 1;
+    const last = facts.edges[facts.edges.length - 1];
+    if (aToB !== last.aToB) events.push({ t, kind: "edge", dir: "a_to_b", lane: 0, level: aToB, by: "wire" });
+    if (bToA !== last.bToA) events.push({ t, kind: "edge", dir: "b_to_a", lane: 0, level: bToA, by: "wire" });
+    if (aToB !== last.aToB || bToA !== last.bToA) facts.edges.push({ cycle, aToB, bToA });
+    /* Board A's `uo_out` is its sender's report only in the run phase (before it, the load CRC): a two-cycle
+       pulse, bit 1 after an answered exchange, bit 0 after a failed one. */
+    if (cycle > runStart) {
+      if (a.uo === 0x02 && facts.a.uo !== 0x02) {
+        facts.a.good += 1;
+        events.push({ t, kind: "round_trip", ok: true, by: "a_log" });
+      }
+      if (a.uo === 0x01 && facts.a.uo !== 0x01) {
+        facts.a.failed += 1;
+        facts.a.firstFailureAt ??= cycle;
+        events.push({ t, kind: "round_trip", ok: false, by: "a_log" });
+      }
+      if (a.uo <= 0x02) facts.a.uo = a.uo;
+    }
+    /* Board B's `uo_out` is a level (DR 0034 section 2.2), once Engine 0 runs the supervisor. */
+    if (cycle > RESET_CYCLES && obB.eng0FetchRom === 0) {
+      if (!booted) {
+        booted = true;
+        events.push({ t, kind: "load_end", board: "B", engine: 0, program: "supervisor", by: "sim" });
+      }
+      facts.b.runMask = obB.runMask;
+      if (b.uo !== facts.b.status) {
+        if (b.uo & 0x40) {
+          facts.b.acceptedAt ??= cycle;
+          protocol = PROTOCOLS[b.uo] ?? `0x${b.uo.toString(16)}`;
+          events.push({ t, kind: "accepted", protocol, by: "b_status" });
+        } else if (b.uo === 0x80) {
+          events.push({ t, kind: "rejected", protocol: protocol ?? "current", by: "b_status" });
+        }
+        facts.b.status = b.uo;
+      }
+    }
+    /* The secondary SRAMs' loaded flags: only the end of such a load is visible. */
+    const flags = obB.secLoaded ?? 0;
+    for (const engine of [1, 2, 3]) {
+      if ((flags & ~loaded) & (1 << engine)) {
+        const name = engine === 2 && protocol ? protocol : engine === 1 ? "classifier" : "program";
+        events.push({ t, kind: "load_end", board: "B", engine, program: name, by: "sim" });
+      }
+    }
+    loaded = flags;
+  }
+
+  /** The run so far as the object `js/timeline.js` builds from. */
+  const log = (label, date) => ({
+    header: { source: "simulation", label, seed: null, commit: null, date },
+    source: "simulation",
+    lanes: { a_to_b: 4, b_to_a: 4 },
+    events,
+    warnings: [],
+  });
+
+  return { sample, facts, log };
+}

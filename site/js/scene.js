@@ -192,7 +192,7 @@ export function createScene(canvas, timeline, { reducedMotion = false } = {}) {
       const strip = new WaveStrip(color);
       strip.mesh.visible = used;
       scene.add(strip.mesh);
-      wires.push({ dir, index, lane, strip, used });
+      wires.push({ dir, index, lane, strip, used, base });
       anchor(`lane-${dir}-${index}`, 0, LAYOUT.laneY + 0.05, z);
     });
   }
@@ -363,10 +363,11 @@ export function createScene(canvas, timeline, { reducedMotion = false } = {}) {
   };
 
   const states = { boardA: null, boardB: null };
+  const paintedEngine = { A: 2, B: 2 };
   const lit = new THREE.Color(ENGINE_COLORS[2]);
   const dark = new THREE.Color(COLORS.slateDark);
-  const paintMemory = (board, progress) => {
-    const cells = boards[board].memories[2];
+  const paintMemory = (board, engine, progress) => {
+    const cells = boards[board].memories[engine];
     const limit = Math.round(progress * 256);
     for (let cell = 0; cell < 256; cell++) cells.setColorAt(cell, cell < limit ? lit : dark);
     cells.instanceColor.needsUpdate = true;
@@ -404,9 +405,12 @@ export function createScene(canvas, timeline, { reducedMotion = false } = {}) {
     });
     for (const [board, load] of [["A", aLoad], ["B", bLoad]]) {
       const cells = load ? (load.loading ? Math.floor((load.progress ?? 0) * 256) : 256) : 256;
-      if (states[`board${board}`] === cells) continue;
-      states[`board${board}`] = cells;
-      paintMemory(board, cells / 256);
+      const engine = load?.engine ?? 2;
+      if (states[`board${board}`] === `${engine}:${cells}`) continue;
+      states[`board${board}`] = `${engine}:${cells}`;
+      if (paintedEngine[board] !== engine) paintMemory(board, paintedEngine[board], 1);
+      paintedEngine[board] = engine;
+      paintMemory(board, engine, cells / 256);
     }
     for (const [board, active] of [["A", !(aLoad && aLoad.loading)], ["B", bState === "talking"]]) {
       const engine = boards[board].engines[2];
@@ -448,5 +452,20 @@ export function createScene(canvas, timeline, { reducedMotion = false } = {}) {
     renderer.render(scene, camera);
   };
 
-  return { update, resize, project, setGuided, get guided() { return guided; }, renderer, camera };
+  /* Another source on the same scene: only the wires' data and the memory fill follow the log. */
+  const setTimeline = (next) => {
+    timeline = next;
+    for (const wire of wires) {
+      wire.lane = next.lanes[wire.dir][wire.index] ?? { times: [], levels: [], idle: 1 };
+      wire.used = wire.lane.times.length > 0;
+      wire.strip.mesh.visible = wire.used;
+      wire.base.material.color.set(wire.used ? (wire.dir === "a_to_b" ? COLORS.metal1 : COLORS.metal4) : COLORS.gatpoly);
+      wire.base.material.transparent = !wire.used;
+      wire.base.material.opacity = wire.used ? 1 : 0.5;
+      wire.base.material.needsUpdate = true;
+    }
+    states.boardA = states.boardB = null;
+  };
+
+  return { update, resize, project, setTimeline, setGuided, get guided() { return guided; }, renderer, camera };
 }

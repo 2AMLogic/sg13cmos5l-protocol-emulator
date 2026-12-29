@@ -31,10 +31,17 @@ EMSDK_VERSION="${EMSDK_VERSION:-6.0.13}"
 EMSDK_DIR="${EMSDK_DIR:-$ROOT/target-wasm/emsdk}"
 mkdir -p "$(dirname "$EMSDK_DIR")" "$OUT"
 
+# $EMSDK_DIR is the caller's: nothing in it is ever removed. A directory that
+# is not an emsdk checkout is only cloned into when it is absent or empty.
 if [ ! -f "$EMSDK_DIR/emsdk_env.sh" ]; then
-  echo "build.sh: installing emsdk $EMSDK_VERSION into $EMSDK_DIR" >&2
-  rm -rf "$EMSDK_DIR"
+  if [ -e "$EMSDK_DIR" ] && { [ ! -d "$EMSDK_DIR" ] || [ -n "$(ls -A "$EMSDK_DIR")" ]; }; then
+    echo "build.sh: $EMSDK_DIR exists and is not an emsdk checkout; refusing to touch it (set EMSDK_DIR to a new or empty directory)" >&2
+    exit 1
+  fi
   git clone --quiet --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk "$EMSDK_DIR"
+fi
+if [ ! -x "$EMSDK_DIR/upstream/emscripten/emcc" ]; then
+  echo "build.sh: installing emsdk $EMSDK_VERSION into $EMSDK_DIR" >&2
   (cd "$EMSDK_DIR" && ./emsdk install "$EMSDK_VERSION" >/dev/null && ./emsdk activate "$EMSDK_VERSION" >/dev/null)
 fi
 # shellcheck disable=SC1091

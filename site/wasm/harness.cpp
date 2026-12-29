@@ -16,7 +16,9 @@
 //   sim_step() -> pins         one clock: {uio_in_b, uio_in_a, uo_out_b, uio_oe_b,
 //                              uio_out_b, uo_out_a, uio_oe_a, uo_out_a}
 //   sim_run(word, n) -> ran    the same input for up to n clocks, stopping after
-//                              the clock on which the pins word changed
+//                              the clock on which the pins word, or a field of
+//                              either observation word the page reads
+//                              (OB_UI_MASK), changed
 //   sim_ob_a(), sim_ob_b()     the observation words (`board_pair.v`)
 //
 // The same file is compiled to WebAssembly for the page and loaded under
@@ -66,6 +68,12 @@ static void tick(void) {
 // The pins word, packed by board_pair.v itself: the Verilog is the one place
 // its layout is written, and the testbench prints the same port.
 static uint64_t pins_word(const Vboard_pair* t) { return t->pins; }
+
+// The observation fields the page reads: bits [63:27] of `board_pair.v`'s
+// word (mailbox, run mask, Engine 2 pin masks, loaded flags, Engine 0's fetch
+// source). Below them are program counters, which move on almost every clock.
+// js/sim-worker.js compares under the same mask.
+static const uint64_t OB_UI_MASK = 0xFFFFFFFFF8000000ULL;
 
 extern "C" {
 
@@ -138,9 +146,11 @@ CHIP_EXPORT
 int sim_run(uint32_t word, int n) {
   sim_input(word);
   for (int i = 0; i < n; i++) {
-    const uint64_t before = last_pins;
+    const uint64_t pins = last_pins;
+    const uint64_t ob_a = top->ob_a & OB_UI_MASK;
+    const uint64_t ob_b = top->ob_b & OB_UI_MASK;
     sim_step();
-    if (last_pins != before) return i + 1;
+    if (last_pins != pins || (top->ob_a & OB_UI_MASK) != ob_a || (top->ob_b & OB_UI_MASK) != ob_b) return i + 1;
   }
   return n;
 }

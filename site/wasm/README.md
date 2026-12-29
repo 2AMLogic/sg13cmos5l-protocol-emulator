@@ -105,7 +105,9 @@ the pinned OSS CAD Suite's Verilator and runs the cycle check on that too.
 
 The panel is on the scene's page; it fetches `chip.js`, `chip.wasm` and `images/` only when the
 visitor presses **Run the simulation** (`site/tests/wasm.test.mjs` holds that nothing on the page
-names the build before then). From the repository root:
+names the build before then). The worker batches clocks with `sim_run`, which stops on a change of
+any pin or of any observed field but the program counters; the same test runs the worker and compares
+its event stream with the build stepped clock by clock. From the repository root:
 
 ```sh
 python3 -m http.server 8080 --directory site

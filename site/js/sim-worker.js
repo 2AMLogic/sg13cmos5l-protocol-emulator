@@ -7,7 +7,7 @@
   the Emscripten glue (wasm/chip.js) and the WebAssembly (wasm/chip.wasm). The
   page sends the whole run -- board A's input words, the run word, both flash
   images -- so this file holds no protocol, pin or stimulus knowledge: it steps
-  the model and reports every clock on which a pin or an observed register
+  the model and reports every clock on which a pin or an observed field
   changed, as BigInt words that js/sim-stimulus.js decodes. Nothing leaves
   the browser.
 
@@ -24,11 +24,13 @@
 */
 
 let Module = null;
-let running = false;
+let active = false;          // a run is in progress: one at a time
+let running = false;         // false: the run in progress was asked to stop
 
 const CHUNK = 20_000;        // clocks per sim_run call at most
 const PROGRESS_MS = 250;
 const CLOCK_HZ = 50_000_000;
+const OB_UI_MASK = 0xFFFFFFFFF8000000n;   // harness.cpp's: all but the program counters
 
 async function loadModule() {
   if (Module) return Module;
@@ -51,6 +53,7 @@ const u64 = (v) => BigInt.asUintN(64, v);
 async function run({ load, run: runWord, cycles, flashA, flashB }) {
   const Module_ = await loadModule();
   self.postMessage({ type: "loading", step: "chip.wasm" });
+  Module_._sim_destroy();      // no state (SRAM, flash) carries over from an earlier run
   Module_._sim_create();
   writeFlash(0, flashA);
   writeFlash(1, flashB);
@@ -68,13 +71,13 @@ async function run({ load, run: runWord, cycles, flashA, flashB }) {
       Module_._sim_input(load[i] >>> 0);
       pins = Module_._sim_step();
       i += 1;
-    } else {                             // the run word, many clocks, until a pin changes
+    } else {                             // the run word, many clocks, until something observed changes
       i += Module_._sim_run(runWord >>> 0, Math.min(CHUNK, total - i));
       pins = Module_._sim_pins();
     }
     const obB = Module_._sim_ob_b();
     const obA = Module_._sim_ob_a();
-    const key = pins.toString(16) + obB.toString(16) + obA.toString(16);
+    const key = `${pins} ${obB & OB_UI_MASK} ${obA & OB_UI_MASK}`;
     if (key !== last) {
       last = key;
       batch.push({ cycle: i - 1, pins: u64(pins), obA: u64(obA), obB: u64(obB) });
@@ -83,18 +86,20 @@ async function run({ load, run: runWord, cycles, flashA, flashB }) {
     if (now - lastProgress >= PROGRESS_MS) {
       if (batch.length) self.postMessage({ type: "events", events: batch.splice(0) });
       const seconds = (now - started) / 1000;
-      self.postMessage({ type: "progress", cycle: i, clocksPerSecond: i / seconds, realtime: i / CLOCK_HZ / seconds });
+      self.postMessage({ type: "progress", cycle: i, ...speed(i, seconds) });
       lastProgress = now;
       await new Promise((resolve) => setTimeout(resolve, 0));   // let a "stop" arrive
     }
   }
   if (batch.length) self.postMessage({ type: "events", events: batch.splice(0) });
   const seconds = (performance.now() - started) / 1000;
-  self.postMessage({
-    type: running ? "done" : "stopped", cycle: i,
-    clocksPerSecond: i / seconds, realtime: i / CLOCK_HZ / seconds,
-  });
+  self.postMessage({ type: running ? "done" : "stopped", cycle: i, ...speed(i, seconds) });
 }
+
+/* A speed is reported only when there is something to measure. */
+const speed = (cycles, seconds) => (cycles > 0 && seconds > 0
+  ? { clocksPerSecond: cycles / seconds, realtime: cycles / CLOCK_HZ / seconds }
+  : { clocksPerSecond: null, realtime: null });
 
 self.onmessage = (event) => {
   const message = event.data || {};
@@ -102,11 +107,10 @@ self.onmessage = (event) => {
     running = false;
     return;
   }
-  if (message.type === "run" && Array.isArray(message.load)) {
-    running = true;
-    run(message).catch((error) => {
-      running = false;
-      self.postMessage({ type: "error", message: String((error && error.message) || error) });
-    });
+  if (message.type === "run" && Array.isArray(message.load) && !active) {
+    active = running = true;
+    run(message)
+      .catch((error) => self.postMessage({ type: "error", message: String((error && error.message) || error) }))
+      .finally(() => { active = running = false; });
   }
 };

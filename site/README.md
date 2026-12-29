@@ -33,7 +33,7 @@ licence, and every other path is relative (`site/tests/assets.test.mjs` checks t
 | `js/playback.js` | pure transport: play, pause, seek, speed, end of log |
 | `js/scene.js` | the three.js scene and the guided camera |
 | `js/main.js` | wires the above to the page |
-| `js/sim.js`, `js/sim-worker.js`, `js/sim-stimulus.js` | the "Run the real design" card: the panel, its worker, and the pure stimulus and decoding (`wasm/`) |
+| `js/sim.js`, `js/sim-worker.js`, `js/sim-stimulus.js`, `js/sim-observe.js` | the "Run the real design" card: the panel, its worker, the pure stimulus and decoding (`wasm/`), and what a run showed (facts and run-log events) |
 | `sample/handmade-log.json` | the hand-made sample, made by `sample/make_handmade_log.py` |
 | `tests/*.test.mjs` | `node --test` tests of the non-rendering logic and of the local-only assets |
 | `tests/check_network_local.py` | records the page's network requests in headless Chrome |
@@ -100,6 +100,9 @@ unmodified, compiled by Verilator and a pinned Emscripten to WebAssembly (`wasm/
 sends (a committed sender image, shifted in over its serial pins) and watches board B boot from the
 `flash_layout_watch.json` flash, listen and name the protocol, or not. It is labelled
 **simulation**; the speed it ran at (clocks against wall time) is measured by the worker and shown.
+While a run is going, and after it, the scene and its timeline show that run in place of the loaded
+log, and the badge says so (its wires, board B's status and both boards' loads; a load of board B's
+secondary engines is visible only when it ends).
 
 Nothing of it is fetched until the visitor presses the button: `js/sim.js` creates the worker in the
 click handler, and only the worker loads the build (`site/tests/wasm.test.mjs` holds that nothing

@@ -16,10 +16,14 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createRequire } from "node:module";
 import { test } from "node:test";
 
-import { RUN_CYCLES, decode, hexWords, stimulus } from "../js/sim-stimulus.js";
+import { FLASH_BYTES, RUN_CYCLES, decode, hexBytes, hexWords, stimulus } from "../js/sim-stimulus.js";
+import { createObserver } from "../js/sim-observe.js";
+import { buildTimeline, viewAt } from "../js/timeline.js";
+import { loadChip, runStimulus } from "../wasm/run_node.mjs";
 
 const SITE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = resolve(SITE, "..");
@@ -49,7 +53,7 @@ test("decode reads the pins and observation words as board_pair.v lays them out"
   assert.deepEqual(got.b, { uo: 0x44, uioOut: 0xa5, uioOe: 0x20, uioIn: 0xf1 });
   assert.deepEqual(got.a, { uo: 0x5a, uioOut: 0x3c, uioOe: 0x0b, uioIn: 0xf1 });
   assert.deepEqual(got.obB, { mboxValid: 0x3, mboxData: 0xc0, runMask: 0x7, uoMask2: 0xf0, uioMask2: 0xf0,
-    eng2Loaded: 1, eng0FetchRom: 1, eng0Pc: 0x42, eng2FetchValid: 1, eng2Pc: 0x10 });
+    secLoaded: 0,    eng2Loaded: 1, eng0FetchRom: 1, eng0Pc: 0x42, eng2FetchValid: 1, eng2Pc: 0x10 });
 });
 
 test("nothing fetches the WebAssembly before the visitor asks", () => {
@@ -98,4 +102,133 @@ test("the build and the firmware images are pinned by digest and served with the
   assert.match(read("wasm/chip.js"), /createChipModule/);
   const wasm = readFileSync(resolve(SITE, "wasm/chip.wasm"));
   assert.equal(wasm.readUInt32LE(0), 0x6d736100, "chip.wasm is not a WebAssembly binary");
+});
+
+/* js/sim-worker.js itself, on the committed build, with `self` standing in for the worker scope. */
+function loadWorker() {
+  const messages = [];
+  let settle;
+  const self = {
+    location: { href: pathToFileURL(resolve(SITE, "js/sim-worker.js")).href },
+    postMessage(message) {
+      messages.push(message);
+      if (["done", "stopped", "error"].includes(message.type)) settle();
+    },
+    importScripts() {
+      const factory = createRequire(import.meta.url)(resolve(SITE, "wasm/chip.js"));
+      self.createChipModule = () => factory({ wasmBinary: readFileSync(resolve(SITE, "wasm/chip.wasm")) });
+    },
+  };
+  new Function("self", read("js/sim-worker.js"))(self);
+  const send = (data) => self.onmessage({ data });
+  const finished = () => new Promise((done) => { settle = done; });
+  return { messages, send, finished };
+}
+
+const runMessage = (program) => {
+  const run = stimulus(hexWords(read(`wasm/images/${program}_sender.hex`)));
+  return { type: "run", load: run.load, run: run.run, cycles: run.cycles,
+    flashA: new Uint8Array(FLASH_BYTES).fill(0xFF), flashB: hexBytes(read("wasm/images/flash_watch.hex")) };
+};
+
+/* The reference: the same build stepped clock by clock, keeping each clock on which an observed field changed. */
+async function perCycle(message) {
+  const Module = await loadChip(resolve(SITE, "wasm/chip.js"));
+  const mask = 0xFFFFFFFFF8000000n;
+  const events = [];
+  let last = "";
+  await runStimulus(Module, [...message.load, ...new Array(message.cycles).fill(message.run)], message.flashA, message.flashB,
+    (cycle, pins, obA, obB) => {
+      const key = `${pins} ${obB & mask} ${obA & mask}`;
+      if (key !== last) events.push({ cycle, pins: BigInt.asUintN(64, pins), obA: BigInt.asUintN(64, obA), obB: BigInt.asUintN(64, obB) });
+      last = key;
+    });
+  return events;
+}
+
+async function observed(program) {
+  const worker = loadWorker();
+  const message = runMessage(program);
+  const done = worker.finished();
+  worker.send(message);
+  worker.send(message);          // a second run while one is in progress is ignored
+  await done;
+  assert.equal(worker.messages.filter((m) => m.type === "done").length, 1);
+  assert.equal(worker.messages.filter((m) => m.type === "ready").length, 1);
+  const events = worker.messages.filter((m) => m.type === "events").flatMap((m) => m.events);
+  const observer = createObserver(program, message.load.length);
+  for (const e of events) observer.sample(decode(e.cycle, e.pins, e.obA, e.obB));
+  return { message, events, observer };
+}
+
+test("CAN: the worker reports what the per-cycle reference shows, and the timeline reads it", async () => {
+  const { message, events, observer } = await observed("can");
+  assert.deepEqual(events, await perCycle(message));
+  const { a, b } = observer.facts;
+  assert.deepEqual([a.good, a.failed, a.firstFailureAt], [5, 10, 27_152], "exchanges of board A's run phase");
+  assert.deepEqual([b.status, b.acceptedAt], [0x44, 162_778]);
+  const log = observer.log("test", "2026-01-01");
+  const times = log.events.map((event) => event.t);
+  assert.deepEqual(times, [...times].sort((x, y) => x - y), "events are in time order");
+  const timeline = buildTimeline(log);
+  const view = viewAt(timeline, timeline.duration);
+  assert.equal(view.bProgram, "can");
+  assert.equal(view.times.acceptance.status, "frozen");
+  assert.ok(timeline.lanes.a_to_b[0].times.length > 0 && timeline.lanes.b_to_a[0].times.length > 0);
+  assert.ok(timeline.events.some((event) => event.kind === "load_end" && event.board === "B" && event.engine === 2));
+});
+
+test("UART: a status that stays 0x00 is still a status that was read", async () => {
+  const { observer } = await observed("uart");
+  assert.deepEqual([observer.facts.b.status, observer.facts.b.acceptedAt], [0, null]);
+});
+
+/* js/sim.js on a stand-in page: enough DOM to press its button, a worker that records what it is sent. */
+test("one start at a time; an early stop claims no run and no speed", async () => {
+  const nodes = [];
+  const node = () => {
+    const n = { children: [], listeners: {}, textContent: "", value: "", disabled: false, clientWidth: 0,
+      classList: { toggle() {} }, setAttribute(key, value) { if (key === "id") n.id = value; },
+      append(...c) { n.children.push(...c); }, replaceChildren(...c) { n.children = c; },
+      addEventListener(type, f) { n.listeners[type] = f; },
+      getContext: () => new Proxy({}, { get: () => () => {} }) };
+    nodes.push(n);
+    return n;
+  };
+  const posted = [], fetches = [];
+  let worker = null;
+  Object.assign(globalThis, {
+    document: { readyState: "complete", baseURI: "http://site/", head: node(), body: node(),
+      createElement: (tag) => Object.assign(node(), tag === "select" ? { value: "uart" } : {}), querySelector: () => null },
+    window: { dispatchEvent() {} },
+    devicePixelRatio: 1,
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: () => 1,
+    Worker: class { constructor() { worker = this; } postMessage(m) { posted.push(m); } terminate() {} },
+    fetch: (url) => new Promise((answer) => fetches.push(() =>
+      answer({ ok: true, text: async () => read(`wasm/images/${String(url).split("/").pop()}`) }))),
+  });
+  await import("../js/sim.js");
+  const button = nodes.find((n) => n.id === "sim-run");
+  const program = nodes.find((n) => n.id === "sim-program");
+  const message = nodes.find((n) => n.id === undefined && n.textContent.startsWith("Nothing has run yet"));
+  program.value = "can";
+  const settle = async () => { fetches.splice(0).forEach((answer) => answer()); await new Promise((r) => setTimeout(r, 0)); };
+
+  button.listeners.click();                 // start
+  assert.equal(program.disabled, true, "the selector is held before the fetch returns");
+  button.listeners.click();                 // cancels: no second start
+  await settle();
+  assert.equal(posted.length, 0, "a cancelled start posts no run");
+  assert.equal(program.disabled, false);
+
+  button.listeners.click();
+  await settle();
+  assert.deepEqual(posted.map((m) => m.type), ["run"]);
+  button.listeners.click();
+  assert.equal(posted.at(-1).type, "stop");
+  worker.onmessage({ data: { type: "stopped", cycle: 0, clocksPerSecond: null, realtime: null } });
+  assert.match(message.textContent, /not read in the 0\.000 ms simulated/);
+  assert.doesNotMatch(message.textContent, /10 ms|NaN/);
+  assert.equal(button.textContent, "Run the simulation");
 });

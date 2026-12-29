@@ -55,21 +55,23 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   const logUrl = params.get("log") ?? DEFAULT_LOG;
   const log = await loadRunLog(localLogUrl(logUrl, location.href));
-  const timeline = buildTimeline(log);
-  const header = log.header;
+  let timeline = buildTimeline(log);
   const badge = $("#source-badge");
-  badge.dataset.source = log.source;
-  badge.textContent = [
-    SOURCE_LABELS[log.source],
-    header.label !== SOURCE_LABELS[log.source] ? header.label : null,
-    `seed ${header.seed ?? "—"}`,
-    `commit ${header.commit ?? "—"}`,
-    header.date ?? "no date",
-    logUrl,
-  ].filter(Boolean).join(" · ");
-
   const pair = $("#pair");
-  fillSelect(pair, [["", "All switches"], ...timeline.pairs.map(([a, b], index) => [String(index), `${a.toUpperCase()} → ${b.toUpperCase()}`])]);
+  const showSource = ({ header, source }, where) => {
+    badge.dataset.source = source;
+    badge.textContent = [
+      SOURCE_LABELS[source],
+      header.label !== SOURCE_LABELS[source] ? header.label : null,
+      `seed ${header.seed ?? "—"}`,
+      `commit ${header.commit ?? "—"}`,
+      header.date ?? "no date",
+      where,
+    ].filter(Boolean).join(" · ");
+    pair.replaceChildren();
+    fillSelect(pair, [["", "All switches"], ...timeline.pairs.map(([a, b], index) => [String(index), `${a.toUpperCase()} → ${b.toUpperCase()}`])]);
+  };
+  showSource(log, logUrl);
   const speed = $("#speed");
   fillSelect(speed, SPEEDS.map((value) => [String(value), `×${value}`]));
   const scrub = $("#scrub");
@@ -102,6 +104,7 @@ async function boot() {
   }
 
   let scrubbing = false;
+  let following = false;     // a live run: the playhead stays on the newest clock until the visitor moves it
   let lastKey = "";
   const render = (time) => {
     const view = viewAt(timeline, time);
@@ -175,7 +178,7 @@ async function boot() {
     scene?.update(view, clock(), dt());
   };
 
-  const playback = createPlayback({ duration: timeline.duration, onChange: render });
+  let playback = createPlayback({ duration: timeline.duration, onChange: render });
   speed.value = String(playback.speed);
   const loopStart = performance.now();
   const clock = () => (performance.now() - loopStart) / 1000;
@@ -204,12 +207,13 @@ async function boot() {
     elements.play.dataset.playing = String(playback.playing);
     elements.play.setAttribute("aria-label", playback.playing ? "Pause" : "Play");
   };
-  elements.play.addEventListener("click", () => { playback.toggle(); setPlaying(); });
-  scrub.addEventListener("input", () => { scrubbing = true; playback.seek((Number(scrub.value) / 1000) * timeline.duration); });
+  elements.play.addEventListener("click", () => { following = false; playback.toggle(); setPlaying(); });
+  scrub.addEventListener("input", () => { following = false; scrubbing = true; playback.seek((Number(scrub.value) / 1000) * timeline.duration); });
   scrub.addEventListener("change", () => { scrubbing = false; });
   scrub.addEventListener("pointerup", () => { scrubbing = false; });
   speed.addEventListener("change", () => playback.setSpeed(Number(speed.value)));
   const jump = () => {
+    following = false;
     const index = pair.value === "" ? null : Number(pair.value);
     const marker = nextSwitch(timeline, playback.time, index === null ? null : timeline.pairs[index]);
     if (marker !== null) playback.seek(Math.max(0, marker - SWITCH_LEAD_NS));
@@ -228,12 +232,33 @@ async function boot() {
   document.addEventListener("keydown", (event) => {
     if (event.target.tagName === "SELECT" || event.target.tagName === "INPUT") return;
     if (event.code === "Space") { event.preventDefault(); playback.toggle(); setPlaying(); }
+    if (event.code.startsWith("Arrow") || event.key.toLowerCase() === "n") following = false;
     if (event.code === "ArrowRight") playback.seek(playback.time + 5000 * playback.speed);
     if (event.code === "ArrowLeft") playback.seek(playback.time - 5000 * playback.speed);
     if (event.key.toLowerCase() === "n") jump();
     if (event.key.toLowerCase() === "g") elements.guided.click();
   });
   window.addEventListener("resize", () => scene?.resize());
+
+  /* "Run the real design" (js/sim.js) replaces the loaded log with its run, again as the run grows. */
+  let runEvents = null;      // identifies the run: each has its own events array
+  window.addEventListener("run-source", ({ detail: { log: run, durationNs, live } }) => {
+    const fresh = run.events !== runEvents;
+    runEvents = run.events;
+    const { time, playing, speed: rate } = playback;
+    timeline = buildTimeline(run);
+    timeline.duration = Math.max(timeline.duration, durationNs);
+    timeline.episodes[timeline.episodes.length - 1].tEnd = timeline.duration;
+    showSource(run, live ? "running" : "run complete");
+    scene?.setTimeline(timeline);
+    lastKey = "";
+    if (fresh) following = true;
+    playback = createPlayback({ duration: timeline.duration, onChange: render });
+    playback.setSpeed(rate);
+    playback.seek(following ? timeline.duration : time);
+    if (playing && !following) playback.play();
+    setPlaying();
+  });
 
   const hashTime = Number(new URLSearchParams(location.hash.slice(1)).get("t"));
   if (Number.isFinite(hashTime) && hashTime > 0) playback.seek(hashTime);

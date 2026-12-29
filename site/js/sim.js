@@ -11,6 +11,7 @@
   `uo_out`, and the speed the run actually had.
 */
 
+import { NS_PER_CYCLE, createObserver } from "./sim-observe.js";
 import { CLOCK_HZ, FLASH_BYTES, PROGRAMS, decode, hexBytes, hexWords, stimulus } from "./sim-stimulus.js";
 
 const WASM = new URL("../wasm/", import.meta.url);
@@ -51,11 +52,11 @@ const ms = (cycles) => `${(cycles / (CLOCK_HZ / 1000)).toFixed(3)} ms`;
 /** What the run showed, from the pins alone. */
 function summarise() {
   const lines = [];
-  const b = state.b;
+  const { a, b } = state.observer.facts;
   lines.push(["Board B status", b.status === null ? "not yet read" : statusText(b.status)]);
   if (b.acceptedAt !== null) lines.push(["Board B named a protocol at", ms(b.acceptedAt)]);
   lines.push(["Board B engines running", [..."0123"].filter((i) => (b.runMask >> i) & 1).map((i) => `E${i}`).join(" ") || "none"]);
-  lines.push(["Board A exchanges", `${state.a.good} answered, ${state.a.failed} failed or timed out`]);
+  lines.push(["Board A exchanges", `${a.good} answered, ${a.failed} failed or timed out`]);
   lines.push(["Clock", `${state.cycle.toLocaleString()} cycles = ${ms(state.cycle)}`]);
   if (state.rate !== null) {
     const slower = Math.round(1 / state.rate);
@@ -64,45 +65,34 @@ function summarise() {
   return lines;
 }
 
+/* phase: "idle", "starting" (fetching, no run posted yet) or "running" (the worker has the run).
+   `token` names the latest start, so a cancelled one does nothing when its fetch returns. */
 const state = {
-  worker: null, running: false, cycle: 0, rate: null,
-  a: { uo: 0, good: 0, failed: 0, rxd: 1 },
-  b: { uo: 0, status: null, acceptedAt: null, runMask: 0, rxd: 1 },
-  edges: [],          // {cycle, aToB, bToA}: the two wires at each change
+  worker: null, phase: "idle", token: 0, cycle: 0, rate: null, label: "",
+  observer: createObserver("uart", 1),
   dirty: false, frame: 0,
 };
 
-function resetState() {
+function resetState(program = "uart", loadCycles = 1) {
   state.cycle = 0;
   state.rate = null;
-  state.a = { uo: 0, good: 0, failed: 0, rxd: 1 };
-  state.b = { uo: 0, status: null, acceptedAt: null, runMask: 0, rxd: 1 };
-  state.edges = [{ cycle: 0, aToB: 1, bToA: 1 }];
+  state.observer = createObserver(program, loadCycles);
 }
 
 function onEvent(event) {
-  const { cycle, a, b, obB } = decode(event.cycle, event.pins, event.obA, event.obB);
-  state.cycle = cycle;
-  /* Board A's `uo_out`: a two-cycle pulse, bit 1 after an answered exchange, bit 0 after a failed one. */
-  if (a.uo === 0x02 && state.a.uo !== 0x02) state.a.good += 1;
-  if (a.uo === 0x01 && state.a.uo !== 0x01) state.a.failed += 1;
-  if (a.uo <= 0x02) state.a.uo = a.uo;
-  /* Board B's `uo_out` is a level (DR 0034 section 2.2), once Engine 0 runs the supervisor. */
-  if (obB.eng0FetchRom === 0) {
-    if (b.uo !== state.b.uo) {
-      if ((b.uo & 0x40) && state.b.acceptedAt === null) state.b.acceptedAt = cycle;
-      state.b.status = b.uo;
-    }
-    state.b.uo = b.uo;
-    state.b.runMask = obB.runMask;
-  }
-  const aToB = (b.uioIn >> 6) & 1, bToA = (a.uioIn >> 6) & 1;
-  if (aToB !== state.a.rxd || bToA !== state.b.rxd) {
-    state.a.rxd = aToB;
-    state.b.rxd = bToA;
-    state.edges.push({ cycle, aToB, bToA });
-  }
+  const sample = decode(event.cycle, event.pins, event.obA, event.obB);
+  state.cycle = sample.cycle;
+  state.observer.sample(sample);
   state.dirty = true;
+}
+
+/* The run so far, for the scene and its timeline (js/main.js). */
+function publish() {
+  window.dispatchEvent(new CustomEvent("run-source", { detail: {
+    log: state.observer.log(state.label, state.date),
+    durationNs: state.cycle * NS_PER_CYCLE,
+    live: state.phase === "running",
+  } }));
 }
 
 function draw() {
@@ -120,7 +110,7 @@ function draw() {
     ctx.lineWidth = Math.max(1.5, devicePixelRatio);
     ctx.beginPath();
     let level = 1, begun = false, px = 0;
-    for (const edge of state.edges) {
+    for (const edge of state.observer.facts.edges) {
       if (edge.cycle < start) { level = pick(edge); continue; }
       if (!begun) { begun = true; px = 0; ctx.moveTo(px, y - level * 14 * devicePixelRatio); }
       const nx = x(edge.cycle);
@@ -152,37 +142,73 @@ function scheduleDraw() {
   state.frame = requestAnimationFrame(draw);
 }
 
-function setRunning(running) {
-  state.running = running;
-  ui.run.textContent = running ? "Stop" : "Run the simulation";
-  ui.program.disabled = running;
-  ui.card.classList.toggle("sim-busy", false);
+function setPhase(phase) {
+  state.phase = phase;
+  ui.run.textContent = phase === "idle" ? "Run the simulation" : "Stop";
+  ui.program.disabled = phase !== "idle";
+  ui.card.classList.toggle("sim-busy", phase === "starting");
+}
+
+const fetchText = (name) => fetch(new URL(name, WASM)).then((r) => {
+  if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+  return r.text();
+});
+
+/* A worker that failed is dropped; the next run starts a fresh one. */
+function fail(message) {
+  state.worker?.terminate();
+  state.worker = null;
+  setPhase("idle");
+  ui.message.textContent = message;
 }
 
 async function start() {
+  if (state.phase !== "idle") return;
   const program = ui.program.value;
-  const base = new URL(PROGRAMS[program].image, WASM);
-  ui.card.classList.add("sim-busy");
+  const token = ++state.token;
+  setPhase("starting");          // reserved before the first await: one start at a time
   ui.message.textContent = "Fetching the WebAssembly build and the firmware images...";
   resetState();
+  state.dirty = true;
+  scheduleDraw();
   try {
-    const [flash, image] = await Promise.all([
-      fetch(new URL("images/flash_watch.hex", WASM)).then((r) => { if (!r.ok) throw new Error(`flash_watch.hex: HTTP ${r.status}`); return r.text(); }),
-      fetch(base).then((r) => { if (!r.ok) throw new Error(`${PROGRAMS[program].image}: HTTP ${r.status}`); return r.text(); }),
-    ]);
+    const [flash, image] = await Promise.all([fetchText("images/flash_watch.hex"), fetchText(PROGRAMS[program].image)]);
+    if (token !== state.token) return;
     const run = stimulus(hexWords(image));
+    resetState(program, run.load.length);
+    state.label = `this run, in your browser: board A runs the ${PROGRAMS[program].name}`;
+    state.date = new Date().toISOString().slice(0, 10);
     if (!state.worker) state.worker = new Worker(new URL("js/sim-worker.js", document.baseURI), { name: "chip-simulation" });
     state.worker.onmessage = ({ data }) => onMessage(data);
-    state.worker.onerror = (error) => { ui.message.textContent = `The simulation stopped: ${error.message}`; setRunning(false); };
+    state.worker.onerror = (error) => fail(`The simulation stopped: ${error.message}`);
     state.worker.postMessage({ type: "run", load: run.load, run: run.run, cycles: run.cycles,
       flashA: new Uint8Array(FLASH_BYTES).fill(0xFF), flashB: hexBytes(flash) });
-    setRunning(true);
+    setPhase("running");
     ui.message.textContent = "Running...";
     scheduleDraw();
   } catch (error) {
-    ui.message.textContent = `Could not start the simulation: ${error.message}`;
-    ui.card.classList.remove("sim-busy");
+    if (token === state.token) fail(`Could not start the simulation: ${error.message}`);
   }
+}
+
+function stop() {
+  if (state.phase === "starting") {
+    state.token += 1;
+    setPhase("idle");
+    ui.message.textContent = "Stopped before the run began: nothing was simulated.";
+  } else if (state.phase === "running") {
+    state.worker.postMessage({ type: "stop" });
+  }
+}
+
+function finished(type, cycles) {
+  const { a, b } = state.observer.facts;
+  const named = b.acceptedAt !== null
+    ? `Board B named a protocol at ${ms(b.acceptedAt)}; board A then had ${a.good} exchanges answered.`
+    : b.status === null
+      ? `Board B's status was not read in the ${ms(cycles)} simulated.`
+      : `Board B named no protocol in the ${ms(cycles)} simulated; its status was ${statusText(b.status)}.`;
+  return `${type === "done" ? "Finished. " : "Stopped. "}${named}`;
 }
 
 function onMessage(data) {
@@ -199,27 +225,25 @@ function onMessage(data) {
       break;
     case "progress":
       state.rate = data.realtime;
-      ui.message.textContent = `Running: cycle ${data.cycle.toLocaleString()} at ${data.realtime.toFixed(4)}x real time`;
+      state.cycle = data.cycle;
+      ui.message.textContent = `Running: cycle ${data.cycle.toLocaleString()}`
+        + (data.realtime === null ? "" : ` at ${data.realtime.toFixed(4)}x real time`);
       state.dirty = true;
       scheduleDraw();
+      publish();
       break;
     case "done":
-    case "stopped": {
+    case "stopped":
       state.rate = data.realtime;
-      setRunning(false);
-      ui.card.classList.remove("sim-busy");
-      const named = state.b.acceptedAt === null
-        ? "Board B's status never left 0x00 in this run: it named nothing in the 10 ms shown."
-        : `Board B named a protocol at ${ms(state.b.acceptedAt)}; board A then had ${state.a.good} exchanges answered.`;
-      ui.message.textContent = (data.type === "done" ? "Finished. " : "Stopped. ") + named;
+      state.cycle = data.cycle;
+      setPhase("idle");
+      ui.message.textContent = finished(data.type, data.cycle);
       state.dirty = true;
       scheduleDraw();
+      if (data.cycle > 0) publish();
       break;
-    }
     case "error":
-      setRunning(false);
-      ui.card.classList.remove("sim-busy");
-      ui.message.textContent = `The simulation failed: ${data.message}`;
+      fail(`The simulation failed: ${data.message}`);
       break;
     default:
   }
@@ -253,11 +277,8 @@ function build() {
   };
   program.addEventListener("change", showNote);
   run.addEventListener("click", () => {
-    if (state.running) {
-      state.worker.postMessage({ type: "stop" });
-      return;
-    }
-    start();
+    if (state.phase === "idle") start();
+    else stop();
   });
   new ResizeObserver(() => { state.dirty = true; scheduleDraw(); }).observe(canvas);
   showNote();
