@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 599/599 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 603/603 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 599,
-    "passed_count": 599,
+    "check_count": 603,
+    "passed_count": 603,
     "checks": [
       {
         "check": "present",
@@ -1023,6 +1023,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-classify-two-step.json",
+        "passed": true,
+        "content_hash": "sha256:53a839b0439ecc017ad88b3de5248668153aa71209b9879e6093a98651a7994e"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-dali.json",
         "passed": true,
         "content_hash": "sha256:75704177b867d1e8342dfc548dca67b2a38944ca610177361471530c4b73bbc6"
@@ -1572,6 +1579,13 @@
         "path": "verification/test_firmware_classify_rules.py",
         "passed": true,
         "content_hash": "sha256:5c13114882f6ab97732a6c4c3564fcd933a06eefb935eee2139e2337e112924f"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_classify_two_step.py",
+        "passed": true,
+        "content_hash": "sha256:b910f6be600f6ecb3f85bd743285ef4e28fd555432f796bb919a3c26cc24c38c"
       },
       {
         "check": "present",
@@ -3120,6 +3134,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-classify-two-step.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-dali.json",
         "declared": 0,
         "passed": true
@@ -3667,6 +3688,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_classify_rules.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_classify_two_step.py",
         "declared": 0,
         "passed": true
       },
@@ -4230,7 +4258,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:ca7f93631dbd74da466c48b1c174567c06b262194ac369d605c694b9c9bcdc15"
+      "content_hash": "sha256:65090bd6bac238f988b1b9b2918ae241666e90f1cb5b11becc339591435efe44"
     }
   }
 }
