@@ -27,10 +27,11 @@
  * Pins (`spec/decision-records/0030-emulator-pin-map-and-flash-layout.md`):
  *   uio[0] CS0   flash, pull-up          uio[4] W0  pull-up
  *   uio[1] MOSI  flash, no pull (0)      uio[5] W1  TXD, pull-up
- *   uio[2] MISO  flash drives or 0       uio[6] W2  RXD = the other board's W1
+ *   uio[2] MISO  flash drives or 0       uio[6] W2  RXD
  *   uio[3] SCK   flash, no pull (0)      uio[7] W3  pull-up
  * Each board's W1 line is its own driver when `uio_oe[5]` is set and the
- * pull-up otherwise; it feeds the other board's W2 only.
+ * pull-up otherwise. UART crosses the two TX lines. CAN feeds the AND of
+ * both TX lines back to both receivers, like the FPGA bench's CAN_SHARED.
  */
 
 `default_nettype none
@@ -117,6 +118,7 @@ module board_pair (
     input  wire       rst_n_a,
     input  wire       rst_n_b,
     input  wire       ena,
+    input  wire       can_shared,     // bench wiring selection, outside both chips
     input  wire [7:0] ui_in_a,
     input  wire [7:0] ui_in_b,
     // The flash images go in through these while both boards are in reset:
@@ -136,7 +138,7 @@ module board_pair (
     // What the scene needs from inside each chip, in one word each (the
     // cycle check compares these too): the supervisor's mailbox and engine
     // state, the Engine 2 pin masks, the secondary-SRAM loaded flags, and
-    // Engine 0's and Engine 2's fetch state.
+    // Engine 0's and Engine 2's fetch state. B also reports its secondary writes.
     output wire [63:0] ob_a,
     output wire [63:0] ob_b,
     // Every top-level pin of both boards, one word:
@@ -149,6 +151,17 @@ module board_pair (
 
   wire a_w1 = uio_oe_a[5] ? uio_out_a[5] : 1'b1;
   wire b_w1 = uio_oe_b[5] ? uio_out_b[5] : 1'b1;
+  wire can_bus = a_w1 & b_w1;
+
+  // Latch the secondary SRAM write that actually committed on this edge.
+  // Engine zero encodes no write; only engines 1..3 have this write port.
+  reg [9:0] b_sec_write;
+  always @(posedge clk) begin
+    if (rst_n_b && (u_b.sec_pm_we_1 || u_b.sec_pm_we_2 || u_b.sec_pm_we_3))
+      b_sec_write <= {u_b.cfg_target_eng, u_b.pm_addr};
+    else
+      b_sec_write <= 10'd0;
+  end
 
   assign ob_a = {u_a.mbox_valid, u_a.mbox_data_0, u_a.eng_run_mask, u_a.uo_mask_2, u_a.uio_mask_2,
                  u_a.sec_sw_loaded_1, u_a.sec_sw_loaded_2, u_a.sec_sw_loaded_3,
@@ -157,11 +170,11 @@ module board_pair (
   assign ob_b = {u_b.mbox_valid, u_b.mbox_data_0, u_b.eng_run_mask, u_b.uo_mask_2, u_b.uio_mask_2,
                  u_b.sec_sw_loaded_1, u_b.sec_sw_loaded_2, u_b.sec_sw_loaded_3,
                  u_b.u_eng2_pm.serial_loaded, u_b.u_core.fetch_rom, u_b.u_core.pc,
-                 u_b.u_eng2_core.fetch_valid, u_b.u_eng2_core.pc, 10'b0};
+                 u_b.u_eng2_core.fetch_valid, u_b.u_eng2_core.pc, b_sec_write};
 
   assign uio_in_a = {uio_oe_a[7] ? uio_out_a[7] : 1'b1,   // W3 pull-up
-                     b_w1,                                 // W2 = B's W1
-                     uio_oe_a[5] ? uio_out_a[5] : 1'b1,   // W1 pull-up
+                     can_shared ? can_bus : b_w1,          // W2 RX
+                     a_w1,                                 // W1 TX
                      uio_oe_a[4] ? uio_out_a[4] : 1'b1,   // W0 pull-up
                      uio_oe_a[3] ? uio_out_a[3] : 1'b0,   // SCK
                      a_miso_driving ? a_miso : 1'b0,      // MISO
@@ -169,8 +182,8 @@ module board_pair (
                      uio_oe_a[0] ? uio_out_a[0] : 1'b1};  // CS0 pull-up
 
   assign uio_in_b = {uio_oe_b[7] ? uio_out_b[7] : 1'b1,
-                     a_w1,
-                     uio_oe_b[5] ? uio_out_b[5] : 1'b1,
+                     can_shared ? can_bus : a_w1,
+                     b_w1,
                      uio_oe_b[4] ? uio_out_b[4] : 1'b1,
                      uio_oe_b[3] ? uio_out_b[3] : 1'b0,
                      b_miso_driving ? b_miso : 1'b0,

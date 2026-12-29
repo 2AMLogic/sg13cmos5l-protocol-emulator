@@ -1,4 +1,5 @@
 import { SOURCE_LABELS, loadRunLog, localLogUrl } from "./runlog.js";
+import { followSource } from "./run-source.js";
 import { MEASURES, buildTimeline, formatDuration, loadText, nextSwitch, viewAt } from "./timeline.js";
 import { SPEEDS, createPlayback } from "./playback.js";
 import { createScene } from "./scene.js";
@@ -51,11 +52,18 @@ function fillSelect(select, entries) {
   }
 }
 
-async function boot() {
-  const params = new URLSearchParams(location.search);
-  const logUrl = params.get("log") ?? DEFAULT_LOG;
-  const log = await loadRunLog(localLogUrl(logUrl, location.href));
-  let timeline = buildTimeline(log);
+function sourceTimeline({ log, durationNs }) {
+  const timeline = buildTimeline(log);
+  timeline.duration = Math.max(timeline.duration, durationNs ?? 0);
+  timeline.episodes.at(-1).tEnd = timeline.duration;
+  return timeline;
+}
+
+const sourceLocation = (source) => source.logUrl ?? (source.live ? "running" : "run complete");
+
+function mountViewer(source) {
+  const { log } = source;
+  let timeline = sourceTimeline(source);
   const badge = $("#source-badge");
   const pair = $("#pair");
   const showSource = ({ header, source }, where) => {
@@ -71,7 +79,7 @@ async function boot() {
     pair.replaceChildren();
     fillSelect(pair, [["", "All switches"], ...timeline.pairs.map(([a, b], index) => [String(index), `${a.toUpperCase()} → ${b.toUpperCase()}`])]);
   };
-  showSource(log, logUrl);
+  showSource(log, sourceLocation(source));
   const speed = $("#speed");
   fillSelect(speed, SPEEDS.map((value) => [String(value), `×${value}`]));
   const scrub = $("#scrub");
@@ -104,7 +112,7 @@ async function boot() {
   }
 
   let scrubbing = false;
-  let following = false;     // a live run: the playhead stays on the newest clock until the visitor moves it
+  let following = !source.logUrl;  // follow a selected run until the visitor moves the playhead
   let lastKey = "";
   const render = (time) => {
     const view = viewAt(timeline, time);
@@ -240,32 +248,40 @@ async function boot() {
   });
   window.addEventListener("resize", () => scene?.resize());
 
-  /* "Run the real design" (js/sim.js) replaces the loaded log with its run, again as the run grows. */
-  let runEvents = null;      // identifies the run: each has its own events array
-  window.addEventListener("run-source", ({ detail: { log: run, durationNs, live } }) => {
-    const fresh = run.events !== runEvents;
-    runEvents = run.events;
+  const hashTime = Number(new URLSearchParams(location.hash.slice(1)).get("t"));
+  if (following) playback.seek(timeline.duration);
+  else if (Number.isFinite(hashTime) && hashTime > 0) playback.seek(hashTime);
+  else playback.play();
+  setPlaying();
+  requestAnimationFrame(frame);
+  for (const warning of log.warnings) console.warn(warning);
+
+  return (next) => {
+    if (timeline.events !== next.log.events) following = true;
     const { time, playing, speed: rate } = playback;
-    timeline = buildTimeline(run);
-    timeline.duration = Math.max(timeline.duration, durationNs);
-    timeline.episodes[timeline.episodes.length - 1].tEnd = timeline.duration;
-    showSource(run, live ? "running" : "run complete");
+    timeline = sourceTimeline(next);
+    showSource(next.log, sourceLocation(next));
     scene?.setTimeline(timeline);
     lastKey = "";
-    if (fresh) following = true;
     playback = createPlayback({ duration: timeline.duration, onChange: render });
     playback.setSpeed(rate);
     playback.seek(following ? timeline.duration : time);
     if (playing && !following) playback.play();
     setPlaying();
-  });
+  };
+}
 
-  const hashTime = Number(new URLSearchParams(location.hash.slice(1)).get("t"));
-  if (Number.isFinite(hashTime) && hashTime > 0) playback.seek(hashTime);
-  else playback.play();
-  setPlaying();
-  requestAnimationFrame(frame);
-  for (const warning of log.warnings) console.warn(warning);
+async function boot() {
+  const logUrl = new URLSearchParams(location.search).get("log") ?? DEFAULT_LOG;
+  const readRecording = async () => ({ log: await loadRunLog(localLogUrl(logUrl, location.href)), logUrl });
+  let updateViewer;
+  await followSource(readRecording, (source) => {
+    if (updateViewer) updateViewer(source);
+    else {
+      $("#fallback").hidden = true;
+      updateViewer = mountViewer(source);
+    }
+  });
 }
 
 boot().catch((error) => {

@@ -30,7 +30,7 @@ let running = false;         // false: the run in progress was asked to stop
 const CHUNK = 20_000;        // clocks per sim_run call at most
 const PROGRESS_MS = 250;
 const CLOCK_HZ = 50_000_000;
-const OB_UI_MASK = 0xFFFFFFFFF8000000n;   // harness.cpp's: all but the program counters
+const OB_UI_MASK = 0xFFFFFFFFF80003FFn;   // harness.cpp's: includes secondary SRAM writes
 
 async function loadModule() {
   if (Module) return Module;

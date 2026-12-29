@@ -12,9 +12,9 @@
 //   sim_flash_write(board, addr, len, bytes)   board A (0) or B (1), 8 KiB each;
 //                              one byte per clock through `board_pair`'s write port;
 //                              call it before the first sim_input releases reset
-//   sim_input(word)            {rst_n_b, rst_n_a, ui_in_b[7:0], ui_in_a[7:0]}
-//   sim_step() -> pins         one clock: {uio_in_b, uio_in_a, uo_out_b, uio_oe_b,
-//                              uio_out_b, uo_out_a, uio_oe_a, uo_out_a}
+//   sim_input(word)            {can_shared, rst_n_b, rst_n_a, ui_in_b[7:0], ui_in_a[7:0]}
+//   sim_step() -> pins         one clock: {uio_in_b, uio_in_a, uio_out_b, uio_oe_b,
+//                              uo_out_b, uio_out_a, uio_oe_a, uo_out_a}
 //   sim_run(word, n) -> ran    the same input for up to n clocks, stopping after
 //                              the clock on which the pins word, or a field of
 //                              either observation word the page reads
@@ -71,9 +71,10 @@ static uint64_t pins_word(const Vboard_pair* t) { return t->pins; }
 
 // The observation fields the page reads: bits [63:27] of `board_pair.v`'s
 // word (mailbox, run mask, Engine 2 pin masks, loaded flags, Engine 0's fetch
-// source). Below them are program counters, which move on almost every clock.
+// source) and bits [9:0] (B's committed secondary SRAM write). Skip the
+// fetch fields between them, which move on almost every clock.
 // js/sim-worker.js compares under the same mask.
-static const uint64_t OB_UI_MASK = 0xFFFFFFFFF8000000ULL;
+static const uint64_t OB_UI_MASK = 0xFFFFFFFFF80003FFULL;
 
 extern "C" {
 
@@ -82,6 +83,7 @@ int sim_create(void) {
   if (top == nullptr) top = new Vboard_pair;
   top->clk = 0;
   top->ena = 1;
+  top->can_shared = 0;
   top->rst_n_a = 0;
   top->rst_n_b = 0;
   top->ui_in_a = 0x80;
@@ -128,6 +130,7 @@ int sim_flash_write(int board, int addr, int len, const uint8_t* data) {
 
 CHIP_EXPORT
 void sim_input(uint32_t word) {
+  top->can_shared = (word >> 18) & 1;
   top->rst_n_a = (word >> 16) & 1;
   top->rst_n_b = (word >> 17) & 1;
   top->ui_in_a = word & 0xFF;

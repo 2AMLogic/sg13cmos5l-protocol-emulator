@@ -85,6 +85,7 @@ the camera snaps instead of easing. Without WebGL the page says so and keeps the
 ```sh
 node --test site/tests/runlog.test.mjs site/tests/timeline.test.mjs site/tests/playback.test.mjs site/tests/assets.test.mjs site/tests/scene.test.mjs site/tests/wasm.test.mjs
 python3 site/tests/check_network_local.py --chrome /path/to/chrome   # local: needs Chrome
+python3 site/tests/check_run_source.py  # local: Python Playwright and its Chromium browser
 ```
 
 The node tests cover the state of board B over time, the three times (counting, frozen, missed),
@@ -101,8 +102,9 @@ sends (a committed sender image, shifted in over its serial pins) and watches bo
 `flash_layout_watch.json` flash, listen and name the protocol, or not. It is labelled
 **simulation**; the speed it ran at (clocks against wall time) is measured by the worker and shown.
 While a run is going, and after it, the scene and its timeline show that run in place of the loaded
-log, and the badge says so (its wires, board B's status and both boards' loads; a load of board B's
-secondary engines is visible only when it ends).
+log, and the badge names the active source. The traces show each board's transmit level. Both CAN
+receivers see the shared bus. Board B's secondary-engine loads run from the first observed SRAM
+write through the supervisor enabling that engine after its CRC check.
 
 Nothing of it is fetched until the visitor presses the button: `js/sim.js` creates the worker in the
 click handler, and only the worker loads the build (`site/tests/wasm.test.mjs` holds that nothing

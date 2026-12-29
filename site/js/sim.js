@@ -12,6 +12,7 @@
 */
 
 import { NS_PER_CYCLE, createObserver } from "./sim-observe.js";
+import { publishRun } from "./run-source.js";
 import { CLOCK_HZ, FLASH_BYTES, PROGRAMS, decode, hexBytes, hexWords, stimulus } from "./sim-stimulus.js";
 
 const WASM = new URL("../wasm/", import.meta.url);
@@ -88,11 +89,11 @@ function onEvent(event) {
 
 /* The run so far, for the scene and its timeline (js/main.js). */
 function publish() {
-  window.dispatchEvent(new CustomEvent("run-source", { detail: {
+  publishRun({
     log: state.observer.log(state.label, state.date),
     durationNs: state.cycle * NS_PER_CYCLE,
     live: state.phase === "running",
-  } }));
+  });
 }
 
 function draw() {
@@ -174,7 +175,7 @@ async function start() {
   try {
     const [flash, image] = await Promise.all([fetchText("images/flash_watch.hex"), fetchText(PROGRAMS[program].image)]);
     if (token !== state.token) return;
-    const run = stimulus(hexWords(image));
+    const run = stimulus(program, hexWords(image));
     resetState(program, run.load.length);
     state.label = `this run, in your browser: board A runs the ${PROGRAMS[program].name}`;
     state.date = new Date().toISOString().slice(0, 10);
@@ -262,7 +263,7 @@ function build() {
   const notes = el("p", { class: "sim-note" });
   const facts = el("div");
   const canvas = el("canvas", { id: "sim-wires", role: "img",
-    "aria-label": "The two wires between the boards over the last two milliseconds" });
+    "aria-label": "Transmit levels over the last two milliseconds, board A above and board B below" });
   const card = el("section", { class: "card sim-card", id: "sim-card", "aria-labelledby": "sim-title" },
     el("h2", { id: "sim-title", text: "Run the real design" }),
     el("p", { text: "Simulation: this repository's RTL, compiled to WebAssembly, steps in a worker while you watch. " +

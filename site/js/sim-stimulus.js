@@ -23,10 +23,6 @@ export const PROGRAMS = {
   can: { image: "images/can_sender.hex", name: "CAN sender", note: "sends a CAN 2.0A frame at 125 kbit/s, waits for an acknowledge, repeats" },
 };
 
-/** The per-cycle input word: {rst_n_b, rst_n_a, ui_in_b[7:0], ui_in_a[7:0]}. */
-export const word = (rstA, rstB, uiA, uiB) =>
-  (((rstB & 1) << 17) | ((rstA & 1) << 16) | ((uiB & 0xFF) << 8) | (uiA & 0xFF)) >>> 0;
-
 export const hexBytes = (text) => Uint8Array.from(text.trim().split(/\s+/), (h) => parseInt(h, 16));
 export const hexWords = (text) => text.trim().split(/\s+/).map((h) => parseInt(h, 16));
 
@@ -36,7 +32,9 @@ export const hexWords = (text) => text.trim().split(/\s+/).map((h) => parseInt(h
  * dropping and `cycles` clocks of run -- as `load` (one word per clock) plus the
  * one `run` word that follows them.
  */
-export function stimulus(words, cycles = RUN_CYCLES) {
+export function stimulus(program, words, cycles = RUN_CYCLES) {
+  const wiring = program === "can" ? 1 << 18 : 0;
+  const word = (rstA, rstB, uiA, uiB) => wiring | (rstB << 17) | (rstA << 16) | (uiB << 8) | uiA;
   const load = [];
   for (let i = 0; i < RESET_CYCLES; i++) load.push(word(0, 0, MODE_UI_IN, STRAP_SPI_UI_IN));
   load.push(word(1, 1, MODE_UI_IN, STRAP_SPI_UI_IN));           // the mode-sampling edge
@@ -52,12 +50,13 @@ const u64 = (v) => BigInt.asUintN(64, v);
 /**
  * One cycle's pins word and observation words as plain numbers.
  *
- * pins: {uio_in_b[63:56], uio_in_a[55:48], uo_out_b[47:40], uio_oe_b[39:32],
- *        uio_out_b[31:24], uo_out_a[23:16], uio_oe_a[15:8], uo_out_a[7:0]}
+ * pins: {uio_in_b[63:56], uio_in_a[55:48], uio_out_b[47:40], uio_oe_b[39:32],
+ *        uo_out_b[31:24], uio_out_a[23:16], uio_oe_a[15:8], uo_out_a[7:0]}
  * ob:   {mbox_valid[63:60], mbox_data_0[59:52], eng_run_mask[51:48],
  *        uo_mask_2[47:40], uio_mask_2[39:32], sec_sw_loaded_1..3[31:29],
  *        eng2_serial_loaded[28], eng0_fetch_rom[27], eng0_pc[26:19],
- *        eng2_fetch_valid[18], eng2_pc[17:10], 0[9:0]}
+ *        eng2_fetch_valid[18], eng2_pc[17:10], write_engine[9:8], write_addr[7:0]}
+ * The write fields report B's just-committed secondary SRAM write, or zero.
  */
 export function decode(cycle, pins, obA, obB) {
   const p = u64(pins);
@@ -81,6 +80,8 @@ export function decode(cycle, pins, obA, obB) {
       eng0Pc: Number((v >> 19n) & 0xFFn),
       eng2FetchValid: Number((v >> 18n) & 1n),
       eng2Pc: Number((v >> 10n) & 0xFFn),
+      writeEngine: Number((v >> 8n) & 3n),
+      writeAddr: Number(v & 0xFFn),
     };
   };
   return {

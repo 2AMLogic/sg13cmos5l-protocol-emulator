@@ -47,6 +47,14 @@ fi
 # shellcheck disable=SC1091
 source "$EMSDK_DIR/emsdk_env.sh" >/dev/null
 
+# Check the compiler we will actually invoke, including on a warm checkout.
+EMLIB="$EMSDK_DIR/upstream/emscripten"
+compiler_version="$("$EMLIB/em++" -dumpversion)"
+if [[ "$compiler_version" != "$EMSDK_VERSION" ]]; then
+  echo "build.sh: expected Emscripten $EMSDK_VERSION, found $compiler_version in $EMSDK_DIR. Activate the requested SDK or select a fresh EMSDK_DIR." >&2
+  exit 1
+fi
+
 VERILATOR_ROOT="$(cd "$(dirname "$(dirname "$(readlink -f "$(command -v verilator)")")")" && pwd)"
 [ -f "$VERILATOR_ROOT/include/verilated.cpp" ] || VERILATOR_ROOT="$VERILATOR_ROOT/share/verilator"
 [ -f "$VERILATOR_ROOT/include/verilated.cpp" ] || { echo "build.sh: verilated.cpp not found under $VERILATOR_ROOT" >&2; exit 1; }
@@ -54,7 +62,7 @@ VERILATOR_ROOT="$(cd "$(dirname "$(dirname "$(readlink -f "$(command -v verilato
 OBJ="$OUT/obj_dir"
 RTL="$ROOT/src/tt_um_2amlogic_protocol_emulator.v $ROOT/rtl/protocol_core.v $ROOT/rtl/protocol_program_memory.v $ROOT/rtl/protocol_boot_rom.v $ROOT/rtl/protocol_engine_shim.v $ROOT/rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v $ROOT/rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
 
-echo "build.sh: $(verilator --version), $(emcc --version | head -1)" >&2
+echo "build.sh: $(verilator --version), Emscripten $compiler_version" >&2
 rm -rf "$OBJ"
 # --cc only: the C++ is compiled by emcc below, never by Verilator's make.
 (cd "$ROOT" && verilator --cc --top-module board_pair -DFUNCTIONAL -Wno-fatal --x-assign 0 --x-initial 0 \
@@ -67,7 +75,7 @@ SOURCES=$(ls "$OBJ"/*.cpp | grep -v '__Trace\|__Dpi' || true)
 
 # VL_IGNORE_UNKNOWN_ARCH: Verilator's `verilatedos.h` has no wasm32 branch for
 # VL_CPU_RELAX (a busy-wait hint); this takes its documented no-op.
-em++ -O2 --no-entry -std=c++17 -DVL_IGNORE_UNKNOWN_ARCH \
+"$EMLIB/em++" -O2 --no-entry -std=c++17 -DVL_IGNORE_UNKNOWN_ARCH \
   -s MODULARIZE=1 -s EXPORT_NAME=createChipModule -s ENVIRONMENT=web,node \
   -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=16MB -s STACK_SIZE=1MB \
     -s EXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU32 \
@@ -79,7 +87,6 @@ em++ -O2 --no-entry -std=c++17 -DVL_IGNORE_UNKNOWN_ARCH \
 
 rm -rf "$OBJ"
 # The licences of the runtime code in chip.wasm and chip.js.
-EMLIB="$EMSDK_DIR/upstream/emscripten"
 cp "$EMLIB/LICENSE" "$OUT/LICENSE.emscripten.txt"
 cp "$EMLIB/system/lib/libc/musl/COPYRIGHT" "$OUT/LICENSE.musl.txt"
 cp "$EMLIB/system/lib/libcxx/LICENSE.TXT" "$OUT/LICENSE.libcxx.txt"

@@ -121,7 +121,7 @@ export function buildStates(episodes, events) {
   for (const event of events) {
     const isStatus = event.kind === "rejected" || event.kind === "accepted";
     const isLoad = isLoadKind(event.kind) && event.board === "B";
-    if (isStatus || isLoad || event.kind === "switch") transitions.push({ t: event.t, kind: event.kind });
+    if (isStatus || isLoad || event.kind === "switch") transitions.push(event);
   }
   transitions.sort((a, b) => a.t - b.t);
   const steps = [{ t: events.length ? events[0].t : 0, state: "talking" }];
@@ -140,13 +140,13 @@ export function buildStates(episodes, events) {
     }
     return false;
   };
-  transitions.forEach(({ t, kind }, index) => {
+  transitions.forEach(({ t, kind, responderRunning }, index) => {
     if (kind === "first_edge") set(t, "rejecting");
     if (kind === "cold_edge") set(t, "listening");
     if (kind === "rejected") set(t, "listening");
-    if (kind === "accepted") set(t, loadFollows(index) ? "loading" : "talking");
+    if (kind === "accepted") set(t, (responderRunning ?? !loadFollows(index)) ? "talking" : "loading");
     if (kind === "load_start") set(t, "loading");
-    if (kind === "load_end" && state === "loading") set(t, "talking");
+    if (kind === "load_end" && state === "loading") set(t, responderRunning === false ? "listening" : "talking");
   });
   return steps;
 }

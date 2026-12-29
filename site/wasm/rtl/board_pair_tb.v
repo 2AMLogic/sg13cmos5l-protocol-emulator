@@ -8,12 +8,12 @@
  * file with what the WebAssembly build steps through the same words.
  *
  *   +stimulus=FILE.hex   one 32-bit word per cycle:
- *                        {rst_n_b, rst_n_a, ui_in_b[7:0], ui_in_a[7:0]}
+ *                        {can_shared, rst_n_b, rst_n_a, ui_in_b[7:0], ui_in_a[7:0]}
  *   +flash_a=FILE.hex    board A's flash image (one byte per line, 8 KiB)
  *   +flash_b=FILE.hex    board B's flash image
  *   +out=FILE.txt        per cycle, one line of two 64-bit hex words:
- *                        {uio_in_b, uio_in_a, uio_out_b, uio_oe_b, uio_out_b,
- *                         uo_out_a, uio_oe_a, uio_out_a}   then {ob_b, ob_a}
+ *                        {uio_in_b, uio_in_a, uio_out_b, uio_oe_b, uo_out_b,
+ *                         uio_out_a, uio_oe_a, uo_out_a}   then ob_b
  *
  * Inputs change on the falling edge and outputs are read 1 ns after the
  * rising edge, when the registers have settled -- the instants the WebAssembly
@@ -25,6 +25,7 @@
 module board_pair_tb;
   reg clk = 1'b0;
   reg rst_n_a = 1'b0, rst_n_b = 1'b0, ena = 1'b1;
+  reg can_shared = 1'b0;
   reg [7:0] ui_in_a = 8'h80, ui_in_b = 8'h20;
   reg flash_we = 1'b0, flash_sel = 1'b0;
   reg [12:0] flash_addr = 13'd0;
@@ -35,7 +36,7 @@ module board_pair_tb;
 
   board_pair dut (
       .clk(clk), .rst_n_a(rst_n_a), .rst_n_b(rst_n_b), .ena(ena),
-      .ui_in_a(ui_in_a), .ui_in_b(ui_in_b),
+      .can_shared(can_shared), .ui_in_a(ui_in_a), .ui_in_b(ui_in_b),
       .flash_we(flash_we), .flash_sel(flash_sel), .flash_addr(flash_addr), .flash_data(flash_data),
       .uo_out_a(uo_out_a), .uio_out_a(uio_out_a), .uio_oe_a(uio_oe_a), .uio_in_a(uio_in_a),
       .uo_out_b(uo_out_b), .uio_out_b(uio_out_b), .uio_oe_b(uio_oe_b), .uio_in_b(uio_in_b),
@@ -88,6 +89,7 @@ module board_pair_tb;
       @(negedge clk);
       rst_n_a  = stimulus[i][16];
       rst_n_b  = stimulus[i][17];
+      can_shared = stimulus[i][18];
       ui_in_a  = stimulus[i][7:0];
       ui_in_b  = stimulus[i][15:8];
       @(posedge clk);

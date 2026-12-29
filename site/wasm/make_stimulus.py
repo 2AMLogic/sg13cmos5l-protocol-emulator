@@ -6,7 +6,7 @@ Writes, from the committed firmware images only, into a directory:
   flash_watch.hex          board B's flash: `mkflash` on `firmware/flash_layout_watch.json`
   flash_empty.hex          board A's flash: erased, never read (A is loaded over its pins)
   stimulus_<name>.hex      one 32-bit word per cycle for the WebAssembly build and
-                           `rtl/board_pair_tb.v`: `{rst_n_b, rst_n_a, ui_in_b[7:0], ui_in_a[7:0]}`
+                           `rtl/board_pair_tb.v`: `{can_shared, rst_n_b, rst_n_a, ui_in_b[7:0], ui_in_a[7:0]}`
 
 With `--images DIR` (what `site/wasm/images/`, the files the page fetches, must
 hold): the flash and byte-for-byte copies of board A's sender images.
@@ -47,13 +47,14 @@ STIMULI = {
 }
 
 
-def word(rst_n_a: int, rst_n_b: int, ui_in_a: int, ui_in_b: int) -> int:
-    return (rst_n_b << 17) | (rst_n_a << 16) | (ui_in_b << 8) | ui_in_a
-
-
-def stimulus(words: list[int], cycles: int) -> list[int]:
+def stimulus(program: str, words: list[int], cycles: int) -> list[int]:
     """Per-cycle input words: reset, the serial load of `words` into board A,
     then `cycles` of run."""
+    wiring = (1 << 18) if program == "can" else 0
+
+    def word(rst_n_a: int, rst_n_b: int, ui_in_a: int, ui_in_b: int) -> int:
+        return wiring | (rst_n_b << 17) | (rst_n_a << 16) | (ui_in_b << 8) | ui_in_a
+
     out = [word(0, 0, MODE_UI_IN, STRAP_SPI_UI_IN) for _ in range(RESET_CYCLES)]
     out.append(word(1, 1, MODE_UI_IN, STRAP_SPI_UI_IN))       # the mode-sampling edge
     for w in words:
@@ -85,7 +86,7 @@ def build(out_dir: Path, cycles_override: int | None) -> list[Path]:
     for name, (image, cycles) in STIMULI.items():
         words = parse_hex_image(REPO_ROOT / image)
         path = out_dir / f"stimulus_{name}.hex"
-        path.write_text(words_hex(stimulus(words, cycles_override or cycles)), encoding="utf-8")
+        path.write_text(words_hex(stimulus(name, words, cycles_override or cycles)), encoding="utf-8")
         written.append(path)
     return written
 

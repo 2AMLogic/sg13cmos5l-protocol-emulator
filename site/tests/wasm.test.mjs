@@ -11,9 +11,9 @@
 // licences.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -21,7 +21,7 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 
 import { FLASH_BYTES, RUN_CYCLES, decode, hexBytes, hexWords, stimulus } from "../js/sim-stimulus.js";
-import { createObserver } from "../js/sim-observe.js";
+import { NS_PER_CYCLE, createObserver } from "../js/sim-observe.js";
 import { buildTimeline, viewAt } from "../js/timeline.js";
 import { loadChip, runStimulus } from "../wasm/run_node.mjs";
 
@@ -35,7 +35,7 @@ test("the stimulus the page builds is the one the cycle check ran", () => {
     execFileSync("python3", [resolve(SITE, "wasm/make_stimulus.py"), "--out", dir], { stdio: ["ignore", "ignore", "inherit"] });
     for (const name of ["uart", "can"]) {
       const python = readFileSync(resolve(dir, `stimulus_${name}.hex`), "utf8").trim().split(/\s+/).map((h) => parseInt(h, 16));
-      const js = stimulus(hexWords(read(`wasm/images/${name}_sender.hex`)), RUN_CYCLES);
+      const js = stimulus(name, hexWords(read(`wasm/images/${name}_sender.hex`)), RUN_CYCLES);
       const words = [...js.load, ...new Array(js.cycles).fill(js.run)];
       assert.equal(words.length, python.length, `${name}: cycle count`);
       assert.deepEqual(words, python, `${name}: the JavaScript input words differ from make_stimulus.py's`);
@@ -47,13 +47,32 @@ test("the stimulus the page builds is the one the cycle check ran", () => {
 
 test("decode reads the pins and observation words as board_pair.v lays them out", () => {
   const pins = (0xf1f1n << 48n) | (0xa5n << 40n) | (0x20n << 32n) | (0x44n << 24n) | (0x3cn << 16n) | (0x0bn << 8n) | 0x5an;
-  const obB = (0x3n << 60n) | (0xc0n << 52n) | (0x7n << 48n) | (0xf0n << 40n) | (0xf0n << 32n) | (1n << 28n) | (1n << 27n) | (0x42n << 19n) | (1n << 18n) | (0x10n << 10n);
+  const obB = (0x3n << 60n) | (0xc0n << 52n) | (0x7n << 48n) | (0xf0n << 40n) | (0xf0n << 32n) | (1n << 28n) | (1n << 27n) | (0x42n << 19n) | (1n << 18n) | (0x10n << 10n) | 0x28an;
   const got = decode(1234, pins, 0n, obB);
   assert.equal(got.cycle, 1234);
   assert.deepEqual(got.b, { uo: 0x44, uioOut: 0xa5, uioOe: 0x20, uioIn: 0xf1 });
   assert.deepEqual(got.a, { uo: 0x5a, uioOut: 0x3c, uioOe: 0x0b, uioIn: 0xf1 });
   assert.deepEqual(got.obB, { mboxValid: 0x3, mboxData: 0xc0, runMask: 0x7, uoMask2: 0xf0, uioMask2: 0xf0,
-    secLoaded: 0,    eng2Loaded: 1, eng0FetchRom: 1, eng0Pc: 0x42, eng2FetchValid: 1, eng2Pc: 0x10 });
+    secLoaded: 0, eng2Loaded: 1, eng0FetchRom: 1, eng0Pc: 0x42, eng2FetchValid: 1, eng2Pc: 0x10,
+    writeEngine: 2, writeAddr: 0x8a });
+});
+
+test("a cached compiler with a different version stops the build before generation", (t) => {
+  const sdk = mkdtempSync(resolve(tmpdir(), "wasm-sdk-"));
+  t.after(() => rmSync(sdk, { recursive: true, force: true }));
+  const bin = resolve(sdk, "upstream/emscripten");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(resolve(sdk, "emsdk_env.sh"), "");
+  for (const name of ["emcc", "em++"]) {
+    writeFileSync(resolve(bin, name), '#!/bin/sh\ntest "$1" = -dumpversion || exit 2\necho 6.0.12\n', { mode: 0o755 });
+  }
+  const out = resolve(sdk, "out");
+  const result = spawnSync(resolve(SITE, "wasm/build.sh"), ["--out", out], {
+    encoding: "utf8", env: { ...process.env, EMSDK_DIR: sdk, EMSDK_VERSION: "6.0.13" },
+  });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /expected Emscripten 6\.0\.13, found 6\.0\.12/);
+  assert.deepEqual(readdirSync(out), []);
 });
 
 test("nothing fetches the WebAssembly before the visitor asks", () => {
@@ -126,24 +145,33 @@ function loadWorker() {
 }
 
 const runMessage = (program) => {
-  const run = stimulus(hexWords(read(`wasm/images/${program}_sender.hex`)));
+  const run = stimulus(program, hexWords(read(`wasm/images/${program}_sender.hex`)));
   return { type: "run", load: run.load, run: run.run, cycles: run.cycles,
     flashA: new Uint8Array(FLASH_BYTES).fill(0xFF), flashB: hexBytes(read("wasm/images/flash_watch.hex")) };
 };
 
 /* The reference: the same build stepped clock by clock, keeping each clock on which an observed field changed. */
-async function perCycle(message) {
+async function perCycle(program, message) {
   const Module = await loadChip(resolve(SITE, "wasm/chip.js"));
-  const mask = 0xFFFFFFFFF8000000n;
+  const mask = 0xFFFFFFFFF80003FFn;
   const events = [];
+  const edges = [{ cycle: 0, aToB: 1, bToA: 1 }];
+  const tx = (board) => (board.uioOe & 0x20) ? (board.uioOut >> 5) & 1 : 1;
   let last = "";
   await runStimulus(Module, [...message.load, ...new Array(message.cycles).fill(message.run)], message.flashA, message.flashB,
     (cycle, pins, obA, obB) => {
+      const { a, b } = decode(cycle, pins, obA, obB);
+      const aToB = tx(a), bToA = tx(b);
+      const shared = aToB & bToA;
+      assert.equal((a.uioIn >> 6) & 1, program === "can" ? shared : bToA, `A RX at clock ${cycle}`);
+      assert.equal((b.uioIn >> 6) & 1, program === "can" ? shared : aToB, `B RX at clock ${cycle}`);
+      if (aToB !== edges.at(-1).aToB || bToA !== edges.at(-1).bToA) edges.push({ cycle, aToB, bToA });
       const key = `${pins} ${obB & mask} ${obA & mask}`;
       if (key !== last) events.push({ cycle, pins: BigInt.asUintN(64, pins), obA: BigInt.asUintN(64, obA), obB: BigInt.asUintN(64, obB) });
       last = key;
     });
-  return events;
+  assert.ok(edges.some(({ aToB, bToA }) => aToB !== bToA), "stimulus distinguishes shared and crossed wiring");
+  return { events, edges };
 }
 
 async function observed(program) {
@@ -163,7 +191,9 @@ async function observed(program) {
 
 test("CAN: the worker reports what the per-cycle reference shows, and the timeline reads it", async () => {
   const { message, events, observer } = await observed("can");
-  assert.deepEqual(events, await perCycle(message));
+  const reference = await perCycle("can", message);
+  assert.deepEqual(events, reference.events);
+  assert.deepEqual(observer.facts.edges, reference.edges, "directional traces follow each board's TX driver");
   const { a, b } = observer.facts;
   assert.deepEqual([a.good, a.failed, a.firstFailureAt], [5, 10, 27_152], "exchanges of board A's run phase");
   assert.deepEqual([b.status, b.acceptedAt], [0x44, 162_778]);
@@ -174,13 +204,56 @@ test("CAN: the worker reports what the per-cycle reference shows, and the timeli
   const view = viewAt(timeline, timeline.duration);
   assert.equal(view.bProgram, "can");
   assert.equal(view.times.acceptance.status, "frozen");
-  assert.ok(timeline.lanes.a_to_b[0].times.length > 0 && timeline.lanes.b_to_a[0].times.length > 0);
-  assert.ok(timeline.events.some((event) => event.kind === "load_end" && event.board === "B" && event.engine === 2));
+  for (const [dir, tx] of [["a_to_b", "aToB"], ["b_to_a", "bToA"]]) {
+    const changes = reference.edges.filter((e, i, all) => i > 0 && e[tx] !== all[i - 1][tx]);
+    assert.ok(changes.length > 0);
+    assert.deepEqual(timeline.lanes[dir][0].times, changes.map((e) => e.cycle * NS_PER_CYCLE));
+    assert.deepEqual(timeline.lanes[dir][0].levels, changes.map((e) => e[tx]));
+  }
+  const samples = events.map(({ cycle, pins, obA, obB }) => decode(cycle, pins, obA, obB));
+  const acceptance = b.acceptedAt * NS_PER_CYCLE;
+  const partial = buildTimeline({ ...log, events: log.events.filter((event) => event.t <= acceptance) });
+  assert.equal(viewAt(partial, acceptance).bState, "loading", "a live acceptance precedes E2's load");
+  for (const engine of [1, 2]) {
+    const writes = samples.filter(({ obB }) => obB.writeEngine === engine);
+    assert.deepEqual(writes.map(({ obB }) => obB.writeAddr), Array.from({ length: 256 }, (_, i) => i));
+    const loads = log.events.filter((event) => event.board === "B" && event.engine === engine);
+    const enabled = samples.find(({ obB }) => obB.runMask & (1 << engine)).cycle;
+    assert.ok(enabled > writes.at(-1).cycle, "enable follows the final write and CRC check");
+    assert.deepEqual(loads.map(({ kind, t }) => [kind, t / NS_PER_CYCLE]),
+      [["load_start", writes[0].cycle], ["load_end", enabled]]);
+    for (const cycle of [writes[128].cycle, writes[255].cycle, enabled - 1]) {
+      const during = viewAt(timeline, cycle * NS_PER_CYCLE);
+      assert.equal(during.bState, "loading");
+      assert.equal(during.bLoad.engine, engine);
+      assert.equal(during.bLoad.loading, true);
+    }
+    assert.equal(viewAt(timeline, enabled * NS_PER_CYCLE).bState, engine === 1 ? "listening" : "talking");
+  }
 });
 
 test("UART: a status that stays 0x00 is still a status that was read", async () => {
-  const { observer } = await observed("uart");
+  const { observer, message } = await observed("uart");
+  const reference = await perCycle("uart", message);
+  assert.deepEqual(observer.facts.edges, reference.edges);
   assert.deepEqual([observer.facts.b.status, observer.facts.b.acceptedAt], [0, null]);
+});
+
+test("a late recording cannot replace a run, and a late viewer receives the latest run", async (t) => {
+  const { followSource, publishRun } = await import("../js/run-source.js");
+  const originalWindow = globalThis.window;
+  globalThis.window = new EventTarget();
+  t.after(() => { globalThis.window = originalWindow; });
+  const seen = [];
+  let release;
+  const pending = followSource(() => new Promise((resolve) => { release = resolve; }), (source) => seen.push(source));
+  publishRun("running");
+  publishRun("finished");
+  release("initial recording");
+  await pending;
+  assert.deepEqual(seen, ["running", "finished"]);
+  await followSource(() => assert.fail("already have the selected run"), (source) => seen.push(source));
+  assert.deepEqual(seen, ["running", "finished", "finished"]);
 });
 
 /* js/sim.js on a stand-in page: enough DOM to press its button, a worker that records what it is sent. */
