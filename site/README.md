@@ -34,6 +34,7 @@ licence, and every other path is relative (`site/tests/assets.test.mjs` checks t
 | `js/scene.js` | the three.js scene and the guided camera |
 | `js/main.js` | wires the above to the page |
 | `js/sim.js`, `js/sim-worker.js`, `js/sim-stimulus.js`, `js/sim-observe.js` | the "Run the real design" card: the panel, its worker, the pure stimulus and decoding (`wasm/`), and what a run showed (facts and run-log events) |
+| `js/asm.js` | the in-page assembler for a visitor's own program, a port of `firmware/tools/asm.py` |
 | `sample/handmade-log.json` | the hand-made sample, made by `sample/make_handmade_log.py` |
 | `tests/*.test.mjs` | `node --test` tests of the non-rendering logic and of the local-only assets |
 | `tests/check_network_local.py` | records the page's network requests in headless Chrome |
