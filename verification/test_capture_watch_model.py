@@ -271,6 +271,32 @@ async def stopping_leaves_whole_records(dut):
 
 
 @cocotb.test()
+async def capture_ignores_changes_made_while_masked(dut):
+    """Pins that moved before they were unmasked give no record and no OVF; the next real change does."""
+    t, rng = Bench(dut), random.Random(3907)
+    await t.start()
+    delay = await measure_delay(t)
+    for trial in range(80):
+        b, src, mode, bit = rng.choice((1, 2)), rng.choice((0, 1)), rng.choice((1, 2)), 1 << rng.randrange(8)
+        await t.begin(b, mode, src, 0xFF & ~bit)
+        await t.tick(MAX_DELAY + 1)
+        t.set(src, t.pins[src] ^ bit)
+        await t.tick(rng.randint(5, 9))
+        await t.write(BUFS[b]["mask"], 0xFF)
+        await t.tick(8)
+        assert await t.wptr(b) == 0, f"trial {trial}: a record of a change made while masked"
+        t.set(src, t.pins[src] ^ bit)
+        n = t.n
+        ovf, end = await t.end(b)
+        assert (ovf, end) == (False, 2 if mode == 1 else 1), f"trial {trial}: OVF {ovf}, pointer {end}"
+        w = await t.words(b, 0, end)
+        if mode == 1:
+            assert (swap(w[0]), w[1]) == (n + delay & 0xFFFF, t.pins[src] << 8 | bit), f"trial {trial}: {w}"
+        else:
+            assert w[0] == t.pins[src] << 8 | (n + delay & 0xFF), f"trial {trial}: {w}"
+
+
+@cocotb.test()
 async def watch_reports_a_reply_only_inside_the_window(dut):
     """Random windows and replies; within 4 cycles of a limit either answer is accepted."""
     t, rng = Bench(dut), random.Random(3904)
