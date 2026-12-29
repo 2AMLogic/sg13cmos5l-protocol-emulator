@@ -157,6 +157,10 @@ RTL and all three SDF corners passed. This audit's stimulus has no frame with a
 trailing stuff bit; those frames are covered by
 `verification/test_firmware_can_peer.py` on RTL, not at gate level.
 
+On the final layout (CI run `52359005000`) both images were simulated again on
+2026-12-29: RTL and all three SDF corners passed. The limit on trailing stuff
+bits above still holds.
+
 ## F4 (2026-12-29): full run on the final 1,024-word layout, and two corrections to its summary
 
 All six tracks ran in one pass on the artifacts of CI run `52359005000`
