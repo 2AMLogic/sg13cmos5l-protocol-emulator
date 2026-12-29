@@ -317,6 +317,30 @@ async def watch_reports_a_reply_only_inside_the_window(dut):
 
 
 @cocotb.test()
+async def watch_ignores_changes_made_while_masked(dut):
+    """A pin that moved before firmware unmasked it is no reply; one that moves afterwards is."""
+    t, rng = Bench(dut), random.Random(3906)
+    await t.start()
+    for trial in range(60):
+        src, bit, after = rng.choice((0, 1)), 1 << rng.randrange(8), trial % 2
+        await t.write(WATCH_CFG, 3)
+        await t.write(WATCH_MASK, 0)
+        await t.write(WATCH_LO, 200)
+        await t.write(WATCH_HI, 0)
+        await t.tick(6)
+        await t.write(WATCH_CFG, src << 2)
+        t.set(src, t.pins[src] ^ bit)
+        await t.tick(rng.randint(5, 12))
+        await t.write(WATCH_MASK, bit)
+        await t.tick(6)
+        if after:
+            t.set(src, t.pins[src] ^ bit)
+            await t.tick(6)
+        got = await t.read(WATCH_CFG) >> 1 & 1
+        assert got == after, f"trial {trial}: reply {got}, a change after unmasking: {after}"
+
+
+@cocotb.test()
 async def contend_ignores_our_own_delayed_output(dut):
     """Pads echo our output after 0 to 30 ns: no CONTEND. A pin held by somebody else: CONTEND."""
     t, rng = Bench(dut), random.Random(3905)
