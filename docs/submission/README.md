@@ -9,7 +9,15 @@ This is the judge-facing half of [`spec/gap-to-submission.md`](../../spec/gap-to
 That file tracks spec rows and the template checklist; this one tracks the
 **package a judge will open**.
 
-## The submitted design, release `S.5`
+## S.6 candidate, 29 December 2026
+
+The [architecture](architecture.md#capturing-a-stream-while-another-engine-reads-it)
+and [programming guide](../product/programming-guide.pdf) describe two shared
+buffers and the new capture and reply controls. The [verification summary](verification.md#s6-candidate)
+separates candidate checks from earlier physical results. The form packet
+still describes S.5 while S.6 awaits review and physical verification.
+
+## S.5 submission baseline
 
 Start with [the contest answers](form-answers.md), [the architecture](architecture.md)
 and [current verification results](verification.md). Each of the four engines
@@ -20,8 +28,8 @@ The [project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/) sho
 [Run 52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000)
 built the [two-layer owl and wordmark](../../art/README.md) on layout `222e0d44c`.
 The default clock is 50 MHz. The same layout closes in post-route timing
-at 60 MHz. The revision to judge (Q10) is release tag
-[`S.5`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/S.5), and its notes link the run for that commit (Q21).
+at 60 MHz. For Q10 and Q21, confirm the [`S.5` tag](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/S.5)
+and the passing run on the tagged commit before submitting.
 
 ## What the organizers require
 
@@ -81,10 +89,12 @@ Two checks cover the documents in this directory:
 
 ## Deliverables
 
+The readiness states below refer to the S.5 package.
+
 | # | Deliverable | Judge-facing artifact (target) | What exists today | State |
 |---|---|---|---|---|
-| D1 | GDS and precheck | Passing workflow for the judged revision | [The layout run](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000) passed GDS, precheck and gate-level testing. The [`S.5` release notes](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/S.5) link the `main` run for the judged commit, which also builds the viewer. [Timing](../../verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md) and [power grid](../../verification/records/librelane-pdn-bridge/records/20261228-203200-222e0d4.md) cover five memories and the artwork. | **Ready** once that `main` run passes |
-| D2 | Architecture and ISA | [Architecture](architecture.md) | The checked tables cover all 16 opcodes and controls through `0x29` including page selection, buffer access and timestamps. | **Ready** |
+| D1 | GDS and precheck | Passing workflow for the judged revision | [The layout run](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000) passed GDS, precheck and gate-level testing. The [`S.5` release notes](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/S.5) must link the `main` run for the judged commit, including the viewer. [Timing](../../verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md) and [power grid](../../verification/records/librelane-pdn-bridge/records/20261228-203200-222e0d4.md) cover five memories and the artwork. | **Ready** once that `main` run passes |
+| D2 | Architecture and ISA | [Architecture](architecture.md) | The checked tables cover all 16 opcodes, S.5 controls through `0x29` and the proposed S.6 extension through `0x3B`. | **Ready** |
 | D3 | Assembler and examples | [Toolchain](../../firmware/README.md) and [programming guide](../product/programming-guide.pdf) | The [linker](../../firmware/tools/pages.py) combines up to four pages. The [SWD target](../../verification/records/firmware-swd-target/records/20261228-164610-5ab103e.md) uses 1,009 words. | **Ready** |
 | D4 | Verification | [Evidence by design revision](verification.md) | FPGA, three-corner timing and delay-annotated results are available, including CAN from power-up at all three corners. On the final layout, 54 of the 59 firmware images passed with extracted delays at all three corners ([audit](../silicon-assurance-audit.md)). The other five, the classifier and the SWD target, passed on the routed netlist without cell delays. | **Ready** |
 | D5 | AI use | [Workflow and limitations](ai-use.md) | Includes a case where a damaged trace exposed a weakness in a test. | **Ready** |

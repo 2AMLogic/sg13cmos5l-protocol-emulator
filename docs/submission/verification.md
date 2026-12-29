@@ -1,6 +1,25 @@
 # How this design was verified
 
-## The submitted design, 1,024 words per engine
+## S.6 candidate
+
+The [new recorders and timer](architecture.md#capturing-a-stream-while-another-engine-reads-it)
+sit outside the four processor cores. The following checks ran locally on
+the RTL of `746591ac9` on 29 December 2026.
+
+| Check | Observation |
+|---|---|
+| [Independent capture and timer bench](../../verification/test_capture_watch_model.py) | Seven tests passed. The bench compares pin history with recorded values and timestamps, including dense inputs and a delayed output loop. |
+| [Extension and firmware bench](../../verification/test_s6_dr0039_extensions.py) | Twelve tests passed. They cover pointer wrap, recording during reads, mid-record stops, mask changes and the last timer tick. The [firmware replay](../../verification/s6_firmware_replay.py) compared outputs, output enables and engine run masks on 99,005 clocks across 29 scenarios. |
+| [Icepi Zero build](../../fpga/icepi_zero/build_metrics.json) | The complete design used 24 block RAMs with zero inferred latches. ECP5 static timing gave 51.314 MHz at the board's 50 MHz constraint. |
+| [Serial bridge loopback](../../fpga/icepi_zero/README.md#test-both-recorders-through-the-fpga-bridge) | In Icarus, both recorders returned three samples. The simulated B minus A falling-edge intervals were +8, −16 and 0 clocks. Substituting a timestamp from the other recorder failed the check even with a valid program CRC. |
+
+[Run the firmware and RTL checks](../../firmware/examples/s6/README.md#run-the-checks).
+An overflow flag warns that a timestamp may be late or a pulse may be
+missing. A writer can also lap a reader without that flag. The numbers
+above do not establish S.6 silicon timing or error-free capture outside
+the stated spacing and ring capacity.
+
+## S.5 baseline, 1,024 words per engine
 
 The [architecture](architecture.md) keeps the 16-opcode core and adds
 four program pages per engine, a shared memory and a cycle counter.

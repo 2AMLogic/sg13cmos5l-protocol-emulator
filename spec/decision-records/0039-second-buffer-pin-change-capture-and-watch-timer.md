@@ -1,6 +1,6 @@
 # 0039: Second Shared Buffer, Hardware Pin-Change Capture and Response-Window Timer
 
-Status: Proposed (S.6 prototype on isolated branch `feature/s6-dual-channel-archive-gemini`)
+Status: Proposed (S.6 candidate, RTL `746591ac9`)
 Date: 2026-12-29
 
 **Numbering note.** DR 0037 added four program pages per engine, the first
@@ -15,9 +15,12 @@ Date: 2026-12-29
   entire `RM_IHPSG13_1P_1024x16_c2_bm_bist` (`236.8 x 336.46 um` =
   `79,673.7 um^2`). Shrinking the passive emblem to a compact `86.4 x 83.16 um`
   (`7,185.0 um^2`) top-right corner crest frees the single-row `44.96 um` PDN
-  lattice slot at `(1440.0, 37.8)` for a **sixth `1,024 x 16` SRAM macro**
-  (`12 KB` total on-chip SRAM across six identical single-port macros) while
-  adding less than `1.1 %` of net macro area relative to S.5.
+  lattice slot at `(1440.0, 37.8)`. Moving the two right-hand program
+  memories one slot to the right puts the **sixth `1,024 x 16` SRAM macro**
+  at `(911.72, 37.8)`, next to the first shared buffer. The six single-port
+  macros hold 12 KiB. The net increase of 10,654 µm² in combined SRAM
+  and artwork area is 2.24% of the S.5 macro area, or 0.87% of the
+  1,724.16 × 710.64 µm tile allocation. These are footprint calculations.
 - In S.5, recording input edges into the shared buffer requires dedicating an
   entire `protocol_core` engine to `edge_capture.asm`, whose software polling
   loop has a `3`-cycle (`60 ns`) idle sampling period and an `11`-cycle
@@ -149,9 +152,9 @@ All registers reset to `0`.
   per `CLAUDE.md` ("The ISA is the product; do not build fixed-function
   peripherals"). Hardware records only pin transitions, cycle counts, and
   driver contention.
-- **Keep S.5 (`5 x 1024x16`).** Remains the tagged baseline fallback under the
-  release ratchet if S.6 fails physical sign-off or misses the `2027-01-12`
-  freeze.
+- **Keep S.5 (`5 x 1024x16`).** Complete the S.5 release first so that
+  it can serve as the fallback if S.6 fails physical sign-off or misses
+  the `2027-01-12` freeze.
 
 ## Consequences
 
@@ -161,8 +164,10 @@ All registers reset to `0`.
   with this number: `rtl/protocol_extension.v`, `rtl/protocol_engine_shim.v`,
   `src/tt_um_2amlogic_protocol_emulator.v`, `firmware/tools/asm.py`, and
   `verification/reference_models/isa.py`.
-- Every existing S.5 program (using `0x00..0x29` only, with `CAP_CFG = 0` and
-  `CAP2_CFG = 0` at reset) executes cycle-for-cycle and bit-for-bit identically.
+- The compatibility target is identical pins and timing for S.5 programs
+  that use only `0x00..0x29` and leave both capture writers disabled.
+  Legacy tests that used `0x2A..0x2F` as reserved indices must instead
+  probe `0x30` and the gap starting at `0x3C`.
 - `Lean 4` Layer 6 (`isaWordCycles`) requires zero changes because every
   `0x2A..0x3F` `WCTL` and `RCTL` retires in 1 cycle, matching the universal
   1-cycle control latency outside `{0x03, 0x04, 0x05, 0x14}`.

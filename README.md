@@ -20,7 +20,7 @@ is part of the entry.
 | **[Datasheet](docs/product/datasheet.pdf)** · [programming guide](docs/product/programming-guide.pdf) · [product brief](docs/product/product-brief.pdf) | The chip as a part, the 2AMPE4 |
 
 <p align="center">
-  <img src="docs/product/img/die.jpg" alt="Routed die with four program memories, the shared buffer between them and the owl at the lower right" width="88%" />
+  <img src="docs/product/img/die.jpg" alt="S.5 routed die with four program memories, the shared buffer between them and the owl at the lower right" width="88%" />
 </p>
 <p align="center">
   <img src="site/home/die-art/owl-135.webp" alt="Color owl on a black background" width="38%" /><br />
@@ -108,15 +108,24 @@ cross-checks).
 
 ## The chip
 
+The [S.6 candidate](docs/submission/verification.md#s6-candidate) gives
+each of two shared buffers its own pin-change recorder. A program can
+inspect one stream while another engine reads the second. The [four
+examples](firmware/examples/s6/README.md) include concurrent recording,
+an archive with playback and a probe that tries SPI, I²C and UART.
+The die image and ASIC timing results describe S.5.
+
 | | |
 |---|---|
 | Engines | 4, each with 4 registers, 16 opcodes and 1,024 × 16 bits of program memory |
-| Shared buffer | 1,024 × 16 bits |
-| Size | 8×4 tiles, 1,724 × 711 µm, 20,301 logic cells and 5 memories |
-| Clock | 50 MHz, met at all three corners after routing. Worst setup slack is +3.4 ns with 4 ns input and output delays, and worst hold slack +0.12 ns. The layout also meets 60 MHz |
-| Tiny Tapeout checks | `gds`, `precheck`, `gl_test` and `viewer` pass ([`gds` workflow](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/workflows/gds.yaml)); the committed GDS is from run [52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000) |
+| S.6 shared memory | Two 1,024 × 16-bit buffers. Six SRAMs total, 12 KiB including program memory |
+| S.6 timing controls | 24-bit cycle count, two pin-change recorders and one prescaled reply timer |
+| S.6 Icepi Zero | 51.314 MHz routed maximum at a 50 MHz constraint, 24 block RAMs ([build metrics](fpga/icepi_zero/build_metrics.json)) |
+| S.5 layout | 8×4 tiles, 1,724 × 711 µm, 20,301 logic cells and 5 memories |
+| S.5 clock | 50 MHz, met at all three corners after routing. Worst setup slack is +3.4 ns with 4 ns input and output delays, and worst hold slack +0.12 ns. The layout also meets 60 MHz |
+| S.5 Tiny Tapeout checks | `gds`, `precheck` and `gl_test` passed ([`gds` workflow](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/workflows/gds.yaml)); the committed GDS is from run [52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000) |
 
-Timing, the chip's size and the 20,301 logic cells are from the Tiny Tapeout
+The S.5 timing, chip size and 20,301 logic cells are from the Tiny Tapeout
 LibreLane flow, measured after routing
 ([record](verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md)).
 Our own `klt` flow cross-checks the timing
@@ -129,7 +138,7 @@ The two counts measure different stages, so they are not expected to be equal.
 ## Limits
 
 - **There is no silicon yet.** The results here are simulation, formal proof,
-  static analysis and runs on FPGA boards. On the boards the same design named
+  static analysis and runs on FPGA boards. On the boards S.5 named
   6,000 of 6,000 protocol switches
   ([record](verification/records/fpga-follow-demo/records/20261229-043000-ba2e5e0.md)) and two
   boards each passed all 150 cases of the example library at 50 MHz
