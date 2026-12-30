@@ -42,10 +42,14 @@ if align.ALIGNMENT is not None:
         raise RuntimeError(f"bench clock {bench.CLK_NS} ns != SDC period {PERIOD_PS} ps")
     bench.DRIVE_OFFSET_NS = DRIVE_PS / 1000
     bench.OBSERVE_OFFSET_NS = OBSERVE_PS / 1000
-    # ui_in -> uo_out is a combinational path through the pads; 4 ns per step
-    # leaves the next load step 13 ns after the edge, and every bank's CRC is
-    # itself the check that the load was captured correctly.
-    bench.CRC_SETTLE_NS = 4
+    # ui_in[1] already selects the low byte during the serial shift.
+    # load_banks waits 1 ns from the +4 ns drive point. Read at +7.5 ns,
+    # then give the high-byte mux 5.5 ns (4 ns missed slow-corner bits).
+    # Keep the next load drive at +13 ns. At 50 MHz the extracted slow
+    # paths need 7.222 ns for CRC, 5.330 ns for the mux, and 6.843 ns of
+    # setup before the next clock, including derating and clock uncertainty.
+    bench.CRC_LOW_SETTLE_NS = 2.5
+    bench.CRC_HIGH_SETTLE_NS = 5.5
 
     REPORT = align.ProtocolReport("usb_ls_rx", bench.__name__, align.ALIGNMENT, OBSERVE_PS)
     _run_waveform = bench.run_waveform
