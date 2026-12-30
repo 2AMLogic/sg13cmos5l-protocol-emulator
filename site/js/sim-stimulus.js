@@ -18,13 +18,20 @@ export const FLASH_BYTES = 1 << 13;
 
 /** The committed sender images board A can run (under `site/wasm/images/`). */
 export const PROGRAMS = {
-  uart: { image: "images/uart_sender.hex", name: "UART sender", note: "sends one 8N1 frame at 1 Mbaud, waits for a reply, repeats.",
+  uart: { wiring: "crossed", image: "images/uart_sender.hex", name: "UART sender", note: "sends one 8N1 frame at 1 Mbaud, waits for a reply, repeats.",
           fact: "Recorded in issue #899: board B does not name this traffic. Its classifier posts unknown for a lone frame, and the supervisor's framing check needs four back-to-back frames, which a sender waiting for a reply never gives." },
-  can: { image: "images/can_sender.hex", name: "CAN sender", note: "sends a CAN 2.0A frame at 125 kbit/s, waits for an acknowledge, repeats" },
+  can: { wiring: "shared", image: "images/can_sender.hex", name: "CAN sender", note: "sends a CAN 2.0A frame at 125 kbit/s, waits for an acknowledge, repeats" },
 };
 
 export const hexBytes = (text) => Uint8Array.from(text.trim().split(/\s+/), (h) => parseInt(h, 16));
 export const hexWords = (text) => text.trim().split(/\s+/).map((h) => parseInt(h, 16));
+
+/**
+ * The external connection between the boards: "crossed" (each transmitter to the
+ * other receiver, as the UART run) or "shared" (both receivers see the AND of the
+ * transmitters, as the CAN run; stimulus bit 18).
+ */
+export const WIRINGS = { crossed: "Crossed, as UART", shared: "Shared bus, as CAN" };
 
 /**
  * The stimulus of make_stimulus.py: both boards out of reset together, board A
@@ -32,9 +39,10 @@ export const hexWords = (text) => text.trim().split(/\s+/).map((h) => parseInt(h
  * dropping and `cycles` clocks of run -- as `load` (one word per clock) plus the
  * one `run` word that follows them.
  */
-export function stimulus(program, words, cycles = RUN_CYCLES) {
-  const wiring = program === "can" ? 1 << 18 : 0;
-  const word = (rstA, rstB, uiA, uiB) => wiring | (rstB << 17) | (rstA << 16) | (uiB << 8) | uiA;
+export function stimulus(wiring, words, cycles = RUN_CYCLES) {
+  if (!Object.hasOwn(WIRINGS, wiring)) throw new Error(`unknown wiring ${wiring}`);
+  const bus = wiring === "shared" ? 1 << 18 : 0;
+  const word = (rstA, rstB, uiA, uiB) => bus | (rstB << 17) | (rstA << 16) | (uiB << 8) | uiA;
   const load = [];
   for (let i = 0; i < RESET_CYCLES; i++) load.push(word(0, 0, MODE_UI_IN, STRAP_SPI_UI_IN));
   load.push(word(1, 1, MODE_UI_IN, STRAP_SPI_UI_IN));           // the mode-sampling edge
