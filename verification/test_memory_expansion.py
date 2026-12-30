@@ -227,6 +227,39 @@ async def test_write_pointer_moved_right_after_a_store(dut):
 
 
 @cocotb.test()
+async def test_reader_behind_a_store_and_a_pointer_move(dut):
+    """How long a reader waits after it sees the pointer move: 2 cycles, or 3 if the
+    writer moved the pointer in the very next cycle after the store."""
+    first, early = True, 0
+    for gap in (None, 0, 1, 2):               # cycles between the store and the move, None: no move
+        for wait_for in (2, 3):
+            hits = stale = 0
+            for phase in (0, 1):
+                for look in range(10):
+                    e0 = [ldi(0, 0x01), wctl(BUF_CFG, 0), ldi(0, 5), wctl(RLO, 0), ldi(1, 0x23),
+                          wait(20), wctl(ENG_CTRL, 1), wait(23 + look), rctl(2, WLO)]
+                    e0 += [NOP] * (wait_for - 1) + [rctl(3, LO), HALT]
+                    e1 = [NOP] * phase + [ldi(0, 0x11), ldi(1, 0x22), ldi(2, 5), ldi(3, 0x30),
+                          wctl(WLO, 2), wctl(LO, 0), NOP, NOP, NOP, wctl(WLO, 2), wait(16), wctl(LO, 1)]
+                    e1 += [] if gap is None else [NOP] * gap + [wctl(WLO, 3)]
+                    await load(dut, {0: e0, 1: e1 + [HALT]}, clock=first)
+                    first = False
+                    at = cocotb.start_soon(reads(dut, WLO, 1))
+                    word = (await reads(dut, LO, 1))[0]
+                    seen = (await at)[0]
+                    assert word[0] - seen[0] == wait_for
+                    if seen[1] != 5:          # the reader has seen the move
+                        hits += 1
+                        stale += word[1] != 0x22
+            assert 0 < hits < 20, (gap, wait_for, hits)
+            if gap == 0 and wait_for == 2:
+                early = stale
+            else:
+                assert stale == 0, (gap, wait_for, stale)
+    assert early == 1, early                  # one slot phase, seen in the first cycle
+
+
+@cocotb.test()
 async def test_read_pointer_pair_is_one_value(dut):
     """RLO holds the high bits, so a pair read across 0x0FF -> 0x100 is not torn."""
     code = [ldi(0, 0xFF), wctl(RLO, 0), rctl(1, RLO), rctl(2, LO), rctl(1, RHI),

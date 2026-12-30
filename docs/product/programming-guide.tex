@@ -122,7 +122,7 @@ Reading bits 5 and 4 gives the page now executing. Link the pages in load order 
 Engine~0 selects one writer and one reader with \texttt{BUF\_CFG}. The 1,024-word buffer gives the writer even cycles and the reader odd cycles. A register access takes one cycle.
 \begin{itemize}
 \item Store the high byte in \texttt{BUF\_HI}, then commit with \texttt{BUF\_LO}. Leave at least two cycles between commits.
-\item Wait at least four cycles after moving the read pointer. If waiting for a new word there, also allow two cycles after seeing the write pointer advance. Read \texttt{BUF\_HI} before \texttt{BUF\_LO}. Reading the low byte advances the pointer.
+\item Wait at least four cycles after moving the read pointer. If waiting for a new word there, also allow two cycles after seeing the write pointer advance, or three if the writer may set the pointer in the very next cycle after a store. Read \texttt{BUF\_HI} before \texttt{BUF\_LO}. Reading the low byte advances the pointer.
 \item To sample the shared 16-bit clock count, read \texttt{CYC\_LO} then \texttt{CYC\_HI}. Each engine holds its own snapshot of the high byte.
 \end{itemize}
 
