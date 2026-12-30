@@ -21,6 +21,7 @@ browsers ignore whatever follows it. Standard library only.
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import re
@@ -48,6 +49,7 @@ FOLLOW = "20261228-232500-af2423f"
 EARLIER = "20261227-211016-b43805c"
 CAN = "20261229-003712-10fbb5c"
 TRACK = "20261227-053900-582146c"
+TOLERANCE = "20261229-234506-551b4ae"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 WORKBENCH = "https://github.com/2AMLogic/workbench-io"
 PAGES = "https://2amlogic.github.io/sg13cmos5l-protocol-emulator/"
@@ -62,6 +64,17 @@ PROTOCOLS = [
     ("DALI lighting", "1,200 bit/s", "dali_master", 13), ("MIDI", "31.25 kbaud", "midi_tx", 14),
     ("NEC infrared", "37.99 kHz", "nec_ir", 15), ("I²S audio, sending", "3.125 MHz", "i2s_tx", 15), ("JTAG", "5.56 MHz", "jtag_probe", 16)]
 END = "\n<!-- Anything appended below is ignored; see site/home/build.py."
+
+
+def analyse_slot(row: dict, status: int | None) -> tuple[dict, list]:
+    """Restore the USB framing of a slot and replay the recorded status events."""
+    raw = bytes.fromhex(row["log"])
+    if len(raw) % 5:
+        raise ValueError("incomplete five-byte status event")
+    body = (len(raw) // 5).to_bytes(2, "big") + raw
+    packet = b"\x5a\xb0" + body + bytes([reduce(xor, body)])
+    events, damaged = follow_demo.split_damaged(follow_demo.decode_log(packet))
+    return follow_demo.analyse(row["kind"], events, {}, status), damaged
 
 
 def switching_results() -> dict[str, str]:
@@ -104,14 +117,8 @@ def switching_results() -> dict[str, str]:
                 if ended or row["type"] != "slot" or row["slot"] != slots:
                     raise ValueError(f"unexpected interval in {member.name}")
                 slots += 1
-                # The archive stores the five-byte events without the USB
-                # header and trailer. Rebuild those for the bench decoder.
-                raw = bytes.fromhex(row["log"])
-                body = (len(raw) // 5).to_bytes(2, "big") + raw
-                packet = b"\x5a\xb0" + body + bytes([reduce(xor, body)])
-                events, damaged = follow_demo.split_damaged(follow_demo.decode_log(packet))
                 kind = row["kind"]
-                result = follow_demo.analyse(kind, events, {}, status)
+                result, damaged = analyse_slot(row, status)
                 status = result["last_status"]
                 if result["between"] or result["wrong"] or result["dropped"]:
                     raise ValueError(f"review status changes for seed {seed}, interval {slots}")
@@ -236,6 +243,8 @@ def page(measured, records) -> str:
     fill["CHANGES"] = str(sum(len(r["records"])-1 for r in traces))
     fill["BEFORE"] = str(sum(t <= r["tick"] for r in traces for t, _, _ in r["records"][1:]))
     fill.update(entry())
+    fill["SPEED_TABLE"] = speed_table()
+    fill["TOLERANCE"] = TOLERANCE
     fill["PULSEPAIRS"] = recorder_preview()
     fill["SCORES"] = recognition_scores()
     home = Path(__file__).parent
@@ -244,6 +253,58 @@ def page(measured, records) -> str:
     html = html.replace("@@ART@@", (home / "die-art.html").read_text(encoding="utf-8"))
     html = re.sub(r"@@([A-Z0-9_]+)@@", lambda m: fill[m[1]], html)
     return html.rstrip() + END + "\n"
+
+
+def speed_table() -> str:
+    """Count actual changes of protocol, excluding names held across slots."""
+    root = RECORDS / "fpga-timing-tolerance"
+    record = (root / "records" / f"{TOLERANCE}.md").read_text(encoding="utf-8")
+    log = root / "artifacts" / TOLERANCE / "sweep.jsonl.gz"
+    digest = find(r'sweep[.]jsonl[.]gz",\s*"content_hash": "sha256:([0-9a-f]{64})"', record)[0]
+    if hashlib.sha256(log.read_bytes()).hexdigest() != digest:
+        raise ValueError("timing sweep log changed")
+    counts = {name: Counter() for name in NAMES}
+    cells = Counter()
+    link_errors = damaged_readings = 0
+    status = None
+    with gzip.open(log, "rt", encoding="utf-8") as lines:
+        header = json.loads(next(lines))
+        if header["platform"] != "fpga" or header["clock_ns"] != 20 or header["seed"] != 6021:
+            raise ValueError("unexpected sweep")
+        for index in range(header["count"]):
+            row = json.loads(next(lines))
+            if row["type"] != "slot" or row["slot"] != index:
+                raise ValueError("missing timing sweep slot")
+            cells[row["cell"]] += 1
+            kind = row["kind"]
+            result, damaged = analyse_slot(row, status)
+            link_errors += row["link_errors"]
+            damaged_readings += len(damaged)
+            status = result["last_status"]
+            if kind == result["held"]:
+                counts[kind]["held"] += 1
+            elif result["accept_ns"] is not None:
+                if result["wrong"]:
+                    raise ValueError("an interval contains both a right and a wrong name")
+                counts[kind]["correct"] += 1
+            elif result["wrong"]:
+                if kind != "ws2812" or result["wrong"] != ["can"]:
+                    raise ValueError("review the WS2812 confusion example")
+                counts[kind]["wrong"] += 1
+            else:
+                counts[kind]["unknown"] += 1
+        end = json.loads(next(lines))
+        if end["type"] != "end" or end["slots"] != header["count"] or next(lines, None):
+            raise ValueError("incomplete timing sweep")
+    totals = sum(counts.values(), Counter())
+    if (len(cells) != 87 or set(cells.values()) != {30}
+            or (link_errors, damaged_readings) != (171, 1)
+            or totals != Counter(correct=2497, held=23, wrong=56, unknown=34)):
+        raise ValueError("review the bit-time sweep totals")
+    return "".join(
+        f"<tr><td>{NAMES[k]}<td>{r['correct'] + r['wrong'] + r['unknown']}"
+        f"<td>{r['correct']}<td>{r['wrong']}<td>{r['unknown']}" for k, r in counts.items()
+    )
 
 
 def recorder_preview() -> str:
