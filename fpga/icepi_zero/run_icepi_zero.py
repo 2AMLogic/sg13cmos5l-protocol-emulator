@@ -1133,7 +1133,7 @@ def run_iverilog_loopback(
         if prog_depth is not None:
             override = tmp_dir / "prog_depth.v"
             override.write_text(
-                "module set_prog_depth;\n  defparam tb_icepi_zero_loopback.u_dut."
+                "module set_prog_depth;\n  defparam tb_icepi_zero_loopback.u_top."
                 f"u_host_bridge.PROG_DEPTH = {int(prog_depth)};\nendmodule\n",
                 encoding="utf-8",
             )

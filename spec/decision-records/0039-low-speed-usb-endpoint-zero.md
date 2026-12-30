@@ -1,6 +1,6 @@
 # 0039. Low-speed USB endpoint zero on the shared digital pair
 
-**Proposed 2026-12-30 · Issue #914 · DR 0031 Step 2b**
+Status: **Proposed 2026-12-30.** Issue #914, DR 0031 Step 2b.
 
 The four-engine tile can enumerate as a low-speed device with an independent,
 directly connected digital host. Its external interface is endpoint zero, one

@@ -20,6 +20,7 @@ import inspect
 import io
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 import sys
@@ -402,6 +403,19 @@ class VerifySpineTests(unittest.TestCase):
                     self.assertEqual(tp.stdcell_v, clean_cache / "sg13cmos5l_stdcell.v")
                     self.assertIn("fetched:", tp.stdcell_source)
 
+    def test_equivalence_wrapper_exposes_every_sram_pin(self) -> None:
+        """Count wrapper output bits from its text: 24 pad bits and 93 per SRAM."""
+        for srams in (1, 5, 6):
+            text = verify_spine.build_gl_dsec_wrapper_verilog(srams)
+            ports = text.split(");", 1)[0]
+            bits = 0
+            for msb, names in re.findall(r"output wire (?:\[(\d+):0\] )?([^;]*?)(?=,?\n)", ports):
+                bits += (int(msb or 0) + 1) * len([n for n in names.split(",") if n.strip()])
+            self.assertEqual(bits, 24 + 93 * srams)
+        self.assertEqual(verify_spine.aiger_output_count(b"aig 9 3 2 489 4\n489\n"), 489)
+        with self.assertRaises(verify_spine.SpineVerificationError):
+            verify_spine.aiger_output_count(b"aag 1\n")
+
     def test_quick_mode_skips_lean_and_labels_output_partial(self) -> None:
         fake_tools = verify_spine.ToolPaths(
             lean=None,
@@ -421,7 +435,8 @@ class VerifySpineTests(unittest.TestCase):
         fake_gl = {
             "gl_netlist": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v",
             "sram_macros_verified": 4,
-            "output_bits_verified": 380,
+            "output_bits_verified": 24 + 93 * 4,
+            "address_controls_caught": ["sram0_A_ADDR[9]"],
             "assertions_proved": 47,
             "assertions_total": 47,
             "elapsed_sec": 2.34,
@@ -591,6 +606,8 @@ class VerifySpineTests(unittest.TestCase):
                 return_value={
                     "assertions_proved": 1,
                     "assertions_total": 1,
+                    "output_bits_verified": 1,
+                    "address_controls_caught": [],
                     "gl_netlist": "x",
                     "elapsed_sec": 0.0,
                     "_cache": gl_cache,

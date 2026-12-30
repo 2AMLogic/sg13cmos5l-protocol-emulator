@@ -43,7 +43,7 @@
     },
     "3": {
       "target": "No data-dependent instruction latency",
-      "measured": "Unbounded formal proofs (`no_data_dependent_latency`, `pin_write_latency`, 4-engine `inter_engine_non_interference`) pass across rIC3, ABC pdr, Z3, and Lean 4 (167 theorems, 0 sorry) over the full 1,024-word program memory, mid-run reset, and 16,385-edge serial-load shift-in (`formal/verify_spine.py`, closing #529 and #824); pre-silicon scope",
+      "measured": "Unbounded formal proofs (`no_data_dependent_latency`, `pin_write_latency`, 4-engine `inter_engine_non_interference`) pass under Z3, ABC PDR and Lean 4 (167 theorems, 0 sorry), including mid-run reset. The serial-load replay covers all 1,024 words in 16,385 edges; the proof models hold 256 words or fewer (`formal/verify_spine.py`, closing #529 and #824); pre-silicon scope",
       "conditions": "Unbounded IC3 / PDR / SMT / Lean 4 + post-PnR LEC, RTL & 8x4 gate-level netlist",
       "evidence": [
         {
@@ -94,7 +94,7 @@
     },
     "6": {
       "target": "256x16 program memory, serial or boot-ROM load",
-      "measured": "The memory is larger than the target: 1,024x16 per engine in four pages, plus a shared 1,024x16 buffer (DR 0037, Proposed). Load, CRC integrity and boot paths pass on the 4-engine SRAM-macro-backed memory (DR 0005 and DR 0013 Ratified under DR 0028); no silicon clock demonstrated yet",
+      "measured": "The memory is larger than the target: 1,024x16 per engine in four pages, plus a shared 1,024x16 buffer (DR 0037, Ratified). Load, CRC integrity and boot paths pass on the 4-engine SRAM-macro-backed memory (DR 0005 and DR 0013 Ratified under DR 0028); no silicon clock demonstrated yet",
       "conditions": "RTL / gate level / 3-corner SDF",
       "evidence": [
         {
