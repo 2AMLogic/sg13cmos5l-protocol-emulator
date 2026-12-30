@@ -140,7 +140,7 @@ reports but is not a required check on `main`.
   (netlist SHA-256 `027f17bd…`). The earlier 256-word design ran UART TX,
   UART RX, SPI and I²C on the final netlist from GDS run 52359005000 (`9f4a8933…`).
   All four protocols passed at all three corners. [Protocol regression
-  record](../../verification/records/post-layout-sdf-regression/records/20261228-204700-222e0d4.md).
+  record](../../verification/records/post-layout-sdf-regression/records/20261230-151600-4496aa9.md).
 - **Independent references.** Protocol firmware is graded against separately
   written reference models
   ([record](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md)).
