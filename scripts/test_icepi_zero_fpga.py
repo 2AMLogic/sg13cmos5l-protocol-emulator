@@ -11,7 +11,7 @@ Checks:
      `tt_2am_owl_emblem` no-op shim.
   3. Committed `fpga/icepi_zero/build_metrics.json` and `docs/data/icepi_zero_fpga.json`
      resource & timing gates on the DR 0027 4-engine top (`LFE5U-25F-6BG256C`,
-     `latch_count == 0`, `dp16kd_ebr == 19` covering all 4 engine SRAMs + boot ROM +
+     `latch_count == 0`, `dp16kd_ebr == 23` covering all 4 engine SRAMs + shared buffer + boot ROM +
      host-bridge staging & RLE trace EBRs + 8 16 KiB SPI flash responder EBRs,
      `fmax_mhz >= 50.0`).
   4. `HostBridgeCodec` binary framing (including DR 0027 `CMD_STAGE_BANK`), folded
@@ -26,6 +26,7 @@ Checks:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -235,6 +236,23 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         self.assertEqual(bit["path"], "fpga/icepi_zero/build/icepi_zero.bit")
         self.assertGreater(bit["size_bytes"], 50_000)
         self.assertRegex(bit["sha256"], r"^[0-9a-f]{64}$")
+
+    @unittest.skipUnless(os.environ.get("ICEPI_CHECK_BUILD") == "1", "requires a fresh ECP5 build")
+    def test_metrics_match_placed_bitstream(self) -> None:
+        metrics = json.loads((FPGA_DIR / "build_metrics.json").read_text())
+        report = json.loads((FPGA_DIR / "build/nextpnr_report.json").read_text())
+        clock = metrics["clock"]
+        measured = report["fmax"][clock["net"]]
+        self.assertEqual(measured["constraint"], 50.0)
+        self.assertGreaterEqual(measured["achieved"], 50.0)
+        self.assertEqual(clock["fmax_mhz"], round(measured["achieved"], 3))
+        self.assertEqual(metrics["nextpnr_utilization"]["DP16KD"]["used"],
+                         report["utilization"]["DP16KD"]["used"])
+        bitstream = (REPO_ROOT / metrics["bitstream"]["path"]).read_bytes()
+        self.assertEqual(metrics["bitstream"]["sha256"], hashlib.sha256(bitstream).hexdigest())
+        self.assertEqual(metrics["bitstream"]["size_bytes"], len(bitstream))
+        self.assertEqual(metrics["placement"]["script_sha256"],
+                         hashlib.sha256((FPGA_DIR / "build.sh").read_bytes()).hexdigest())
 
     def test_host_bridge_codec_multibank_crc_and_rle(self) -> None:
         codec = runner.HostBridgeCodec
