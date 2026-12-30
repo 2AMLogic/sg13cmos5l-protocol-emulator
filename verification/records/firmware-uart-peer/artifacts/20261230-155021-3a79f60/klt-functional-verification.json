@@ -1,0 +1,139 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "can_pair_top",
+  "testbench": "test_firmware_uart_peer",
+  "status": "pass",
+  "test_count": 6,
+  "passed_count": 6,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_images",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.003
+    },
+    {
+      "name": "test_peer_answers_scripted_frames",
+      "status": "passed",
+      "sim_time_ns": 181684.0,
+      "real_time_s": 0.501
+    },
+    {
+      "name": "test_sender_and_peer_hold_a_conversation",
+      "status": "passed",
+      "sim_time_ns": 248304.99999999997,
+      "real_time_s": 1.245
+    },
+    {
+      "name": "test_sender_pulses_fail_on_a_framing_error",
+      "status": "passed",
+      "sim_time_ns": 102644.0,
+      "real_time_s": 0.277
+    },
+    {
+      "name": "test_engine0_stops_the_peer_mid_frame",
+      "status": "passed",
+      "sim_time_ns": 227105.0,
+      "real_time_s": 1.178
+    },
+    {
+      "name": "test_model_rejects_broken_peers",
+      "status": "passed",
+      "sim_time_ns": 358783.9999999999,
+      "real_time_s": 1.09
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:5c68feab7625f6831fe777f30acd8827fddcd5f70ade20623d57a704e126ca5e"
+    },
+    "test_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:f86a99c620435fa33a121aee20d07bd652b1147120ae3343843dd33172b2ea08"
+    },
+    "build_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "verification/duts/can_pair_top.v",
+        "scope": "repo",
+        "sha256": "4031d18d7e46d4463b38d90a344264b2496785132f737630905d19e809dec805"
+      },
+      {
+        "path": "src/tt_um_2amlogic_protocol_emulator.v",
+        "scope": "repo",
+        "sha256": "c861fdbe954cbf694954185f4008a73515376ce3e896f9dd67b2c3822a029689"
+      },
+      {
+        "path": "rtl/protocol_core.v",
+        "scope": "repo",
+        "sha256": "d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a"
+      },
+      {
+        "path": "rtl/protocol_boot_rom.v",
+        "scope": "repo",
+        "sha256": "329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe"
+      },
+      {
+        "path": "rtl/protocol_program_memory.v",
+        "scope": "repo",
+        "sha256": "094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd"
+      },
+      {
+        "path": "rtl/protocol_engine_shim.v",
+        "scope": "repo",
+        "sha256": "43aa290999a937aa07bf773e5074daa18cd480e174c8273ddcda1aecdda21ff3"
+      },
+      {
+        "path": "rtl/protocol_extension.v",
+        "scope": "repo",
+        "sha256": "bcbc59bc984b15e94848f2101fe4804b2e691c8a24fe1094b5705acb924e4e6e"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
+        "scope": "repo",
+        "sha256": "c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        "scope": "repo",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.14",
+    "klt_git_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
+    "klt_reinstall_spec": "klayout-tools==0.10.14",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:b13bebd3b876122fc06fd2351c3f6f701c5f9d4ee5590e64ffcd8485de4cb86d"
+    },
+    "request_sha256": "b9279efb9d583a7c8e5f19b22e029294fc3f499a4d86bef4c8b5391b65138867"
+  }
+}
