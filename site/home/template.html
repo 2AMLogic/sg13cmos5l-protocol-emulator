@@ -50,6 +50,10 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 #recorders .scale{height:8px;margin:7px 0;background:#38434c}
 #recorders .scale span{display:block;height:100%;background:var(--cy)}
 #recorders .dim{font-size:15px;margin-bottom:17px}
+#timing-sweep table{font-variant-numeric:tabular-nums;margin-bottom:12px}
+#timing-sweep :is(td,th):not(:first-child){text-align:right;padding-right:0}
+#timing-sweep tbody tr:last-child{color:var(--or)}
+@media(max-width:500px){#timing-sweep :is(td,th){font-size:clamp(11px,3.5vw,15px);padding-right:0}}
 </style>
 <link rel="stylesheet" href="die-art/art.css">
 <script defer src="die-art/art.js"></script>
@@ -112,6 +116,16 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p>The link logged @@ERRORS@@ errors. Under a rule set before testing, we excluded @@DAMAGE@@ damaged status readings that reverted within 20 µs. Board B needs four consecutive matching answers to accept a name, which takes much longer.</p>
 <p>We chose board pair 2 in advance because the other pair had <a href="@@V@@fpga-follow-demo/records/@@EARLIER@@.md">damaged frames in earlier tests</a>. With the earlier 256-word design on the same boards and wires, Board B also named all @@OLD@@ switches in a separate run. The <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">earlier CAN acknowledgment test</a> reports results for both pairs, including its failed frame.</p>
 </details></div></section>
+
+<section id="timing-sweep"><h2>When does it mistake a lamp for a CAN bus?</h2>
+<div class="two"><div>
+<p>We varied the bit time across 87 settings on two S.6 boards. The receiver got 2,497 of 2,587 switches right. All 90 misses came from stretching WS2812 pulses to at least 2.6 times their nominal duration, well outside normal LED timing.</p>
+<p>It called 56 of those signals CAN. The other 34 got no name. Even with a correct name, the firmware needs a closer clock match to send a valid reply.</p>
+</div><div>
+<div style="overflow-x:auto"><table aria-label="S.6 switches at varied speeds"><thead><tr><th>Signal<th>Switches<th>Right<th>Wrong<th>Unnamed</thead><tbody>@@SPEED_TABLE@@</tbody></table></div>
+<p class="dim">The receiver already held the right name in 23 more intervals. We excluded those from the switch count. The link logged 171 errors and one damaged status sample.</p>
+<p><a href="@@V@@fpga-timing-tolerance/records/@@TOLERANCE@@.md">See all 87 settings and reply timing</a></p></div>
+</div></section>
 
 <section class="up" id="replay"><div class="two">
 <div><h2>Can it recover the first byte?</h2>
