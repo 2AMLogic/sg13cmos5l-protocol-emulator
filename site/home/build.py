@@ -212,16 +212,18 @@ def entry() -> dict[str, str]:
     }
 
 
+# S.5 reference artwork in the routed die image at 222e0d44c.
+REFERENCE_ART = "93880b50223e85d4719152d98133f34b34325f9eace315c39c1ac81956dfa107"
+
+
 def art_status(home: Path) -> str:
-    """What the page says about the color images. The reference die image and the
-    color study can be from different revisions."""
-    record = home / "die-art/layout.sha256"
-    expected = record.read_text(encoding="ascii").strip() if record.is_file() else ""
-    if not re.fullmatch("[a-f0-9]{64}", expected):
-        raise SystemExit("Missing or invalid die-art/layout.sha256: rerun site/home/render_art.py")
+    """Require both simulations to identify the exact layout they depict."""
     actual = hashlib.sha256((ROOT / "art/tt_2am_owl_emblem.gds").read_bytes()).hexdigest()
-    return ("The grating pattern matches the chip’s artwork file." if expected == actual
-            else "This is a proposed color version of the owl in the layout above.")
+    for folder, digest in (("die-art", REFERENCE_ART), ("die-art/s6", actual)):
+        record = home / folder / "layout.sha256"
+        if not record.is_file() or record.read_text(encoding="ascii").strip() != digest:
+            raise SystemExit(f"Missing or stale {folder}/layout.sha256. Rerun site/home/render_art.py.")
+    return "Both previews use the metal patterns from their respective layouts."
 
 
 def page(measured, records) -> str:
@@ -401,7 +403,9 @@ FILES = {"die.jpg": "docs/product/img/die.jpg", "instrument.jpg": "site/home/ins
 # Explicit list so --check covers frames referenced only from controls.
 ART_FILES = {"art.js", "art.css", "metal.svg", "straps.svg", "bright.webp",
              "bright-covered.webp", "trace-study.png"}
-ART_FILES.update(f"{mode}-{angle}.webp" for mode in ("owl", "wordmark") for angle in range(120, 151))
+FRAMES = {f"{mode}-{angle}.webp" for mode in ("owl", "wordmark") for angle in range(120, 151)}
+ART_FILES.update(FRAMES)
+ART_FILES.update("s6/" + name for name in FRAMES | {"bright.webp", "metal.svg"})
 FILES.update({f"die-art/{name}": f"site/home/die-art/{name}" for name in sorted(ART_FILES)})
 
 
@@ -448,7 +452,7 @@ def main() -> int:
         (args.out / "black-page.html").write_text(timing, encoding="utf-8")
         shutil.copyfile(performance.SUMMARY, args.out / "percussion.json")
         (args.out / "protocols.html").write_text(programs, encoding="utf-8")
-        (args.out / "die-art").mkdir(exist_ok=True)
+        (args.out / "die-art/s6").mkdir(parents=True, exist_ok=True)
         for name, source in FILES.items():
             shutil.copyfile(ROOT / source, args.out / name)
         shutil.copytree(ROOT / "site", args.out / "demo", dirs_exist_ok=True,
