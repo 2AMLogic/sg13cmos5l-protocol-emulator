@@ -284,8 +284,12 @@ class ReleaseLaneLinkTest(unittest.TestCase):
         def write(self, cmd):
             self.commands.append(bytes(cmd))
 
+        def reset_output_buffer(self):
+            pass
+
         def read(self, n):
             cmd = self.commands[-1]
+            cmd_set_cfg = runner.HostBridgeCodec.encode_set_cfg()[1]
             header = bytes([0x5A, cmd[1] | 0x80])
             if cmd[1] == runner.CMD_PING:
                 return header + b"ICP2" + bytes([1, runner.PING_CAP_1024_WORD_BANKS])
@@ -294,6 +298,8 @@ class ReleaseLaneLinkTest(unittest.TestCase):
                 return header + count.to_bytes(2, "big") + runner.compute_bytes_crc16(cmd[4:]).to_bytes(2, "big")
             if cmd[1] == runner.CMD_EXEC:
                 return header + bytes([self.exec_status]) + cmd[3:5] + self.record_count.to_bytes(2, "big")
+            if cmd[1] == cmd_set_cfg:
+                return header + cmd[2:5]
             if self.fail_release and cmd == bytes([0xA5, tw_txn.CMD_SET_LINK, 0]):
                 raise OSError("link release failed")
             return header + cmd[2:3]
@@ -395,6 +401,110 @@ class ReleaseLaneLinkTest(unittest.TestCase):
             return tuple(runner._ByteCursor(bytes(replies[board]), f"Board {board}") for board in ports)
 
         return simulate
+
+    def _committed(self, label):
+        return json.loads((COMMITTED_TRACE_DIR / f"{label}.json").read_text())["rle"]
+
+    def test_swd_hardware_path_reports_the_staged_target_size(self):
+        captures = [[runner.RleRecord(*row) for row in self._committed(label)]
+                    for label, *_ in tw_txn.DEFAULT_TWOBOARD_SWD_SUITE]
+        words = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "swd_target.hex")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            runner, "open_serial_port", side_effect=[self.Port(), self.Port()],
+        ), mock.patch.object(fpga_txn, "_read_trace_paged", side_effect=captures):
+            out = Path(tmp) / "report.json"
+            tw_txn.main(["--protocol", "swd", "--port-a", "a", "--port-b", "b", "--out", str(out)])
+            report = out.read_text()
+        self.assertEqual(report.count(f'"board_b_target_words": {len(words)}'), len(captures))
+
+    def _assert_i2c_clis_reject(self, suite_index, trace, error):
+        captures = [self._committed(label) for label, *_ in fpga_txn.DEFAULT_TWOBOARD_SUITE]
+        captures[suite_index] = trace
+        records = [[runner.RleRecord(*row) for row in rows] for rows in captures]
+        for cli, options in self.i2c_clis:
+            with self.subTest(cli=cli.__module__), mock.patch.object(
+                runner, "open_serial_port", side_effect=[self.Port(), self.Port()],
+            ), mock.patch.object(fpga_txn, "_read_trace_paged", side_effect=records):
+                with self.assertRaisesRegex(AssertionError, error):
+                    cli(["--port-a", "a", "--port-b", "b", *options])
+
+    def test_i2c_clis_reject_a_read_address_for_a_write_request(self):
+        trace = [list(row) for row in self._committed("i2c_unmapped_addr_nack")]
+        falls, prev_scl = 0, 1
+        for row in trace:
+            scl = ((row[1] >> 4) & row[1] & 0x04) >> 2
+            falls += prev_scl and not scl
+            prev_scl = scl
+            if falls == 8:  # the R/W clock: release SDA on both boards
+                row[1] |= 0x88
+                row[2] &= ~0x80
+        self._assert_i2c_clis_reject(3, trace, "address byte is a read")
+
+    def test_i2c_clis_reject_a_stretch_case_without_a_stretch(self):
+        trace = [list(row) for row in self._committed("i2c_clock_stretch_513cyc")]
+        low_runs, run = [], []
+        for index, row in enumerate(trace):
+            if (row[1] >> 4) & row[1] & 0x04:
+                low_runs.append(run)
+                run = []
+            else:
+                run.append(index)
+        stretched = max(low_runs, key=lambda rows: sum(trace[i][0] for i in rows))
+        longest = max(stretched, key=lambda i: trace[i][0])
+        excess = sum(trace[i][0] for i in stretched) - 300  # still above t_LOW (4.7 us)
+        self.assertLess(excess, trace[longest][0])
+        trace[longest][0] -= excess
+        self._assert_i2c_clis_reject(2, trace, "no stretched SCL clock")
+
+    def test_single_board_clis_reject_an_overflowed_capture(self):
+        port = self.Port()
+        port.exec_status = 0x17
+        with mock.patch.object(runner, "open_serial_port", return_value=port):
+            with self.assertRaisesRegex(RuntimeError, "overflowed"):
+                fpga_txn.main(["--port", "a"])
+
+        codec = runner.HostBridgeCodec
+        job = fpga_txn.DEFAULT_SINGLEBOARD_SUITE[:1]
+        words = job[0][1].build_image().words
+        sim_port = self.Port()
+        sim_port.exec_status = 0x17
+        reply = b""
+        for cmd, size in (
+            (codec.encode_ping(), 8),
+            (codec.encode_set_bench(0), 3),
+            (codec.encode_stage_prog(words), 6),
+            (codec.encode_exec(runner.compute_pm_crc(words), 4000), 7),
+        ):
+            sim_port.write(cmd)
+            reply += sim_port.read(size)
+        with mock.patch.object(runner, "find_sim_tool", return_value="true"), mock.patch(
+            "subprocess.run"
+        ), mock.patch.object(runner, "_read_single_board_response", return_value=(reply, None)):
+            with self.assertRaisesRegex(RuntimeError, "overflowed"):
+                fpga_txn.run_stock_jobs_sim(job)
+
+    def test_stock_capture_does_not_report_peer_driven_i2c_fields(self):
+        records = []
+
+        def wire(scl, sda, cycles=100):  # open drain: enable a line to pull it low
+            oe = (0 if scl else 0x04) | (0 if sda else 0x08)
+            records.append(runner.RleRecord(cycles, oe, 0, 0))
+
+        wire(1, 1)
+        wire(1, 0)  # START
+        for byte in (0xA0, 0x5A):  # each followed by a released ACK slot
+            for bit in [(byte >> i) & 1 for i in range(7, -1, -1)] + [1]:
+                wire(0, bit)
+                wire(1, bit)
+        wire(0, 0)
+        wire(1, 0)
+        wire(1, 1)  # STOP
+        grade = fpga_txn.grade_stock_waveform("i2c", records, "i2c address=0x50 write=5A read=0")
+        self.assertEqual((grade["address"], grade["data_bytes"]), ("0x50", ["0x5a"]))
+        self.assertIsNone(grade["acks"])
+        self.assertIsNone(grade["stretched_clocks"])
+        self.assertEqual(fpga_txn._i2c_host_byte_count("i2c address=0x50 write=5A read=2"), 2)
+        self.assertEqual(fpga_txn._i2c_host_byte_count("i2c address=0x50 write=- read=0"), 0)
 
     def test_release_started_target_when_host_port_cannot_open(self):
         for run in self.runners:

@@ -818,14 +818,14 @@ def run_twoboard_swd_lanelink_sim(
 
     fpga_txn._check_lanelink_sim_setup(cur_b)
     C.check_stage_prog(cur_b.take(6), board="B", words=target_words)
-    fpga_txn._check_lanelink_exec(cur_b.take(7), board="B", crc=target_crc)
+    fpga_txn._check_capture_exec(cur_b.take(7), board="B", crc=target_crc)
     cur_b.assert_done()
     fpga_txn._check_lanelink_sim_setup(cur_a)
 
     results: List[Dict[str, Any]] = []
     for label, req, img, crc, exp_word, exp_status in built:
         C.check_stage_prog(cur_a.take(6), board=f"A [{label}]", words=img.words)
-        _, hw_crc, rle_cnt = fpga_txn._check_lanelink_exec(cur_a.take(7), board=f"A [{label}]", crc=crc)
+        _, hw_crc, rle_cnt = fpga_txn._check_capture_exec(cur_a.take(7), board=f"A [{label}]", crc=crc)
         hdr = cur_a.take(4)
         eff = (hdr[2] << 8) | hdr[3]
         if eff != rle_cnt:
@@ -885,7 +885,7 @@ def run_twoboard_swd_lanelink_hardware(
     """Execute live two-board `swd_lanelink_probe` <-> `swd_target.hex` transactions on two physical Icepi Zero boards."""
     target_hex = REPO_ROOT / "firmware" / "build" / "swd_target.hex"
     results: List[Dict[str, Any]] = []
-    with fpga_txn._twoboard_lane_link(port_a, port_b, baud, target_hex) as (ser_a, features):
+    with fpga_txn._twoboard_lane_link(port_a, port_b, baud, target_hex) as (ser_a, features, target_word_count):
         for label, req, exp_word, exp_status in suite:
             t0 = time.monotonic()
             img = build_swd_lanelink_probe_image(req)
@@ -943,7 +943,7 @@ def run_twoboard_swd_lanelink_hardware(
                         "24-clock/480ns lane_link frames; nibble-strobe uio[4]+uo_out[3:0])"
                     ),
                     "board_b_target_hex": "firmware/build/swd_target.hex",
-                    "board_b_target_words": len(target_words),
+                    "board_b_target_words": target_word_count,
                     "request": img.request,
                     "image_words": len(img.words),
                     "image_sha256": img.sha256,
