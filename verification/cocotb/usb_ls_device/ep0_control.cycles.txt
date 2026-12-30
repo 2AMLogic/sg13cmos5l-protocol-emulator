@@ -1,0 +1,241 @@
+cycle-accounting report (DR 0003 firmware toolchain)
+program: ep0_control
+source: verification/cocotb/usb_ls_device/ep0_control.asm
+WORDS 215
+TOTAL-CYCLES 242
+WARNING line 28: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 36: BZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 39: BZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 42: BZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 50: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 64: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 66: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 70: BZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 98: BNZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 109: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 112: BNZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 118: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 121: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 160: BNZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 170: BZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 173: BZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 176: BNZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 196: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 215: BNZ branches on flags set by XOR over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 240: BNZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+WARNING line 254: BZ branches on flags set by AND over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+ADDR 0x00 WORD 0x10A0 LDI R0, 0xa0 cycles=1
+ADDR 0x01 WORD 0xA01A WCTL ENG_CTRL, R0 cycles=1
+ADDR 0x02 WORD 0x1003 LDI R0, 0x03 cycles=1
+ADDR 0x03 WORD 0xA01C WCTL PIN_UIO_MASK, R0 cycles=1
+ADDR 0x04 WORD 0x1002 LDI R0, 0x02 cycles=1
+ADDR 0x05 WORD 0xA01E WCTL MBOX_STATUS, R0 cycles=1
+ADDR 0x06 WORD 0x14F0 LDI R1, 0xf0 cycles=1
+ADDR 0x07 WORD 0xA402 WCTL PM_ADDR, R1 cycles=1
+ADDR 0x08 WORD 0x1C00 LDI R3, 0x00 cycles=1
+ADDR 0x09 WORD 0xAC04 WCTL PM_DATA_LO, R3 cycles=2
+ADDR 0x0A WORD 0xAC04 WCTL PM_DATA_LO, R3 cycles=2
+ADDR 0x0B WORD 0xAE00 OUT UO_OUT, R3 cycles=1
+ADDR 0x0C WORD 0x100F LDI R0, 0x0f cycles=1
+ADDR 0x0D WORD 0xA01A WCTL ENG_CTRL, R0 cycles=1
+ADDR 0x0E WORD 0x9100 IN R0, UIO_IN cycles=1
+ADDR 0x0F WORD 0x1403 LDI R1, 0x03 cycles=1
+ADDR 0x10 WORD 0x5100 AND R0, R1 cycles=1
+ADDR 0x11 WORD 0xD0BB BZ measure_se0 cycles=1
+ADDR 0x12 WORD 0x1480 LDI R1, 0x80 cycles=1
+ADDR 0x13 WORD 0x921E RCTL R0, MBOX_STATUS cycles=1
+ADDR 0x14 WORD 0x5100 AND R0, R1 cycles=1
+ADDR 0x15 WORD 0xD00E BZ poll cycles=1
+ADDR 0x16 WORD 0x9A1D RCTL R2, MBOX_DATA cycles=1
+ADDR 0x17 WORD 0x10FF LDI R0, 0xff cycles=1
+ADDR 0x18 WORD 0x7200 XOR R0, R2 cycles=1
+ADDR 0x19 WORD 0xD07B BZ forget_token cycles=1
+ADDR 0x1A WORD 0x10D2 LDI R0, 0xd2 cycles=1
+ADDR 0x1B WORD 0x7200 XOR R0, R2 cycles=1
+ADDR 0x1C WORD 0xD07D BZ host_ack cycles=1
+ADDR 0x1D WORD 0x104B LDI R0, 0x4b cycles=1
+ADDR 0x1E WORD 0x7200 XOR R0, R2 cycles=1
+ADDR 0x1F WORD 0xD0A8 BZ out_status cycles=1
+ADDR 0x20 WORD 0x921E RCTL R0, MBOX_STATUS cycles=1
+ADDR 0x21 WORD 0x5100 AND R0, R1 cycles=1
+ADDR 0x22 WORD 0xD020 BZ operand cycles=1
+ADDR 0x23 WORD 0x921D RCTL R0, MBOX_DATA cycles=1
+ADDR 0x24 WORD 0x1420 LDI R1, 0x20 cycles=1
+ADDR 0x25 WORD 0x5600 AND R1, R2 cycles=1
+ADDR 0x26 WORD 0xE046 BNZ token cycles=1
+ADDR 0x27 WORD 0x142D LDI R1, 0x2d cycles=1
+ADDR 0x28 WORD 0x7700 XOR R1, R3 cycles=1
+ADDR 0x29 WORD 0xE07B BNZ forget_token cycles=1
+ADDR 0x2A WORD 0x14F1 LDI R1, 0xf1 cycles=1
+ADDR 0x2B WORD 0xA402 WCTL PM_ADDR, R1 cycles=1
+ADDR 0x2C WORD 0x1403 LDI R1, 0x03 cycles=1
+ADDR 0x2D WORD 0x2E00 MOV R3, R2 cycles=1
+ADDR 0x2E WORD 0x4D00 SUB R3, R1 cycles=1
+ADDR 0x2F WORD 0x1480 LDI R1, 0x80 cycles=1
+ADDR 0x30 WORD 0x5D00 AND R3, R1 cycles=1
+ADDR 0x31 WORD 0xD041 BZ write_setup cycles=1
+ADDR 0x32 WORD 0x5000 AND R0, R0 cycles=1
+ADDR 0x33 WORD 0xD040 BZ empty_read cycles=1
+ADDR 0x34 WORD 0x1401 LDI R1, 0x01 cycles=1
+ADDR 0x35 WORD 0xA404 WCTL PM_DATA_LO, R1 cycles=2
+ADDR 0x36 WORD 0x7600 XOR R1, R2 cycles=1
+ADDR 0x37 WORD 0xD03A BZ device cycles=1
+ADDR 0x38 WORD 0x14C5 LDI R1, 0xc5 cycles=1
+ADDR 0x39 WORD 0xC03B JMP descriptor cycles=1
+ADDR 0x3A WORD 0x14B3 LDI R1, 0xb3 cycles=1
+ADDR 0x3B WORD 0xA404 WCTL PM_DATA_LO, R1 cycles=2
+ADDR 0x3C WORD 0xA004 WCTL PM_DATA_LO, R0 cycles=2
+ADDR 0x3D WORD 0x14D0 LDI R1, 0xd0 cycles=1
+ADDR 0x3E WORD 0xA404 WCTL PM_DATA_LO, R1 cycles=2
+ADDR 0x3F WORD 0xC043 JMP ack_setup cycles=1
+ADDR 0x40 WORD 0x1803 LDI R2, 0x03 cycles=1
+ADDR 0x41 WORD 0xA804 WCTL PM_DATA_LO, R2 cycles=2
+ADDR 0x42 WORD 0xA004 WCTL PM_DATA_LO, R0 cycles=2
+ADDR 0x43 WORD 0x1C00 LDI R3, 0x00 cycles=1
+ADDR 0x44 WORD 0x10E0 LDI R0, 0xe0 cycles=1
+ADDR 0x45 WORD 0xC06A JMP reply cycles=1
+ADDR 0x46 WORD 0x14F0 LDI R1, 0xf0 cycles=1
+ADDR 0x47 WORD 0xA402 WCTL PM_ADDR, R1 cycles=1
+ADDR 0x48 WORD 0x9603 RCTL R1, PM_DATA_HI cycles=2
+ADDR 0x49 WORD 0x9604 RCTL R1, PM_DATA_LO cycles=1
+ADDR 0x4A WORD 0x7400 XOR R1, R0 cycles=1
+ADDR 0x4B WORD 0xE07B BNZ forget_token cycles=1
+ADDR 0x4C WORD 0x2E00 MOV R3, R2 cycles=1
+ADDR 0x4D WORD 0x102D LDI R0, 0x2d cycles=1
+ADDR 0x4E WORD 0x7200 XOR R0, R2 cycles=1
+ADDR 0x4F WORD 0xD078 BZ new_setup cycles=1
+ADDR 0x50 WORD 0x1069 LDI R0, 0x69 cycles=1
+ADDR 0x51 WORD 0x7200 XOR R0, R2 cycles=1
+ADDR 0x52 WORD 0xE00E BNZ poll cycles=1
+ADDR 0x53 WORD 0x9203 RCTL R0, PM_DATA_HI cycles=2
+ADDR 0x54 WORD 0x9204 RCTL R0, PM_DATA_LO cycles=1
+ADDR 0x55 WORD 0x5000 AND R0, R0 cycles=1
+ADDR 0x56 WORD 0xD07B BZ forget_token cycles=1
+ADDR 0x57 WORD 0x1401 LDI R1, 0x01 cycles=1
+ADDR 0x58 WORD 0x7100 XOR R0, R1 cycles=1
+ADDR 0x59 WORD 0xE068 BNZ status_in cycles=1
+ADDR 0x5A WORD 0x9A03 RCTL R2, PM_DATA_HI cycles=2
+ADDR 0x5B WORD 0x9A04 RCTL R2, PM_DATA_LO cycles=1
+ADDR 0x5C WORD 0x9203 RCTL R0, PM_DATA_HI cycles=2
+ADDR 0x5D WORD 0x9204 RCTL R0, PM_DATA_LO cycles=1
+ADDR 0x5E WORD 0x5000 AND R0, R0 cycles=1
+ADDR 0x5F WORD 0xD07B BZ forget_token cycles=1
+ADDR 0x60 WORD 0x14F8 LDI R1, 0xf8 cycles=1
+ADDR 0x61 WORD 0x5400 AND R1, R0 cycles=1
+ADDR 0x62 WORD 0xD064 BZ short_in cycles=1
+ADDR 0x63 WORD 0x1008 LDI R0, 0x08 cycles=1
+ADDR 0x64 WORD 0x9603 RCTL R1, PM_DATA_HI cycles=2
+ADDR 0x65 WORD 0x9604 RCTL R1, PM_DATA_LO cycles=1
+ADDR 0x66 WORD 0x6100 OR R0, R1 cycles=1
+ADDR 0x67 WORD 0xC069 JMP expect_ack cycles=1
+ADDR 0x68 WORD 0x10D0 LDI R0, 0xd0 cycles=1
+ADDR 0x69 WORD 0x1CD2 LDI R3, 0xd2 cycles=1
+ADDR 0x6A WORD 0x140D LDI R1, 0x0d cycles=1
+ADDR 0x6B WORD 0xA41A WCTL ENG_CTRL, R1 cycles=1
+ADDR 0x6C WORD 0xA01D WCTL MBOX_DATA, R0 cycles=1
+ADDR 0x6D WORD 0x1404 LDI R1, 0x04 cycles=1
+ADDR 0x6E WORD 0x921E RCTL R0, MBOX_STATUS cycles=1
+ADDR 0x6F WORD 0x5100 AND R0, R1 cycles=1
+ADDR 0x70 WORD 0xE06E BNZ wait_command cycles=1
+ADDR 0x71 WORD 0xA81D WCTL MBOX_DATA, R2 cycles=1
+ADDR 0x72 WORD 0x1480 LDI R1, 0x80 cycles=1
+ADDR 0x73 WORD 0x921E RCTL R0, MBOX_STATUS cycles=1
+ADDR 0x74 WORD 0x5100 AND R0, R1 cycles=1
+ADDR 0x75 WORD 0xD073 BZ wait_release cycles=1
+ADDR 0x76 WORD 0x921D RCTL R0, MBOX_DATA cycles=1
+ADDR 0x77 WORD 0xC00C JMP start_rx cycles=1
+ADDR 0x78 WORD 0x1000 LDI R0, 0x00 cycles=1
+ADDR 0x79 WORD 0xA004 WCTL PM_DATA_LO, R0 cycles=2
+ADDR 0x7A WORD 0xC00E JMP poll cycles=1
+ADDR 0x7B WORD 0x1C00 LDI R3, 0x00 cycles=1
+ADDR 0x7C WORD 0xC00E JMP poll cycles=1
+ADDR 0x7D WORD 0x7B00 XOR R2, R3 cycles=1
+ADDR 0x7E WORD 0xE07B BNZ forget_token cycles=1
+ADDR 0x7F WORD 0x1C00 LDI R3, 0x00 cycles=1
+ADDR 0x80 WORD 0x14F1 LDI R1, 0xf1 cycles=1
+ADDR 0x81 WORD 0xA402 WCTL PM_ADDR, R1 cycles=1
+ADDR 0x82 WORD 0x9203 RCTL R0, PM_DATA_HI cycles=2
+ADDR 0x83 WORD 0x9204 RCTL R0, PM_DATA_LO cycles=1
+ADDR 0x84 WORD 0x9A03 RCTL R2, PM_DATA_HI cycles=2
+ADDR 0x85 WORD 0x9A04 RCTL R2, PM_DATA_LO cycles=1
+ADDR 0x86 WORD 0x1401 LDI R1, 0x01 cycles=1
+ADDR 0x87 WORD 0x7400 XOR R1, R0 cycles=1
+ADDR 0x88 WORD 0xD095 BZ advance cycles=1
+ADDR 0x89 WORD 0x1405 LDI R1, 0x05 cycles=1
+ADDR 0x8A WORD 0x7400 XOR R1, R0 cycles=1
+ADDR 0x8B WORD 0xD091 BZ commit_address cycles=1
+ADDR 0x8C WORD 0x1409 LDI R1, 0x09 cycles=1
+ADDR 0x8D WORD 0x7400 XOR R1, R0 cycles=1
+ADDR 0x8E WORD 0xE0B7 BNZ finish cycles=1
+ADDR 0x8F WORD 0xAA00 OUT UO_OUT, R2 cycles=1
+ADDR 0x90 WORD 0xC0B7 JMP finish cycles=1
+ADDR 0x91 WORD 0x14F0 LDI R1, 0xf0 cycles=1
+ADDR 0x92 WORD 0xA402 WCTL PM_ADDR, R1 cycles=1
+ADDR 0x93 WORD 0xA804 WCTL PM_DATA_LO, R2 cycles=2
+ADDR 0x94 WORD 0xC0B7 JMP finish cycles=1
+ADDR 0x95 WORD 0x9203 RCTL R0, PM_DATA_HI cycles=2
+ADDR 0x96 WORD 0x9204 RCTL R0, PM_DATA_LO cycles=1
+ADDR 0x97 WORD 0x9603 RCTL R1, PM_DATA_HI cycles=2
+ADDR 0x98 WORD 0x9604 RCTL R1, PM_DATA_LO cycles=1
+ADDR 0x99 WORD 0x1C10 LDI R3, 0x10 cycles=1
+ADDR 0x9A WORD 0x7700 XOR R1, R3 cycles=1
+ADDR 0x9B WORD 0x1C08 LDI R3, 0x08 cycles=1
+ADDR 0x9C WORD 0x3B00 ADD R2, R3 cycles=1
+ADDR 0x9D WORD 0x4300 SUB R0, R3 cycles=1
+ADDR 0x9E WORD 0x1C80 LDI R3, 0x80 cycles=1
+ADDR 0x9F WORD 0x5C00 AND R3, R0 cycles=1
+ADDR 0xA0 WORD 0xD0A2 BZ save_advance cycles=1
+ADDR 0xA1 WORD 0x1000 LDI R0, 0x00 cycles=1
+ADDR 0xA2 WORD 0x1CF2 LDI R3, 0xf2 cycles=1
+ADDR 0xA3 WORD 0xAC02 WCTL PM_ADDR, R3 cycles=1
+ADDR 0xA4 WORD 0xA804 WCTL PM_DATA_LO, R2 cycles=2
+ADDR 0xA5 WORD 0xA004 WCTL PM_DATA_LO, R0 cycles=2
+ADDR 0xA6 WORD 0xA404 WCTL PM_DATA_LO, R1 cycles=2
+ADDR 0xA7 WORD 0xC07B JMP forget_token cycles=1
+ADDR 0xA8 WORD 0x10E1 LDI R0, 0xe1 cycles=1
+ADDR 0xA9 WORD 0x7300 XOR R0, R3 cycles=1
+ADDR 0xAA WORD 0xE07B BNZ forget_token cycles=1
+ADDR 0xAB WORD 0x10F1 LDI R0, 0xf1 cycles=1
+ADDR 0xAC WORD 0xA002 WCTL PM_ADDR, R0 cycles=1
+ADDR 0xAD WORD 0x9203 RCTL R0, PM_DATA_HI cycles=2
+ADDR 0xAE WORD 0x9204 RCTL R0, PM_DATA_LO cycles=1
+ADDR 0xAF WORD 0x1401 LDI R1, 0x01 cycles=1
+ADDR 0xB0 WORD 0x7100 XOR R0, R1 cycles=1
+ADDR 0xB1 WORD 0xE07B BNZ forget_token cycles=1
+ADDR 0xB2 WORD 0x10F1 LDI R0, 0xf1 cycles=1
+ADDR 0xB3 WORD 0xA002 WCTL PM_ADDR, R0 cycles=1
+ADDR 0xB4 WORD 0x1C00 LDI R3, 0x00 cycles=1
+ADDR 0xB5 WORD 0xAC04 WCTL PM_DATA_LO, R3 cycles=2
+ADDR 0xB6 WORD 0xC044 JMP send_ack cycles=1
+ADDR 0xB7 WORD 0x10F1 LDI R0, 0xf1 cycles=1
+ADDR 0xB8 WORD 0xA002 WCTL PM_ADDR, R0 cycles=1
+ADDR 0xB9 WORD 0xAC04 WCTL PM_DATA_LO, R3 cycles=2
+ADDR 0xBA WORD 0xC00E JMP poll cycles=1
+ADDR 0xBB WORD 0x10F5 LDI R0, 0xf5 cycles=1
+ADDR 0xBC WORD 0xA002 WCTL PM_ADDR, R0 cycles=1
+ADDR 0xBD WORD 0xAC04 WCTL PM_DATA_LO, R3 cycles=2
+ADDR 0xBE WORD 0x1C03 LDI R3, 0x03 cycles=1
+ADDR 0xBF WORD 0x1400 LDI R1, 0x00 cycles=1
+ADDR 0xC0 WORD 0x1880 LDI R2, 0x80 cycles=1
+ADDR 0xC1 WORD 0x9100 IN R0, UIO_IN cycles=1
+ADDR 0xC2 WORD 0x5300 AND R0, R3 cycles=1
+ADDR 0xC3 WORD 0xE0D2 BNZ resume cycles=1
+ADDR 0xC4 WORD 0x4700 SUB R1, R3 cycles=1
+ADDR 0xC5 WORD 0xE0C1 BNZ count_se0 cycles=1
+ADDR 0xC6 WORD 0x4B00 SUB R2, R3 cycles=1
+ADDR 0xC7 WORD 0xE0C1 BNZ count_se0 cycles=1
+ADDR 0xC8 WORD 0x1001 LDI R0, 0x01 cycles=1
+ADDR 0xC9 WORD 0xA01A WCTL ENG_CTRL, R0 cycles=1
+ADDR 0xCA WORD 0x1082 LDI R0, 0x82 cycles=1
+ADDR 0xCB WORD 0xA01E WCTL MBOX_STATUS, R0 cycles=1
+ADDR 0xCC WORD 0x1000 LDI R0, 0x00 cycles=1
+ADDR 0xCD WORD 0xA200 OUT UO_OUT, R0 cycles=1
+ADDR 0xCE WORD 0x9100 IN R0, UIO_IN cycles=1
+ADDR 0xCF WORD 0x5300 AND R0, R3 cycles=1
+ADDR 0xD0 WORD 0xD0CE BZ hold_reset cycles=1
+ADDR 0xD1 WORD 0xC006 JMP bus_defaults cycles=1
+ADDR 0xD2 WORD 0x10F5 LDI R0, 0xf5 cycles=1
+ADDR 0xD3 WORD 0xA002 WCTL PM_ADDR, R0 cycles=1
+ADDR 0xD4 WORD 0x9E03 RCTL R3, PM_DATA_HI cycles=2
+ADDR 0xD5 WORD 0x9E04 RCTL R3, PM_DATA_LO cycles=1
+ADDR 0xD6 WORD 0xC00E JMP poll cycles=1
