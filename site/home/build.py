@@ -47,7 +47,7 @@ from autoscan import report  # noqa: E402
 
 FOLLOW = "20261230-022220-551b4ae"
 EARLIER = "20261229-043000-ba2e5e0"
-CAN = "20261229-003712-10fbb5c"
+CAN = "20261230-040700-608dbbe"
 TRACK = "20261227-053900-582146c"
 TOLERANCE = "20261229-234506-551b4ae"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
@@ -223,9 +223,39 @@ def art_status(home: Path) -> str:
     return "Both previews use the metal patterns from their respective layouts."
 
 
+def can_handshake() -> dict[str, str]:
+    """Count the two conditions separately from the captured board statuses."""
+    root = RECORDS / "fpga-can-handshake"
+    record = (root / "records" / f"{CAN}.md").read_text(encoding="utf-8")
+    log = root / "artifacts" / CAN / "run_logs.tar.gz"
+    digest, = find(re.escape(log.relative_to(ROOT).as_posix()) +
+                   r'",\s*"content_hash": "sha256:([0-9a-f]{64})"', record)
+    if hashlib.sha256(log.read_bytes()).hexdigest() != digest:
+        raise ValueError("CAN handshake archive changed")
+    ack = solo = rounds = 0
+    with tarfile.open(log, "r:gz") as traces:
+        # The excluded start before the board run left only empty trace files.
+        files = sorted(m.name for m in traces if m.size and m.name.endswith(".traces.jsonl"))
+        if files != [f"campaign_s6/pair2_{batch:02d}.traces.jsonl" for batch in range(1, 22)]:
+            raise ValueError("Expected the 21 S.6 CAN batches")
+        for name in files:
+            rows = [json.loads(line) for line in traces.extractfile(name)]
+            if [row["kind"] for row in rows] != ["trace", "trace", "board_b"] * 25:
+                raise ValueError(f"Incomplete CAN trial in {name}")
+            for reset, active, receiver in zip(rows[::3], rows[1::3], rows[2::3]):
+                solo += reset["records"][-1][3] == 0x61 and reset["grade"]["pass"] is True
+                ack += (active["records"][-1][3] == 0x41 and receiver["uo_out"] == 0xC1
+                        and active["grade"]["pass"] is True)
+                rounds += 1
+    if (ack, solo) != (rounds, rounds):
+        raise ValueError("Unexpected S.6 CAN handshake result")
+    return {"CAN_ROUNDS": str(rounds)}
+
+
 def page(measured, records) -> str:
     fill = {
         **switching_results(),
+        **can_handshake(),
         "REPO": REPO, "WB": WORKBENCH, "REL": f"{REPO}/releases/latest", "B": f"{REPO}/blob/main/",
         "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "EARLIER": EARLIER, "CR": CAN, "TR": TRACK,
         "VIEW": "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=" + quote(PAGES + "tinytapeout.oas", safe=""),

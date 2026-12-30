@@ -94,7 +94,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p>One Icepi Zero wrote <code>0xCAFEBABE</code> to the other board’s shared memory and read it back. A 156.25 kHz SWD probe program sent the signals through a three-wire serial link. Both boards ran S.6 with 1,024 program words per engine.</p>
 <p><a href="@@V@@fpga-twoboard-host-txn/records/20261229-220623-551b4ae.md">See the four I²C and eight SWD tests</a></p></div>
 <div><h2>What reached the pins</h2><p>On a single board, all 16 internal traces passed their checks, including one partial capture. A separate logic analyzer recorded eight of those signals at 100 million samples per second. It caught all 32 bits of the infrared command when the internal trace memory filled after 30.</p>
-<p><a href="@@V@@fpga-16-protocol-saleae/records/20261229-231841-22157b7.md">Inspect the board and analyzer traces</a></p></div></div></section>
+<p><a href="@@V@@fpga-16-protocol-saleae/records/20261230-035245-f1c5ad0.md">Inspect the board and analyzer traces</a></p></div></div></section>
 
 <section class="up" id="results"><h2>S.6 recognized all @@N@@ protocol switches</h2>
 <div class="wide"><p>Two Icepi Zero boards ran S.6 at 50 MHz. Board A chose at random among UART, CAN, I²C, SPI and WS2812. Board B had no advance notice. It had to identify the signal from the edges arriving over a three-wire link.</p>
@@ -113,7 +113,8 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p>Board A changed protocols every 0.75 to 1.25 seconds. We replayed the status bytes for every interval. Under a rule set before testing, we excluded @@DAMAGE@@ that reverted within 20 µs. Board B needs four consecutive matching answers to accept a name.</p>
 <p>In the second half of each interval we also checked the replies. Of @@REPLIES@@ checks, @@FAILED@@ failed. WS2812 sends data in one direction and has no reply.</p>
 <details><summary>Which signals did we test?</summary>
-<p>The senders used fixed rates. The link stretched the short WS2812 pulse from 400 ns to about 480 ns. These runs included no noise or silence. On the same pair of boards, the <a href="@@V@@fpga-follow-demo/records/@@EARLIER@@.md">earlier S.5 design</a> also recognized every switch with these programs. The <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">separate S.5 CAN test</a> checked whether a second board acknowledged the frames.</p>
+<p>The senders used fixed rates. The link stretched the short WS2812 pulse from 400 ns to about 480 ns. These runs included no noise or silence. On the same pair of boards, the <a href="@@V@@fpga-follow-demo/records/@@EARLIER@@.md">earlier S.5 design</a> also recognized every switch with these programs.</p>
+<p>In a <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">separate S.6 CAN test</a>, the second board acknowledged all @@CAN_ROUNDS@@ copies of one frame. With that board held in reset, the sender saw no acknowledgment in all @@CAN_ROUNDS@@ controls. The boards used jumpers at 125 kbit/s without CAN transceivers.</p>
 </details></div></section>
 
 <section id="timing-sweep"><h2>When does it mistake a lamp for a CAN bus?</h2>

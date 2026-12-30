@@ -10,7 +10,7 @@
 
 The [project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/) carries the same three PDFs. The [submission guide](../submission/README.md) lists everything the competition asks for.
 
-The S.6 candidate adds a second buffer, pin-change recorders and a reply timer. The routed image, timing table and board results still describe S.5.
+The S.6 candidate adds a second buffer, pin-change recorders and a reply timer. Table 19 reports S.6 FPGA measurements. The routed image and chip timing still describe S.5.
 
 There is no silicon yet. Each document says so once, in a disclaimer box at the end. Values nobody has established are marked TBD.
 
@@ -37,4 +37,4 @@ The instruction, register and program tables are generated into `gen/` from
 | 13 | A proposal. The SMT size is a target, not a design |
 | 14 | [`module_contacts.csv`](module_contacts.csv), copied from [workbench-io at `e511ea9`](https://github.com/2AMLogic/workbench-io/blob/e511ea938dc1e29d7f9261d2feec76d22661f6f1/hardware/daughterboard/contacts.csv). That repo owns the contact list: change it there first |
 | 15, 16, 17, 18 | A plan. Tray outline: [JEDEC](https://en.wikichip.org/wiki/jedec_tray). Tape width, pitch and reel: as [Espressif uses for modules of similar size](https://docs.espressif.com/projects/esp-packaging/en/latest/esp32/03-tape-and-reel/index_module.html). Quantities are estimates |
-| 19 | The 1,024-word design has [protocol traces](../../verification/records/fpga-16-protocol-saleae/records/20261230-013052-9dd6d9f.md) and [two-board transactions](../../verification/records/fpga-twoboard-host-txn/records/20261229-003818-10fbb5c.md). The [two-board demo](../../verification/records/fpga-follow-demo/records/20261229-043000-ba2e5e0.md) and [CAN between boards](../../verification/records/fpga-can-handshake/records/20261230-015700-b7d770a.md) use the same design |
+| 19 | S.6 on Icepi Zero at 50 MHz. [Firmware traces](../../verification/records/fpga-16-protocol-saleae/records/20261230-035245-f1c5ad0.md), [I²C and SWD](../../verification/records/fpga-twoboard-host-txn/records/20261229-220623-551b4ae.md), [dual recorders](../../verification/records/fpga-s6-recorders/records/20261229-203805-c346d95.md), [CAN acknowledgments](../../verification/records/fpga-can-handshake/records/20261230-040700-608dbbe.md) and [random switches and replies](../../verification/records/fpga-follow-demo/records/20261230-022220-551b4ae.md) |

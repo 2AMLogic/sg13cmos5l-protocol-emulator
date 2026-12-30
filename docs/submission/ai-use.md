@@ -10,7 +10,7 @@ That address now selects program pages. S.5 reserved `0x2A` after the
 counter. In [S.6](architecture.md) it selects the first recorder.
 The gap at `0x30` and addresses from `0x3C` remain reserved.
 
-A second example comes from the [FPGA trace audit](../../verification/records/fpga-16-protocol-saleae/records/20261229-231841-22157b7.md).
+A second example comes from the [FPGA trace audit](../../verification/records/fpga-16-protocol-saleae/records/20261230-035245-f1c5ad0.md).
 Counting JTAG clock edges let a corrupted bit pass. The revised checker
 also reads the shifted bits and checks the timing. The team reran it on
 the same archived traces and rejected all 92 damaged or mismatched cases

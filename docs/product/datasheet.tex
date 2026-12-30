@@ -509,25 +509,27 @@ Cleaning&\tbd&\tbd&Do not use ultrasonic cleaning, which can damage bond wires\\
 Ship and store in a sealed waffle pack, in dry nitrogen or a dry cabinet. Handle only in a clean area with a vacuum tool. Storage life is \tbd.
 
 \section{FPGA evaluation results}
-These tests ran the five-memory S.5 design on Icepi Zero boards at 50 MHz. S.6 board results are pending.
+Icepi Zero boards ran the six-memory S.6 design at 50 MHz. A logic analyzer checked eight of the 16 firmware traces at 100 MS/s.
 
 \tabletitle{Table 19. Results on FPGA boards}
 {\small\begin{tabularx}{\textwidth}{@{}YlY@{}}
 \hd\hc{Test}&\hc{Result}&\hc{Conditions}\\
-Firmware traces&16 of 16 passed&8 checked on a 100 MS/s Saleae, including all 32 NEC IR bits (30 internally)\\
+Firmware traces&16 of 16 passed&All 32 NEC IR bits checked externally, 30 internally\\
 \rowcolor{zebra}Two-board transactions&12 of 12 passed&4 I²C and 8 SWD, no contention\\
-Protocol recognition, random switches&30,601 of 30,601 named&UART, CAN, I²C, SPI and WS2812, about 1 s each\\
-\rowcolor{zebra}Time to name UART or CAN&10 ms typical, 22 ms worst&From the first edge of the new protocol\\
-Time to name I²C, SPI or WS2812&0.7 ms typical, 3.8 ms worst&From the first edge of the new protocol\\
-\rowcolor{zebra}CAN frames acknowledged&511 of 511&125 kbit/s, no transceivers\\
+Dual pin recorders&40 of 40 passed&Both boards rejected an incorrect timing program\\
+\rowcolor{zebra}Random protocol switches&6,000 of 6,000 named&UART, CAN, I²C, SPI and WS2812 at fixed rates\\
+Time to name UART or CAN&21.07 ms worst&Median 10.82 ms for UART, 9.55 ms for CAN\\
+\rowcolor{zebra}Time to name the other three&3.74 ms worst&Median under 1 ms each\\
+CAN acknowledgments&525 of 525&One frame repeated at 125 kbit/s over jumpers\\
+\rowcolor{zebra}Receiver held in reset&0 of 525 acknowledged&Same frame and wiring\\
 \bottomrule\end{tabularx}}
 
-The tests between two boards used the pair with the cleaner wiring. On the other pair, with an earlier 256-word design, the receiving board dropped CAN 16 times in an hour and found it again within 15 ms. The link between the boards lengthens the 400 ns WS2812 pulse to about 480 ns.
+The sender changed protocols every 0.75 to 1.25 s. The receiver timed recognition from the first edge. We excluded one status change that reversed within 20 µs. The link logged 244 errors. In the second half of each interval we checked replies separately. Of 13,210,676 checks, 255 failed. WS2812 is one-way.
 
 \section{Known limitations}\label{sec:limits}
 \begin{itemize}
 \item \textbf{I²C on slow buses.} \texttt{i2c\_std}, \texttt{i2c\_std\_sr} and \texttt{i2c\_fast\_sr} can miss minimum times when the lines rise slowly. Use the programs named in the pull-up section.
-\item \textbf{USB is transmit only.} The supplied program sends packets. It is not a complete USB device.
+\item \textbf{Low-speed USB.} The library sends packets. Separate receive tests cover packet decoding. A complete USB device also needs enumeration.
 \item \textbf{Ethernet is transmit only.} It needs a 60 MHz clock and leaves out link pulses.
 \item \textbf{Pads and carrier.} The timing in Table~6 stops at the design boundary. It leaves out the shuttle's pin multiplexer and the board.
 \end{itemize}

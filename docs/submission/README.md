@@ -99,7 +99,7 @@ The readiness states below refer to the S.5 package.
 | D3 | Assembler and examples | [Toolchain](../../firmware/README.md) and [programming guide](../product/programming-guide.pdf) | The [linker](../../firmware/tools/pages.py) combines up to four pages. The [SWD target](../../verification/records/firmware-swd-target/records/20261229-220530-551b4ae.md) uses 1,009 words. | **Ready** |
 | D4 | Verification | [Evidence by design revision](verification.md) | FPGA, three-corner timing and delay-annotated results are available, including CAN from power-up at all three corners. On the final layout, 54 of the 59 firmware images passed with extracted delays at all three corners ([audit](../silicon-assurance-audit.md)). The other five, the classifier and the SWD target, passed on the routed netlist without cell delays. | **Ready** |
 | D5 | AI use | [Workflow and limitations](ai-use.md) | Includes a case where a damaged trace exposed a weakness in a test. | **Ready** |
-| D6 | Demo | [Icepi Zero](../../fpga/icepi_zero/README.md) | [Sixteen protocol traces and eight external captures](../../verification/records/fpga-16-protocol-saleae/records/20261229-231841-22157b7.md) plus [12 two-board I²C and SWD cases](../../verification/records/fpga-twoboard-host-txn/records/20261229-220623-551b4ae.md) passed. See the post-freeze examples for [WS2812](row13-ws2812.md), [PS/2](row13-ps2.md) and [SWD](row13-swd.md). | **Ready** |
+| D6 | Demo | [Icepi Zero](../../fpga/icepi_zero/README.md) | [Sixteen protocol traces and eight external captures](../../verification/records/fpga-16-protocol-saleae/records/20261230-035245-f1c5ad0.md) plus [12 two-board I²C and SWD cases](../../verification/records/fpga-twoboard-host-txn/records/20261229-220623-551b4ae.md) passed. See the post-freeze examples for [WS2812](row13-ws2812.md), [PS/2](row13-ps2.md) and [SWD](row13-swd.md). | **Ready** |
 | D7 | Required external parts | Parts list in [`docs/info.md`](../info.md), aligned with Tiny Tapeout Pmod pinouts ([DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md)) and electrically audited in `ngspice` | [`docs/info.md`](../info.md) documents external I²C/1-Wire/PS/2 pull-ups, QSPI flash Pmod, USB-LS `27 Ω`/`1.5 kΩ` network, CAN/RS-485/DALI transceivers, and pin assignments on `uio[0..7]` / `uo_out[0..7]` / `ui_in[0..7]`, enforced by `scripts/check_protocol_pin_roles.py` and audited in [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md). | **Ready** (2026-12-12, Release `S.3`). DRs 0008 and 0010 ratified under DR 0028. |
 
 The dated updates below preserve the earlier design history. Use the
@@ -142,9 +142,11 @@ ECP5, 50 MHz). These are FPGA results, not silicon.
   switches at nominal rates. The link logged 244 errors. The separate
   reply test found 255 failures in 13,210,676 checks
   ([record](../../verification/records/fpga-follow-demo/records/20261230-022220-551b4ae.md)).
-- **CAN between boards:** 511 of 511 frames acknowledged on the 1,024-word
-  design ([record](../../verification/records/fpga-can-handshake/records/20261230-015700-b7d770a.md)).
-  The earlier design had 1,042 of 1,043 over both board pairs.
+- **CAN between boards.** On two Icepi Zero boards running S.6, the receiver
+  acknowledged [525 of 525 frames](../../verification/records/fpga-can-handshake/records/20261230-040700-608dbbe.md).
+  With that board held in reset, the sender saw no acknowledgment in all
+  525 controls. The boards repeated one CAN 2.0A frame at 125 kbit/s over
+  jumpers. This checks the handshake without CAN transceivers.
 - **Tracking of held-out signals on one board (earlier 256-word design):** no wrong name while a known
   protocol was playing; 21 of 140 changes to UART missed ([record](../../verification/records/fpga-protocol-tracking/records/20261228-234600-af2423f.md)).
 
