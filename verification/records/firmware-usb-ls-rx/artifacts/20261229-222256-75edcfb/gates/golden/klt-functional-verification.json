@@ -1,0 +1,153 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "usb_ls_rx_pins",
+  "status": "pass",
+  "test_count": 12,
+  "passed_count": 12,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_committed_images_are_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.024
+    },
+    {
+      "name": "test_report_pins_and_no_drive_on_the_pair",
+      "status": "passed",
+      "sim_time_ns": 192960.0,
+      "real_time_s": 7.204
+    },
+    {
+      "name": "test_tokens_data_and_handshake_decode",
+      "status": "passed",
+      "sim_time_ns": 3849600.0,
+      "real_time_s": 471.999
+    },
+    {
+      "name": "test_one_dribble_bit_is_accepted",
+      "status": "passed",
+      "sim_time_ns": 2774319.9999999995,
+      "real_time_s": 213.654
+    },
+    {
+      "name": "test_se0_glitch_filter",
+      "status": "passed",
+      "sim_time_ns": 392320.0,
+      "real_time_s": 20.239
+    },
+    {
+      "name": "test_eop_must_return_to_idle_j",
+      "status": "passed",
+      "sim_time_ns": 274800.0,
+      "real_time_s": 14.254
+    },
+    {
+      "name": "test_se1_aborts_packet_and_recovers",
+      "status": "passed",
+      "sim_time_ns": 370800.0,
+      "real_time_s": 20.83
+    },
+    {
+      "name": "test_negative_controls",
+      "status": "passed",
+      "sim_time_ns": 1214459.999999999,
+      "real_time_s": 85.58
+    },
+    {
+      "name": "test_independent_receiver_grades_the_same_lines",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 49.035
+    },
+    {
+      "name": "test_shortest_eop_and_idle",
+      "status": "passed",
+      "sim_time_ns": 1352580.0,
+      "real_time_s": 92.835
+    },
+    {
+      "name": "test_trailing_transition_is_not_dribble",
+      "status": "passed",
+      "sim_time_ns": 699560.0,
+      "real_time_s": 36.031
+    },
+    {
+      "name": "test_supported_and_reserved_pids",
+      "status": "passed",
+      "sim_time_ns": 273800.0,
+      "real_time_s": 12.965
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/records/firmware-usb-ls-rx/artifacts/20261229-222256-75edcfb/gates/golden/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:88c378a5f3c23df31744d39a5ec3acce5f4038e2bb92f1a0834937dc7264ed81",
+      "request_dir_path": ".klt/functional-verification/results_icarus.xml"
+    },
+    "test_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:a2dcbec8e65d5f53c20b75df3fa6022562dba2aeb707040d443f635397b9e58d",
+      "request_dir_path": ".klt/functional-verification/test_icarus.log"
+    },
+    "build_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "request_dir_path": ".klt/functional-verification/build_icarus.log"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "26a009a671e6dc8593f58e95e61ab083af2c5522ee02185e810f9b374b162816"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "45ec8c7c0519e1a42b9ed16444009f294127aca5c9bdcdd175bb660972935496"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.14",
+    "klt_git_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
+    "klt_reinstall_spec": "klayout-tools==0.10.14",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:4516ab8730240b555f5d473e1747e1abb2c91815d57fbc0ca873b3e5ab00e993"
+    },
+    "request_sha256": "fc7e299c44af312ddda443b47fe918a4a552d1e89d87ed4f94f58f16c77557fe"
+  }
+}
