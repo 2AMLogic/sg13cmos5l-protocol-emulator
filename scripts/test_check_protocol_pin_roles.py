@@ -983,6 +983,20 @@ concrete_mutation_case(
     "WCTL UIO_DIR, R1        ; release",
     "UIO_DIR is 0x02",
 )
+concrete_mutation_case(
+    "USB device HDL host swaps device output enables",
+    "verification/duts/usb_ls_device_command_host.v",
+    "assign dp = uio_oe[0]",
+    "assign dp = uio_oe[1]",
+    "DEV_DP on uio[0]",
+)
+concrete_mutation_case(
+    "USB device HDL host swaps resolved inputs",
+    "verification/duts/usb_ls_device_command_host.v",
+    "{6'b0, dm, dp}",
+    "{6'b0, dp, dm}",
+    "resolved pair must feed uio_in[1:0]",
+)
 table_move_case("USB LS RX D+ moved in the table alone", "usb_ls_rx",
                 "uio[0]", "uio[2]", "RX_DP", "test_usb_ls_rx.py")
 
@@ -3019,7 +3033,7 @@ def _(fx):
         "prof_usb_ls_rx_sup", "prof_usb_ls_rx_line", "prof_usb_ls_rx_proto",
         "prof_usb_ls_rx_report", "prof_bench_usb_ls_rx",
         "prof_usb_ls_device_control", "prof_usb_ls_device_tx", "prof_bench_usb_ls_device",
-        "prof_host_supervisor", "prof_bench_host_supervisor",
+        "prof_bench_usb_ls_device_hdl", "prof_host_supervisor", "prof_bench_host_supervisor",
         "prof_i2s_rx", "prof_bench_i2s_rx",
         "prof_jtag", "prof_bench_jtag", "prof_i2c_txn", "prof_swd_txn",
         "prof_eth_10bt_p", "prof_eth_10bt_n", "prof_bench_eth_10bt",

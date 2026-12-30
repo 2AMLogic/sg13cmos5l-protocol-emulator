@@ -4,10 +4,30 @@ from __future__ import annotations
 import asyncio
 from bisect import bisect_left, bisect_right
 from dataclasses import replace
+from enum import IntEnum
 import json
 from pathlib import Path
 
 import test_usb_ls_device as device
+
+
+class Command(IntEnum):
+    """Opcodes read by the Verilog pin host in usb_ls_device_command_host.v."""
+
+    DONE = 0
+    DELAY = 1
+    LOAD = 2
+    CHECK_UO = 3
+    ATTACH = 4
+    DRIVE = 5
+    RELEASE = 6
+    HOST_J = 7
+    REPLY = 8
+    QUIET = 9
+    END_QUIET = 10
+    RESET_START = 11
+    RECOVERED = 12
+    CONFIG = 13
 
 
 class CommandHost:
@@ -25,10 +45,10 @@ class CommandHost:
         self.eop_ns = 2 * self.host_bit
 
     def emit(self, op, a=0, b=0):
-        self.commands.append(f"{op} {a} {b}\n")
+        self.commands.append(f"{int(op)} {a} {b}\n")
 
     def delay(self, ns):
-        self.emit(1, round(ns * 1000))
+        self.emit(Command.DELAY, round(ns * 1000))
 
     def load(self):
         banks = {i: device.parse_hex_image(path.with_suffix(".hex"))
@@ -42,20 +62,20 @@ class CommandHost:
         elapsed = 0
         for i, (ui, uio, rst, ena) in enumerate(device.loadseq.generate_multibank_steps(banks)):
             other = ena << 9 | rst << 8 | uio
-            self.emit(2, ui, other)
+            self.emit(Command.LOAD, ui, other)
             observe = 1 + i * 20000 + 4000  # 4 ns after the core edge, in ps
-            self.emit(1, observe - elapsed)
+            self.emit(Command.DELAY, observe - elapsed)
             elapsed = observe
             if i in checks:
                 bank, crc = checks[i]
-                self.emit(2, 128 | bank << 2, other)
+                self.emit(Command.LOAD, 128 | bank << 2, other)
                 self.delay(4)
-                self.emit(3, crc & 255)
-                self.emit(2, 130 | bank << 2, other)
+                self.emit(Command.CHECK_UO, crc & 255)
+                self.emit(Command.LOAD, 130 | bank << 2, other)
                 self.delay(4)
-                self.emit(3, crc >> 8)
+                self.emit(Command.CHECK_UO, crc >> 8)
                 elapsed += 8000
-        self.emit(4)
+        self.emit(Command.ATTACH)
 
     async def send(self, packet):
         self.packet_number += 1
@@ -66,39 +86,39 @@ class CommandHost:
         previous = 0
         for offset, dp, dm in waveform.levels[1:]:
             now = round(offset * 1000)
-            self.emit(1, now - previous)
-            self.emit(5, dp | dm << 1)
+            self.emit(Command.DELAY, now - previous)
+            self.emit(Command.DRIVE, dp | dm << 1)
             previous = now
-        self.emit(7, self.packet_number)
+        self.emit(Command.HOST_J, self.packet_number)
         self.delay(self.host_bit)
-        self.emit(6)
+        self.emit(Command.RELEASE)
 
     async def exchange(self, packet, pid, payload=None):
         await self.send(packet)
         self.expected[self.packet_number] = dict(
             pid=pid, payload=payload.hex() if payload is not None else None,
             host_bit_ns=self.host_bit, host_eop_ns=self.eop_ns)
-        self.emit(8, self.packet_number)
+        self.emit(Command.REPLY, self.packet_number)
         self.delay(5)
 
     async def silence(self):
-        self.emit(9)
+        self.emit(Command.QUIET)
         self.delay(7 * self.host_bit)
-        self.emit(10)
+        self.emit(Command.END_QUIET)
 
     def reset(self, configured):
-        self.emit(11, int(configured))
-        self.emit(5, 0)
+        self.emit(Command.RESET_START, int(configured))
+        self.emit(Command.DRIVE, 0)
         self.delay(10e6)
-        self.emit(6)
+        self.emit(Command.RELEASE)
         self.delay(10e6)
-        self.emit(12)
+        self.emit(Command.RECOVERED)
 
     async def scenario(self):
         self.load()
         self.delay(500)
         self.reset(False)
-        self.emit(13, 0)
+        self.emit(Command.CONFIG, 0)
         await self.read_descriptor(0, 1, 18, retry=True)
         address = 37
         await self.setup(0, 0, 5, address, 0)
@@ -113,25 +133,25 @@ class CommandHost:
         self.host_bit = device.BIT / 0.985
         await self.read_descriptor(address, 1, 5)
         await self.setup(address, 0, 9, 1, 0, corrupt=True, respond=False)
-        self.emit(13, 0)
+        self.emit(Command.CONFIG, 0)
         await self.setup(address, 0, 9, 1, 0)
         await self.exchange(device.token(9, address), 11, b"")
-        self.emit(13, 0)
+        self.emit(Command.CONFIG, 0)
         await self.send(device.handshake(2))
         self.delay(3000)
-        self.emit(13, 1)
-        self.emit(5, 0)
+        self.emit(Command.CONFIG, 1)
+        self.emit(Command.DRIVE, 0)
         self.delay(2 * self.host_bit)
-        self.emit(6)
+        self.emit(Command.RELEASE)
         self.delay(3 * self.host_bit)
-        self.emit(13, 1)
+        self.emit(Command.CONFIG, 1)
         await self.read_descriptor(address, 2, 9)
         self.reset(True)
         await self.send(device.token(9, address))
         await self.silence()
         await self.read_descriptor(0, 1, 8)
-        self.emit(13, 0)
-        self.emit(0)
+        self.emit(Command.CONFIG, 0)
+        self.emit(Command.DONE)
 
 
 def write_commands(folder: Path):

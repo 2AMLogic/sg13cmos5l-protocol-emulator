@@ -2466,6 +2466,13 @@ inventory is a hard failure.
       "patterns": [
         "bench_usb_ls_device"
       ]
+    },
+    {
+      "file": "verification/duts/usb_ls_device_command_host.v",
+      "profile": "bench_usb_ls_device_hdl",
+      "patterns": [
+        "bench_usb_ls_device_hdl"
+      ]
     }
   ]
 }
@@ -2480,6 +2487,9 @@ inventory is a hard failure.
 | `uart_rx_mask` | first `LDI R1, imm` in `uart_rx*.asm` (the RX bit mask), every `LDI` immediately feeding `AND`/`OR`/`XOR`, and, as `spi_miso_mask`, the mask of each `IN Rx, <RX port>` sample; at least one such sample site must exist |
 | `dmx512_rx_mask` | first `LDI R1, imm` in `dmx512_rx.asm` equals the `dmx512_rx.RX` bit mask (`0x02` on `ui_in[1]`), and every `IN Rx, UI_IN` sample is isolated by `AND Rx, Ry` whose nearest `LDI Ry` is that mask (post-DR 0028 addition, #906) |
 | `dmx512_rx_strobes` | in `dmx512_rx.asm`: every `OUT UIO_OUT` writes `0x00` or one of the one-hot `CH1_STB` / `CH2_STB` / `CH3_STB` masks on `uio[5..7]` in `(CH1, CH2, CH3)` order (`UIO_DIR = 0xE0` checked by `runtime_pin_mode`), and three computed `(CH1, CH2, CH3)` `OUT UO_OUT` writes reach `dmx512_rx_result` (#906) |
+| `usb_ls_device_handoff` | E0's pair-mask assignment selects E2 and its configuration byte uses `uo_out[0]` |
+| `usb_ls_device_drive` | E2 preloads J, enables the shared pair, writes EOP J and releases both pins |
+| `bench_usb_ls_device`, `bench_usb_ls_device_hdl` | Python D+/D− indices and the compiled host's resolved inputs, output enables, drivers and pulls agree with the device phase |
 | `bench_dmx512_rx` | the DMX512 RX bench's `RX_PIN, RX_BIT` and `CH1_STB_BIT, CH2_STB_BIT, CH3_STB_BIT` constants name the table's `dmx512_rx` pins (#906) |
 | `nec_ir_rx_mask` | in `nec_ir_rx.asm`: the first `LDI R1, imm` is the IR_RX bit mask, each `IN Rx, UI_IN` sample is masked by an `AND Rx, Ry` whose nearest `LDI Ry` is that mask, and at least one `OUT UO_OUT` carries a computed (non-constant) byte — the decoded result (added by #488) |
 | `uart_rx_debug` | every `OUT UIO_OUT, Rx` in `uart_rx*.asm`: the source must be an `LDI` constant, a `SUB` countdown followed by `BNZ` (zero on loop exit), or the frame-error shape `IN`/`AND`/`XOR`/`SHF LEFT` on the RX mask register. Values are limited to 0 and the two `bench_debug.uart_rx` bits, both bits must be written, and one `OUT` to the result port must carry a non-constant value |

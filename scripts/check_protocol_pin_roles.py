@@ -320,7 +320,7 @@ PATTERNS = {
     "bench_can",            # TX_PIN/TX_BIT + RX_BIT = port, n, n
     "usb_ls_images",        # usb_ls_tx.asm: Low-Speed idle-J, LINE_OUT pair, SE0, LINE_CFG polarity
     "bench_usb_ls",         # DP_PIN/DP_BIT + DM_PIN/DM_BIT = "port", n
-    "usb_ls_device_handoff", "usb_ls_device_drive", "bench_usb_ls_device",
+    "usb_ls_device_handoff", "usb_ls_device_drive", "bench_usb_ls_device", "bench_usb_ls_device_hdl",
     "usb_ls_rx_handoff",    # usb_ls_rx_e0: PIN_UIO_MASK = STROBE|STATUS, PIN_UO_MASK = 0xFF, no IN/OUT/pin mode
     "usb_ls_rx_pair",       # usb_ls_rx_e1: R3/R2/R1 = DP|DM / DP (K) / DM (J); each IN UIO_IN is followed by AND Rx, R3
     "usb_ls_rx_nopins",     # usb_ls_rx_e2: no IN, OUT, pin mask or pin mode
@@ -3226,6 +3226,27 @@ class Checker:
         self.concrete.sites += 1
         if pair != [expected]:
             self.concrete.err(f"{rel}: resolved DP, DM {pair} differ from device phase {expected}")
+
+    def prof_bench_usb_ls_device_hdl(self, rel, ent, text):
+        """Check the host and device sides of the resolved SDF test pins."""
+        phase = "usb_ls_device"
+        source = re.sub(r"\s+", "", re.sub(r"//[^\n]*", "", text))
+        for signal, role, pull in (("dp", "DEV_DP", 0), ("dm", "DEV_DM", 1)):
+            pin = self.role_pin(phase, role)
+            if pin is None or pin[0] != "uio":
+                self.concrete.err(f"{rel}: {role} needs a bidirectional pin")
+                continue
+            bit = pin[1]
+            expected = (f"tri{pull}{signal};",
+                        f"assign{signal}=host_on?host_value[{bit}]:1'bz;",
+                        f"assign{signal}=uio_oe[{bit}]?uio_out[{bit}]:1'bz;")
+            for connection in expected:
+                self.concrete.sites += 1
+                if connection not in source:
+                    self.concrete.err(f"{rel}: {role} on uio[{bit}] requires {connection}")
+        self.concrete.sites += 1
+        if "uio_in=attached?{6'b0,dm,dp}:load_uio;" not in source:
+            self.concrete.err(f"{rel}: resolved pair must feed uio_in[1:0] as D-, D+")
 
     # ------------------------------------------ profile: host_supervisor (#944)
     def prof_host_supervisor(self, rel, ent, text):
