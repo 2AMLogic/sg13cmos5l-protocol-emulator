@@ -2053,7 +2053,7 @@
     },
     {
       "image": "verification/cocotb/usb_ls_device/ep0_control.asm",
-      "words": 215,
+      "words": 229,
       "halts": false,
       "tracking_issue": 914,
       "role": "usb_ls_device_bank_0",
@@ -2061,7 +2061,7 @@
     },
     {
       "image": "verification/cocotb/usb_ls_device/ep2_bytes.asm",
-      "words": 215,
+      "words": 232,
       "halts": false,
       "tracking_issue": 914,
       "role": "usb_ls_device_bank_2",

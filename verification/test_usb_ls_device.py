@@ -125,13 +125,13 @@ class Host:
                     f"device drive overlaps host at {ns()} ns")
             self.oe_events.append((ns(), oe))
 
-    async def send(self, pkt):
+    async def send(self, pkt, *, idle_bits=2):
         """Drive actual host transitions, keep EOP J driven for one host bit."""
         self.packet_number += 1
         pkt = replace(pkt, eop_se0_ns=self.eop_ns)
         wf = usb.render_ls_host_waveform(
             [pkt], bit_period_ns=self.host_bit, edge_jitter_ns=self.jitter,
-            jitter_seed=self.packet_number, idle_bits=2, t0_ns=(7 * self.packet_number) % 20)
+            jitter_seed=self.packet_number, idle_bits=idle_bits, t0_ns=(7 * self.packet_number) % 20)
         origin = ns()
         for offset, dp, dm in wf.levels[1:]:
             await delay(origin + offset - ns())
@@ -234,9 +234,17 @@ class Host:
             await self.send(pkt)
             await self.silence()
 
-    async def read_descriptor(self, addr, kind, length, *, retry=False):
+    async def out_status(self, addr):
+        await self.send(token(1, addr))
+        await self.exchange(data(0xB, b""), 2)
+
+    async def read_descriptor(self, addr, kind, length, *, retry=False, retry_status=False):
         expected = (DEVICE if kind == 1 else CONFIG)[:length]
         await self.setup(addr, 0x80, 6, kind << 8, length)
+        if length == 0:  # no data stage, so status is IN
+            await self.exchange(token(9, addr), 0xB, b"")
+            await self.send(handshake(2))
+            return
         for index in range(0, len(expected), 8):
             pid = 0xB if index % 16 == 0 else 3
             chunk = expected[index:index+8]
@@ -244,8 +252,28 @@ class Host:
             if retry and index == 0:  # dropped ACK must repeat data and PID
                 await self.exchange(token(9, addr), pid, chunk)
             await self.send(handshake(2))
-        await self.send(token(1, addr))
-        await self.exchange(data(0xB, b""), 2)
+        await self.out_status(addr)
+        if retry_status:  # the host missed the device's first status ACK
+            await self.out_status(addr)
+
+    async def check_configuration(self, value):
+        assert int(self.dut.uo_out.value) == value, f"expected configuration {value}"
+
+    async def configure_with_ack_retry(self, addr):
+        await self.setup(addr, 0, 9, 1, 0)
+        await self.exchange(token(9, addr), 0xB, b"")
+        await self.check_configuration(0)
+        # The device releases one J bit after its EOP. Start the isolated
+        # ACK beyond the 18-bit timeout and verify that it cannot commit.
+        await self.send(handshake(2), idle_bits=17.5)
+        await self.silence()
+        await self.check_configuration(0)
+        # The transfer remains pending. A retry opens a new ACK window.
+        # Start just after 16 bit times. The ACK ends after the deadline.
+        await self.exchange(token(9, addr), 0xB, b"")
+        await self.send(handshake(2), idle_bits=15)
+        await self.silence()
+        await self.check_configuration(1)
 
     async def reset_bus(self, configured=False):
         start = ns()
@@ -279,7 +307,8 @@ async def test_enumeration(dut):
     await delay(500)
     await host.reset_bus()
     assert int(dut.uo_out.value) == 0
-    await host.read_descriptor(0, 1, 18, retry=True)
+    await host.read_descriptor(0, 1, 18, retry=True, retry_status=True)
+    await host.read_descriptor(0, 1, 0)
 
     new_addr = 37
     await host.setup(0, 0, 5, new_addr, 0)
@@ -298,12 +327,7 @@ async def test_enumeration(dut):
     await host.read_descriptor(new_addr, 1, 5)
     await host.setup(new_addr, 0, 9, 1, 0, corrupt=True, respond=False)
     assert int(dut.uo_out.value) == 0
-    await host.setup(new_addr, 0, 9, 1, 0)
-    await host.exchange(token(9, new_addr), 0xB, b"")
-    assert int(dut.uo_out.value) == 0
-    await host.send(handshake(2))
-    await delay(3000)
-    assert int(dut.uo_out.value) == 1
+    await host.configure_with_ack_retry(new_addr)
     host.drive(0, 0)  # bare low-speed keep-alive
     await delay(2 * host.host_bit)
     host.release()

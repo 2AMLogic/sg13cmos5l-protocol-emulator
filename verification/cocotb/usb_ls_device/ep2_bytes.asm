@@ -14,6 +14,7 @@ poll:
         RCTL R0, MBOX_DATA
         AND R2, R0
         BNZ event
+wire_bit:
         WCTL LINE_PUT, R0
         RCTL R2, LINE_STUF
         AND R2, R2
@@ -180,7 +181,7 @@ length:
         JMP bit
 ack_pid:
         LDI R0, 0xD2            ; s19
-        LDI R3, 0x20
+        LDI R3, 0x60            ; end the packet with bit 6 marking a handshake
         LDI R2, 8
         RCTL R1, MBOX_DATA      ; consume the unused address on handshakes
         WAIT 8
@@ -209,6 +210,25 @@ se0:
         WAIT 29
         WCTL UIO_DIR, R0        ; release both pins exactly 33 clocks after J
         WCTL MBOX_DATA, R0      ; tell supervisor to re-arm E1
+        LDI R0, 0x40
+        AND R3, R0
+        BNZ resume_rx          ; only DATA replies need a host ACK
+        LDI R2, 0x80
+wait_sop:
+        RCTL R0, MBOX_STATUS
+        AND R0, R2
+        BZ wait_sop
+        RCTL R1, MBOX_DATA      ; first decoded SYNC bit from E1
+        LDI R0, 0xFF
+        WCTL MBOX_DATA, R0      ; E2 -> E0: first packet started
+        LDI R0, 3
+        WCTL MBOX_STATUS, R0    ; subsequent bytes and EOP go to E3
+        LDI R0, 0x64
+        WCTL LINE_CFG, R0
+        LDI R3, 8
+        MOV R0, R1
+        JMP wire_bit
+resume_rx:
         LDI R0, 3
         WCTL MBOX_STATUS, R0    ; E2 -> E3 for reception
         JMP init

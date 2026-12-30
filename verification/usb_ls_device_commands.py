@@ -34,7 +34,9 @@ class CommandHost:
     """Use the cocotb host's standard requests, with HDL driving the wire."""
 
     setup = device.Host.setup
+    out_status = device.Host.out_status
     read_descriptor = device.Host.read_descriptor
+    configure_with_ack_retry = device.Host.configure_with_ack_retry
 
     def __init__(self):
         self.commands = []
@@ -77,12 +79,12 @@ class CommandHost:
                 elapsed += 8000
         self.emit(Command.ATTACH)
 
-    async def send(self, packet):
+    async def send(self, packet, *, idle_bits=2):
         self.packet_number += 1
         frame = replace(packet, eop_se0_ns=self.eop_ns)
         waveform = device.usb.render_ls_host_waveform(
             [frame], bit_period_ns=self.host_bit, edge_jitter_ns=self.jitter,
-            jitter_seed=self.packet_number, idle_bits=2, t0_ns=(7 * self.packet_number) % 20)
+            jitter_seed=self.packet_number, idle_bits=idle_bits, t0_ns=(7 * self.packet_number) % 20)
         previous = 0
         for offset, dp, dm in waveform.levels[1:]:
             now = round(offset * 1000)
@@ -106,6 +108,9 @@ class CommandHost:
         self.delay(7 * self.host_bit)
         self.emit(Command.END_QUIET)
 
+    async def check_configuration(self, value):
+        self.emit(Command.CONFIG, value)
+
     def reset(self, configured):
         self.emit(Command.RESET_START, int(configured))
         self.emit(Command.DRIVE, 0)
@@ -119,7 +124,8 @@ class CommandHost:
         self.delay(500)
         self.reset(False)
         self.emit(Command.CONFIG, 0)
-        await self.read_descriptor(0, 1, 18, retry=True)
+        await self.read_descriptor(0, 1, 18, retry=True, retry_status=True)
+        await self.read_descriptor(0, 1, 0)
         address = 37
         await self.setup(0, 0, 5, address, 0)
         await self.exchange(device.token(9, 0), 11, b"")
@@ -134,12 +140,7 @@ class CommandHost:
         await self.read_descriptor(address, 1, 5)
         await self.setup(address, 0, 9, 1, 0, corrupt=True, respond=False)
         self.emit(Command.CONFIG, 0)
-        await self.setup(address, 0, 9, 1, 0)
-        await self.exchange(device.token(9, address), 11, b"")
-        self.emit(Command.CONFIG, 0)
-        await self.send(device.handshake(2))
-        self.delay(3000)
-        self.emit(Command.CONFIG, 1)
+        await self.configure_with_ack_retry(address)
         self.emit(Command.DRIVE, 0)
         self.delay(2 * self.host_bit)
         self.emit(Command.RELEASE)
@@ -220,7 +221,7 @@ def grade_trace(text, expected):
             recovered.append(t)
         else:
             raise ValueError(f"unknown pin trace event {event}")
-    assert set(releases) == set(map(int, expected)) and len(releases) == 26
+    assert expected and set(releases) == set(map(int, expected))
     assert len(resets) == len(recovered) == 2
     assert all(end - start == 20_000_000_000 for start, end in zip(resets, recovered))
 

@@ -3,6 +3,8 @@
 ; DR 0035 line reader. E2 alone owns the pair and E3 validates packets.
 ; RAM at F0..F5: address, transfer phase, descriptor pointer/pending
 ; value, remaining length, transmit PID base, saved transaction context.
+; Phase bit 0 allows IN; bit 7 allows OUT status. Read = 0x81, completed
+; read = 0x80, IN status = 3/5/9 (empty descriptor/address/config), idle = 0.
 ; R3 remembers the last matching token, or D2 while waiting for host ACK.
 start:
         LDI R0, 0xA0            ; select E2 without starting any engines
@@ -64,28 +66,28 @@ operand:
         BZ write_setup
         AND R0, R0
         BZ empty_read
-        LDI R1, 1               ; phase = read
+        LDI R1, 0x81            ; phase = read
         WCTL PM_DATA_LO, R1
+        LDI R1, 1
         XOR R1, R2
         BZ device
-        LDI R1, 197             ; E2 configuration_descriptor
+        LDI R1, 0xD6            ; E2 configuration_descriptor
         JMP descriptor
 device:
-        LDI R1, 179             ; E2 device_descriptor
+        LDI R1, 0xC4            ; E2 device_descriptor
 descriptor:
         WCTL PM_DATA_LO, R1
         WCTL PM_DATA_LO, R0     ; min(wLength, descriptor length)
         LDI R1, 0xD0            ; data stage starts with DATA1
         WCTL PM_DATA_LO, R1
-        JMP ack_setup
+        JMP send_ack
 empty_read:
         LDI R2, 3               ; no-data request, IN status, no state change
 write_setup:
         WCTL PM_DATA_LO, R2
         WCTL PM_DATA_LO, R0     ; pending value
-ack_setup:
-        LDI R3, 0
 send_ack:
+        LDI R3, 0
         LDI R0, 0xE0
         JMP reply
 
@@ -105,9 +107,10 @@ token:
         BNZ poll                ; OUT: wait for a DATA1 ZLP
         RCTL R0, PM_DATA_HI
         RCTL R0, PM_DATA_LO     ; phase
-        AND R0, R0
-        BZ forget_token
         LDI R1, 1
+        AND R1, R0
+        BZ forget_token         ; idle or completed OUT status
+        LDI R1, 0x81
         XOR R0, R1
         BNZ status_in
         RCTL R2, PM_DATA_HI
@@ -145,7 +148,29 @@ wait_release:
         AND R0, R1
         BZ wait_release
         RCTL R0, MBOX_DATA      ; E2 released both pins after EOP J
-        JMP start_rx
+        LDI R0, 0x0F
+        WCTL ENG_CTRL, R0       ; restart E1 in time to see host SYNC
+        AND R3, R3
+        BZ poll                 ; a device ACK requires no response
+
+; Wait for the first decoded wire bit, rather than the validated ACK's EOP.
+; E2 reports it only for the first packet after our data response. The
+; 90 six-clock polls, plus the EOP J slot and re-arm, put the deadline
+; between 16 and 18 bit times after EOP. A late start arrives at the normal
+; poll as FF, the same as a rejected packet, and cannot re-arm host ACK.
+        LDI R2, 90
+wait_ack_start:
+        RCTL R0, MBOX_STATUS
+        AND R0, R1             ; R1 = mailbox valid mask
+        BNZ ack_started
+        LDI R0, 1
+        SUB R2, R0
+        BNZ wait_ack_start
+        JMP forget_token       ; keep the transfer pending for an IN retry
+ack_started:
+        RCTL R0, MBOX_DATA      ; consume the start marker; E3 grades the packet
+        JMP poll
+
 new_setup:
         LDI R0, 0
         WCTL PM_DATA_LO, R0     ; a new SETUP aborts the prior transfer
@@ -165,7 +190,7 @@ host_ack:
         RCTL R0, PM_DATA_LO
         RCTL R2, PM_DATA_HI
         RCTL R2, PM_DATA_LO     ; pointer or pending value
-        LDI R1, 1
+        LDI R1, 0x81
         XOR R1, R0
         BZ advance
         LDI R1, 5
@@ -210,13 +235,12 @@ out_status:
         WCTL PM_ADDR, R0
         RCTL R0, PM_DATA_HI
         RCTL R0, PM_DATA_LO
-        LDI R1, 1
-        XOR R0, R1
-        BNZ forget_token
+        LDI R1, 0x80
+        AND R0, R1
+        BZ forget_token
         LDI R0, 0xF1
         WCTL PM_ADDR, R0
-        LDI R3, 0
-        WCTL PM_DATA_LO, R3
+        WCTL PM_DATA_LO, R1     ; keep ACKing duplicate OUT status until SETUP/reset
         JMP send_ack
 finish:
         LDI R0, 0xF1
