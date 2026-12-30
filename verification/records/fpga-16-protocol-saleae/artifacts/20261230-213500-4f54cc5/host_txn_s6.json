@@ -1,0 +1,113 @@
+{
+  "schema": "icepi-zero-host-txn-report/1",
+  "platform": "fpga_trace_regrade",
+  "is_silicon": false,
+  "clock_hz": 50000000,
+  "transactions_run": 4,
+  "results": [
+    {
+      "label": "stock_i2c_default",
+      "mode": "stock_single_board",
+      "pin_mapping": "uio[2:3] + uio[7] strobe (unmodified host_txn.py)",
+      "request": "i2c address=0x50 write=5A read=1",
+      "image_words": 223,
+      "image_sha256": "3d05fae7a83b61ff6502c068e7c2204b1a28b0cacb3b361fa17b0176b7e74ffa",
+      "pm_crc": "0x2d3f",
+      "rle_records": 34,
+      "decoded": {
+        "ok": false,
+        "status": "0x01",
+        "status_name": "no acknowledge on the address",
+        "data_hex": [],
+        "reply_frame_hex": "02 01"
+      },
+      "waveform_grade": {
+        "reference_model": "reference_models.i2c (fast_mode=True)",
+        "address": "0x50",
+        "data_bytes": [],
+        "acks": null,
+        "stretched_clocks": null,
+        "unobserved": "peer ACKs, read bytes and clock stretching (capture holds DUT drive only)",
+        "violations": 0
+      },
+      "elapsed_s": 0.0
+    },
+    {
+      "label": "stock_i2c_write_4b",
+      "mode": "stock_single_board",
+      "pin_mapping": "uio[2:3] + uio[7] strobe (unmodified host_txn.py)",
+      "request": "i2c address=0x50 write=DEADBEEF read=0",
+      "image_words": 225,
+      "image_sha256": "c08c943d0cfce007f37f1bf5a03c76643f83272fb35e9f72b5e279f6e5db9626",
+      "pm_crc": "0xac05",
+      "rle_records": 34,
+      "decoded": {
+        "ok": false,
+        "status": "0x01",
+        "status_name": "no acknowledge on the address",
+        "data_hex": [],
+        "reply_frame_hex": "02 01"
+      },
+      "waveform_grade": {
+        "reference_model": "reference_models.i2c (fast_mode=True)",
+        "address": "0x50",
+        "data_bytes": [],
+        "acks": null,
+        "stretched_clocks": null,
+        "unobserved": "peer ACKs, read bytes and clock stretching (capture holds DUT drive only)",
+        "violations": 0
+      },
+      "elapsed_s": 0.0
+    },
+    {
+      "label": "stock_swd_read_word",
+      "mode": "stock_single_board",
+      "pin_mapping": "uio[2:3] + uio[7] strobe (unmodified host_txn.py)",
+      "request": "swd read address=0x20000004",
+      "image_words": 242,
+      "image_sha256": "0eae5a7a7b9e744563a95dc0dc06873a590df5ef240e34a244fa1924b9adef9e",
+      "pm_crc": "0x17f4",
+      "rle_records": 359,
+      "decoded": {
+        "ok": false,
+        "status": "0x12",
+        "status_name": "no valid acknowledge",
+        "data_hex": [],
+        "reply_frame_hex": "02 12"
+      },
+      "waveform_grade": {
+        "reference_model": "reference_models.swd.SwdTarget",
+        "connected": true,
+        "first_request": "0xa5",
+        "requests_seen": 1,
+        "violations": 0
+      },
+      "elapsed_s": 0.002
+    },
+    {
+      "label": "stock_swd_write_word",
+      "mode": "stock_single_board",
+      "pin_mapping": "uio[2:3] + uio[7] strobe (unmodified host_txn.py)",
+      "request": "swd write address=0x20000004 value=0x12345678",
+      "image_words": 247,
+      "image_sha256": "d183cae6d839ce389ce1a006b6824a884e195e21c05f7123daafa4e5904412e4",
+      "pm_crc": "0x8d61",
+      "rle_records": 359,
+      "decoded": {
+        "ok": false,
+        "status": "0x12",
+        "status_name": "no valid acknowledge",
+        "data_hex": [],
+        "reply_frame_hex": "02 12"
+      },
+      "waveform_grade": {
+        "reference_model": "reference_models.swd.SwdTarget",
+        "connected": true,
+        "first_request": "0xa5",
+        "requests_seen": 1,
+        "violations": 0
+      },
+      "elapsed_s": 0.0
+    }
+  ]
+}
