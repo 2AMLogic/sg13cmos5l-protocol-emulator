@@ -127,6 +127,8 @@ coverage.
   set and patch nothing at zero delay. The burst wrapper adds a grade of MOSI
   setup/hold and byte-boundary gaps from `uio_out` pin-transition timestamps,
   with the zero-setup program as its negative control.
+  The bench's bounds apply to the measured picoseconds
+  (`spi_burst_pin_grade.py`, self-test `test_spi_burst_pin_grade.py`).
 - `test_eth_10bt_crosscheck.py` — the 10BASE-T transmit frame checked by a
   second, separately designed receiver (issue #928): the pinned, unmodified
   `vendor/gf180-eth-10-100/eth_10baset.v` (see its `README.md` for commit,
