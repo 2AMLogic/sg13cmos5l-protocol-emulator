@@ -7,8 +7,8 @@
 Every theorem and hardware proof runs cold with **zero external Lean dependencies (no Mathlib)**, **zero `sorry` (`sorryAx` forbidden)**, **zero custom `axiom`/`constant` declarations**, and **100% synthetic mutant kill verification (`28/28` faults killed)**. A cold `python3 formal/verify_spine.py` run on the merged firmware tree (`e65377b6e`, `2026-12-26`) passed in
 **`200.59 s`** on a 16-thread Intel Xeon Platinum 8488C worker with Ubuntu 24.04.5,
 Python 3.12.3, Lean 4.37.1, Yosys 0.67+post, ABC 1.01 and Z3 4.16.0.
-The final 1,024-word design was checked on `2026-12-28`: PASS in `60 s` on an 18-core Mac,
-with all counts in the table ([record](../verification/records/formal-spine/records/20261229-000100-222e0d4.md)). The stage times in the table and below are
+The full verification run on `2026-12-30` passed in `335 s` on Linux,
+with all counts in the table ([record](../verification/records/formal-spine/records/20261230-102548-af2eca3.md)). The stage times in the table and below are
 from earlier runs, on the 256-word design. The Lean models of the loader and of concurrency still describe a
 256-word memory, which is one page of today's; page selection is checked by the RTL benches
 and by the equivalence with the routed netlist.

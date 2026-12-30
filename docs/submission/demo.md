@@ -9,7 +9,7 @@ published, nothing here links to one.
 **Update, 2026-12-29:** this script was written for the 256-word chip and the
 CAN sender in use before #1074. Since then the 1,024-word chip has run the same
 demo with the corrected CAN programs: 6,000 of 6,000 switches named, none wrong
-(record [`20261230-074322-b58a864`](../../verification/records/fpga-follow-demo/records/20261230-074322-b58a864.md)).
+(record [`20261230-102548-af2eca3`](../../verification/records/fpga-follow-demo/records/20261230-102548-af2eca3.md)).
 The cards below still quote the earlier runs. Replace their figures before
 filming, or name the earlier runs on screen.
 

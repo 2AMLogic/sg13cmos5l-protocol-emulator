@@ -14,13 +14,13 @@
     "site": "M1",
     "net": "$glbnet$clk_50mhz$TRELLIS_IO_IN",
     "target_mhz": 50.0,
-    "fmax_mhz": 50.5,
-    "slack_ns": 0.198,
+    "fmax_mhz": 50.078,
+    "slack_ns": 0.031,
     "meets_50mhz": true
   },
   "summary": {
-    "lut4": 9865,
-    "trellis_comb": 9867,
+    "lut4": 9849,
+    "trellis_comb": 9851,
     "trellis_ff": 2547,
     "dp16kd_ebr": 23,
     "trellis_io": 38,
@@ -28,17 +28,17 @@
   },
   "yosys_cells": {
     "DP16KD": 23,
-    "L6MUX21": 794,
-    "LUT4": 9865,
-    "PFUMX": 2508,
+    "L6MUX21": 785,
+    "LUT4": 9849,
+    "PFUMX": 2487,
     "TRELLIS_FF": 2547,
     "TRELLIS_IO": 8
   },
   "nextpnr_utilization": {
     "TRELLIS_COMB": {
-      "used": 9867,
+      "used": 9851,
       "available": 24288,
-      "utilization_pct": 40.62
+      "utilization_pct": 40.56
     },
     "TRELLIS_FF": {
       "used": 2547,
@@ -74,15 +74,15 @@
   "bitstream": {
     "path": "fpga/icepi_zero/build/icepi_zero.bit",
     "compressed": true,
-    "size_bytes": 297152,
-    "sha256": "2f6a490ac3c288bc3c0bc1501f27ad2df309c7fab38648d5f59fa390b9f83ef6"
+    "size_bytes": 298573,
+    "sha256": "cf80cac4ebcd2f99b4c6826c604c75bc45c675b05bd57dedcb56c99088740b13"
   },
   "placement": {
     "host": "Linux x86_64",
-    "seed": 104,
+    "seed": 101,
     "timing_weight": 90,
     "criticality_exponent": 4,
-    "script_sha256": "0f857ed59e343a9c3ab5a1aca2438b63f3b58bb7baed1a4b4fa80280432628e6",
+    "script_sha256": "15398da701f83b83ec33d4f7389412f016fb6de3f46294f611021eba8e58b24d",
     "floorplan_sha256": "00b16e6817579dde586b21c45f3fb40cf2e7fe0f7ea33c0c5d7b6563513c4b91"
   },
   "toolchain": {

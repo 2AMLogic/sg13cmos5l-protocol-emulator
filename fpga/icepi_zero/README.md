@@ -89,8 +89,8 @@ wrapper RAMs in the east wing and fixes the six chip memories near the
 engines. This shortens the single-cycle path from a program RAM through
 instruction decode back to its address inputs.
 
-With seed 104 and timing weight 90, the Linux build reached **50.50 MHz**
-with 0.198 ns of slack, 9,865 LUT4s, 2,547 flip-flops and zero latches.
+With seed 101 and timing weight 90, the Linux build reached **50.08 MHz**
+with 0.031 ns of slack, 9,849 LUT4s, 2,547 flip-flops and zero latches.
 The [build metrics](build_metrics.json) and [documentation copy](../../docs/data/icepi_zero_fpga.json)
 give the measured frequency, placement settings, resource counts and
 bitstream digest for the current build. The FPGA workflow runs `build.sh`
