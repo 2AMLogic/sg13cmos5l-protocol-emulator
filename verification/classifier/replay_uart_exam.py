@@ -8,6 +8,10 @@ Engines 1..3 run unmodified (`edge_capture.hex`, `classifier_measure.hex`,
 `classifier_decide.hex`). Every simulated cycle checks `uio_oe == 0` and
 `uio_out == 0` at the chip pins.
 
+The monitor keeps the status (`uo_out[7:5]`) of both nibble strobes of every
+byte. `grade()` checks each UART byte against the sent data and accepts `LOST`
+only with exactly one complete reason byte strobed under LOST status.
+
 Usage:
     python3 verification/classifier/replay_uart_exam.py --selfcheck
     python3 verification/classifier/replay_uart_exam.py --sweep-handoff [--out FILE.json]
@@ -34,6 +38,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path[:0] = [str(ROOT / "verification"), str(ROOT / "firmware/tools")]
 
+import asm  # noqa: E402
 from classifier import channel, generate, independent_source, steady_uart, traces  # noqa: E402
 
 NS = 20
@@ -54,6 +59,9 @@ UO_PROTO = {
     6: "spi",
     7: "unknown",
 }
+
+LOST, UART = 1, 2
+LOST_REASONS = (0x01, 0x02, 0x03, 0x04)
 
 SIM_CPP = r"""
 #include <cstdio>
@@ -102,7 +110,9 @@ int main(int argc, char **argv) {
   // Input format per line:
   //   id warmup settle first_level n t1 l1 t2 l2 ...
   // Output format per line:
-  //   id final_code uio_bad t_mbox t_name t_first t_last n_bytes b0 b1 ...
+  //   id final_code uio_bad t_name t_first t_last half_byte n_bytes b0 s0 b1 s1 ...
+  // sK = status of the low-nibble strobe * 8 + status of the high-nibble strobe.
+  // half_byte = 1 if a low nibble was strobed without its high nibble.
   std::string id;
   long warmup, settle;
   int first_level, n;
@@ -145,6 +155,7 @@ int main(int argc, char **argv) {
     int prev_code = 0;
     int nib_idx = 0;
     int low_nib = 0;
+    int low_code = 0;
     long t_name = -1;
     long t_first = -1;
     long t_last = -1;
@@ -152,6 +163,7 @@ int main(int argc, char **argv) {
     long idle_after_ev = 0;
     bool has_lost_byte = false;
     std::vector<int> out_bytes;
+    std::vector<int> out_status;
 
     for (long t = 0; t < end; t++) {
       while (k < n && ev[k].first <= t) {
@@ -177,10 +189,12 @@ int main(int argc, char **argv) {
         int nib = uo & 0x0F;
         if (nib_idx == 0) {
           low_nib = nib;
+          low_code = code;
           nib_idx = 1;
         } else {
           int byte_val = ((nib & 0x0F) << 4) | (low_nib & 0x0F);
           out_bytes.push_back(byte_val);
+          out_status.push_back(low_code * 8 + code);
           if (code == 1) has_lost_byte = true;
           nib_idx = 0;
           if (t_first < 0) t_first = t;
@@ -195,10 +209,11 @@ int main(int argc, char **argv) {
       }
     }
 
-    std::printf("%s %d %d %ld %ld %ld %zu",
+    std::printf("%s %d %d %ld %ld %ld %d %zu",
                 id.c_str(), final_code, uio_bad ? 1 : 0,
-                t_name, t_first, t_last, out_bytes.size());
-    for (int b : out_bytes) std::printf(" %d", b);
+                t_name, t_first, t_last, nib_idx, out_bytes.size());
+    for (size_t i = 0; i < out_bytes.size(); i++)
+      std::printf(" %d %d", out_bytes[i], out_status[i]);
     std::printf("\n");
     std::fflush(stdout);
   }
@@ -304,8 +319,11 @@ def parse_sim_output(stdout: str) -> dict[str, dict]:
         t_name = int(parts[3])
         t_first = int(parts[4])
         t_last = int(parts[5])
-        n_bytes = int(parts[6])
-        out_bytes = [int(x) for x in parts[7 : 7 + n_bytes]]
+        half_byte = bool(int(parts[6]))
+        n_bytes = int(parts[7])
+        pairs = [int(x) for x in parts[8:]]
+        if len(pairs) != 2 * n_bytes:
+            raise ValueError(f"{sig_id}: expected {n_bytes} bytes with status, got {len(pairs)} fields")
         results[sig_id] = {
             "id": sig_id,
             "code": final_code,
@@ -314,9 +332,37 @@ def parse_sim_output(stdout: str) -> dict[str, dict]:
             "t_name": t_name,
             "t_first": t_first,
             "t_last": t_last,
-            "bytes": out_bytes,
+            "bytes": pairs[0::2],
+            "status": [(x >> 3, x & 7) for x in pairs[1::2]],
+            "half_byte": half_byte,
         }
     return results
+
+
+def grade(r: dict, sent: list[int] | None) -> tuple[str, int | None]:
+    """(outcome, loss reason) of one run: "exact", "lost", "other" or "wrong".
+
+    exact: every sent byte, in order, under UART status, and nothing else.
+    lost:  an exact prefix of the sent bytes under UART status, then exactly one
+           known reason byte with both strobes under LOST status.
+    other: another verdict or none, with no byte strobed at all.
+    wrong: anything else, including LOST without a reason, a byte whose two
+           strobes have different status, and a half byte.
+    `sent` is None for a signal that carries no 8N1 bytes."""
+    data, status = r["bytes"], r["status"]
+    if r["half_byte"] or len(status) != len(data):
+        return "wrong", None
+    n_uart = next((i for i, st in enumerate(status) if st != (UART, UART)), len(status))
+    uart, rest = data[:n_uart], data[n_uart:]
+    if uart != (sent or [])[: len(uart)]:
+        return "wrong", None
+    if r["code"] == UART:
+        return ("exact" if not rest and uart == sent else "wrong"), None
+    if r["code"] == LOST:
+        if len(rest) == 1 and status[n_uart] == (LOST, LOST) and rest[0] in LOST_REASONS:
+            return "lost", rest[0]
+        return "wrong", None
+    return ("other" if not data else "wrong"), None
 
 
 def run_sim_lines(sim_bin: Path, images_file: Path, lines: list[str], workers: int = 1) -> dict[str, dict]:
@@ -522,21 +568,17 @@ def run_handoff_sweep(sim_bin: Path, images_file: Path) -> dict:
         exp = expected_live if is_live else expected_glitch
         prefix = "live" if is_live else "glitch"
         counts[f"{prefix}_total"] += 1
-        if r["code"] == 2:
-            if r["bytes"] == exp:
-                counts[f"{prefix}_exact_ok"] += 1
-            else:
-                counts[f"{prefix}_silent_wrong"] += 1
-                if len(failures) < 10:
-                    failures.append({"id": key, "got": r["bytes"], "expected": exp, "code": r["code"]})
-        elif r["code"] == 1 and r["bytes"] == [0x02]:
+        outcome, _ = grade(r, exp)
+        if outcome == "exact":
+            counts[f"{prefix}_exact_ok"] += 1
+        elif outcome == "lost" and r["bytes"] == [0x02]:
             counts[f"{prefix}_lost_race_0x02"] += 1
-        elif r["code"] == 1:
+        elif outcome == "lost":
             counts[f"{prefix}_other_lost"] += 1
         else:
             counts[f"{prefix}_silent_wrong"] += 1
             if len(failures) < 10:
-                failures.append({"id": key, "got": r["bytes"], "expected": exp, "code": r["code"]})
+                failures.append({"id": key, "got": r, "expected": exp})
 
     return {
         "preamble": preamble_used,
@@ -550,6 +592,56 @@ def run_handoff_sweep(sim_bin: Path, images_file: Path) -> dict:
         "counts": counts,
         "failures": failures,
     }
+
+
+def strobe_program(strobes: list[tuple[int, int]], final: int) -> list[int]:
+    """Engine 0 image that strobes the given (status, nibble) pairs, then shows `final` and halts."""
+    # Wait first: the pins still show the load status when the engines start.
+    src = ["LDI R1, 0xFF", "WCTL PIN_UO_MASK, R1", "LDI R0, 200", "LDI R2, 1", "wait: SUB R0, R2", "BNZ wait"]
+    for status, nib in strobes:
+        base = (status << 5) | nib
+        for v in (base, base | 0x10, base):
+            src += [f"LDI R1, 0x{v:02X}", "OUT UO_OUT, R1"]
+    src += [f"LDI R1, 0x{final << 5:02X}", "OUT UO_OUT, R1", "HALT"]
+    return asm.assemble_text("\n".join(src) + "\n").words
+
+
+def run_grader_controls(sim_bin: Path) -> dict:
+    """Show on the RTL that the monitor and `grade()` reject faulty reports and accept a sound one."""
+    def byte(status: int, value: int) -> list[tuple[int, int]]:
+        return [(status, value & 0xF), (status, value >> 4)]
+
+    sent = [0x17, 0x3C]
+    good, wrong = byte(UART, 0x17), byte(UART, 0x02)
+    why = byte(LOST, 0x03)
+    cases = {
+        "exact": (good + byte(UART, 0x3C), UART, "exact"),
+        "prefix_then_reason": (good + why, LOST, "lost"),
+        "wrong_byte_no_reason": (wrong, LOST, "wrong"),
+        "wrong_prefix_then_reason": (byte(UART, 0xFF) + byte(LOST, 0x02), LOST, "wrong"),
+        "good_byte_no_reason": (good, LOST, "wrong"),
+        "half_reason": (good + why[:1], LOST, "wrong"),
+        "two_reasons": (good + why + why, LOST, "wrong"),
+        "reason_split_over_two_statuses": (good + [(UART, 3), (LOST, 0)], LOST, "wrong"),
+        "unknown_reason": (good + byte(LOST, 0x09), LOST, "wrong"),
+        "byte_under_another_verdict": (good, 6, "wrong"),
+    }
+    idle = asm.assemble_text("HALT\n").words
+    out = {}
+    for name, (strobes, final, want) in cases.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            images = Path(tmp) / "images.txt"
+            write_images_file(images, [strobe_program(strobes, final), idle, idle, idle])
+            line = format_sim_line(name, 0x0F, [], warmup=100, settle=4000)
+            r = run_sim_lines(sim_bin, images, [line])[name]
+        got = grade(r, sent)[0]
+        # The monitor must have seen every strobe with the status the program gave it.
+        seen = [st for pair in r["status"] for st in pair]
+        intact = (r["code"] == final and len(seen) + r["half_byte"] == len(strobes)
+                  and seen == [st for st, _ in strobes][: len(seen)])
+        out[name] = {"want": want, "got": got, "bytes": r["bytes"], "status": r["status"],
+                     "half_byte": r["half_byte"], "ok": intact and got == want}
+    return out
 
 
 def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
@@ -594,7 +686,7 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
             flv, ev = trace_to_sim_events(tr, start_offset=10)
             sid = f"c3un_{baud}_{ui}"
             lines.append(format_sim_line(sid, flv, ev, settle=settle))
-            meta[sid] = {"kind": "c3_unsure", "baud": baud}
+            meta[sid] = {"kind": "c3_unsure", "baud": baud, "gt": payload}
 
     # 2. Non-UART forwarding (CAN -> 4, I2C -> 5, SPI -> 6, WS2812 -> 3; if upstream classifier calls a CAN trace unknown=7, bytes must still be [])
     for proto, want_codes in (("can", (4, 7)), ("i2c", (5,)), ("spi", (6,)), ("ws2812", (3,))):
@@ -625,13 +717,13 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
     )
     flv, ev = trace_to_sim_events(bad_stop_tr, start_offset=5)
     lines.append(format_sim_line("neg_stop", flv, ev, settle=180_000))
-    meta["neg_stop"] = {"kind": "neg_frame"}
+    meta["neg_stop"] = {"kind": "neg_frame", "gt": [0x3C] * 10 + tail}
 
     non_idle_tr = make_uart_trace([0x41, 0x42, 0x43, 0x44], 115200, gap_bits=1.0, initial_level=0)
     # Force first edge to be rising 0->1 on wire 0 so classifier still sees UART-rate pulses or Engine 0 rejects rising start!
     flv, ev = trace_to_sim_events(non_idle_tr, start_offset=5)
     lines.append(format_sim_line("neg_nonidle", 0x0E, [(5, 0x0F)] + [(t + 200, lv) for t, lv in ev], settle=80_000))
-    meta["neg_nonidle"] = {"kind": "neg_nonidle"}
+    meta["neg_nonidle"] = {"kind": "neg_nonidle", "gt": [0x41, 0x42, 0x43, 0x44]}
 
     # 4b. Directed 11-cycle write-window sweep at 16-bit CYC rollover (0xFFFF -> 0x0000) + >256-edge boundary:
     # Sweep warmup across 32 1-clock steps so the final buffered edge of a 46-byte (>256-edge) 115,200-baud gapless
@@ -722,81 +814,67 @@ def run_selfcheck(sim_bin: Path, images_file: Path) -> dict:
         if r["uio_bad"]:
             report["uio_violations"] += 1
         kind = m["kind"]
+        outcome, reason = grade(r, m.get("gt", m.get("expected")))
         if kind == "c3_ok":
             report["c3_ok_total"] += 1
-            if (r["code"] == 2 and r["bytes"] == m["expected"]) or (r["code"] == 1 and r["bytes"] == [0x02]):
+            if outcome == "exact" or (outcome == "lost" and r["bytes"] == [0x02]):
                 report["c3_ok_pass"] += 1
             else:
                 report["failures"].append({"id": sid, "got": r, "meta": m})
         elif kind == "c3_unsure":
             report["c3_unsure_total"] += 1
             # Must NEVER emit silent wrong UART bytes! Either LOST 0x04 or non-UART/unknown if classifier declined UART.
-            if r["code"] == 1 and r["bytes"] == [0x04]:
-                report["c3_unsure_pass"] += 1
-            elif r["code"] != 2:
+            if outcome in ("lost", "other"):
                 report["c3_unsure_pass"] += 1
             else:
                 report["failures"].append({"id": sid, "got": r, "meta": m})
         elif kind == "non_uart":
             report["non_uart_total"] += 1
-            if r["code"] in m["want_codes"] and r["bytes"] == []:
+            if outcome == "other" and r["code"] in m["want_codes"]:
                 report["non_uart_pass"] += 1
             else:
                 report["failures"].append({"id": sid, "got": r, "meta": m})
         elif kind == "neg_lap":
-            pref = r["bytes"][:-1] if r["bytes"] else []
-            report["neg_lap_ok"] = (
-                r["code"] == 1
-                and len(r["bytes"]) >= 1
-                and r["bytes"][-1] == 0x01
-                and pref == m["gt"][: len(pref)]
-            )
+            report["neg_lap_ok"] = outcome == "lost" and reason == 0x01
             if not report["neg_lap_ok"]:
                 report["failures"].append({"id": sid, "got": r})
         elif kind == "neg_frame":
-            report["neg_stop_ok"] = (r["code"] == 1 and len(r["bytes"]) >= 1 and r["bytes"][-1] == 0x03)
+            report["neg_stop_ok"] = outcome == "lost" and reason == 0x03
             if not report["neg_stop_ok"]:
                 report["failures"].append({"id": sid, "got": r})
         elif kind == "neg_nonidle":
-            report["neg_nonidle_ok"] = (r["code"] != 2)
+            report["neg_nonidle_ok"] = outcome in ("lost", "other")
             if not report["neg_nonidle_ok"]:
                 report["failures"].append({"id": sid, "got": r})
         elif kind == "rollover":
             report["rollover_total"] += 1
-            if r["code"] == 2 and r["bytes"] == m["gt"]:
+            if outcome == "exact":
                 report["rollover_pass"] += 1
             else:
                 report["failures"].append({"id": sid, "got": r, "gt_len": len(m["gt"])})
         elif kind == "ring_wrap":
             report["ring_wrap_total"] += 1
-            if r["code"] == 2 and r["bytes"] == m["gt"]:
+            if outcome == "exact":
                 report["ring_wrap_pass"] += 1
             else:
                 report["failures"].append({"id": sid, "got": r, "baud": m["baud"], "gt_len": len(m["gt"])})
         elif kind == "dmx":
             report["dmx_total"] += 1
-            if r["code"] != 2:
+            if outcome in ("lost", "other"):
                 report["dmx_rejected"] += 1
             else:
                 report["failures"].append({"id": sid, "got": r})
         elif kind == "dev_uart":
             report["dev_uart_total"] += 1
-            if r["code"] == 2:
-                if r["bytes"] == m["gt"]:
-                    report["dev_uart_recovered"] += 1
-                else:
-                    report["dev_uart_wrong_bytes"] += 1
-                    report["failures"].append({"id": sid, "got": r, "gt": m["gt"], "baud": m["baud"]})
-            elif r["code"] == 1:
-                #Note: if mid-stream LOST occurred after emitting a prefix, verify emitted prefix (excluding reason byte) matches gt prefix!
-                emitted_data = r["bytes"][:-1] if r["bytes"] else []
-                if emitted_data == m["gt"][: len(emitted_data)]:
-                    report["dev_uart_lost"] += 1
-                else:
-                    report["dev_uart_wrong_bytes"] += 1
-                    report["failures"].append({"id": sid, "got": r, "gt": m["gt"], "baud": m["baud"]})
-            else:
+            if outcome == "exact":
+                report["dev_uart_recovered"] += 1
+            elif outcome == "lost":
+                report["dev_uart_lost"] += 1
+            elif outcome == "other":
                 report["dev_uart_other_proto"] += 1
+            else:
+                report["dev_uart_wrong_bytes"] += 1
+                report["failures"].append({"id": sid, "got": r, "gt": m["gt"], "baud": m["baud"]})
 
     return report
 
@@ -882,36 +960,28 @@ def run_graded_exam(
         if r["uio_bad"]:
             uio_violations += 1
         gt = sp["gt_bytes"]
-        outcome = "other"
-        reason = None
-        if r["code"] == 2:
-            if r["bytes"] == gt:
-                outcome = "recovered"
-                recovered += 1
-                if r["t_name"] >= 0 and r["t_first"] >= 0 and r["t_last"] >= 0:
-                    f_us = (r["t_first"] - r["t_name"]) * NS / 1000.0
-                    l_us = (r["t_last"] - r["t_name"]) * NS / 1000.0
-                    dt_first_us.append(f_us)
-                    dt_last_us.append(l_us)
-                    dt_first_bits.append(f_us * 1000.0 / sp["bit_ns"])
-                    dt_last_bits.append(l_us * 1000.0 / sp["bit_ns"])
-            else:
-                outcome = "wrong_bytes"
-                wrong_count += 1
-        elif r["code"] == 1:
-            reason = r["bytes"][-1] if r["bytes"] else None
-            prefix = r["bytes"][:-1] if r["bytes"] else []
-            if prefix == gt[: len(prefix)]:
-                outcome = "lost"
-                lost_count += 1
-                rk = f"0x{reason:02x}" if reason is not None else "none"
-                lost_reasons[rk] = lost_reasons.get(rk, 0) + 1
-            else:
-                outcome = "wrong_bytes"
-                wrong_count += 1
-        else:
+        verdict, reason = grade(r, gt)
+        if verdict == "exact":
+            outcome = "recovered"
+            recovered += 1
+            if r["t_name"] >= 0 and r["t_first"] >= 0 and r["t_last"] >= 0:
+                f_us = (r["t_first"] - r["t_name"]) * NS / 1000.0
+                l_us = (r["t_last"] - r["t_name"]) * NS / 1000.0
+                dt_first_us.append(f_us)
+                dt_last_us.append(l_us)
+                dt_first_bits.append(f_us * 1000.0 / sp["bit_ns"])
+                dt_last_bits.append(l_us * 1000.0 / sp["bit_ns"])
+        elif verdict == "lost":
+            outcome = "lost"
+            lost_count += 1
+            rk = f"0x{reason:02x}"
+            lost_reasons[rk] = lost_reasons.get(rk, 0) + 1
+        elif verdict == "other":
             outcome = f"classified_{r['protocol']}"
             non_uart_count += 1
+        else:
+            outcome = "wrong_bytes"
+            wrong_count += 1
 
         rows.append({
             **sp,
@@ -920,6 +990,8 @@ def run_graded_exam(
             "outcome": outcome,
             "lost_reason": reason,
             "decoded_bytes": r["bytes"],
+            "byte_status": r["status"],
+            "half_byte": r["half_byte"],
             "t_name_cyc": r["t_name"],
             "t_first_cyc": r["t_first"],
             "t_last_cyc": r["t_last"],
@@ -984,9 +1056,11 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.selfcheck:
             rep = run_selfcheck(sim_bin, images_file)
+            rep["grader_controls"] = run_grader_controls(sim_bin)
             print(json.dumps(rep, indent=2))
             if (
                 rep["uio_violations"] != 0
+                or not all(c["ok"] for c in rep["grader_controls"].values())
                 or rep["dev_uart_wrong_bytes"] != 0
                 or not rep["neg_lap_ok"]
                 or not rep["neg_stop_ok"]

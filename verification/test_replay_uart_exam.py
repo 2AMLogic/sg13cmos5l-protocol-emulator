@@ -81,10 +81,36 @@ class ReplayFirmwareAndHarnessTest(unittest.TestCase):
         line = replay_uart_exam.format_sim_line("sig0", flv, ev, warmup=212, settle=50_000)
         self.assertTrue(line.startswith("sig0 212 50000 15 "))
 
-        parsed = replay_uart_exam.parse_sim_output("sig0 2 0 1500 1900 4200 2 60 149\n")
+        parsed = replay_uart_exam.parse_sim_output("sig0 2 0 1500 1900 4200 0 2 60 18 149 18\n")
         self.assertEqual(parsed["sig0"]["protocol"], "uart")
         self.assertFalse(parsed["sig0"]["uio_bad"])
         self.assertEqual(parsed["sig0"]["bytes"], [0x3C, 0x95])
+        self.assertEqual(parsed["sig0"]["status"], [(2, 2), (2, 2)])
+        self.assertEqual(replay_uart_exam.grade(parsed["sig0"], [0x3C, 0x95]), ("exact", None))
+
+    def test_grade_needs_exact_bytes_and_one_reason_under_lost(self) -> None:
+        def g(code, pairs, half=0, sent=(0x17, 0x3C)):
+            line = f"x {code} 0 1 2 3 {half} {len(pairs)} " + " ".join(f"{b} {st}" for b, st in pairs)
+            return replay_uart_exam.grade(replay_uart_exam.parse_sim_output(line)["x"], list(sent))
+
+        uart, lost, mixed = 0o22, 0o11, 0o21
+        self.assertEqual(g(1, [(0x17, uart), (0x03, lost)]), ("lost", 0x03))
+        self.assertEqual(g(1, [(0x02, lost)]), ("lost", 0x02))
+        self.assertEqual(g(6, []), ("other", None))
+        for code, pairs, half in (
+            (1, [(0x02, uart)], 0),                 # wrong byte that looks like a reason
+            (1, [(0xFF, uart), (0x02, lost)], 0),   # wrong prefix, valid reason
+            (1, [(0x17, uart)], 0),                 # no reason
+            (1, [(0x17, uart)], 1),                 # half a reason
+            (1, [(0x03, lost), (0x03, lost)], 0),   # two reasons
+            (1, [(0x17, uart), (0x03, mixed)], 0),  # reason split over two statuses
+            (1, [(0x17, uart), (0x09, lost)], 0),   # unknown reason
+            (2, [(0x17, uart)], 0),                 # incomplete message called complete
+            (2, [(0x17, uart), (0x3C, uart), (0x03, lost)], 0),
+            (6, [(0x17, uart)], 0),                 # byte under another verdict
+        ):
+            with self.subTest(code=code, pairs=pairs, half=half):
+                self.assertEqual(g(code, pairs, half)[0], "wrong")
 
     def test_settle_cycles_covers_low_baud_flush_window(self) -> None:
         # At 1,200 baud, bit_ns = 833,333.3 ns (~41,667 cycles); flush window needs > 30 bit times.
