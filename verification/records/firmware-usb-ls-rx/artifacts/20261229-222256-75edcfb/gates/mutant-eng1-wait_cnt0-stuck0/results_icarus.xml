@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites name="cocotb tests"><testsuite name="_usb_ls_rx_impl" errors="0" failures="1" skipped="0" tests="1" time="6.260" timestamp="2026-12-29T22:23:21.597377+00:00" hostname=""><testcase classname="_usb_ls_rx_impl" name="test_report_pins_and_no_drive_on_the_pair" time="6.260"><failure message="pin check: 0 packets reported, expected 1: []" type="AssertionError">Traceback (most recent call last):
+  File "&lt;repo&gt;/verification/cocotb/usb_ls_rx/test_usb_ls_rx.py", line 318, in test_report_pins_and_no_drive_on_the_pair
+    grade("pin check", rep, [(expected_bytes(good_token()), V_OK)])
+  File "&lt;repo&gt;/verification/cocotb/usb_ls_rx/test_usb_ls_rx.py", line 270, in grade
+    assert len(got) == len(expected), (
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: pin check: 0 packets reported, expected 1: []
+</failure><properties><property name="cocotb" value="True" /><property name="random_seed" value="1" /><property name="file" value="&lt;repo&gt;/verification/cocotb/usb_ls_rx/test_usb_ls_rx.py" /><property name="line" value="306" /><property name="sim_time_unit" value="ns" /><property name="sim_time_start" value="0.0" /><property name="sim_time_stop" value="192960.0" /><property name="sim_time_duration" value="192960.0" /><property name="sim_time_ratio" value="30822.75487234629" /><property name="attachment" value="&lt;repo&gt;/flow/post-layout-sdf/usb-ls-rx/gates/mutant-eng1-wait_cnt0-stuck0/.klt/functional-verification/test_icarus.log" /></properties><system-out>[[ATTACHMENT|&lt;repo&gt;/flow/post-layout-sdf/usb-ls-rx/gates/mutant-eng1-wait_cnt0-stuck0/.klt/functional-verification/test_icarus.log]]
+</system-out><system-err>Test failed with COCOTB_RANDOM_SEED=1
+</system-err></testcase></testsuite></testsuites>

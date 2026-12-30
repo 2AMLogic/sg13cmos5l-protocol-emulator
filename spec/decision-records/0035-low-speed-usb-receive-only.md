@@ -2,8 +2,8 @@
 
 Status: **Proposed 2026-12-28.** It goes to ratification through the two
 `RATIFY-KEY` mechanism on the PR that carries it (`spec/README.md`, "How
-ratification works here"), because it **amends DR 0015** (below) and admits a
-`usb_ls_rx` pin-role phase that DR 0010's table does not yet carry. It adds no
+ratification works here"), because it **amends DR 0015** (below) for receive only.
+DR 0010 now inventories the `usb_ls_rx` pin-role phase. It adds no
 RTL, no instruction and no change to `firmware/asm/` (the four programs sit
 beside their bench under `verification/cocotb/usb_ls_rx/`, as the DR 0027
 multi-engine images do), changes no target-spec value and makes no row met.
@@ -17,8 +17,9 @@ the mailbox).
 
 *Decodes and CRC-checks 1.5 Mbit/s low-speed packets arriving on a modelled
 line, graded by an independent host model with clock offset, jitter and broken
-packets* — on the RTL top, under cocotb (`verification/test_usb_ls_rx.py`,
-twelve tests, Icarus). **Nothing here ran on gates or with SDF** (§7). It is
+packets* — on the RTL top under cocotb (`verification/test_usb_ls_rx.py`,
+twelve tests, Icarus), on the frozen four-engine netlist at zero delay, and on
+the routed netlist with SDF for a reduced envelope (§7). It is
 not a claim that the chip is a USB device on a cable: the pad circuit is
 deferred by name in §6.
 
@@ -73,14 +74,12 @@ flags the eleventh byte.
 The D+/D- pair is never driven: `uio_oe[1:0]` is 0 on every cycle the bench
 samples.
 
-**Pins.** `uio[0]` = D+, `uio[1]` = D−, inputs; `uio[3:4]`, `uo_out[7:0]`
-outputs as above; `UIO_DIR = 0x18`, `UIO_OD = 0`. DR 0010's table does not yet
-carry this phase: adding a `usb_ls_rx` profile to its machine-readable table
-and to `scripts/check_protocol_pin_roles.py` (which derives each phase's
-`uio_dir` from the roles it drives) is the first item of the remaining work
-(§7). The RTL bench checks the four images and their cycle listings against the
-assembler. The firmware and pin-role checkers cover `firmware/asm/` and do not
-yet cover these bench-local images.
+**Pins.** `uio[0]` = D+, `uio[1]` = D−, inputs; `uio[4:3]`, `uo_out[7:0]`
+outputs as above; `UIO_DIR = 0x18`, `UIO_OD = 0`. DR 0010's table carries the
+phase as `usb_ls_rx` / `usb_ls_rx_result`, and
+`scripts/check_protocol_pin_roles.py` checks all four bank-local images
+(including Engine 0's pin hand-off) and the bench's pin constants. The RTL
+bench checks the four images and their cycle listings against the assembler.
 
 ## 3. Cycle counts, from the assembler's listings
 
@@ -243,21 +242,49 @@ is still metastable when it reaches the Z flag or the PC:
   reset, re-arms reception on J without producing a packet verdict. The
   2–8 ms reset threshold belongs to #914.
 
-## 7. What is not done in this slice
+## 7. Receive evidence and limits
 
-Landed: the four programs with their listings, the host model
-(`verification/reference_models/usb_ls.py`: `render_ls_host_waveform`,
-`expected_ls_bytes`), the twelve-test RTL cocotb bench under Icarus, this
-record. **Not landed, and required before the claim of §1 is a recorded
-result:** the `usb_ls_rx` profile in DR 0010's table and in
-`check_protocol_pin_roles.py`; the zero-delay gate-level leg
-(`flow/run-firmware-gate-level.sh` has no USB RX entry); the three-corner SDF
-leg (`flow/run-post-layout-sdf.sh`, `flow/post_layout_protocols.py`); the
-append-only records under `verification/records/` for each flow; the
-`firmware/roster.json` and `protocol_catalog.json` entries. The DR 0031
-multi-engine model's cycle alignment against the RTL (its §3) is now
-exercised — the three engines run in lockstep on the RTL with the margins of
-§3 — but no lockstep test compares them.
+PR #1059 supplied the four programs and the independent host model. Engine 0
+hands the report pins to Engine 3 before starting the receiver. D+ and D−
+remain inputs, and Engine 3 drives the byte bus, status and strobe. The phase
+uses the flash-bus row and runs stand-alone. [DR 0010 pin roles](0010-protocol-pin-roles.md)
+and [DR 0030 pin map](0030-emulator-pin-map-and-flash-layout.md).
+
+The firmware roster and catalog list the four bank images beside their bench.
+The roster checker reassembles each image, checks its hex and cycle listing,
+and matches the pins against DR 0010. The updated roster also reproduces
+all 1,000 classifier answers and commit times in the [roster-v4 replay](../../verification/records/firmware-classify-rules/records/20261229-023224-645416e.md).
+
+USB stays excluded from the two-board demo. A TX-to-RX run between two cores and ratification of the receive
+amendment are still needed for that demo. Replies and enumeration belong to
+#914. [Firmware roster](../../firmware/roster.json) and
+[protocol catalog](../../firmware/protocol_catalog.json).
+
+| Leg | Coverage | Evidence |
+|---|---|---|
+| RTL | Full suite, including engine ownership, mailbox overrun and shortest EOP/idle checks | [12/12 passed](../../verification/records/firmware-usb-ls-rx/records/20261229-221950-081f96d.md) |
+| Zero-delay routed gates | Full suite with external byte, verdict and enable grading. Two injected faults exercise E1 timing and the status output enable. | [Gate results](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-222256-75edcfb/gates/results.json) |
+| Routed SDF | One load and eight waveform captures per corner on the four-engine LibreLane netlist from gds run 48902157729 | [Typical](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-222256-75edcfb/typ/results.json), [slow](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-222256-75edcfb/slow/results.json), [fast](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-222256-75edcfb/fast/results.json) |
+
+Of the twelve RTL and zero-delay tests, ten exercise the DUT, one reassembles
+the banks, and one grades the host waveforms with the independent receiver.
+
+Each timing leg grades token, data and handshake packets at ±1.5% rate offset
+and ±71 ns jitter. CRC-5/16 errors, a seventh one, truncation and a slipped
+edge exercise rejection and recovery. The receiver accepts one dribble bit
+after five ones and the 670 ns EOP with one bit of idle. The SE0-filter,
+EOP-return, SE1, trailing-transition and PID-table tests run on RTL and
+zero-delay gates. Each corner sampled 73,491 receive clocks. The latest data transitions were
+1.76 ns (typical), 2.78 ns (slow) and 1.17 ns (fast) after the clock edge.
+Every measured data and status/strobe transition preceded the 3 ns observe
+point. The enable monitor recorded zero transitions during all 24 captures. The record includes the SDF digests and model revisions. [Routed receive record](../../verification/records/firmware-usb-ls-rx/records/20261229-222256-75edcfb.md).
+
+The envelope in §4 excludes the paired-edge case. Icarus applies partial SDF
+annotation with conditional arcs dropped or unapplied and timing checks
+omitted. The SRAM uses a zero-delay functional model and the line uses ideal
+digital levels. Sections 5–6 describe the asynchronous input, pad and board
+clock limits. The RTL bench exercises the mailbox timing bounds in §3.
+A cycle-by-cycle comparison with the DR 0031 multi-engine model remains open.
 
 ## 8. Amendment of DR 0015 (needs both keys)
 
@@ -266,8 +293,7 @@ and its 2026-12-12 note (item 3, deferred past 2027-01-18) are amended **for
 low-speed USB receive only**: the reopening condition "by admitting P4" is
 replaced by "by a receive path on the frozen engines that decodes and
 CRC-checks modelled low-speed packets on the RTL top, recorded under
-`verification/records/`" — which this slice meets at the RTL leg once its
-record is filed. Nothing else in DR 0015 moves: full speed stays out of reach
+`verification/records/`" — which the RTL record of §7 meets. Nothing else in DR 0015 moves: full speed stays out of reach
 (DR 0031 §8), the transmit verdict is untouched, and the amendment does not
 make target-spec row 2 met. **Until this record is ratified, row 2 reads as it
 does today.**
@@ -279,6 +305,26 @@ python3 firmware/tools/asm.py verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protoco
 klt functional-verification verification/request-usb-ls-rx.json --format json
 ```
 
-The first re-reads the `CYCLES` lines of §3 from the committed listings.
-The second runs the twelve tests. For the byte boundary, `e2_byte_end`
-takes 13 cycles and starts 13 cycles after the mailbox pop.
+The first command checks the committed listing. At the byte boundary,
+`e2_byte_end` takes 13 cycles and starts 13 cycles after the mailbox pop.
+The second command runs the twelve RTL tests. For the netlist legs, set
+`PDK_ROOT` to an IHP-Open-PDK checkout at
+`e73adb4045731ddec21634146d536380057f6a26` and `KLT_BIN` to klt with
+Icarus and cocotb available as specified in the routed record.
+
+```sh
+python3 flow/usb_ls_rx_netlist.py gates
+python3 flow/usb_ls_rx_netlist.py sdf
+```
+
+To repeat the D+ enable regression, run
+`USB_LS_RX_ROUTED_TEST=1 python3 flow/test_usb_ls_rx_netlist.py` with the same
+PDK and simulator. It injects a 1 ns pulse after a report strobe and checks
+both transition times and the receive assertion.
+
+Each netlist command checks its results and writes them under
+`flow/post-layout-sdf/usb-ls-rx/`. Use `--out` with a fresh directory inside
+the repository to publish the envelopes, JUnit XML and timing reports. The
+RTL record links its published envelope. To retrieve its JUnit report from
+a checkout, run `python3 verification/results_report.py copy --envelope
+PATH/TO/klt-functional-verification.json DEST.xml`.
