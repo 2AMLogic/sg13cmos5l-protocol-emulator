@@ -1,0 +1,50 @@
+== typ_1p20V_25C worst slack over the design, then from each USB input flop, 20 ns
+worst slack max 9.6667
+-- from _26609_
+max_delay/setup group clk
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+_26795_/D (sg13cmos5l_dfrbpq_1)        20.4319    4.8087   15.6232 (MET)
+
+Startpoint                           Endpoint                                 Slack
+----------------------------------------------------------------------------------
+_26609_/Q (sg13cmos5l_dfrbpq_1)      _26795_/D (sg13cmos5l_dfrbpq_1)        15.6232
+
+-- from _26610_
+max_delay/setup group clk
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+_26801_/D (sg13cmos5l_dfrbpq_1)        20.3397    4.2449   16.0948 (MET)
+
+Startpoint                           Endpoint                                 Slack
+----------------------------------------------------------------------------------
+_26610_/Q (sg13cmos5l_dfrbpq_1)      _26801_/D (sg13cmos5l_dfrbpq_1)        16.0948
+
+-- from _26418_
+max_delay/setup group clk
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+_26415_/D (sg13cmos5l_dfrbpq_1)        20.4664    4.0487   16.4176 (MET)
+
+Startpoint                           Endpoint                                 Slack
+----------------------------------------------------------------------------------
+_26418_/Q (sg13cmos5l_dfrbpq_1)      _26415_/D (sg13cmos5l_dfrbpq_1)        16.4176
+
+-- from _26419_
+max_delay/setup group clk
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+_26415_/D (sg13cmos5l_dfrbpq_1)        20.4664    4.1074   16.3589 (MET)
+
+Startpoint                           Endpoint                                 Slack
+----------------------------------------------------------------------------------
+_26419_/Q (sg13cmos5l_dfrbpq_1)      _26415_/D (sg13cmos5l_dfrbpq_1)        16.3589
+

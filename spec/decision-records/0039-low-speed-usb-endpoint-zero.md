@@ -275,3 +275,32 @@ Icarus wire-control records describe their partial annotation. The capture-cell
 experiment above addresses the asynchronous input left ideal by both digital
 models.
 [Three-corner propagation and pin traces](../../verification/records/usb-ls-device-routed-enumeration/records/20261230-143155-29067f9.md)
+
+## On the S.5 chip
+
+The numbers above come from the earlier layout with four 256-word memories.
+We ran the same four images again on the S.5 chip of
+[DR 0037](0037-program-pages-shared-buffer-and-cycle-counter.md), layout run 52359005000.
+Every leg passed with zero contention.
+
+| Leg | Replies | First K after EOP J (ns) | Least floor margin (ns) | Least ceiling margin (ns) | Reset threshold (ms) |
+|---|---:|---:|---:|---:|---:|
+| RTL, full run | 30 | 3,068.933–3,998.000 | 1,715.295 | 318.459 | 3.282455 |
+| Zero-delay gates, full run | 30 | 3,068.933–3,998.000 | 1,715.295 | 318.459 | 3.282455 |
+| Zero-delay gates, replay | 27 | 3,068.223–3,997.665 | 1,714.585 | 319.256 | — |
+| Typical SDF, replay | 27 | 3,092.435–3,997.770 | 1,759.102 | 319.151 | — |
+| Slow SDF, replay | 27 | 3,068.542–3,996.984 | 1,714.904 | 318.937 | — |
+| Fast SDF, replay | 27 | 3,092.767–3,997.102 | 1,759.434 | 318.819 | — |
+
+All five legs also rejected the early and the late ACK.
+The routed corners ran in Icarus Verilog. The compiled simulator used above
+disagrees with it on this netlist, as the record explains.
+
+On this layout R0[0:1] is `_26418_`/`_26419_` in E1 and `_26609_`/`_26610_` in E0,
+the same cell as before. The tightest path in the whole chip has 3.4288 ns of
+setup slack at 20 ns, slow corner, less than the 6 ns the rate estimate allows.
+The paths that matter are the ones from these four flip-flops. Their smallest
+slack is 13.1922 ns, so the estimate still holds.
+[Routed corners and slack](../../verification/records/usb-ls-device-routed-enumeration/records/20261230-172234-d373491.md)
+· [Full RTL and gate runs](../../verification/records/firmware-usb-ls-device/records/20261230-171202-330402b.md)
+· [Timing controls](../../verification/records/usb-ls-device-turnaround-controls/records/20261230-164724-86ee47d.md)
