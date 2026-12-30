@@ -173,6 +173,23 @@ class SubmissionFormCheckTests(unittest.TestCase):
         self.assertFails(errs, "docs/submission/not_there.md")
 
     # --- dynamic src/config.json template-deviation disclosure -------------
+    def test_old_memory_and_power_counts_fail(self) -> None:
+        bad = self.doc_text.replace("6 SRAM instances", "5 SRAM instances")
+        bad = bad.replace("12 entries", "10 entries")
+        self.assertFails(self.run_doc_check(bad), "6 SRAM instances", "12 entries")
+
+    def test_second_buffer_does_not_count_as_first_buffer(self) -> None:
+        bad = self.doc_text.replace("u_ext.u_sram and u_ext.u_sram_b", "u_ext.u_sram_b")
+        self.assertFails(self.run_doc_check(bad), "missing SRAM instance u_ext.u_sram")
+
+    def test_config_changed_under_packet(self) -> None:
+        config = json.loads(json.dumps(self.cfg_data))
+        memory = next(v for k, v in config["MACROS"].items() if k.startswith("RM_IHPSG13_"))
+        memory["instances"]["u_ext.u_sram_c"] = {}
+        config["PDN_MACRO_CONNECTIONS"].pop()
+        errs = self.run_doc_check(self.doc_text, cfg=config)
+        self.assertFails(errs, "7 SRAM instances", "u_ext.u_sram_c", "11 entries")
+
     def test_omitting_existing_deviating_config_key_fails(self) -> None:
         bad = self.doc_text.replace("FP_PDN_VPITCH", "OMITTED_PITCH_KEY")
         errs = self.run_doc_check(bad)
