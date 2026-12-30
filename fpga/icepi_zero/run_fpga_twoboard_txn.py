@@ -42,9 +42,10 @@ import argparse
 import json
 import sys
 import time
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
@@ -925,14 +926,63 @@ def _xfer(ser: Any, cmd: bytes, n: int) -> bytes:
     return rsp
 
 
-def _release_lane_link(ports: Sequence[str], baud: int) -> None:
-    """Hold each board in reset with the lane link off; the next bench may drive the header wires directly."""
+def _release_lane_link(ser: Any) -> None:
+    """Hold the board in reset and return its header wires to direct-bench use."""
     C = runner.HostBridgeCodec
-    for port in ports:
-        with runner.open_serial_port(port=port, baud=baud, timeout=5.0) as ser:
+    commands = (C.encode_soft_reset(True), bytes([0xA5, CMD_SET_LINK, 0]), C.encode_set_bench(0))
+    first_error = None
+    for cmd in commands:
+        try:
+            if _xfer(ser, cmd, 3)[2] != cmd[2]:
+                raise RuntimeError(f"Lane-link cleanup command {cmd.hex()} was not acknowledged")
+        except Exception as exc:
+            # A lost reset reply must not prevent the link-disable write.
+            if first_error is None:
+                first_error = exc
+    if first_error is not None:
+        raise first_error
+
+
+@contextmanager
+def _lane_link_board(port: str, baud: int) -> Iterator[Tuple[Any, int]]:
+    C = runner.HostBridgeCodec
+    with ExitStack() as cleanup:
+        ser = cleanup.enter_context(runner.open_serial_port(port=port, baud=baud, timeout=5.0))
+        ser.reset_input_buffer()
+        _, _, features = C.decode_ping(_xfer(ser, C.encode_ping(), 8))
+        # The first write may take effect even if its acknowledgment is lost.
+        cleanup.callback(_release_lane_link, ser)
+        try:
             C.decode_soft_reset(_xfer(ser, C.encode_soft_reset(True), 3))
-            _xfer(ser, bytes([0xA5, CMD_SET_LINK, 0x00]), 3)
-            C.decode_set_bench(_xfer(ser, C.encode_set_bench(0x00), 3))
+            _xfer(ser, bytes([0xA5, CMD_SET_LINK, 0x01]), 3)
+            C.decode_set_bench(_xfer(ser, C.encode_set_bench(LANES_DIRECT), 3))
+            yield ser, features
+        except BaseException:
+            try:
+                cleanup.close()
+            except Exception as exc:
+                print(f"Lane-link cleanup on {port} failed: {exc}", file=sys.stderr)
+            raise
+
+
+@contextmanager
+def _twoboard_lane_link(
+    port_a: str, port_b: str, baud: int, target_hex: Path
+) -> Iterator[Tuple[Any, int]]:
+    """Keep the target and host links owned until the transaction suite finishes."""
+    C = runner.HostBridgeCodec
+    target_words = runner.parse_hex_words(target_hex)
+    target_crc = runner.compute_pm_crc(target_words)
+    with _lane_link_board(port_b, baud) as (ser_b, features):
+        runner.check_program_capacity(len(target_words), features)
+        C.check_stage_prog(_xfer(ser_b, C.encode_stage_prog(target_words), 6), board="B", words=target_words)
+        cmd = C.encode_exec(target_crc, 0, serial_load=True, check_crc=True, run_capture=True, hold_reset_after=False)
+        status, hw_crc, _ = C.decode_exec(_xfer(ser_b, cmd, 7))
+        if hw_crc != target_crc or not (status & 0x03):
+            raise RuntimeError(f"Board B exec failed: status=0x{status:02x} hw_crc=0x{hw_crc:04x}")
+        with _lane_link_board(port_a, baud) as host:
+            time.sleep(0.02)
+            yield host
 
 
 def run_twoboard_swd_lanelink_hardware(
@@ -946,38 +996,8 @@ def run_twoboard_swd_lanelink_hardware(
     """Execute live two-board `swd_lanelink_probe` <-> `swd_target.hex` transactions on two physical Icepi Zero boards."""
     C = runner.HostBridgeCodec
     target_hex = REPO_ROOT / "firmware" / "build" / "swd_target.hex"
-    target_words = runner.parse_hex_words(target_hex)
-    target_crc = runner.compute_pm_crc(target_words)
-
-    with runner.open_serial_port(port=port_b, baud=baud, timeout=5.0) as ser_b:
-        ser_b.reset_input_buffer()
-        _, _, features = C.decode_ping(_xfer(ser_b, C.encode_ping(), 8))
-        runner.check_program_capacity(len(target_words), features)
-        C.decode_soft_reset(_xfer(ser_b, C.encode_soft_reset(True), 3))
-        _xfer(ser_b, bytes([0xA5, CMD_SET_LINK, 0x01]), 3)
-        C.decode_set_bench(_xfer(ser_b, C.encode_set_bench(LANES_DIRECT), 3))
-        cnt_b, scrc_b = C.decode_stage_prog(_xfer(ser_b, C.encode_stage_prog(target_words), 6))
-        if (cnt_b, scrc_b) != (len(target_words), target_crc):
-            raise RuntimeError(f"Board B stage CRC mismatch: {(cnt_b, scrc_b)} != {(len(target_words), target_crc)}")
-        st_b, hcrc_b, _ = C.decode_exec(
-            _xfer(
-                ser_b,
-                C.encode_exec(target_crc, 0, serial_load=True, check_crc=True, run_capture=True, hold_reset_after=False),
-                7,
-            )
-        )
-        if hcrc_b != target_crc or not (st_b & 0x03):
-            raise RuntimeError(f"Board B exec failed: status=0x{st_b:02x} hw_crc=0x{hcrc_b:04x}")
-
     results: List[Dict[str, Any]] = []
-    with runner.open_serial_port(port=port_a, baud=baud, timeout=5.0) as ser_a:
-        ser_a.reset_input_buffer()
-        _, _, features = C.decode_ping(_xfer(ser_a, C.encode_ping(), 8))
-        C.decode_soft_reset(_xfer(ser_a, C.encode_soft_reset(True), 3))
-        _xfer(ser_a, bytes([0xA5, CMD_SET_LINK, 0x01]), 3)
-        C.decode_set_bench(_xfer(ser_a, C.encode_set_bench(LANES_DIRECT), 3))
-        time.sleep(0.02)
-
+    with _twoboard_lane_link(port_a, port_b, baud, target_hex) as (ser_a, features):
         for label, req, exp_word, exp_status in suite:
             t0 = time.monotonic()
             img = build_swd_lanelink_probe_image(req)
@@ -1065,9 +1085,6 @@ def run_twoboard_swd_lanelink_hardware(
                     "elapsed_s": round(time.monotonic() - t0, 3),
                 }
             )
-        C.decode_soft_reset(_xfer(ser_a, C.encode_soft_reset(True), 3))
-
-    _release_lane_link((port_b, port_a), baud)
     return results
 
 
@@ -1082,38 +1099,8 @@ def run_twoboard_i2c_lanelink_hardware(
     """Execute live two-board `i2c_probe` <-> `i2c_target.hex` transactions and save raw RLE traces."""
     C = runner.HostBridgeCodec
     target_hex = REPO_ROOT / "firmware" / "build" / "i2c_target.hex"
-    target_words = runner.parse_hex_words(target_hex)
-    target_crc = runner.compute_pm_crc(target_words)
-
-    with runner.open_serial_port(port=port_b, baud=baud, timeout=5.0) as ser_b:
-        ser_b.reset_input_buffer()
-        _, _, features = C.decode_ping(_xfer(ser_b, C.encode_ping(), 8))
-        runner.check_program_capacity(len(target_words), features)
-        C.decode_soft_reset(_xfer(ser_b, C.encode_soft_reset(True), 3))
-        _xfer(ser_b, bytes([0xA5, CMD_SET_LINK, 0x01]), 3)
-        C.decode_set_bench(_xfer(ser_b, C.encode_set_bench(LANES_DIRECT), 3))
-        cnt_b, scrc_b = C.decode_stage_prog(_xfer(ser_b, C.encode_stage_prog(target_words), 6))
-        if (cnt_b, scrc_b) != (len(target_words), target_crc):
-            raise RuntimeError("Board B stage CRC mismatch")
-        st_b, hcrc_b, _ = C.decode_exec(
-            _xfer(
-                ser_b,
-                C.encode_exec(target_crc, 0, serial_load=True, check_crc=True, run_capture=True, hold_reset_after=False),
-                7,
-            )
-        )
-        if hcrc_b != target_crc or not (st_b & 0x03):
-            raise RuntimeError(f"Board B exec failed: status=0x{st_b:02x}")
-
     results: List[Dict[str, Any]] = []
-    with runner.open_serial_port(port=port_a, baud=baud, timeout=5.0) as ser_a:
-        ser_a.reset_input_buffer()
-        _, _, features = C.decode_ping(_xfer(ser_a, C.encode_ping(), 8))
-        C.decode_soft_reset(_xfer(ser_a, C.encode_soft_reset(True), 3))
-        _xfer(ser_a, bytes([0xA5, CMD_SET_LINK, 0x01]), 3)
-        C.decode_set_bench(_xfer(ser_a, C.encode_set_bench(LANES_DIRECT), 3))
-        time.sleep(0.02)
-
+    with _twoboard_lane_link(port_a, port_b, baud, target_hex) as (ser_a, features):
         for label, req, exp_data, exp_status in suite:
             t0 = time.monotonic()
             img = fpga_txn.build_lanelink_i2c_image(req)
@@ -1183,9 +1170,6 @@ def run_twoboard_i2c_lanelink_hardware(
                     "elapsed_s": round(time.monotonic() - t0, 3),
                 }
             )
-        C.decode_soft_reset(_xfer(ser_a, C.encode_soft_reset(True), 3))
-
-    _release_lane_link((port_b, port_a), baud)
     return results
 
 
