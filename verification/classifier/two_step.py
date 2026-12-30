@@ -7,7 +7,7 @@ module adds the answer bytes, the repeating bus and the hand-over.  The
 readings are `two_step_protocol.json`.
 
     python3 verification/classifier/two_step.py --check           # score the host model
-    python3 verification/classifier/two_step.py --results F       # score an RTL run
+    python3 verification/classifier/two_step.py --results F       # score an RTL run's stage rows
 
 Standard library + `classifier.{answers,roster,roster_members,roster_tree,traces}`.
 """
@@ -42,11 +42,22 @@ ENGINE1_SELECT = 0x40
 #: Step one is fitted with `roster.LABELS`; each family is spelled by one member.
 REPRESENTATIVE = {f: next(m for m in roster.MEMBERS if roster.FAMILY[m] == f) for f in FAMILIES}
 
-#: Cycles from step one's mailbox commit to step two's first cycle, by family,
-#: measured from flash on the RTL (`test_firmware_classify_two_step.py`).
+#: The load the trees were fitted with (`train_two_step.py`).
 NOMINAL_LOAD_CYCLES = 52_500
-LOAD_CYCLES = {"uart-like": 52_487, "bit-stuffed": 52_487, "clocked": 52_490,
-               "single-wire-pulses": 52_489, "manchester": 52_487}
+#: `supervisor.asm` polls its mailbox every `POLL_CYCLES`; the loop's phase is
+#: fixed by the boot load of step one.  Each set bit of the slot index makes the
+#: address clocking one cycle longer.  Measured from flash on the RTL, where
+#: `test_firmware_classify_two_step.py` requires the exact figure.
+LOAD_BASE_CYCLES = 52_485
+POLL_CYCLES = 4
+POLL_PHASE = 1
+
+
+def load_cycles(family: str, one_cycles: int) -> int:
+    """Cycles from step one's mailbox commit (`one_cycles` after step one
+    started) to step two's first cycle."""
+    slot = FIRST_SLOT + FAMILIES.index(family)
+    return LOAD_BASE_CYCLES + bin(slot).count("1") + (POLL_PHASE - one_cycles) % POLL_CYCLES
 
 
 def step_one_byte(family: Optional[str]) -> int:
@@ -113,16 +124,29 @@ class TwoStep(NamedTuple):
     commit_ns: Optional[int]         # the final commit, stream time
 
 
-def classify(waveform: traces.Waveform, trees: dict, load_cycles: Optional[dict] = None) -> TwoStep:
+def classify(waveform: traces.Waveform, trees: dict) -> TwoStep:
     answer, one_ns = roster_tree.classify_with(trees["step_one"], step_one_view(waveform))
     if answer is None:
         return TwoStep(None, None, None, None, None)
     if answer == traces.UNKNOWN:
         return TwoStep(None, one_ns, None, traces.UNKNOWN, one_ns)
     family = roster.FAMILY[answer]
-    start = one_ns + (load_cycles or LOAD_CYCLES)[family] * CLK_NS
+    start = one_ns + load_cycles(family, one_ns // CLK_NS) * CLK_NS
     answer, rel = roster_tree.classify_with(trees["step_two"][family], step_two_view(waveform, start))
     return TwoStep(family, one_ns, start, answer, None if rel is None else start + rel)
+
+
+# ------------------------------------------------------------- stage rows
+def write_stages(rows: dict, path) -> None:
+    """`{trace_id: TwoStep}` as JSON lines.  `roster_members.read_results`
+    reads the same file, ignoring the stage fields."""
+    Path(path).write_text("".join(json.dumps({"trace_id": t, **g._asdict()}, sort_keys=True) + "\n"
+                                  for t, g in rows.items()), encoding="utf-8")
+
+
+def read_stages(path) -> dict:
+    rows = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
+    return {r["trace_id"]: TwoStep(*(r[k] for k in TwoStep._fields)) for r in rows}
 
 
 def scoring_trace(trace):
@@ -146,10 +170,11 @@ def percentile(values: list, q: float):
 
 
 def timing(rows) -> dict:
-    """`{part: (median, p95)}` in cycles over `(trace, TwoStep)` named exactly."""
+    """`{part: (median, p95, samples)}` in cycles over `(trace, TwoStep)` whose
+    known member is named exactly (DR 0037's population)."""
     parts = {"step one": [], "load": [], "step two": [], "total": []}
     for trace, got in rows:
-        if got.answer != trace.label or got.start_ns is None:
+        if trace.label == traces.UNKNOWN or got.answer != trace.label:
             continue
         first = trace.waveform().first_edge_ns()
         parts["step one"].append((got.one_ns - first) / CLK_NS)
@@ -157,6 +182,20 @@ def timing(rows) -> dict:
         parts["step two"].append((got.commit_ns - got.start_ns) / CLK_NS)
         parts["total"].append((got.commit_ns - first) / CLK_NS)
     return {name: (percentile(v, 0.5), percentile(v, 0.95), len(v)) for name, v in parts.items() if v}
+
+
+def unknown_timing(rows) -> dict:
+    """Explicit `unknown` answers, from the first edge, by the step that gave
+    them and whether the trace is unknown traffic."""
+    groups = {}
+    for trace, got in rows:
+        first = trace.waveform().first_edge_ns()
+        if got.answer != traces.UNKNOWN or first is None:
+            continue
+        key = (("step one" if got.family is None else "step two")
+               + (", correct" if trace.label == traces.UNKNOWN else ", on known traffic"))
+        groups.setdefault(key, []).append((got.commit_ns - first) / CLK_NS)
+    return {k: (percentile(v, 0.5), percentile(v, 0.95), len(v)) for k, v in sorted(groups.items())}
 
 
 def main(argv=None) -> int:
@@ -173,14 +212,20 @@ def main(argv=None) -> int:
             print("roster set moved", file=sys.stderr)
             return 1
     trees = load_trees()
-    rows = [(t, classify(t.waveform(), trees)) for t in trace_set]
-    results = (roster_members.read_results(args.results) if args.results else
-               [roster_members.MemberResult(t.trace_id, g.answer, g.commit_ns) for t, g in rows])
+    if args.results:
+        stages = read_stages(args.results)
+        rows = [(t, stages[t.trace_id]) for t in trace_set]
+    else:
+        trees = load_trees()
+        rows = [(t, classify(t.waveform(), trees)) for t in trace_set]
+    results = [roster_members.MemberResult(t.trace_id, g.answer, g.commit_ns) for t, g in rows]
     title = f"{roster.ROSTER} set, two steps, " + (f"results from {Path(args.results).name}"
                                                    if args.results else "host model")
     text = roster_members.format_report(score(trace_set, results), title)
-    text += "\n\nTimes over exact member names, cycles (median, p95, samples):\n"
+    text += "\n\nTimes over known members named exactly, cycles (median, p95, samples):\n"
     text += "".join(f"  {k}: {m:.0f}, {p:.0f}, {n}\n" for k, (m, p, n) in timing(rows).items())
+    text += "\nTimes to an explicit unknown, cycles (median, p95, samples):\n"
+    text += "".join(f"  {k}: {m:.0f}, {p:.0f}, {n}\n" for k, (m, p, n) in unknown_timing(rows).items())
     text += "\nStep-one verdicts by true label:\n"
     for label in roster.LABELS:
         said = [g.family or ("unknown" if g.answer else "no answer") for t, g in rows if t.label == label]

@@ -8,7 +8,7 @@
    the same engine.  No testbench write reaches any program memory.  For each
    case both answers and commit cycles must equal the host model
    `classifier/two_step.py`, and the hand-over must take the model's
-   `LOAD_CYCLES` (to within the supervisor's mailbox poll).  `uio_oe[7:4]`
+   `load_cycles` exactly, which depends on the supervisor's polling phase.  `uio_oe[7:4]`
    stays 0 throughout.
 2. **Every trace.**  Each image replays, on the RTL, every trace of the pinned
    set that the model sends to it (step one: all 1,000), loaded directly into
@@ -45,7 +45,7 @@ for p in (str(VERIFICATION_DIR), str(REPO_ROOT / "firmware" / "tools")):
 
 import asm  # noqa: E402
 import mkflash  # noqa: E402
-from classifier import answers, roster, roster_members, roster_tree, score, traces, two_step  # noqa: E402
+from classifier import answers, roster, roster_tree, traces, two_step  # noqa: E402
 from firmware_artifacts import parse_hex_image  # noqa: E402
 # helpers only: no test function is imported
 from test_firmware_classify_rules import (  # noqa: E402
@@ -62,9 +62,9 @@ from test_firmware_classify_rules import (  # noqa: E402
 from test_firmware_supervisor import SUPERVISOR_HEX, ColdBootRig, build_multi_slot_flash  # noqa: E402
 
 HEX_DIR = REPO_ROOT / "firmware" / "two_step"
-#: The supervisor's mailbox poll is five instructions; a load started by a
-#: verdict may therefore be up to this many cycles off the model's figure.
-POLL_SLACK_CYCLES = 8
+#: Traces whose final answer changed with the supervisor's polling phase when
+#: the model used one load time per family.
+PHASE_CASES = ("roster-v4-swd-gen-00009", "roster-v4-swd-gen-00022", "roster-v4-ws2812-gen-00045")
 
 
 def image(family=None) -> list:
@@ -107,6 +107,8 @@ def flash_cases(trace_set, trees) -> list:
     usb = min((t for t in trace_set if t.label == "usb_ls"), key=lambda t: (t.duration_ns, t.trace_id))
     if usb not in cases:
         cases.append(usb)
+    by_id = {t.trace_id: t for t in trace_set}
+    cases.extend(by_id[i] for i in PHASE_CASES)
     return cases
 
 
@@ -162,21 +164,21 @@ async def run_from_flash(dut, flash: bytes, trace, trees) -> dict:
 
     row = {"trace": trace.trace_id, "label": trace.label, "family": model.family,
            "step_one_cycles": one_ns // CLK_PERIOD_NS, "load_cycles": None,
-           "step_two_cycles": None, "answer": traces.UNKNOWN}
+           "step_two_cycles": None, "answer": traces.UNKNOWN, "commit_ns": one_ns}
     if model.family is not None:
         await engine1_run(chip, 0)
         launch_two = await engine1_run(chip, 1)
         start_ns = (launch_two - launch_one) // 1000
         load = (launch_two - commit_one) // (CLK_PERIOD_NS * 1000)
+        assert start_ns == model.start_ns, (trace.trace_id, "step two start", model.start_ns, start_ns)
         view = two_step.step_two_view(wf, start_ns)
-        expected = roster_tree.classify_with(trees["step_two"][model.family], view)
-        assert expected[1] is not None, (trace.trace_id, "model gives no step-two answer")
+        assert model.commit_ns is not None, (trace.trace_id, "model gives no step-two answer")
         commit_two, byte_two = await next_commit(mbox, view.duration_ns // CLK_PERIOD_NS)
         got = (roster_tree.BYTE_TO_ANSWER[byte_two], (commit_two - launch_two) // 1000)
-        assert got == expected, (trace.trace_id, "step two", expected, got)
-        assert abs(load - two_step.LOAD_CYCLES[model.family]) <= POLL_SLACK_CYCLES, (
-            model.family, "load cycles", two_step.LOAD_CYCLES[model.family], load)
-        row.update(load_cycles=load, step_two_cycles=got[1] // CLK_PERIOD_NS, answer=got[0])
+        final = (got[0], start_ns + got[1])
+        assert final == (model.answer, model.commit_ns), (trace.trace_id, "final", model, final)
+        row.update(load_cycles=load, step_two_cycles=got[1] // CLK_PERIOD_NS, answer=got[0],
+                   commit_ns=final[1])
         # Let the supervisor act on the member byte: its peer slot is erased
         # here, so the CRC check must leave Engine 2 stopped.
         await ClockCycles(dut.clk, 60_000)
@@ -247,6 +249,7 @@ async def test_two_step_every_trace(dut) -> None:
     cocotb.start_soon(passive_bus_watchdog(dut, bus))
     cocotb.start_soon(mbox_commit_watcher(dut, mbox))
 
+    stages = {}
     use(step_one_names)
     await load_banked_programs(dut, {0: shim, 1: image()})
     for done, tr in enumerate(trace_set):
@@ -256,9 +259,11 @@ async def test_two_step_every_trace(dut) -> None:
         got = await replay_waveform_on_rtl(dut, two_step.step_one_view(tr.waveform()), mbox)
         verdict = None if want.one_ns is None else (want.family or traces.UNKNOWN)
         assert got == (verdict, want.one_ns), (tr.trace_id, "step one", (verdict, want.one_ns), got)
+        unknown = got[0] == traces.UNKNOWN
+        stages[tr.trace_id] = two_step.TwoStep(None if unknown else got[0], got[1], None,
+                                               got[0] if unknown else None, got[1] if unknown else None)
 
     use(table)
-    final = {t: (g.answer, g.commit_ns) for t, g in models.items() if g.family is None}
     for family in two_step.FAMILIES:
         dut._log.info(f"step two: {family}")
         await load_banked_programs(dut, {0: shim, 1: image(family)})
@@ -270,15 +275,16 @@ async def test_two_step_every_trace(dut) -> None:
             got = await replay_waveform_on_rtl(dut, view, mbox)
             rtl = (got[0], None if got[1] is None else want.start_ns + got[1])
             assert rtl == (want.answer, want.commit_ns), (tr.trace_id, family, want, rtl)
-            final[tr.trace_id] = rtl
+            # `start_ns` is applied by the harness; the from-flash test checks it.
+            stages[tr.trace_id] = stages[tr.trace_id]._replace(
+                start_ns=want.start_ns, answer=rtl[0], commit_ns=rtl[1])
     assert not bus["violations"], bus["violations"][:3]
-    assert len(final) == len(trace_set)
+    assert len(stages) == len(trace_set)
 
-    results = [roster_members.MemberResult(t.trace_id, *final[t.trace_id]) for t in trace_set]
     out = os.environ.get("CLASSIFY_TWO_STEP_RESULTS_JSONL")
     if out:
-        score.write_results(results, out)
-        assert roster_members.read_results(out) == results
+        two_step.write_stages(stages, out)
+        assert two_step.read_stages(out) == stages
 
     # Comparator negative control: a changed answer or a one-cycle shift of
     # the commit must not compare equal.

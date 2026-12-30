@@ -70,12 +70,36 @@ class HandOver(unittest.TestCase):
         trace = next(t for t in roster.generate_roster(7) if t.label == "i2c")
         got = two_step.classify(trace.waveform(), trees)
         self.assertEqual(got.family, "clocked")
-        self.assertEqual(got.start_ns - got.one_ns, two_step.LOAD_CYCLES["clocked"] * two_step.CLK_NS)
+        self.assertEqual(got.start_ns - got.one_ns, two_step.load_cycles("clocked", got.one_ns // two_step.CLK_NS) * two_step.CLK_NS)
         self.assertGreater(got.commit_ns, got.start_ns)
 
     def test_a_silent_bus_gets_no_load_and_no_answer(self):
         got = two_step.classify(wave([], duration=10_000), two_step.load_trees())
         self.assertEqual(got, two_step.TwoStep(None, None, None, None, None))
+
+
+    def test_load_follows_the_polling_phase(self):
+        """Loads and answers observed from flash on the RTL."""
+        trees = two_step.load_trees()
+        by_id = {t.trace_id: t for t in roster.generate_roster()}
+        for name, load, answer in (("swd-gen-00009", 52_488, "swd"),
+                                   ("swd-gen-00022", 52_490, "usb_ls"),
+                                   ("ws2812-gen-00045", 52_489, "unknown")):
+            got = two_step.classify(by_id["roster-v4-" + name].waveform(), trees)
+            self.assertEqual((got.start_ns - got.one_ns) // two_step.CLK_NS, load, name)
+            self.assertEqual(got.answer, answer, name)
+
+
+class Scoring(unittest.TestCase):
+    def test_times_count_exact_known_members_of_the_given_rows(self):
+        trace_set = roster.generate_roster(7)
+        silent = two_step.TwoStep(None, None, None, None, None)
+        self.assertEqual(two_step.timing([(t, silent) for t in trace_set]), {})
+        unknown = next(t for t in trace_set if t.label == traces.UNKNOWN
+                       and t.waveform().first_edge_ns() is not None)
+        rows = [(unknown, two_step.TwoStep(None, 10**6, None, traces.UNKNOWN, 10**6))]
+        self.assertEqual(two_step.timing(rows), {})
+        self.assertEqual(list(two_step.unknown_timing(rows)), ["step one, correct"])
 
 
 class Committed(unittest.TestCase):
