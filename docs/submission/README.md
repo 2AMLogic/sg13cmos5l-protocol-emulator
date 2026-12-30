@@ -124,8 +124,8 @@ update adds the demo write-up and changes no state.
 - **Which CAN sender a take runs.** The hardware record
   ([`20261228-222846-a900051`](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md)) <!-- superseded-ok: names the sender the earlier record measured -->
   measured the stepped CAN sender of revision `8298d1a52`. The
-  regenerated one from #1074 was measured later the same day: 6,000 of 6,000
-  switches named ([`20261229-043000-ba2e5e0`](../../verification/records/fpga-follow-demo/records/20261229-043000-ba2e5e0.md)). The
+  S.6 run with the regenerated programs from #1074 had 6,000 of 6,000
+  switches named ([`20261230-022220-551b4ae`](../../verification/records/fpga-follow-demo/records/20261230-022220-551b4ae.md)). The
   write-up's filming check names both by SHA-256 so a take is not captioned
   with figures it did not produce.
 
@@ -138,8 +138,10 @@ ECP5, 50 MHz). These are FPGA results, not silicon.
   On the 1,024-word design Board B named 30,601 of 30,601 switches, none
   wrongly, and never lost a name while its protocol played
   ([record](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md)). <!-- superseded-ok: the longer run, made before the CAN programs were corrected -->
-  With the corrected CAN programs (#1074) a repeat named 6,000 of 6,000
-  ([record](../../verification/records/fpga-follow-demo/records/20261229-043000-ba2e5e0.md)).
+  With the corrected CAN programs (#1074), S.6 named 6,000 of 6,000
+  switches at nominal rates. The link logged 244 errors. The separate
+  reply test found 255 failures in 13,210,676 checks
+  ([record](../../verification/records/fpga-follow-demo/records/20261230-022220-551b4ae.md)).
 - **CAN between boards:** 511 of 511 frames acknowledged on the 1,024-word
   design ([record](../../verification/records/fpga-can-handshake/records/20261229-003712-10fbb5c.md)).
   The earlier design had 1,042 of 1,043 over both board pairs.

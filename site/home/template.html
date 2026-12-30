@@ -96,25 +96,24 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <div><h2>What reached the pins</h2><p>On a single board, all 16 internal traces passed their checks, including one partial capture. A separate logic analyzer recorded eight of those signals at 100 million samples per second. It caught all 32 bits of the infrared command when the internal trace memory filled after 30.</p>
 <p><a href="@@V@@fpga-16-protocol-saleae/records/20261229-231841-22157b7.md">Inspect the board and analyzer traces</a></p></div></div></section>
 
-<section class="up" id="results"><h2>Board B recognized all @@N@@ protocol switches</h2>
-<div class="wide"><p>Two Icepi Zero boards ran the design with 1,024 words per engine. Board A chose at random among UART, CAN, I²C, SPI and WS2812. Board B had no advance notice. It had to identify the signal from the edges arriving over a three-wire link.</p>
+<section class="up" id="results"><h2>S.6 recognized all @@N@@ protocol switches</h2>
+<div class="wide"><p>Two Icepi Zero boards ran S.6 at 50 MHz. Board A chose at random among UART, CAN, I²C, SPI and WS2812. Board B had no advance notice. It had to identify the signal from the edges arriving over a three-wire link.</p>
 <p>Each dot shows the time from the first edge to a correct name. The fastest three protocols took less than a millisecond at the median. UART and CAN took about ten.</p></div>
 <div id="plot"><svg id="svg" role="img" aria-label="Time to identify each switch, in milliseconds. The table below summarizes the distribution for each protocol."></svg><div id="tip"></div></div>
 <details><summary>Show the times as a table</summary><div style="overflow-x:auto"><table><thead><tr><th>Protocol<th>Switches<th>Median, ms<th>95th percentile, ms<th>Worst, ms</thead><tbody>@@TBL@@</tbody></table></div></details>
-<div class="wide"><p class="dim">FPGA tests on 28 December 2026, using our own senders at fixed rates. <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">Test record</a> · <a href="@@V@@fpga-follow-demo/artifacts/@@FD@@/report.md">Results by run</a> · <a href="@@V@@fpga-follow-demo/artifacts/@@FD@@/logs.tar.gz">Raw board logs</a></p></div></section>
+<div class="wide"><p class="dim">FPGA tests on 29–30 December 2026 UTC, using our own senders at fixed rates. <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">Test record</a> · <a href="@@V@@fpga-follow-demo/artifacts/@@FD@@/report.md">Results by transition</a> · <a href="@@V@@fpga-follow-demo/artifacts/@@FD@@/logs.tar.gz">Raw board logs</a></p></div></section>
 
-<section><h2>What happened in all @@SLOTS@@ intervals</h2><div class="grid">
+<section><h2>How fast can the receiver switch?</h2><div class="grid">
+<div><b>@@WORST@@ ms</b>was the longest wait for a correct name, measured from the first edge.</div>
+<div><b>@@PAIRS@@</b>ordered pairs tested. UART to CAN and CAN to UART count separately.</div>
 <div><b>0</b>missed switches, wrong names or names lost while a protocol was playing.</div>
-<div><b>@@WORST@@ ms</b>was the longest wait for a correct name. The graph measures recognition time, before any reply.</div>
-<div><b>@@HELD@@</b>times the receiver already held the right name. We counted those separately from switches.</div>
-<div><b>@@QUIET@@</b>intervals of noise or silence. The receiver accepted no new name during any of them.</div>
+<div><b>@@ERRORS@@</b>link errors across @@RUNS@@ runs. Each run finished all 2,000 intervals.</div>
 </div>
-<div class="wide" style="margin-top:32px"><h3>How we counted</h3>
-<p>Ten complete runs contributed @@COMPLETE@@ switches. Two runs stopped when a USB command went unanswered. We kept all @@LONG@@ and @@SHORT@@ switches they recorded. A run that mixed in noise and silence added @@MIXED@@ switches.</p>
-<p>Recognition and replies had different outcomes. In the second half of each interval, after allowing time to switch programs, @@FAILED@@ of @@REPLIES@@ reply checks failed. WS2812 carries data in one direction and has no reply.</p>
-<details><summary>Link errors and the earlier 256-word design</summary>
-<p>The link logged @@ERRORS@@ errors. Under a rule set before testing, we excluded @@DAMAGE@@ damaged status readings that reverted within 20 µs. Board B needs four consecutive matching answers to accept a name, which takes much longer.</p>
-<p>We chose board pair 2 in advance because the other pair had <a href="@@V@@fpga-follow-demo/records/@@EARLIER@@.md">damaged frames in earlier tests</a>. With the earlier 256-word design on the same boards and wires, Board B also named all @@OLD@@ switches in a separate run. The <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">earlier CAN acknowledgment test</a> reports results for both pairs, including its failed frame.</p>
+<div class="wide" style="margin-top:32px"><h3>What the receiver got right</h3>
+<p>Board A changed protocols every 0.75 to 1.25 seconds. We replayed the status bytes for every interval. Under a rule set before testing, we excluded @@DAMAGE@@ that reverted within 20 µs. Board B needs four consecutive matching answers to accept a name.</p>
+<p>In the second half of each interval we also checked the replies. Of @@REPLIES@@ checks, @@FAILED@@ failed. WS2812 sends data in one direction and has no reply.</p>
+<details><summary>Which signals did we test?</summary>
+<p>The senders used fixed rates. The link stretched the short WS2812 pulse from 400 ns to about 480 ns. These runs included no noise or silence. On the same pair of boards, the <a href="@@V@@fpga-follow-demo/records/@@EARLIER@@.md">earlier S.5 design</a> also recognized every switch with these programs. The <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">separate S.5 CAN test</a> checked whether a second board acknowledged the frames.</p>
 </details></div></section>
 
 <section id="timing-sweep"><h2>When does it mistake a lamp for a CAN bus?</h2>

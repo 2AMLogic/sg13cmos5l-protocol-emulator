@@ -45,8 +45,8 @@ import follow_demo  # noqa: E402
 from bundle import check as check_recognition  # noqa: E402
 from autoscan import report  # noqa: E402
 
-FOLLOW = "20261228-232500-af2423f"
-EARLIER = "20261227-211016-b43805c"
+FOLLOW = "20261230-022220-551b4ae"
+EARLIER = "20261229-043000-ba2e5e0"
 CAN = "20261229-003712-10fbb5c"
 TRACK = "20261227-053900-582146c"
 TOLERANCE = "20261229-234506-551b4ae"
@@ -81,17 +81,18 @@ def switching_results() -> dict[str, str]:
     """Replay the archived status bytes with the bench's predeclared glitch rule."""
     follow = RECORDS / "fpga-follow-demo"
     record = (follow / "records" / f"{FOLLOW}.md").read_text(encoding="utf-8")
-    current, previous = find(r"New chip: bitstream SHA-256 `([0-9a-f]{64})`.*Previous chip: bitstream `([0-9a-f]{64})`", record)
+    meta = json.JSONDecoder().raw_decode(record.split("<!-- record-meta", 1)[1].lstrip())[0]
     logs = follow / "artifacts" / FOLLOW / "logs.tar.gz"
-    digest = find(r'logs\.tar\.gz",\s*"content_hash": "sha256:([0-9a-f]{64})"', record)[0]
-    if hashlib.sha256(logs.read_bytes()).hexdigest() != digest or current == previous:
-        raise ValueError("check the archived switch logs and bitstream identities")
-
-    # Separate the earlier 256-word baseline by image and seed. Two
-    # interrupted 1,024-word runs contribute every interval they logged.
-    complete = {*range(6101, 6110), 6210}
-    partial = {6002, 6110}
-    runs = {}
+    hashes = {i["path"]: i["content_hash"] for i in meta["provenance"]["inputs"]}
+    metrics = ROOT / "fpga/icepi_zero/build_metrics.json"
+    for path in (logs, metrics):
+        digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+        if hashes[path.relative_to(ROOT).as_posix()] != digest:
+            raise ValueError(f"switch test input changed: {path.name}")
+    image = json.loads(metrics.read_bytes())["bitstream"]["sha256"]
+    seeds = {7601, 7602, 7603}
+    runs = set()
+    transitions = set()
     stats = Counter()
     times = {kind: [] for kind in NAMES}
     with tarfile.open(logs, "r|gz") as archive:
@@ -101,55 +102,47 @@ def switching_results() -> dict[str, str]:
             lines = archive.extractfile(member)
             header = json.loads(next(lines))
             seed = header["seed"]
-            baseline = seed == 5002
-            if (seed in runs or header["type"] != "header" or header["platform"] != "fpga"
+            if (seed not in seeds or seed in runs or header["type"] != "header"
+                    or header["platform"] != "fpga" or header["is_silicon"] is not False
                     or header["pair"] != "pair2" or header["clock_ns"] != 20
-                    or header["bitstream_sha256"] != (previous if baseline else current)):
+                    or header["link_ns"] != follow_demo.LINK_NS or header["kinds"] != list(NAMES)
+                    or header["count"] != 2000 or header["mean_slot_s"] != 1
+                    or header["bitstream_sha256"] != image or header["commit"] != meta["git_revision"]):
                 raise ValueError(f"unexpected switch run {member.name}")
+            order = follow_demo.choose(seed, header["count"], header["kinds"])
+            values = follow_demo.values(seed, header["count"])
             status = None
-            ended = False
-            slots = switches = 0
-            for line in lines:
-                row = json.loads(line)
-                if row["type"] == "end" and not ended and row["slots"] == slots:
-                    ended = True
-                    continue
-                if ended or row["type"] != "slot" or row["slot"] != slots:
-                    raise ValueError(f"unexpected interval in {member.name}")
-                slots += 1
-                kind = row["kind"]
+            for slot, kind in enumerate(order):
+                row = json.loads(next(lines))
+                if (row["type"] != "slot" or row["slot"] != slot or row["kind"] != kind
+                        or row["first_value"] != values[slot]):
+                    raise ValueError(f"unexpected interval in {member.name}, slot {slot}")
                 result, damaged = analyse_slot(row, status)
                 status = result["last_status"]
-                if result["between"] or result["wrong"] or result["dropped"]:
-                    raise ValueError(f"review status changes for seed {seed}, interval {slots}")
-                if kind in NAMES and kind != result["held"]:
-                    if result["first_edge_ns"] is None or result["accept_ns"] is None:
-                        raise ValueError(f"missed {kind} in {member.name}")
-                    switches += 1
-                    if not baseline:
-                        times[kind].append(result["accept_ns"])
-                elif seed == 6003 and kind in (*NAMES, "noise", "silence"):
-                    stats["held" if kind in NAMES else kind] += 1
-                else:
-                    raise ValueError(f"unexpected repeated name or quiet interval in {member.name}")
-                if not baseline:
-                    stats.update(slots=1, damaged=len(damaged), errors=row["link_errors"],
-                                 right=row["good_second_half"], failed=row["bad_second_half"])
-            if ended != (seed not in partial) or ended != (slots == header["count"]):
+                if (result["between"] or result["wrong"] or result["dropped"]
+                        or result["held"] == kind or result["first_edge_ns"] is None
+                        or result["accept_ns"] is None or result["accept_ns"] <= 0):
+                    raise ValueError(f"review status changes for seed {seed}, slot {slot}")
+                if result["held"] is not None:
+                    transitions.add((result["held"], kind))
+                times[kind].append(result["accept_ns"])
+                stats.update(damaged=len(damaged), errors=row["link_errors"],
+                             right=row["good_second_half"], failed=row["bad_second_half"])
+            end = json.loads(next(lines))
+            if end["type"] != "end" or end["slots"] != len(order) or next(lines, None) is not None:
                 raise ValueError(f"check completion of {member.name}")
-            runs[seed] = switches
+            runs.add(seed)
 
-    if runs.keys() != complete | partial | {5002, 6003}:
+    if runs != seeds or transitions != {(a, b) for a in NAMES for b in NAMES if a != b}:
         raise ValueError("switch campaign changed")
     # Percentiles use unrounded nanoseconds. Only the display rounds to 0.01 ms.
     data = {k: [round(ns / 1e4) for ns in v] for k, v in times.items()}
     table = "".join(f"<tr><td>{NAMES[k]}<td>{len(v):,}<td>{follow_demo.pct(v, 50) / 1e6:.2f}"
                     f"<td>{follow_demo.pct(v, 95) / 1e6:.2f}<td>{max(v) / 1e6:.2f}" for k, v in times.items())
+    damaged = "one status reading" if stats["damaged"] == 1 else f"{stats['damaged']:,} status readings"
     return {
-        "N": f"{sum(map(len, times.values())):,}", "OLD": f"{runs[5002]:,}", "SLOTS": f"{stats['slots']:,}",
-        "COMPLETE": f"{sum(runs[s] for s in complete):,}", "MIXED": f"{runs[6003]:,}",
-        "LONG": f"{runs[6002]:,}", "SHORT": f"{runs[6110]:,}", "HELD": f"{stats['held']:,}",
-        "QUIET": f"{stats['noise'] + stats['silence']:,}", "DAMAGE": f"{stats['damaged']:,}",
+        "N": f"{sum(map(len, times.values())):,}", "PAIRS": str(len(transitions)),
+        "RUNS": str(len(runs)), "DAMAGE": damaged,
         "ERRORS": f"{stats['errors']:,}", "FAILED": f"{stats['failed']:,}",
         "REPLIES": f"{stats['right'] + stats['failed']:,}", "WORST": f"{max(map(max, times.values())) / 1e6:.2f}",
         "TBL": table, "NAMES": json.dumps(NAMES, ensure_ascii=False), "DATA": json.dumps(data, separators=(",", ":")),
