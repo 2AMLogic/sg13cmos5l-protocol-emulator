@@ -133,9 +133,10 @@ LibreLane flow, measured after routing
 ([record](verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md)).
 Our own `klt` flow cross-checks the timing
 ([record](verification/records/sta-corner-sweep/records/20261228-203300-222e0d4.md))
-and compares [the two designs before placement](verification/records/synthesis-baseline/records/20261229-203712-d546fc5.md).
+and compares [the two designs before placement](verification/records/synthesis-baseline/records/20261230-044556-f5d0cdc.md).
 At a 20 ns clock target, synthesis counted 11,055 instances for S.5 and
-13,574 for S.6. The S.6 result excludes the six SRAMs and the owl artwork.
+13,574 for S.6. The S.6 total includes 13,567 standard cells, six SRAMs and
+the owl. Only the standard cells contribute to the 204,988.53 um^2 synthesis area.
 The routed S.5 count also includes cells added during physical design.
 
 ## Limits

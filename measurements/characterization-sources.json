@@ -127,8 +127,8 @@
     },
     "7": {
       "target": "Area: submitted at the 8x4 allocation (DR 0026 supersedes the <=2x2 target; competition rules \"Update November 9th\")",
-      "measured": "S.5 layout `222e0d44c`. Allocation is 8x4 (die 1724.16 x 710.64 um, 1,225,257.0624 um^2; core 1,208,172.672 um^2; DRs 0005, 0014, 0026 and 0027 all Ratified). On the LibreLane post-route flow (gds run 52359005000), placed standard cells (314,675 um^2, 20,301 instances) and the 6 macros (5 x RM_IHPSG13_1P_1024x16_c2_bm_bist SRAMs + tt_2am_owl_emblem, 474,573 um^2) occupy 65.33 % of the fixed 8x4 core. On the klt flow at placement (stage place, no CTS, routing or PDN), the study sizes the die from a 40 % utilization request, which gives 1,602,380 um^2, or 130.8 % of the 8x4 die; its estimated occupied area is 647,389 um^2, 53.6 % of the 8x4 core. The chip fits the tile only at the denser placement that LibreLane uses. A fixed-window full routing run on klt remains unverified",
-      "conditions": "tt 8x4 core 1718.40 x 703.08 um (1,208,172.672 um^2; LibreLane post-route) and klt utilization-sized placement",
+      "measured": "The 8x4 die measures 1,724.16 × 710.64 um (1,225,257.0624 um^2), with 1,208,172.672 um^2 of core. The S.5 layout at `222e0d44c` uses 65.33 % of that core after routing in LibreLane run 52359005000. Its 20,301 standard cells occupy 314,675 um^2 and its five SRAMs and owl occupy 474,573 um^2. For S.6, the six SRAMs alone occupy 39.57 % of the core. A separate klt study sized a die for 40 % utilization. It placed S.6 in 1,736,180 um^2 before clock-tree synthesis and routing. Fixed-window routing in klt remains unverified.",
+      "conditions": "S.5 fixed 8x4 layout after routing and S.6 macro geometry, logic synthesis and utilization-based placement",
       "evidence": [
         {
           "record_id": "20261228-203000-222e0d4",
@@ -336,7 +336,7 @@
   },
   "area": [
     {
-      "item": "Placed cells + 5 SRAM macros + owl artwork, share of 8x4 core",
+      "item": "S.5 placed standard cells, five SRAMs and owl as a share of the 8x4 core",
       "value": "65.33 %",
       "flow": "LibreLane (post-route)",
       "evidence": [
@@ -347,8 +347,8 @@
       ]
     },
     {
-      "item": "Memory macro RM_IHPSG13_1P_1024x16_c2_bm_bist (each of 5)",
-      "value": "79,673.728 um^2 each; five take 398,368.64 um^2, 33.0 % of the 8x4 core",
+      "item": "S.6 memory area for six RM_IHPSG13_1P_1024x16_c2_bm_bist macros",
+      "value": "79,673.728 um^2 each, 478,042.368 um^2 total (39.57 % of the 8x4 core)",
       "flow": "PDK LEF/GDS probe",
       "evidence": [
         {
@@ -357,9 +357,9 @@
       ]
     },
     {
-      "item": "Top-level synthesized cell area (11,055 instances, sequential 66,281.85 um^2)",
-      "value": "162,299.14 um^2",
-      "flow": "klt/Yosys (synthesis only)",
+      "item": "S.6 synthesized standard cells (13,567 of 13,574 instances)",
+      "value": "204,988.53 um^2 including 87,004.11 um^2 of sequential cells",
+      "flow": "klt/Yosys at 20 ns, before placement",
       "evidence": [
         {
           "experiment": "synthesis-baseline"
@@ -367,9 +367,9 @@
       ]
     },
     {
-      "item": "klt place-and-route die area",
-      "value": "At stage place (no CTS, routing or PDN) and a 40 % utilization request, the die is 1,602,380 um^2, 130.8 % of the 8x4 allocation of 1,225,257.0624 um^2. Estimated occupied core area is 647,389 um^2 (53.6 % of the 8x4 core). Program memory alone: die 215,203 um^2 at 40.4 %. This is an area estimate, not a fit test",
-      "flow": "klt (OpenROAD)",
+      "item": "S.6 die area at a requested 40 % utilization",
+      "value": "1,736,180 um^2 (141.7 % of the fixed 8x4 die) with 40.81 % utilization after legalization",
+      "flow": "klt/OpenROAD placement only",
       "evidence": [
         {
           "experiment": "die-area-baseline"
@@ -388,7 +388,7 @@
     ]
   },
   "findings": [
-    "Row 7: LibreLane places and routes the final chip in the fixed 8x4 tile at 65.33 % utilization (314,675 um^2 of standard cells and 474,573 um^2 of macros). The klt study asks for 40 % utilization, so its die (1,602,380 um^2) is larger than the tile. The two numbers answer different questions. A fixed-window klt full-routing run remains unverified, so the tracker keeps row 7 unmet; the report follows the tracker and does not pick either flow's number as the answer.",
+    "Row 7 compares a routed S.5 layout with S.6 estimates before routing. The klt placement study varied die size to target 40 % utilization. Its 1,736,180 um^2 result does not establish the minimum die size. The tracker keeps row 7 open pending a fixed-window klt routing run.",
     "Row 4: On the final layout (gds run 52359005000), LibreLane closes 3 of the 6 declared corners at 16.6667 ns with 0 setup, hold, max-cap, max-slew and max-fanout violations (setup WS +0.0955 / +6.3334 / +8.3893 ns, hold WS +0.6340 / +0.3060 / +0.1153 ns). The klt run agrees on the outcome over the same routed DEF and nominal-RC SPEF (setup WNS +0.98171 / +6.88582 / +8.45418 ns, hold WNS +0.67829 / +0.33366 / +0.13350 ns) but omits the 5 % derates and the clock transition. min/max-RC margins remain unmeasured. Both figures stay separately labelled."
   ]
 }
