@@ -9,7 +9,7 @@ at 50.000 MHz / 20.0 ns):
   - `--port <SERIAL_PORT>`: runs on a physical Icepi Zero v1.3 board over USB-UART,
     capturing 50.000 MHz (20 ns) 24-channel `{uio_oe, uio_out, uo_out}` RLE traces
     and grading every protocol against `verification/reference_models/`.
-  - `--saleae-dir <DIR>`: additionally grades external 50-100 MS/s Saleae Logic Pro 16
+  - `--saleae-root <DIR>`: additionally grades external 50-100 MS/s Saleae Logic Pro 16
     binary exports (`digital_0..15.bin`) for the protocols on the wired `uo_out`
     channels (`uart`, `can_2a`, `dmx512`, `midi`, `usb_ls`, `ws2812`, `nec_ir`, `i2s`).
 
@@ -189,6 +189,12 @@ EXPECTED_SWD_LOW_CYCLES: Dict[str, Tuple[float, float]] = {
 
 def grade_family_rle(family: str, exec_res: runner.ExecResult) -> Dict[str, Any]:
     """Grade a captured 50.000 MHz `host_bridge` RLE trace against the independent reference model."""
+    if not exec_res.crc_match or exec_res.hw_crc != exec_res.expected_crc:
+        raise AssertionError(
+            f"[{family}] hardware PM_CRC mismatch: status=0x{exec_res.status:02x}, "
+            f"hw=0x{exec_res.hw_crc:04x}, expected=0x{exec_res.expected_crc:04x}"
+        )
+
     delegated = {
         "uart": "uart_tx",
         "spi": "spi_mode0",
@@ -196,7 +202,7 @@ def grade_family_rle(family: str, exec_res: runner.ExecResult) -> Dict[str, Any]
         "can_2a": "can_2a",
     }
     if family in delegated:
-        res = runner.grade_trace(delegated[family], exec_res)
+        res = runner.grade_trace(delegated[family], exec_res, require_pm_crc=False)
         if family == "i2c":
             for rec in exec_res.rle_records:
                 if (rec.uio_oe & rec.uio_out & 0x0C) != 0:
@@ -208,10 +214,6 @@ def grade_family_rle(family: str, exec_res: runner.ExecResult) -> Dict[str, Any]
                 raise AssertionError(f"[can_2a] standalone lone-node status {res.get('uo_status')} != 0x61")
         return {**res, "family": family, "rle_records": len(exec_res.rle_records)}
 
-    if not exec_res.crc_match:
-        raise AssertionError(
-            f"[{family}] hardware PM_CRC 0x{exec_res.hw_crc:04x} != expected 0x{exec_res.expected_crc:04x}"
-        )
     if not exec_res.ran:
         raise AssertionError(f"[{family}] DUT did not enter run_phase (status=0x{exec_res.status:02x})")
     spec = SPEC_BY_FAMILY[family]
@@ -837,6 +839,15 @@ def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optiona
 
     clk_mhz = _saleae_clock_mhz(export_dir)
     spec = SPEC_BY_FAMILY[family]
+    missing_channels = [ch for ch in spec.saleae_channels if not (export_dir / f"digital_{ch}.bin").is_file()]
+    if missing_channels:
+        return {
+            "saleae_pass": None,
+            "channels": [ch for ch in spec.saleae_channels if ch not in missing_channels],
+            "missing_channels": missing_channels,
+            "reason": "missing required channels",
+            "measured_fpga_clk_mhz": clk_mhz,
+        }
 
     if family == "uart":
         t0, t1 = _saleae_run_window(export_dir, spec.capture_cycles * 20e-9)
@@ -1042,22 +1053,22 @@ def grade_saleae_export(family: str, export_dir: Path, saleae_tools_src: Optiona
             "measured_fpga_clk_mhz": clk_mhz,
         }
 
-    # Status/sample `uo_out` or `uio[1]` (`digital_8`) check for spi, onewire, swd, jtag
+    # For SPI, 1-Wire, SWD and JTAG, these probes only observe status or sampled pins.
     t0, t1 = _saleae_run_window(export_dir, spec.capture_cycles * 20e-9)
     obs_edges = 0
     for ch in spec.saleae_channels:
-        p = export_dir / f"digital_{ch}.bin"
-        if p.is_file():
-            c = _read_saleae_digital_chunk(p, saleae_tools_src)
-            obs_edges += sum(1 for t in c.transitions if (t0 is None or t >= t0) and (t1 is None or t <= t1))
+        c = _read_saleae_digital_chunk(export_dir / f"digital_{ch}.bin", saleae_tools_src)
+        obs_edges += sum(1 for t in c.transitions if (t0 is None or t >= t0) and (t1 is None or t <= t1))
     p8 = export_dir / "digital_8.bin"
     uio1_edges = 0
     if p8.is_file():
         c8 = _read_saleae_digital_chunk(p8, saleae_tools_src)
         uio1_edges = sum(1 for t in c8.transitions if (t0 is None or t >= t0) and (t1 is None or t <= t1))
     return {
-        "saleae_pass": True,
+        "saleae_pass": None,
         "channels": list(spec.saleae_channels),
+        "missing_channels": [],
+        "reason": "no external protocol check",
         "uo_status_edges": obs_edges,
         "uio1_ch8_edges": uio1_edges,
         "measured_fpga_clk_mhz": clk_mhz,
