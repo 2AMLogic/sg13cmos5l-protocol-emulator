@@ -1,0 +1,49 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites name="cocotb tests"><testsuite name="test_reset_power_up" errors="0" failures="4" skipped="0" tests="5" time="265.920" timestamp="2026-12-30T16:51:01.113184+00:00" hostname=""><testcase classname="test_reset_power_up" name="test_netlist_state_elements" time="14.830"><properties><property name="cocotb" value="True" /><property name="random_seed" value="1798649446" /><property name="file" value="&lt;repo&gt;/verification/test_reset_power_up.py" /><property name="line" value="157" /><property name="sim_time_unit" value="ns" /><property name="sim_time_start" value="0.0" /><property name="sim_time_stop" value="10.0" /><property name="sim_time_duration" value="10.0" /><property name="sim_time_ratio" value="0.6742956078376567" /></properties></testcase><testcase classname="test_reset_power_up" name="test_power_up_all_x" time="0.085"><failure message="all-X power-up, straps 00, rst_n asserted: [row14-b] uio_oe = 0000000X (X/Z on a pin); [row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']&#10;assert not ['[row14-b] uio_oe = 0000000X (X/Z on a pin)', &quot;[row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']&quot;]" type="AssertionError">Traceback (most recent call last):
+  File "&lt;repo&gt;/verification/test_reset_power_up.py", line 160, in wrapper
+    await test(dut)
+  File "&lt;repo&gt;/verification/test_reset_power_up.py", line 507, in test_power_up_all_x
+    run = await reset_and_observe(dut, h, straps, label)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "&lt;repo&gt;/verification/test_reset_power_up.py", line 370, in reset_and_observe
+    await sample(dut, h, f"{label}, rst_n asserted", in_reset=True)
+  File "&lt;repo&gt;/verification/test_reset_power_up.py", line 356, in sample
+    assert not v, f"{label}: " + "; ".join(v)
+AssertionError: all-X power-up, straps 00, rst_n asserted: [row14-b] uio_oe = 0000000X (X/Z on a pin); [row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']
+assert not ['[row14-b] uio_oe = 0000000X (X/Z on a pin)', "[row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']"]
+</failure><properties><property name="cocotb" value="True" /><property name="random_seed" value="1798649446" /><property name="file" value="&lt;repo&gt;/verification/test_reset_power_up.py" /><property name="line" value="157" /><property name="sim_time_unit" value="ns" /><property name="sim_time_start" value="10.001" /><property name="sim_time_stop" value="111.001" /><property name="sim_time_duration" value="101.0" /><property name="sim_time_ratio" value="1192.0867855131423" /></properties><system-err>Test failed with COCOTB_RANDOM_SEED=1798649446
+</system-err></testcase><testcase classname="test_reset_power_up" name="test_power_up_random_seeds" time="126.223"><failure message="seed 0x131, straps 10, rst_n asserted: [row14-b] uio_oe = 0x01, documented reset state is 0x00; [row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']&#10;assert not ['[row14-b] uio_oe = 0x01, documented reset state is 0x00', &quot;[row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']&quot;]" type="AssertionError">Traceback (most recent call last):
+  File "&lt;repo&gt;/verification/test_reset_power_up.py", line 160, in wrapper
+    await test(dut)
+  File "&lt;repo&gt;/verification/test_reset_power_up.py", line 533, in test_power_up_random_seeds
+    run = await reset_and_observe(dut, h, straps, label)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "&lt;repo&gt;/verification/test_reset_power_up.py", line 370, in reset_and_observe
+    await sample(dut, h, f"{label}, rst_n asserted", in_reset=True)
+  File "&lt;repo&gt;/verification/test_reset_power_up.py", line 356, in sample
+    assert not v, f"{label}: " + "; ".join(v)
+AssertionError: seed 0x131, straps 10, rst_n asserted: [row14-b] uio_oe = 0x01, documented reset state is 0x00; [row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']
+assert not ['[row14-b] uio_oe = 0x01, documented reset state is 0x00', "[row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']"]
+</failure><properties><property name="cocotb" value="True" /><property name="random_seed" value="1798649446" /><property name="file" value="&lt;repo&gt;/verification/test_reset_power_up.py" /><property name="line" value="157" /><property name="sim_time_unit" value="ns" /><property name="sim_time_start" value="111.002" /><property name="sim_time_stop" value="589962.002" /><property name="sim_time_duration" value="589851.0" /><property name="sim_time_ratio" value="4673.073466466892" /></properties><system-err>Test failed with COCOTB_RANDOM_SEED=1798649446
+</system-err></testcase><testcase classname="test_reset_power_up" name="test_uninitialised_program_memory" time="118.991"><failure message="canary SRAM, random flops, straps 10, rst_n asserted: [row14-b] uio_oe = 0x01, documented reset state is 0x00; [row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']&#10;assert not ['[row14-b] uio_oe = 0x01, documented reset state is 0x00', &quot;[row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']&quot;]" type="AssertionError">Traceback (most recent call last):
+  File "&lt;repo&gt;/verification/test_reset_power_up.py", line 160, in wrapper
+    await test(dut)
+  File "&lt;repo&gt;/verification/test_reset_power_up.py", line 581, in test_uninitialised_program_memory
+    run = await reset_and_observe(dut, h, straps, label)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "&lt;repo&gt;/verification/test_reset_power_up.py", line 370, in reset_and_observe
+    await sample(dut, h, f"{label}, rst_n asserted", in_reset=True)
+  File "&lt;repo&gt;/verification/test_reset_power_up.py", line 356, in sample
+    assert not v, f"{label}: " + "; ".join(v)
+AssertionError: canary SRAM, random flops, straps 10, rst_n asserted: [row14-b] uio_oe = 0x01, documented reset state is 0x00; [row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']
+assert not ['[row14-b] uio_oe = 0x01, documented reset state is 0x00', "[row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']"]
+</failure><properties><property name="cocotb" value="True" /><property name="random_seed" value="1798649446" /><property name="file" value="&lt;repo&gt;/verification/test_reset_power_up.py" /><property name="line" value="157" /><property name="sim_time_unit" value="ns" /><property name="sim_time_start" value="589962.003" /><property name="sim_time_stop" value="1221013.003" /><property name="sim_time_duration" value="631051.0" /><property name="sim_time_ratio" value="5303.33515235418" /></properties><system-err>Test failed with COCOTB_RANDOM_SEED=1798649446
+</system-err></testcase><testcase classname="test_reset_power_up" name="test_reselect" time="5.790"><failure message="reselect 0x5eed0002: pins differ at edge 0: first 000000, second 000001&#10;assert '000000' == '000001'" type="AssertionError">Traceback (most recent call last):
+  File "&lt;repo&gt;/verification/test_reset_power_up.py", line 160, in wrapper
+    await test(dut)
+  File "&lt;repo&gt;/verification/test_reset_power_up.py", line 635, in test_reselect
+    assert a == b, f"reselect {seed:#x}: pins differ at edge {e}: first {a}, second {b}"
+AssertionError: reselect 0x5eed0002: pins differ at edge 0: first 000000, second 000001
+assert '000000' == '000001'
+</failure><properties><property name="cocotb" value="True" /><property name="random_seed" value="1798649446" /><property name="file" value="&lt;repo&gt;/verification/test_reset_power_up.py" /><property name="line" value="157" /><property name="sim_time_unit" value="ns" /><property name="sim_time_start" value="1221013.004" /><property name="sim_time_stop" value="1285594.004" /><property name="sim_time_duration" value="64581.0" /><property name="sim_time_ratio" value="11153.91506633971" /></properties><system-err>Test failed with COCOTB_RANDOM_SEED=1798649446
+</system-err></testcase></testsuite></testsuites>

@@ -1,0 +1,19 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '$HOME/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '$HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at $HOME/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from $HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_s6_dr0039_extensions.test_02_hw_capture_40ns_1word_and_atomic_2word (1/1)
+                                                            CAP_CFG captures back-to-back 2-cycle (40 ns) edges in 1W mode and atomic 2W records without Engine 1.
+ 37800.00ns INFO     cocotb.regression                  test_s6_dr0039_extensions.test_02_hw_capture_40ns_1word_and_atomic_2word passed
+ 37800.00ns INFO     cocotb.regression                  **********************************************************************************************************************************
+                                                        ** TEST                                                                      STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        **********************************************************************************************************************************
+                                                        ** test_s6_dr0039_extensions.test_02_hw_capture_40ns_1word_and_atomic_2word   PASS       37800.00           0.46      81787.03  **
+                                                        **********************************************************************************************************************************
+                                                        ** TESTS=1 PASS=1 FAIL=0 SKIP=0                                                          37800.00           0.46      81650.62  **
+                                                        **********************************************************************************************************************************
+LOCKSTEP END cycles 1884 writes 119

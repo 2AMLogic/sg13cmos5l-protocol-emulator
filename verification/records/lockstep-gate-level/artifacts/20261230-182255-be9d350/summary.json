@@ -1,0 +1,482 @@
+{
+ "netlist": "tt_um_2amlogic_protocol_emulator.v",
+ "netlist_sha256": "7603db69a73324b3b388c68fd612097fef73f4ead11caa556ddfed531d49254b",
+ "flow": "Supplied netlist beside RTL, Icarus and cocotb with zero-delay cells",
+ "ok": true,
+ "runs": [
+  {
+   "module": "test_firmware_classifier",
+   "test": "test_protocols_match_the_model",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 2771712,
+   "memory_write_cycles": 73156,
+   "tests": [
+    [
+     "test_protocols_match_the_model",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_classifier",
+   "test": "test_corner_cases_match_the_model",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 3685999,
+   "memory_write_cycles": 14905,
+   "tests": [
+    [
+     "test_corner_cases_match_the_model",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_classifier",
+   "test": "test_protocols_match_the_model",
+   "kind": "control",
+   "as_required": true,
+   "cycles_compared": 32823,
+   "memory_write_cycles": 2047,
+   "tests": [
+    [
+     "test_protocols_match_the_model",
+     false
+    ]
+   ],
+   "first_difference": [
+    "LOCKSTEP DIFFERENCE u_eng2_pm.A_ADDR bit 1 rtl 0000000000011011 gate 0000000000101001 at 656510000 after 32823 cycles"
+   ],
+   "inputs_held_at_0": 2
+  },
+  {
+   "module": "test_firmware_classifier_replay_uart",
+   "test": "test_pages_uio_and_swapped_wire_glitch_recovery",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 168166,
+   "memory_write_cycles": 4528,
+   "tests": [
+    [
+     "test_pages_uio_and_swapped_wire_glitch_recovery",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_classifier_replay_uart",
+   "test": "test_cyc_wrap_low_baud_and_high_baud_clock_offset",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 1981471,
+   "memory_write_cycles": 21991,
+   "tests": [
+    [
+     "test_cyc_wrap_low_baud_and_high_baud_clock_offset",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_classifier_replay_uart",
+   "test": "test_condition3_no_1t_pulse_and_self_aliasing_unsure",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 378899,
+   "memory_write_cycles": 12669,
+   "tests": [
+    [
+     "test_condition3_no_1t_pulse_and_self_aliasing_unsure",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_classifier_replay_uart",
+   "test": "test_reader_keeps_up_across_two_ring_wraps",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 1147720,
+   "memory_write_cycles": 18494,
+   "tests": [
+    [
+     "test_reader_keeps_up_across_two_ring_wraps",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_classifier_replay_uart",
+   "test": "test_non_uart_forwarding_and_fault_codes",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 521606,
+   "memory_write_cycles": 16845,
+   "tests": [
+    [
+     "test_non_uart_forwarding_and_fault_codes",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_classifier_replay_uart",
+   "test": "test_pages_uio_and_swapped_wire_glitch_recovery",
+   "kind": "control",
+   "as_required": true,
+   "cycles_compared": 49037,
+   "memory_write_cycles": 3063,
+   "tests": [
+    [
+     "test_pages_uio_and_swapped_wire_glitch_recovery",
+     false
+    ]
+   ],
+   "first_difference": [
+    "LOCKSTEP DIFFERENCE u_prog_mem.A_ADDR bit 2 rtl 0000000001100110 gate 0000000001101010 at 980790000 after 49037 cycles"
+   ],
+   "inputs_held_at_0": 2
+  },
+  {
+   "module": "test_firmware_edge_capture",
+   "test": "test_records_match_the_pins_exactly",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 41560,
+   "memory_write_cycles": 509,
+   "tests": [
+    [
+     "test_records_match_the_pins_exactly",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_edge_capture",
+   "test": "test_no_edge_is_lost_at_the_stated_rate",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 18844,
+   "memory_write_cycles": 1417,
+   "tests": [
+    [
+     "test_no_edge_is_lost_at_the_stated_rate",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_edge_capture",
+   "test": "test_gap_longer_than_the_counter",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 66392,
+   "memory_write_cycles": 23,
+   "tests": [
+    [
+     "test_gap_longer_than_the_counter",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_edge_capture",
+   "test": "test_records_match_the_pins_exactly",
+   "kind": "control",
+   "as_required": true,
+   "cycles_compared": 322,
+   "memory_write_cycles": 18,
+   "tests": [
+    [
+     "test_records_match_the_pins_exactly",
+     false
+    ]
+   ],
+   "first_difference": [
+    "LOCKSTEP DIFFERENCE u_ext.A_DIN bit 0 rtl 0011111000000001 gate 0000001000000000 at 6490000 after 322 cycles"
+   ],
+   "inputs_held_at_0": 2
+  },
+  {
+   "module": "test_s6_dr0039_extensions",
+   "test": "test_01_buf2_msg_count_and_24bit_cyc_lockstep",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 99040,
+   "memory_write_cycles": 6184,
+   "tests": [
+    [
+     "test_01_buf2_msg_count_and_24bit_cyc_lockstep",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_s6_dr0039_extensions",
+   "test": "test_02_hw_capture_40ns_1word_and_atomic_2word",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 1884,
+   "memory_write_cycles": 119,
+   "tests": [
+    [
+     "test_02_hw_capture_40ns_1word_and_atomic_2word",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_s6_dr0039_extensions",
+   "test": "test_03_message_history_archive_firmware",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 5261,
+   "memory_write_cycles": 291,
+   "tests": [
+    [
+     "test_03_message_history_archive_firmware",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_s6_dr0039_extensions",
+   "test": "test_04_closed_loop_auto_adaptation_firmware",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 23430,
+   "memory_write_cycles": 965,
+   "tests": [
+    [
+     "test_04_closed_loop_auto_adaptation_firmware",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_s6_dr0039_extensions",
+   "test": "test_05_two_simultaneous_independent_channels",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 1009,
+   "memory_write_cycles": 65,
+   "tests": [
+    [
+     "test_05_two_simultaneous_independent_channels",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_s6_dr0039_extensions",
+   "test": "test_06_firmware_replay",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 153123,
+   "memory_write_cycles": 5479,
+   "tests": [
+    [
+     "test_06_firmware_replay",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_s6_dr0039_extensions",
+   "test": "test_07_capture_and_read_across_wrap",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 2385,
+   "memory_write_cycles": 156,
+   "tests": [
+    [
+     "test_07_capture_and_read_across_wrap",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_s6_dr0039_extensions",
+   "test": "test_08_capture_overflow_and_disarm",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 2493,
+   "memory_write_cycles": 160,
+   "tests": [
+    [
+     "test_08_capture_overflow_and_disarm",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_s6_dr0039_extensions",
+   "test": "test_09_watch_reply_at_deadline",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 1539,
+   "memory_write_cycles": 58,
+   "tests": [
+    [
+     "test_09_watch_reply_at_deadline",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_s6_dr0039_extensions",
+   "test": "test_10_watch_snapshot_zero_and_level_ack",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 410,
+   "memory_write_cycles": 24,
+   "tests": [
+    [
+     "test_10_watch_snapshot_zero_and_level_ack",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_s6_dr0039_extensions",
+   "test": "test_11_watch_contention_per_pin",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 929,
+   "memory_write_cycles": 54,
+   "tests": [
+    [
+     "test_11_watch_contention_per_pin",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_s6_dr0039_extensions",
+   "test": "test_12_capture_ignores_changes_while_masked",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 935,
+   "memory_write_cycles": 58,
+   "tests": [
+    [
+     "test_12_capture_ignores_changes_while_masked",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_s6_dr0039_extensions",
+   "test": "test_01_buf2_msg_count_and_24bit_cyc_lockstep",
+   "kind": "control",
+   "as_required": true,
+   "cycles_compared": 99037,
+   "memory_write_cycles": 6184,
+   "tests": [
+    [
+     "test_01_buf2_msg_count_and_24bit_cyc_lockstep",
+     false
+    ]
+   ],
+   "first_difference": [
+    "LOCKSTEP DIFFERENCE uo_out bit 0 rtl 0000000000000001 gate 0000000000000000 at 1980850000 after 99037 cycles"
+   ],
+   "inputs_held_at_0": 2
+  },
+  {
+   "module": "test_s6_pins",
+   "test": "test_dual_capture",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 15798,
+   "memory_write_cycles": 234,
+   "tests": [
+    [
+     "test_dual_capture",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_s6_pins",
+   "test": "test_last_reply",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 447,
+   "memory_write_cycles": 24,
+   "tests": [
+    [
+     "test_last_reply",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_s6_pins",
+   "test": "test_dual_capture",
+   "kind": "control",
+   "as_required": true,
+   "cycles_compared": 2220,
+   "memory_write_cycles": 74,
+   "tests": [
+    [
+     "test_dual_capture",
+     false
+    ]
+   ],
+   "first_difference": [
+    "LOCKSTEP DIFFERENCE u_ext.A_DIN bit 3 rtl 1110111110101011 gate 1110111100000011 at 44590000 after 2220 cycles"
+   ],
+   "inputs_held_at_0": 2
+  }
+ ]
+}

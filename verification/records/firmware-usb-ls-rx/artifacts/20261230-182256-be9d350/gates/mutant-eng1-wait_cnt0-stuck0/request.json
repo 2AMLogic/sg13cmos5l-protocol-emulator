@@ -1,0 +1,27 @@
+{
+  "schema": "klt.functional_verification.request/1",
+  "engine": "icarus",
+  "sources": [
+    "../netlist/mutant-eng1-wait_cnt0-stuck0.v",
+    "<PDK_ROOT>/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v",
+    "<PDK_ROOT>/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v",
+    "../netlist/macro-models.sim.v"
+  ],
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": {
+    "module": "usb_ls_rx_pins",
+    "search_path": "<repo>/verification",
+    "testcase": "test_report_pins_and_no_drive_on_the_pair"
+  },
+  "options": {
+    "coverage": false,
+    "timescale": [
+      "1ns",
+      "1ps"
+    ],
+    "random_seed": 1,
+    "defines": {
+      "FUNCTIONAL": "1"
+    }
+  }
+}

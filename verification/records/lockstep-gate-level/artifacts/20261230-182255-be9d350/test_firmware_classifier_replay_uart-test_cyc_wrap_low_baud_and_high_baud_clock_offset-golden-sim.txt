@@ -1,0 +1,38 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '$HOME/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '$HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at $HOME/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from $HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_classifier_replay_uart.test_cyc_wrap_low_baud_and_high_baud_clock_offset (1/1)
+                                                            Verify 16-bit CYC wrap unwrapping at 9,600 baud (>3 wraps) and 460,800 baud (+1.5% offset).
+39629540.00ns INFO     cocotb.regression                  test_firmware_classifier_replay_uart.test_cyc_wrap_low_baud_and_high_baud_clock_offset passed
+39629540.00ns INFO     cocotb.regression                  ************************************************************************************************************************************************
+                                                        ** TEST                                                                                    STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ************************************************************************************************************************************************
+                                                        ** test_firmware_classifier_replay_uart.test_cyc_wrap_low_baud_and_high_baud_clock_offset   PASS    39629540.00        1309.43      30264.66  **
+                                                        ************************************************************************************************************************************************
+                                                        ** TESTS=1 PASS=1 FAIL=0 SKIP=0                                                                     39629540.00        1309.43      30264.64  **
+                                                        ************************************************************************************************************************************************
+LOCKSTEP cycles 100000 writes 3096
+LOCKSTEP cycles 200000 writes 3990
+LOCKSTEP cycles 300000 writes 4728
+LOCKSTEP cycles 400000 writes 5484
+LOCKSTEP cycles 500000 writes 6222
+LOCKSTEP cycles 600000 writes 6958
+LOCKSTEP cycles 700000 writes 7738
+LOCKSTEP cycles 800000 writes 8520
+LOCKSTEP cycles 900000 writes 9262
+LOCKSTEP cycles 1000000 writes 10010
+LOCKSTEP cycles 1100000 writes 10778
+LOCKSTEP cycles 1200000 writes 11542
+LOCKSTEP cycles 1300000 writes 12272
+LOCKSTEP cycles 1400000 writes 13060
+LOCKSTEP cycles 1500000 writes 13799
+LOCKSTEP cycles 1600000 writes 14525
+LOCKSTEP cycles 1700000 writes 15289
+LOCKSTEP cycles 1800000 writes 16556
+LOCKSTEP cycles 1900000 writes 20740
+LOCKSTEP END cycles 1981471 writes 21991
