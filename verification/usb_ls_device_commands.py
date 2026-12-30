@@ -226,7 +226,13 @@ def grade_trace(text, expected):
 
     transitions, enables, configuration = [], [], []
     for t in sorted(states):
-        dp, dm, oe, config = states[t]
+        dp, dm, oe, uo = states[t]
+        # The loader reads the bank CRC on all eight outputs. Its mux can
+        # still be settling at attach. CONFIGURED is bit zero throughout
+        # the USB phase, including the 500 ns before the host starts reset.
+        config = uo & 1
+        if t >= resets[0]:
+            assert uo == config, f"unexpected dedicated output at {t} ps"
         if not transitions or transitions[-1][1:] != (dp, dm):
             transitions.append((t, dp, dm))
         if not enables or enables[-1][1] != oe:
