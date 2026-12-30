@@ -56,7 +56,7 @@ echo "==> [1/4] Yosys ECP5 synthesis (isolated DUT and wrapper ABC9 cones)"
 echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz, fixed EBR floorplan)"
 # The LPF constrains clk_50mhz to 50 MHz. The higher placer target
 # encourages shorter routes through the single-cycle program fetch path.
-PNR_SEED=104
+PNR_SEED=101
 TIMING_WEIGHT=90
 CRITICALITY_EXPONENT=4
 if ! "${NEXTPNR}" \
