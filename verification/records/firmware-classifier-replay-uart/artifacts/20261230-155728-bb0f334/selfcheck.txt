@@ -1,0 +1,30 @@
+%Warning-STMTDLY: <repo>3/rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v:65:7: Ignoring delay on this statement due to --no-timing
+                                                                                                                                : ... note: In instance 'tt_um_2amlogic_protocol_emulator.u_eng3_pm.u_sram'
+   65 |       #0;  
+      |       ^
+                  ... For warning description see https://verilator.org/warn/STMTDLY?v=5.054
+                  ... Use "/* verilator lint_off STMTDLY */" and lint_on around source to disable this message.
+{
+  "c3_ok_pass": 70,
+  "c3_ok_total": 70,
+  "c3_unsure_pass": 50,
+  "c3_unsure_total": 50,
+  "non_uart_pass": 12,
+  "non_uart_total": 12,
+  "neg_lap_ok": true,
+  "neg_stop_ok": true,
+  "neg_nonidle_ok": true,
+  "rollover_pass": 64,
+  "rollover_total": 64,
+  "ring_wrap_pass": 4,
+  "ring_wrap_total": 4,
+  "dmx_rejected": 0,
+  "dmx_total": 0,
+  "dev_uart_total": 200,
+  "dev_uart_recovered": 108,
+  "dev_uart_lost": 61,
+  "dev_uart_other_proto": 31,
+  "dev_uart_wrong_bytes": 0,
+  "uio_violations": 0,
+  "failures": []
+}
