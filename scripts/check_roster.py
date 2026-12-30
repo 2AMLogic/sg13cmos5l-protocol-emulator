@@ -166,7 +166,7 @@ END_KEYS = (
 ID_RE = re.compile(r"^[a-z0-9_]+$")
 #: Banked (multi-engine) image sets kept beside their bench instead of under
 #: `firmware/asm/`; each directory is one set, loaded one image per bank.
-BANKED_IMAGE_DIRS = ("verification/cocotb/usb_ls_rx",)
+BANKED_IMAGE_DIRS = ("verification/cocotb/usb_ls_rx", "verification/cocotb/usb_ls_device")
 PIN_RE = re.compile(r"^(ui_in|uo_out|uio)\[([0-7])\]$")
 
 
@@ -583,8 +583,9 @@ def validate_roster(
         if any(req not in ex for req in ("image", "words", "halts", "tracking_issue", "role", "reason")):
             continue
         eimg = ex["image"]
-        if not isinstance(eimg, str) or not eimg.startswith("firmware/asm/") or not eimg.endswith(".asm"):
-            errors.append(f"{ewhere}.image: {eimg!r} must be 'firmware/asm/<name>.asm'")
+        if (not isinstance(eimg, str) or not eimg.endswith(".asm")
+                or Path(eimg).parent.as_posix() not in ("firmware/asm", *BANKED_IMAGE_DIRS)):
+            errors.append(f"{ewhere}.image: {eimg!r} must be an .asm file in an inventoried firmware directory")
             continue
         epath = root / eimg
         if not epath.is_file():
@@ -594,7 +595,10 @@ def validate_roster(
             errors.append(f"{ewhere}.image: {eimg!r} already referenced in families/exclusions")
         referenced_asm.add(eimg)
         try:
-            ewords, ehalts = asm_cfg_halts(asm_tool.assemble_file(epath))
+            program = asm_tool.assemble_text(epath.read_text(encoding="utf-8"), source_name=eimg)
+            ewords, ehalts = asm_cfg_halts(program)
+            if Path(eimg).parent.as_posix() in BANKED_IMAGE_DIRS:
+                errors.extend(asm_tool.check_against(program, epath.parent))
         except asm_tool.AsmError as exc:
             errors.append(f"{ewhere}: {eimg} failed to assemble: {exc}")
             continue

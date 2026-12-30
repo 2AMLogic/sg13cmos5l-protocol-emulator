@@ -432,6 +432,29 @@ file  .github/workflows/gds.yaml
 #   post-layout-sdf-regression [PDK][LL]) and in depth by load-integrity.
 # T1 item 7, post-layout: experiment post-layout-sdf-regression [PDK][LL].
 
+## Low-speed USB endpoint-zero device (DR 0040, issue #914)
+
+# The serial loader installs three device banks and the existing DR 0035 line reader.
+file  flow/usb_ls_device_cvc.py
+file  flow/usb_ls_device_netlist.py
+file  flow/usb_ls_input_characterization.py
+file  spec/decision-records/sketches/0040_turnaround.py
+file  verification/cocotb/usb_ls_device/ep0_control.asm
+file  verification/cocotb/usb_ls_device/ep0_control.cycles.txt
+file  verification/cocotb/usb_ls_device/ep0_control.hex
+file  verification/cocotb/usb_ls_device/ep2_bytes.asm
+file  verification/cocotb/usb_ls_device/ep2_bytes.cycles.txt
+file  verification/cocotb/usb_ls_device/ep2_bytes.hex
+file  verification/cocotb/usb_ls_device/ep3_packets.asm
+file  verification/cocotb/usb_ls_device/ep3_packets.cycles.txt
+file  verification/cocotb/usb_ls_device/ep3_packets.hex
+file  verification/duts/usb_ls_device_command_host.v
+file  verification/request-usb-ls-device-timing-controls.json
+file  verification/request-usb-ls-device.json
+file  verification/test_usb_ls_device.py
+file  verification/usb_ls_device_commands.py
+file  verification/usb_ls_device_timing_controls.py
+
 ## Low-speed USB receive-only RTL bench (DR 0035, issue #913)
 
 # Cold start: klt functional-verification verification/request-usb-ls-rx.json --format json
@@ -483,6 +506,7 @@ experiment  firmware-midi  verification/test_firmware_midi.py + reference_models
 experiment  firmware-spi  verification/test_firmware_spi.py + the shared MOSI setup/hold grade verification/spi_mosi_timing.py (self-test `python3 verification/test_spi_mosi_timing.py`, in `npm run lint`); `klt functional-verification verification/request-firmware-spi.json --format json`; the zero-setup programs of the two earlier forms, verification/fixtures/spi_mode{0,1,2,3}_zero_setup.asm, are negative controls in the bench, which asserts the grade on both bursts of all four modes (issues #675, #679)
 experiment  firmware-spi-device  verification/test_firmware_spi_device.py + verification/duts/spi_pair_top.v + reference_models/spi.py + reference_models/spi_device.py (`DeviceConversation`, `check_device_miso_tristate`) + verification/spi_mosi_timing.py; `klt functional-verification verification/request-firmware-spi-device.json --format json`; model self-test `python3 verification/test_spi_device_model.py` (in `npm run lint`); over-ceiling (32 cyc/bit), mid-frame startup, 3-bit truncated CS, DR 0027 `ENG_CTRL` / `rst_n` mid-byte stop, three firmware mutants, and two-chip `build_bus_controller` <-> `spi_device_mode{0..3}.hex` runs across all four modes are tests in the bench; no gate-level cocotb leg (3-corner post-PnR SDF GLS runs in `scripts/run_silicon_assurance.py`, issue #893)
 experiment  firmware-supervisor  verification/test_firmware_supervisor.py + reference_models/spi_flash.py + reference_models/isa.py; `klt functional-verification verification/request-firmware-supervisor.json --format json`; cold power-up SPI-flash boot + Slot-1 Engine-1 bootstrap (`serial_loaded == 0`), mailbox slot loading, 16-bit / `0x0000` CRC-16 refusal, live stop/reload, and three mutated firmware negative controls are tests in the bench (issue #866, epic #862 phase 1)
+experiment  firmware-usb-ls-device  verification/test_usb_ls_device.py and the four bank images. Run `klt functional-verification verification/request-usb-ls-device.json --format json` for RTL and `python3 flow/usb_ls_device_netlist.py gates` for the frozen zero-delay gate netlist [PDK].
 experiment  fpga-can-handshake  FPGA bench, two wired pairs of physical Icepi Zero v1.3 boards, not silicon (#873); `python3 fpga/icepi_zero/run_icepi_zero.py --flash --bitstream <fpga.yaml CI artifact> --bench can-handshake --repeat 25 --pair <A1>,<B1> --pair <A2>,<B2> --evidence-out <out>` (needs the boards and wiring; no cold start in CI); recount from the saved traces: `score_can.py` in the newest record's artifacts
 experiment  fpga-clock-difference  FPGA bench, two wired pairs, not silicon (#873, #874); `python3 fpga/icepi_zero/clock_diff.py <Board A port> <Board B port> --out <json>` (needs the boards); simulation check without boards: `python3 fpga/icepi_zero/clock_diff.py --sim`
 experiment  fpga-follow-demo  FPGA bench, two wired pairs, not silicon (#874, #886); Board B `python3 fpga/icepi_zero/follow_demo.py --setup-b <port>`, then Board A `... --run-a <port> --seed <n> --count <n> --slot-s <s> --out <jsonl>` (needs the boards); recount from the saved logs: `follow_demo.py --report <jsonl>...`; link, firmware and controller in simulation: `python3 scripts/test_follow_demo.py`
@@ -610,3 +634,9 @@ experiment  fpga-twoboard-host-txn  fpga/icepi_zero/run_fpga_twoboard_txn.py; se
 experiment  fpga-program-library  fpga/icepi_zero/examples/{flow_cases,capture_examples,recognize,bundle}.py; self-tests test_flow_cases.py and test_recognition.py; `python3 fpga/icepi_zero/examples/test_flow_cases.py; python3 fpga/icepi_zero/examples/test_recognition.py (offline); fpga/icepi_zero/examples/README.md for the boards`
 experiment  s6-dr0039  The standalone verification/tb_s6_buffer_reset.v contains the Icarus commands for checking all addresses before the first write and after another reset. verification/test_s6_dr0039_extensions.py + verification/s6_firmware_replay.py + verification/test_capture_watch_model.py. Run `python3 scripts/check_capture_sync.py`, `klt functional-verification verification/request-s6-dr0039.json --format json` and `klt functional-verification verification/request-capture-watch-model.json --format json`. Pin loopback and last reply in verification/test_s6_pins.py are also checked by flow/run_lockstep_gate_level.py.
 experiment  fpga-s6-recorders  fpga/icepi_zero/examples/s6_buffer_loopback.asm on two Icepi Zero boards at 50 MHz. Offline regrade with `python3 fpga/icepi_zero/check_s6_record.py`. For a new capture on each prepared board use `python3 verification/records/fpga-s6-recorders/artifacts/20261229-203805-c346d95/run_board.py --board <label> --port <port> --out <new-file> --repeat 20`.
+
+## Low-speed USB endpoint-zero device, more runs (DR 0040)
+
+experiment  usb-ls-device-routed-enumeration  verification/duts/usb_ls_device_command_host.v and verification/usb_ls_device_commands.py. Run `python3 flow/usb_ls_device_netlist.py LEG --timing-controls`, then `python3 verification/records/usb-ls-device-routed-enumeration/artifacts/20261230-172234-d373491/replay_sdf.py LEG`, for each of typ, slow and fast [PDK]. flow/usb_ls_device_cvc.py is the compiled runner for the earlier layout [PDK, OSS CVC].
+experiment  usb-ls-device-turnaround-controls  verification/usb_ls_device_timing_controls.py. Run `klt functional-verification verification/request-usb-ls-device-timing-controls.json --format json` for RTL, then `python3 flow/usb_ls_device_netlist.py LEG --timing-controls` for gates, typ, slow and fast [PDK].
+experiment  usb-ls-input-characterization  flow/usb_ls_input_characterization.py. Run `OMP_NUM_THREADS=1 python3 flow/usb_ls_input_characterization.py --pdk "$IHP_PDK/ihp-sg13cmos5l" --osdi psp103.osdi --jobs 2 --out capture.json` [PDK, ngspice, OpenVAF].

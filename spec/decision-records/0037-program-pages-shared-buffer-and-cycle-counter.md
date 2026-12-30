@@ -1,6 +1,6 @@
 # 0037: Program Pages, a Shared Buffer and a Cycle Counter
 
-Status: **Ratified 2026-12-29** — two RATIFY-KEY reviews on PR #1089
+Status: **Ratified 2026-12-30** — two RATIFY-KEY reviews on PR #1089
 (`docs/ratification-gate.md`). It relaxes no ratified text and makes no
 target-spec row met.
 Date: 2026-12-28
@@ -130,7 +130,7 @@ dated note and a DR 0017 amendment:
   decisions 1 and 3: the macro (256x16 becomes 1024x16) and the preserved
   program size.
 
-## Evidence as of 2026-12-29
+## Evidence as of 2026-12-30
 
 The list under "Consequences" describes 2026-12-28, before this design had a
 layout. Since then the layout was built by the Tiny Tapeout flow (gds run
@@ -143,14 +143,17 @@ That is an area estimate without clock tree, routing or fill, not a fit test.
 
 | Question | Record |
 |---|---|
-| Does it meet timing? | [LibreLane, 60 MHz constraint](../../verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md): +0.0955 ns setup, +0.1153 ns hold |
+| Does it meet timing? | [LibreLane, 60 MHz constraint](../../verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md): +0.0955 ns setup, +0.1153 ns hold. This holds with the clock-tree change in `src/pnr.sdc`: it removes the delay chain that the clock-tree step puts in front of the memories, before any timing repair. All checks after it see the real tree |
 | Is the layout clean? | [DRC and LVS](../../verification/records/librelane-gds-signoff-check/records/20261228-204000-222e0d4.md): LVS matches and the Tiny Tapeout precheck passes on the PDK's own DRC deck. klt's deck reports 87,700 n-well findings, 17,540 inside each of the five unmodified foundry SRAM macros and none outside them. They are not waived |
 | Do the new registers behave as specified? | [Memory expansion bench](../../verification/records/memory-expansion/records/20261230-161857-e721289.md) |
 | Do the older programs still behave, cycle for cycle? | [Lockstep on the netlist](../../verification/records/lockstep-gate-level/records/20261229-050000-ecf7a74.md), [silicon assurance](../../docs/silicon-assurance-audit.md) |
 | Does the formal proof hold? | [Formal spine](../../verification/records/formal-spine/records/20261230-102548-af2eca3.md) |
-| Does it run on hardware? | [FPGA program library](../../verification/records/fpga-program-library/records/20261230-102548-af2eca3.md). FPGA, not silicon |
+| Does it run on hardware? | [FPGA program library](../../verification/records/fpga-program-library/records/20261230-151840-4496aa9.md). FPGA, not silicon |
 | Was the new memory worth it? | [Classifier exam](../../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md): 92.33 % named, 0.31 % wrong on the original mixture |
 | What can the 2 KB buffer retain with one engine recording incoming edges? | [UART replay](../../verification/records/firmware-classifier-replay-uart/records/20261230-161633-85236c9.md): of 800 undamaged signals 431 came back complete from the first byte, none with a wrong byte |
 
 The classifier uses the pages, the buffer and the cycle counter
 together. It misses fast UART sent without pauses more often: 82.9 % named.
+The UART replay is a demonstrator, not a receiver to build on: it shows what one
+buffer keeps while the chip is still deciding which protocol it hears. It does
+not replace the UART receive program, which has its own, tested rates.

@@ -1,0 +1,26 @@
+{
+  "schema": "klt.functional_verification.request/1",
+  "engine": "icarus",
+  "sources": [
+    "netlist/tt_um_2amlogic_protocol_emulator.sim.v",
+    "../../../../../../seq/lay/pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v",
+    "../../../../../../seq/lay/pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v",
+    "netlist/macro-models.sim.v"
+  ],
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": {
+    "module": "test_usb_ls_device",
+    "search_path": "<repo>/verification"
+  },
+  "options": {
+    "timescale": [
+      "1ns",
+      "1ps"
+    ],
+    "coverage": false,
+    "random_seed": 1,
+    "defines": {
+      "FUNCTIONAL": "1"
+    }
+  }
+}

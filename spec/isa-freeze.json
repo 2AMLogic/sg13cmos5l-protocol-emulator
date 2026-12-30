@@ -313,7 +313,7 @@
       "sha256_before": "284547cde1b682f81fc99db5c3ab24beacc03530bbb599ae9eab43d410a4cebf",
       "sha256_after": "d1c470505c5688c16bd4b1999bb9c0e5430c3cb4da57f04ae46cf737b38dd5fd",
       "dr": 37,
-      "summary": "DR 0037 decodes 1-cycle RCTL/WCTL for 0x20..0x29 as well as 0x1A..0x1F; row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
+      "summary": "DR 0037 decodes 1-cycle RCTL/WCTL for 0x20..0x2F as well as 0x1A..0x1F (0x2A..0x2F read 0); row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
     },
     {
       "path": "firmware/tools/asm.py",

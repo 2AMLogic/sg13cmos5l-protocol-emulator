@@ -2167,6 +2167,13 @@ sinks it through U1/M1. RX high reports idle and RX low reports an asserted
 bus. The pad bench models these digital levels. Hardware and analogue
 timing have not been measured. [DALI Click manual, sections 5–6](https://download.mikroe.com/documents/add-on-boards/click/dali/dali-click-manual-v100.pdf)
 
+## Low-speed USB endpoint zero
+
+The serial-loaded four-bank device responds on D+ at `uio[0]` and D− at `uio[1]`.
+The independent host reads device and configuration descriptors, assigns an
+address and selects a configuration. The selected value appears on `uo_out[0]`.
+[Images, timing and digital-host evidence](../spec/decision-records/0040-low-speed-usb-endpoint-zero.md)
+
 ## `usb_ls_tx.asm` — Low-Speed USB 1.1 transmitter (DR 0015 P1 + P2)
 
 [`firmware/asm/usb_ls_tx.asm`](asm/usb_ls_tx.asm) (**247 words**, report
@@ -2436,7 +2443,8 @@ conversation:
   matching what Board A sent, reported separately from conversation times.
 - **`excluded` (3 entries)**: `USB low-speed` (`usb_ls_tx.asm` is TX-only at
   33 cycles/bit and the four-bank receiver in DR 0035 decodes a modelled host.
-  A two-board TX-to-RX demo still needs verification. Turnaround and enumeration are tracked in #914), `JTAG`
+  The EP0 device enumerates using a digital host. The two-board demo still
+  needs a host image and board-to-board evidence. [DR 0040](../spec/decision-records/0040-low-speed-usb-endpoint-zero.md)), `JTAG`
   (`jtag_probe.asm` is controller-only, with 9 / 17 cycles/TCK in steady-state scans and a 2-cycle navigation minimum; joining hopping
   waits on a follow-up TAP target responder image), and
   `10BASE-T` (two-engine TX firmware `eth_10bt_{p,n}.asm` is in
