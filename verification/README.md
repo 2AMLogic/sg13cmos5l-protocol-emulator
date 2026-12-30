@@ -125,7 +125,7 @@ coverage.
   `flow/run-gate-sdf-burst-random.sh`. Both benches are unchanged; the
   wrappers apply the `sdf_protocol_alignment` alignment when `PE_ALIGN_*` is
   set and patch nothing at zero delay. The burst wrapper adds a grade of MOSI
-  setup/hold and byte-boundary gaps from `uio_out` pin-transition timestamps,
+  setup/hold and byte-boundary gaps from the settled board-side `uio_in` transitions,
   with the zero-setup program as its negative control.
   The bench's bounds apply to the measured picoseconds
   (`spi_burst_pin_grade.py`, self-test `test_spi_burst_pin_grade.py`).

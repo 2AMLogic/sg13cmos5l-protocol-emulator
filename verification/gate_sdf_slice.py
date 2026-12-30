@@ -3,11 +3,26 @@
 
 from collections import Counter
 
+from firmware_templates import I2C_GRADES, SPI_HALF_PERIODS
+
 SLICE = {"uart": 4, "spi": 4, "i2c": 2, "i2c_rd": 1, "uart_rx": 2}
 SDF_SKIPPED_TESTS = (
     "test_negative_controls_mutated_templates_fail",
     "test_i2c_rd_negative_controls",
     "test_uart_rx_negative_controls",
+)
+
+
+# Inventory of the three mutated-template tests in test_random_regression.py.
+GATE_CONTROL_NAMES = (
+    "uart_bit_period_minus_3", "uart_0xff_stream_bit_period_plus_3",
+    "uart_0xff_stream_bit_period_minus_3", "spi_wrong_cpol_idle",
+    "uart_rx_wait_plus_2", "uart_rx_sender_rate_plus_10pct", "uart_rx_sender_rate_minus_10pct",
+    *(f"spi_mode{mode}_zero_setup_g{half}" for mode in range(4)
+      for half in (min(SPI_HALF_PERIODS), max(SPI_HALF_PERIODS))),
+    *(f"{grade}_{mutation}" for grade in I2C_GRADES for mutation in (
+        "low_phase_minus_30", "uio_od_left_at_reset", "non_polling_under_stretch",
+        "truncated_capture", "rd_uio_od_left_at_reset")),
 )
 
 

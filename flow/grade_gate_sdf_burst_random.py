@@ -8,13 +8,24 @@ must also be annotated, show a nonzero pin delay and have no pin-contract
 violation.
 """
 
-import json, os, sys
+import json
+import os
+import sys
+from collections import Counter
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "verification"))
 import gate_sdf_slice as slc
 import spi_burst_pin_grade as pins
 
-CONFIGS = ("gate", "nom_typ_1p20V_25C", "nom_slow_1p08V_125C", "nom_fast_1p32V_m40C")
+# Normalized from the frozen 20261212-022000-420f513 inputs by the runner.
+# Pin these independently of the request and envelope in a run directory.
+SDF_SHA256 = {
+    "nom_typ_1p20V_25C": "ae470365f7d771ad4120742adbc592628ced89e6517a5ffc60cf0bec6c0598ea",
+    "nom_slow_1p08V_125C": "09b6c486969517cdf68c06061f5beea60568cc06ff35d187184abf922c73ba5b",
+    "nom_fast_1p32V_m40C": "c25f16e8cfe6126a2984b7a3fce21a9a7498259509bce89c3affb1aa472211d3",
+}
+CONFIGS = ("gate", *SDF_SHA256)
 PERIOD_PS = 20000
 # The bench's own bounds (test_firmware_spi_burst.py).
 BURST_BYTES, NEED_CYCLES, MAX_GAP_CYCLES = 3, 2, 2
@@ -43,6 +54,15 @@ def _load(path):
 
 
 def grade_run(run, config, bench):
+    # A damaged envelope or report is one failed row. Keep grading the
+    # other runs and publish a verdict for this invocation.
+    try:
+        return _grade_run(run, config, bench)
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        return {"run": f"{config}-{bench}", "pass": False, "reasons": [f"malformed evidence: {exc}"]}
+
+
+def _grade_run(run, config, bench):
     reasons = []
     row = {"run": f"{config}-{bench}"}
     env = _load(f"{run}/klt-functional-verification.json")
@@ -75,15 +95,18 @@ def grade_run(run, config, bench):
 
     if bench == "spi_burst":
         grade = (rep.get("measurements") or {}).get("burst3_pin_grade") or {}
-        if not {"committed", "zero_setup"} <= set(grade):
-            reasons.append("burst pin grade missing")
-        else:
-            row["burst3_pin_grade"] = {
-                k: {f: v for f, v in g.items() if f != "edges"} for k, g in grade.items()
-            }
-            reasons += pins.bound_violations(
-                grade["committed"], PERIOD_PS, BURST_BYTES, NEED_CYCLES, MAX_GAP_CYCLES)
-            if not pins.zero_setup_rejected(grade["zero_setup"], PERIOD_PS):
+        row["burst3_pin_grade"] = {}
+        for name in ("committed", "zero_setup"):
+            program = grade.get(name)
+            problems = pins.evidence_problems(program, BURST_BYTES)
+            if problems:
+                reasons.extend(f"{name}: {problem}" for problem in problems)
+                continue
+            row["burst3_pin_grade"][name] = {k: v for k, v in program.items() if k != "edges"}
+            if name == "committed":
+                reasons.extend(pins.bound_violations(
+                    program, PERIOD_PS, BURST_BYTES, NEED_CYCLES, MAX_GAP_CYCLES))
+            elif not pins.zero_setup_rejected(program, PERIOD_PS):
                 reasons.append("zero-setup control not rejected")
     else:
         doc = _load(f"{run}/random/verdicts.json") or {}
@@ -94,12 +117,25 @@ def grade_run(run, config, bench):
             reasons.append(f"cases_per_protocol {doc.get('cases_per_protocol')} is not the graded counts")
         controls = doc.get("negative_controls") or []
         row["negative_controls"] = len(controls)
-        if config == "gate" and not controls:
-            reasons.append("no negative-control verdicts")
-        reasons += [f"control {c['name']} not rejected" for c in controls if c.get("model_verdict") != "FAIL"]
+        expected = Counter(slc.GATE_CONTROL_NAMES if config == "gate" else ())
+        observed = Counter(c.get("name") for c in controls)
+        if observed != expected:
+            reasons.append(f"negative controls missing {list((expected - observed).elements())}, "
+                           f"unexpected {list((observed - expected).elements())}")
+        reasons.extend(f"control {c.get('name')} not rejected"
+                       for c in controls if c.get("model_verdict") != "FAIL")
 
+    sdf = (env.get("environment") or {}).get("sdf") or {}
+    if config == "gate" and sdf:
+        reasons.append("unexpected SDF in zero-delay run")
     if config != "gate":
-        sdf = (env.get("environment") or {}).get("sdf") or {}
+        file = sdf.get("file") or {}
+        path = file.get("path") or ""
+        digest = file.get("sha256")
+        expected_digest = SDF_SHA256[config]
+        if (Path(path).name != f"{config}.normalized.sdf" or digest != f"sha256:{expected_digest}"
+                or (env.get("provenance") or {}).get("sdf_sha256") != expected_digest):
+            reasons.append(f"normalized SDF path or digest disagrees with {config}: {path!r}, {digest!r}")
         events = rep.get("pin_events") or {}
         row["sdf_annotated"] = sdf.get("annotated")
         row["pin_events"] = events

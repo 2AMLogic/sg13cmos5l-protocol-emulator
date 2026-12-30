@@ -1,4 +1,4 @@
-"""Simulator-free grade of the SPI mode-0 burst from `uio_out` pin transitions
+"""Simulator-free grade of the SPI mode-0 burst from resolved board-level transitions
 (issue #1098). Used by `sdf_protocol_spi_burst.py` and by
 `flow/grade_gate_sdf_burst_random.py`; self-test: `test_spi_burst_pin_grade.py`.
 
@@ -11,6 +11,9 @@ Every level change counts, including to X or Z. All sampling edges must fall
 in one continuous CS-low interval, SCLK must be known inside it, and MOSI
 must be 0 or 1 at every sampling edge.
 """
+
+
+from math import isfinite
 
 
 def changes(events, bit):
@@ -36,28 +39,19 @@ def grade_pins(events, period_ps, cs_bit, sclk_bit, mosi_bit):
     cs, sclk, mosi = (changes(events, b) for b in (cs_bit, sclk_bit, mosi_bit))
     rises = [b for a, b in zip(sclk, sclk[1:]) if a[2] == "0" and b[2] == "1"]
     assert rises, "no SCLK rising edge at the pin"
-    windows = []  # CS-low intervals that contain a rising edge
-    for index, start in enumerate(cs):
-        if start[2] != "0":
-            continue
-        end = cs[index + 1] if index + 1 < len(cs) else None
-        inside = [r for r in rises if start[0] <= r[0] and (end is None or r[0] < end[0])]
-        if inside:
-            windows.append((start, end, len(inside)))
-    assert len(windows) == 1, f"SCLK rises span {len(windows)} CS-low intervals"
-    cs_fall, cs_rise, count = windows[0]
-    assert count == len(rises), f"{len(rises) - count} SCLK rise(s) with CS not low"
-    assert cs_rise is not None and cs_rise[2] == "1", "CS does not rise after the burst"
-    assert not [s for s in sclk if cs_fall[0] <= s[0] < cs_rise[0] and s[2] not in "01"], (
-        "SCLK unknown while CS is low"
+    assert [c[2] for c in cs] == ["1", "0", "1"], (
+        "expected one CS assertion between idle-high levels", cs
     )
+    _, cs_fall, cs_rise = cs
+    assert all(cs_fall[0] <= r[0] < cs_rise[0] for r in rises), "SCLK rise with CS not low"
+    assert all(s[2] in "01" for s in sclk), "unknown board SCLK"
     edges = []
     for index, rise in enumerate(rises):
         t = rise[0]
         past = [m for m in mosi if m[0] <= t]
         assert past and past[-1][2] in "01", f"MOSI unknown at sampling edge {index}"
         before = past[-1] if past[-1][0] >= cs_fall[0] else cs_fall
-        after = next((m for m in mosi if m[0] > t), cs_rise)
+        after = next((m for m in mosi if t < m[0] < cs_rise[0]), cs_rise)
         edges.append({
             "index": index,
             "sclk_rise_ps": t,
@@ -76,15 +70,58 @@ def grade_pins(events, period_ps, cs_bit, sclk_bit, mosi_bit):
             "gap_cycles": _cycles(rise, fall, period_ps),
         })
     return {
-        "cs_windows": len(windows),
+        "cs_windows": 1,
         "sampling_edges": len(edges),
-        "min_setup_ps": min(e["setup_ps"] for e in edges),
-        "min_hold_ps": min(e["hold_ps"] for e in edges),
-        "min_setup_cycles": min(e["setup_cycles"] for e in edges),
-        "min_hold_cycles": min(e["hold_cycles"] for e in edges),
+        **_minima(edges),
         "boundary_gaps": gaps,
         "edges": edges,
     }
+
+
+_INTERVALS = ("setup_ps", "hold_ps", "setup_cycles", "hold_cycles")
+
+
+def _minima(edges):
+    return {f"min_{key}": min(e[key] for e in edges) for key in _INTERVALS}
+
+
+def _measured(value):
+    return (type(value) is int or (type(value) is float and isfinite(value))) and value >= 0
+
+
+def evidence_problems(grade, n_bytes):
+    """Validate both programs' raw evidence before trusting any verdict."""
+    if not isinstance(grade, dict):
+        return ["missing pin grade"]
+    count = 8 * n_bytes
+    edges = grade.get("edges")
+    if not isinstance(edges, list) or len(edges) != count or grade.get("sampling_edges") != count:
+        return [f"expected {count} measured sampling edges"]
+    problems = []
+    if grade.get("cs_windows") != 1:
+        problems.append("expected one CS window")
+    last_rise = -1
+    for index, edge in enumerate(edges):
+        if not isinstance(edge, dict) or edge.get("index") != index:
+            return [f"expected edge index {index}"]
+        rise = edge.get("sclk_rise_ps")
+        if not _measured(rise) or rise <= last_rise:
+            return [f"invalid or unordered SCLK rise at edge {index}"]
+        if not all(_measured(edge.get(k)) for k in _INTERVALS):
+            return [f"missing or invalid interval at edge {index}"]
+        last_rise = rise
+    for key, minimum in _minima(edges).items():
+        if grade.get(key) != minimum:
+            problems.append(f"{key} disagrees with measured edges ({minimum})")
+    gaps = grade.get("boundary_gaps")
+    if not isinstance(gaps, list) or len(gaps) != n_bytes - 1:
+        return problems + [f"expected {n_bytes - 1} measured boundary gaps"]
+    for byte, gap in enumerate(gaps, start=1):
+        if not isinstance(gap, dict) or gap.get("after_byte") != byte or not all(
+            _measured(gap.get(k)) for k in ("gap_ps", "gap_cycles")
+        ):
+            problems.append(f"invalid gap after byte {byte}")
+    return problems
 
 
 def bound_violations(grade, period_ps, n_bytes, need_cycles, max_gap_cycles):

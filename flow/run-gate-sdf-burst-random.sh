@@ -37,6 +37,14 @@ if [ -e "$OUT" ] && [ ! -f "${OUT}/${MARKER}" ]; then
   [ -d "$OUT" ] && [ -z "$(ls -A -- "$OUT")" ] \
     || { echo "FATAL: ${OUT} exists and is not a scratch directory of this runner" >&2; exit 2; }
 fi
+# Once a retry is accepted, even a toolchain/preparation failure must leave
+# no previous verdict that could be mistaken for the result of this attempt.
+mkdir -p "$OUT"
+# Hold the run directory itself for the entire simulation and publication.
+exec {run_lock}<"$OUT"
+flock -n "$run_lock" || { echo "FATAL: ${OUT} already has an active run" >&2; exit 2; }
+: > "${OUT}/${MARKER}"
+rm -f -- "${OUT}/summary.json"
 TOP=tt_um_2amlogic_protocol_emulator
 FROZEN="${REPO_ROOT}/verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513"
 CORNERS=(nom_typ_1p20V_25C nom_slow_1p08V_125C nom_fast_1p32V_m40C)
@@ -46,7 +54,6 @@ source "${REPO_ROOT}/flow/_klt.sh"
 klt_resolve
 klt_require_verbs "functional-verification"
 
-mkdir -p "$OUT"; : > "${OUT}/${MARKER}"
 rm -rf "${OUT}/in" "${OUT}/shadow" "${OUT}/runs"
 ACQ="${OUT}/in"; SHADOW="${OUT}/shadow"
 mkdir -p "${ACQ}/tt_submission" "${ACQ}/GDS_logs/runs/frozen/final/sdc" \
