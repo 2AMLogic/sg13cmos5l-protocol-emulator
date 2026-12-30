@@ -1,0 +1,3 @@
+pair1: 0 batches; acknowledged 0 of 0; alone, correctly not acknowledged 0 of 0; {}
+pair2: 21 batches; acknowledged 511 of 511; alone, correctly not acknowledged 511 of 511; {'connected waveforms graded good': 511}
+both: acknowledged 511 of 511; alone 511 of 511

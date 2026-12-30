@@ -130,7 +130,7 @@ ECP5, 50 MHz). These are FPGA results, not silicon.
   With the corrected CAN programs (#1074) a repeat named 6,000 of 6,000
   ([record](../../verification/records/fpga-follow-demo/records/20261229-043000-ba2e5e0.md)).
 - **CAN between boards:** 511 of 511 frames acknowledged on the 1,024-word
-  design ([record](../../verification/records/fpga-can-handshake/records/20261229-003712-10fbb5c.md)).
+  design ([record](../../verification/records/fpga-can-handshake/records/20261230-015700-b7d770a.md)).
   The earlier design had 1,042 of 1,043 over both board pairs.
 - **Tracking of held-out signals on one board (earlier 256-word design):** no wrong name while a known
   protocol was playing; 21 of 140 changes to UART missed ([record](../../verification/records/fpga-protocol-tracking/records/20261228-234600-af2423f.md)).
