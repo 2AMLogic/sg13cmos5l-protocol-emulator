@@ -8,14 +8,6 @@ export const SOURCE_LABELS = {
   synthetic: "Hand-made, not a run",
 };
 export const DIRS = ["a_to_b", "b_to_a"];
-export const BOARD_EVENTS = {
-  switch: "A",
-  rejected: "B",
-  accepted: "B",
-  score: "B",
-  round_trip: "A",
-  one_way_decode: "B",
-};
 
 const UNIFIED_SOURCES = {
   simulation: "simulation",
@@ -557,9 +549,4 @@ export function loadRunLog(url) {
     if (!response.ok) throw new LogError(`could not load ${url}: ${response.status}`);
     return response.text();
   }).then(parseRunLog);
-}
-
-export function boardOf(event) {
-  if (event.kind === "edge" || event.kind === "byte") return event.board ?? (event.dir === "a_to_b" ? "A" : "B");
-  return (Object.hasOwn(BOARD_EVENTS, event.kind) ? BOARD_EVENTS[event.kind] : event.board) ?? null;
 }
