@@ -55,6 +55,10 @@ Every access takes one cycle. "Engine" registers exist once per engine.
 `0x2A` to `0x2F` stay unassigned: writes do nothing and reads return 0. All
 registers reset to 0. An engine reset clears that engine's page and held values.
 
+A runtime `SEC_PM_LO` load (DR 0027, index `0x1F`) carries an 8-bit address. It
+writes into the page named by Engine 0's `PM_PAGE[1:0]`, because a stopped
+target engine takes Engine 0's data page.
+
 ### Timing rules for programs
 
 The buffer has one port. The writer has it on even cycles and the reader on odd
