@@ -1,24 +1,21 @@
 #!/usr/bin/env python3
-"""Run RTL benches with the routed netlist beside the RTL, compared every cycle.
+"""Run RTL benches with the supplied netlist beside the RTL, compared every cycle.
 
 Some benches read registers inside the RTL, so they cannot run on a netlist.
 Here the bench drives the RTL, unmodified, and a second top module gives the
-routed netlist the same clock, reset and input pins. On every falling clock
-edge outside reset it compares, bit for bit:
+netlist the same clock, reset and input pins. On every falling clock
+edge outside reset it checks all 24 outputs. On each of the six SRAMs
+it checks the three control pins and data out, plus the address when the
+memory is selected and data in when written.
 
-- the 24 output pins;
-- for all six memories: the three control pins and data out, the address when
-  the memory is selected, and data in when it is written.
+Every defined RTL bit must match. An unwritten word may be X in the RTL.
+A mismatch stops the simulation. The FUNCTIONAL models have zero delay,
+so this comparison covers logic only. Record the origin and routing stage
+of the supplied netlist separately.
 
-A bit that is known in the RTL must have the same known value in the netlist.
-A bit that is X in the RTL (a memory word nobody wrote) is not compared.
-
-A difference stops the simulation. Zero-delay cell models (`FUNCTIONAL`): this
-shows the logic is the same, not the timing.
-
-Two controls per module: the netlist is really compared (at least one memory
-write in it and a non-zero number of cycles), and the same run on a netlist
-with one input of the engine under test held at 0 must stop on a difference.
+Each run must compare at least one cycle and observe a memory write.
+The first test of each module runs again with the cycle counter's bit 2
+held low at its sinks. That run must detect a mismatch.
 
 Usage: python3 flow/run_lockstep_gate_level.py --netlist FILE [--jobs N] [MODULE ...]
 Writes flow/lockstep-gate-level/ (gitignored): logs and summary.json.
@@ -49,12 +46,13 @@ MEMORIES = (
     ("u_ext_b", "u_ext.u_sram_b"),
 )
 PORTS = ("A_ADDR", "A_DIN", "A_DOUT", "A_WEN", "A_MEN", "A_REN")
-#: bench module -> the net held at 0 in its negative control (an engine it uses)
+#: Bench module and net held low in its negative control.
 MODULES = {
     "test_firmware_classifier": r"\u_ext.cyc[2] ",
     "test_firmware_classifier_replay_uart": r"\u_ext.cyc[2] ",
     "test_firmware_edge_capture": r"\u_ext.cyc[2] ",
     "test_s6_dr0039_extensions": r"\u_ext.cyc[2] ",
+    "test_s6_pins": r"\u_ext.cyc[2] ",
 }
 
 
@@ -164,7 +162,7 @@ def main():
     good = all(r.get("as_required") for r in runs)
     (OUT / "summary.json").write_text(json.dumps({
         "netlist": a.netlist.name, "netlist_sha256": hashlib.sha256(a.netlist.read_bytes()).hexdigest(),
-        "flow": "LibreLane (Tiny Tapeout gds workflow) netlist beside the RTL; Icarus + cocotb, zero-delay",
+        "flow": "Supplied netlist beside RTL, Icarus and cocotb with zero-delay cells",
         "ok": good, "runs": runs}, indent=1) + "\n")
     print("OK" if good else "FAILED")
     return 0 if good else 1
