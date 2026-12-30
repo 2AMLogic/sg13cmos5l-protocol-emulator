@@ -475,11 +475,11 @@ header of `flow/run-post-layout-sdf.sh`:
   silicon-assurance run (section 5). See the [later FPGA trace](row13-ps2.md).
 - For target-spec row 2, Track 1 (section 5) tests low-speed USB transmit.
   The receiver model decoded the `usb_ls_tx` firmware's SETUP and DATA0
-  packets at all three SDF corners. A four-engine low-speed USB receiver
-  passes 12/12 tests in RTL and on the final layout's gates, and its timing
-  runs pass at all three SDF corners
-  ([RTL](../../verification/records/firmware-usb-ls-rx/records/20261230-004200-f5b1dc8.md),
-  [layout](../../verification/records/firmware-usb-ls-rx/records/20261230-004800-8d150b5.md)).
+  packets at all three SDF corners. The four-engine low-speed USB receiver
+  passed all 12 [S.6 RTL cases](../../verification/records/firmware-usb-ls-rx/records/20261230-023721-a24d2a9.md)
+  and all 20 host-model tests. The [S.5 routed receiver](../../verification/records/firmware-usb-ls-rx/records/20261230-004800-8d150b5.md)
+  passed all 12 gate tests and the timing runs at three SDF corners.
+  S.6 still needs the equivalent checks on its own layout.
   It receives only, from a modelled host: USB replies and enumeration are
   not built, and the amendment of DR 0015 that would admit it is still
   Proposed (DR 0035). 10BASE-T remains deferred under DR 0015.
