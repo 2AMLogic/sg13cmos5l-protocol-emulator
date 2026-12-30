@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 759/759 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 797/797 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 759,
-    "passed_count": 759,
+    "check_count": 797,
+    "passed_count": 797,
     "checks": [
       {
         "check": "present",
@@ -207,6 +207,27 @@
         "path": "flow/test_sdc_constraints.py",
         "passed": true,
         "content_hash": "sha256:9f18f0736efd6b30b2a84b48e3a823bdbffc8acf7fcf616abd9302f7069672d8"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "flow/usb_ls_device_cvc.py",
+        "passed": true,
+        "content_hash": "sha256:013009f9cd96478f15cbccaf15294a8efb43e7189949b93635fb65d43a145dec"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "flow/usb_ls_device_netlist.py",
+        "passed": true,
+        "content_hash": "sha256:66ec36dd9a96c86317ac317ac68827f09dea2c92520ac59da3ca221198e8e2ef"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "flow/usb_ls_input_characterization.py",
+        "passed": true,
+        "content_hash": "sha256:d10c2cf4729212ccd332d308e0f0ec996b7635b910fd2b831f0628f6076a4b84"
       },
       {
         "check": "present",
@@ -610,6 +631,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "spec/decision-records/sketches/0039_turnaround.py",
+        "passed": true,
+        "content_hash": "sha256:e45566b38f408ac60da76b2efaedf22d87327296b68a8087d440d28a9aba4017"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/boot_rom_mutants.py",
         "passed": true,
         "content_hash": "sha256:173c04aa561f1ab1314143da12140adf90e9b3806f805ea0f609cb81c909c54e"
@@ -792,6 +820,69 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/cocotb/usb_ls_device/ep0_control.asm",
+        "passed": true,
+        "content_hash": "sha256:0c4b1c8ce3a8386191a067bbd52ec29ba75998f62343e5a3c01020709dbb9689"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_device/ep0_control.cycles.txt",
+        "passed": true,
+        "content_hash": "sha256:11e5f58818cb840a9f11ac0ef5ca7b9346ec7131044ee7b36e2bab42fa2d5731"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_device/ep0_control.hex",
+        "passed": true,
+        "content_hash": "sha256:fd62cc1ae7a5d89dc394b076e51518ebe136bd607ab86abb07b44fb781d217ce"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_device/ep2_bytes.asm",
+        "passed": true,
+        "content_hash": "sha256:3292f5a4cba7b62a93769c169c13d010a7de1cf6c2442d5ed4e99435376f3d0b"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_device/ep2_bytes.cycles.txt",
+        "passed": true,
+        "content_hash": "sha256:50d807d0bdb39c5ade6ccca76e5df13e73997859504522f2d34eeb1155ddb488"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_device/ep2_bytes.hex",
+        "passed": true,
+        "content_hash": "sha256:0089872e938533ec37a055533b4a3bb77a612daca4313667715082c78f71245c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_device/ep3_packets.asm",
+        "passed": true,
+        "content_hash": "sha256:73ff7d914e33b1c90a1a0eeb95cdedfd8be966fa7bb23e8bad2a93e01ceb6486"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_device/ep3_packets.cycles.txt",
+        "passed": true,
+        "content_hash": "sha256:80c53722cce1252f8a3054960391b906fbcfe7771bc4599b251d22bdc4d83fc2"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/cocotb/usb_ls_device/ep3_packets.hex",
+        "passed": true,
+        "content_hash": "sha256:730de85fc444eb8b2742634cff20ef90cd6ee761d69aecd5a04a74f38a547c54"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/test_usb_ls_rx.py",
         "passed": true,
         "content_hash": "sha256:3a626e3d28f65646a082e7ed0ed6ca587756f729ff53fa6e15040b092067dbf5"
@@ -935,6 +1026,13 @@
         "path": "verification/duts/spi_pair_top.v",
         "passed": true,
         "content_hash": "sha256:14dfb29df2ef7052a009208438a1d8bd00558c2affc461cb0ee8df7d2da8444f"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/duts/usb_ls_device_command_host.v",
+        "passed": true,
+        "content_hash": "sha256:2705a7e578b1b0b894f2b68c6e3bf7953cc880f11d3610ce902376c82f13cdd1"
       },
       {
         "check": "present",
@@ -1793,6 +1891,20 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-usb-ls-device-timing-controls.json",
+        "passed": true,
+        "content_hash": "sha256:888106ee0c95bf72b0d4441f62e7aae5e391d10505f63bc69ab783fff35e831d"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-usb-ls-device.json",
+        "passed": true,
+        "content_hash": "sha256:7a7be7134b8960bca55055313a4e885e125c9f086df5234da50f909cd3355c7c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-usb-ls-rx.json",
         "passed": true,
         "content_hash": "sha256:67d227443ed230095ac482a90f9ed9604a7a5f60e029012464e6939191a1c869"
@@ -2591,6 +2703,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_usb_ls_device.py",
+        "passed": true,
+        "content_hash": "sha256:cb741dcc9fe312eee39dc7281e57cd2cff4ebfe89744c1e2e4ed15144fbc4a05"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_usb_ls_model.py",
         "passed": true,
         "content_hash": "sha256:6a78d4607156303fc0cdd98d439fe9ba01f7214ffc4777c5cf9bbffb8fa85465"
@@ -2629,6 +2748,20 @@
         "path": "verification/uio_pads.py",
         "passed": true,
         "content_hash": "sha256:8366c342b30d8b745a28004ccd24aee4434a56fc08b46e3b4494ad8f3cf01385"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/usb_ls_device_commands.py",
+        "passed": true,
+        "content_hash": "sha256:192c5cb7c139d5e158db3eb40fb680b566981453271c1d9f56b2a122943d41b4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/usb_ls_device_timing_controls.py",
+        "passed": true,
+        "content_hash": "sha256:0985e1d903bca0d3629af842e807aa2211e6884fd6c689c6d8d9b9ec80163eaf"
       },
       {
         "check": "present",
@@ -2862,6 +2995,27 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "flow/test_sdc_constraints.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "flow/usb_ls_device_cvc.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "flow/usb_ls_device_netlist.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "flow/usb_ls_input_characterization.py",
         "declared": 0,
         "passed": true
       },
@@ -3267,6 +3421,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "spec/decision-records/sketches/0039_turnaround.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/boot_rom_mutants.py",
         "declared": 0,
         "passed": true
@@ -3449,6 +3610,69 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_device/ep0_control.asm",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_device/ep0_control.cycles.txt",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_device/ep0_control.hex",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_device/ep2_bytes.asm",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_device/ep2_bytes.cycles.txt",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_device/ep2_bytes.hex",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_device/ep3_packets.asm",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_device/ep3_packets.cycles.txt",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/cocotb/usb_ls_device/ep3_packets.hex",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/cocotb/usb_ls_rx/test_usb_ls_rx.py",
         "declared": 0,
         "passed": true
@@ -3590,6 +3814,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/duts/spi_pair_top.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/duts/usb_ls_device_command_host.v",
         "declared": 0,
         "passed": true
       },
@@ -4450,6 +4681,20 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-usb-ls-device-timing-controls.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-usb-ls-device.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-usb-ls-rx.json",
         "declared": 0,
         "passed": true
@@ -5248,6 +5493,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_usb_ls_device.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_usb_ls_model.py",
         "declared": 0,
         "passed": true
@@ -5284,6 +5536,20 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/uio_pads.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/usb_ls_device_commands.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/usb_ls_device_timing_controls.py",
         "declared": 0,
         "passed": true
       },
@@ -5350,7 +5616,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:2ff51d55dd9acac5a3965162431b934f4f4854ab31779a7f59fd9611923d573b"
+      "content_hash": "sha256:540f752ba1532beafea60a0b0d296abec15cbaaabd57db7cc294cb4e9c82a0fa"
     }
   }
 }

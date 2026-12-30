@@ -613,6 +613,6 @@ experiment  fpga-program-library  fpga/icepi_zero/examples/{flow_cases,capture_e
 
 ## Low-speed USB endpoint-zero device, more runs (DR 0039)
 
-experiment  usb-ls-device-routed-enumeration  verification/duts/usb_ls_device_command_host.v and verification/usb_ls_device_commands.py. Run `python3 flow/usb_ls_device_cvc.py LEG` for each of typ, slow and fast [PDK, OSS CVC].
+experiment  usb-ls-device-routed-enumeration  verification/duts/usb_ls_device_command_host.v and verification/usb_ls_device_commands.py. Run `python3 flow/usb_ls_device_netlist.py LEG --timing-controls`, then `python3 verification/records/usb-ls-device-routed-enumeration/artifacts/20261230-172234-d373491/replay_sdf.py LEG`, for each of typ, slow and fast [PDK]. flow/usb_ls_device_cvc.py is the compiled runner for the earlier layout [PDK, OSS CVC].
 experiment  usb-ls-device-turnaround-controls  verification/usb_ls_device_timing_controls.py. Run `klt functional-verification verification/request-usb-ls-device-timing-controls.json --format json` for RTL, then `python3 flow/usb_ls_device_netlist.py LEG --timing-controls` for gates, typ, slow and fast [PDK].
 experiment  usb-ls-input-characterization  flow/usb_ls_input_characterization.py. Run `OMP_NUM_THREADS=1 python3 flow/usb_ls_input_characterization.py --pdk "$IHP_PDK/ihp-sg13cmos5l" --osdi psp103.osdi --jobs 2 --out capture.json` [PDK, ngspice, OpenVAF].
