@@ -620,6 +620,48 @@ class RunLogBuilder:
                 added += 1
         return added
 
+    def _add_pin_trace(
+        self,
+        first: Any,
+        samples: Iterable[tuple[int, Any]],
+        *,
+        pin_map: Mapping[str, tuple[str, int, str]],
+        port_fields: Mapping[str, str],
+        source_label: str,
+        observed_by: str,
+    ) -> int:
+        """Append `wire_edge` records for level changes on the mapped pins.
+
+        `first` sets each lane's starting level and `samples` yields the later
+        `(t_ns, sample)` pairs. `port_fields` maps each accepted `port_kind` to
+        the sample attribute holding that port's word. Simultaneous edges are
+        emitted in `pin_map` order. Returns the number of records added.
+        """
+
+        def _extract_bit(sample: Any, port_kind: str, bit: int) -> int:
+            if not (0 <= bit <= 7):
+                raise RunLogFormatError(f"pin bit index out of range: {bit}")
+            if port_kind not in port_fields:
+                raise RunLogFormatError(f"unknown {source_label} port_kind={port_kind!r}")
+            return (int(getattr(sample, port_fields[port_kind])) >> bit) & 1
+
+        levels: dict[str, int] = {}
+        for lane_id, (port_kind, bit, direction) in pin_map.items():
+            init_lvl = _extract_bit(first, port_kind, bit)
+            if lane_id not in self._lanes:
+                self.add_lane(lane_id, direction, init_lvl, pin=f"{port_kind}[{bit}]")
+            levels[lane_id] = init_lvl
+
+        added = 0
+        for t_ns, sample in samples:
+            for lane_id, (port_kind, bit, _direction) in pin_map.items():
+                lvl = _extract_bit(sample, port_kind, bit)
+                if lvl != levels[lane_id]:
+                    self.add_wire_edge(t_ns, lane=lane_id, level=lvl, observed_by=observed_by)
+                    levels[lane_id] = lvl
+                    added += 1
+        return added
+
     def add_rle_trace(
         self,
         rle_records: Sequence[Any],
@@ -637,42 +679,26 @@ class RunLogBuilder:
         if not rle_records:
             raise RunLogFormatError("cannot export an empty RLE trace")
 
-        def _extract_bit(rec: Any, port_kind: str, bit: int) -> int:
-            if not (0 <= bit <= 7):
-                raise RunLogFormatError(f"pin bit index out of range: {bit}")
-            if port_kind == "uo":
-                word = int(rec.uo_out)
-            elif port_kind == "uio":
-                word = int(rec.resolved_uio)
-            elif port_kind == "uio_out":
-                word = int(rec.uio_out)
-            elif port_kind == "uio_oe":
-                word = int(rec.uio_oe)
-            else:
-                raise RunLogFormatError(f"unknown RLE port_kind={port_kind!r}")
-            return (word >> bit) & 1
+        def _samples() -> Iterator[tuple[int, Any]]:
+            cycle = 0
+            for idx, rec in enumerate(rle_records):
+                if idx > 0:
+                    yield t_offset_ns + cycle * clk_period_ns, rec
+                cycle += int(rec.run_cycles)
 
-        first = rle_records[0]
-        levels: dict[str, int] = {}
-        for lane_id, (port_kind, bit, direction) in pin_map.items():
-            init_lvl = _extract_bit(first, port_kind, bit)
-            if lane_id not in self._lanes:
-                self.add_lane(lane_id, direction, init_lvl, pin=f"{port_kind}[{bit}]")
-            levels[lane_id] = init_lvl
-
-        cycle = 0
-        added = 0
-        for idx, rec in enumerate(rle_records):
-            if idx > 0:
-                t_ns = t_offset_ns + cycle * clk_period_ns
-                for lane_id, (port_kind, bit, _direction) in pin_map.items():
-                    lvl = _extract_bit(rec, port_kind, bit)
-                    if lvl != levels[lane_id]:
-                        self.add_wire_edge(t_ns, lane=lane_id, level=lvl, observed_by=observed_by)
-                        levels[lane_id] = lvl
-                        added += 1
-            cycle += int(rec.run_cycles)
-        return added
+        return self._add_pin_trace(
+            rle_records[0],
+            _samples(),
+            pin_map=pin_map,
+            port_fields={
+                "uo": "uo_out",
+                "uio": "resolved_uio",
+                "uio_out": "uio_out",
+                "uio_oe": "uio_oe",
+            },
+            source_label="RLE",
+            observed_by=observed_by,
+        )
 
     def add_pin_events(
         self,
@@ -691,44 +717,27 @@ class RunLogBuilder:
         if not pin_events:
             raise RunLogFormatError("cannot export an empty PinEvent sequence")
 
-        def _extract_bit(ev: Any, port_kind: str, bit: int) -> int:
-            if not (0 <= bit <= 7):
-                raise RunLogFormatError(f"pin bit index out of range: {bit}")
-            if port_kind == "ui":
-                word = int(ev.ui_in)
-            elif port_kind == "uo":
-                word = int(ev.uo_out)
-            elif port_kind == "uio":
-                word = int(ev.uio_bin)
-            elif port_kind == "uio_out":
-                word = int(ev.uio_out)
-            elif port_kind == "uio_oe":
-                word = int(ev.uio_oe)
-            else:
-                raise RunLogFormatError(f"unknown PinEvent port_kind={port_kind!r}")
-            return (word >> bit) & 1
+        def _samples() -> Iterator[tuple[int, Any]]:
+            for ev in pin_events[1:]:
+                if hasattr(ev, "t_ns"):
+                    yield _to_ns(t_offset_ns + float(ev.t_ns)), ev
+                else:
+                    yield t_offset_ns + int(ev.phase_edge) * clk_period_ns, ev
 
-        first = pin_events[0]
-        levels: dict[str, int] = {}
-        for lane_id, (port_kind, bit, direction) in pin_map.items():
-            init_lvl = _extract_bit(first, port_kind, bit)
-            if lane_id not in self._lanes:
-                self.add_lane(lane_id, direction, init_lvl, pin=f"{port_kind}[{bit}]")
-            levels[lane_id] = init_lvl
-
-        added = 0
-        for ev in pin_events[1:]:
-            if hasattr(ev, "t_ns"):
-                t_ns = _to_ns(t_offset_ns + float(ev.t_ns))
-            else:
-                t_ns = t_offset_ns + int(ev.phase_edge) * clk_period_ns
-            for lane_id, (port_kind, bit, _direction) in pin_map.items():
-                lvl = _extract_bit(ev, port_kind, bit)
-                if lvl != levels[lane_id]:
-                    self.add_wire_edge(t_ns, lane=lane_id, level=lvl, observed_by=observed_by)
-                    levels[lane_id] = lvl
-                    added += 1
-        return added
+        return self._add_pin_trace(
+            pin_events[0],
+            _samples(),
+            pin_map=pin_map,
+            port_fields={
+                "ui": "ui_in",
+                "uo": "uo_out",
+                "uio": "uio_bin",
+                "uio_out": "uio_out",
+                "uio_oe": "uio_oe",
+            },
+            source_label="PinEvent",
+            observed_by=observed_by,
+        )
 
     def add_logic_analyzer_csv(
         self,

@@ -616,6 +616,41 @@ def quantise_waveform_tokens(
     return tokens
 
 
+def _run_firmware_on_isa(
+    image: Sequence[int],
+    stream: Sequence[Tuple[int, int]],
+    classes: Sequence[str],
+    max_edges: int,
+) -> Tuple[Optional[str], Optional[int]]:
+    """Run the image to HALT, feeding each token at the input instruction."""
+    # Locate the `IN R0, UI_IN` instruction inside `step_loop`.
+    in_word = isa.encode("IN", rd=0, port=isa.PORT_UI_IN)
+    in_addrs = {addr for addr, w in enumerate(image) if w == in_word}
+    if len(in_addrs) != 1:
+        raise AssertionError(f"expected one IN R0, UI_IN in firmware, found {len(in_addrs)}")
+    in_addr = next(iter(in_addrs))
+
+    m = isa.Machine(image)
+    feed_idx = 0
+    last_time_ns: Optional[int] = None
+    while not m.halted:
+        if m.edge >= max_edges:
+            raise isa.ModelError(f"firmware did not HALT within {max_edges} edges")
+        ui_val = 0xFF
+        if m.primed and m._remaining == 0 and m.pc == in_addr:
+            if feed_idx < len(stream):
+                ui_val, last_time_ns = stream[feed_idx]
+                feed_idx += 1
+            else:
+                ui_val = 0xFF
+        m.step(ui_in=ui_val, uio_in=0)
+
+    out_code = m.row.uo_out
+    if 1 <= out_code <= len(classes):
+        return (classes[out_code - 1], last_time_ns)
+    return (None, None)
+
+
 @dataclass(frozen=True)
 class IntegerScoreTableModel(ExportedIntegerModel):
     """Exported integer score-table classifier whose step runs on `isa.py`."""
@@ -686,33 +721,7 @@ class IntegerScoreTableModel(ExportedIntegerModel):
         if firmware.image is None:
             raise ValueError("firmware has no deployable <= 256-word image")
         stream = quantise_waveform_tokens(waveform, self.num_tokens)[: self.max_observations]
-
-        # Locate the `IN R0, UI_IN` instruction inside `step_loop`.
-        in_word = isa.encode("IN", rd=0, port=isa.PORT_UI_IN)
-        in_addrs = {addr for addr, w in enumerate(firmware.image) if w == in_word}
-        if len(in_addrs) != 1:
-            raise AssertionError(f"expected one IN R0, UI_IN in firmware, found {len(in_addrs)}")
-        in_addr = next(iter(in_addrs))
-
-        m = isa.Machine(firmware.image)
-        feed_idx = 0
-        last_time_ns: Optional[int] = None
-        while not m.halted:
-            if m.edge >= max_edges:
-                raise isa.ModelError(f"firmware did not HALT within {max_edges} edges")
-            ui_val = 0xFF
-            if m.primed and m._remaining == 0 and m.pc == in_addr:
-                if feed_idx < len(stream):
-                    ui_val, last_time_ns = stream[feed_idx]
-                    feed_idx += 1
-                else:
-                    ui_val = 0xFF
-            m.step(ui_in=ui_val, uio_in=0)
-
-        out_code = m.row.uo_out
-        if 1 <= out_code <= len(self.classes):
-            return (self.classes[out_code - 1], last_time_ns)
-        return (None, None)
+        return _run_firmware_on_isa(firmware.image, stream, self.classes, max_edges)
 
 
 class DirectScoreTableMethod(StudyMethod):
