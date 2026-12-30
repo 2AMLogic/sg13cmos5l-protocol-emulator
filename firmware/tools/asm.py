@@ -581,16 +581,12 @@ def assemble_text(
             elif directive == ".word":
                 # Data in program memory (tables read with PM_DATA_*). Control
                 # flow must not reach it.
-                token = parts[1] if len(parts) == 2 else ""
-                digits = re.fullmatch(r"(0x[0-9A-Fa-f]{1,4})|0*([0-9]{1,5})", token)
-                if digits is None:
-                    raise AsmError(line_no, "usage: .word <0..65535>")
-                hex_digits, decimal_digits = digits.groups()
-                word = int(hex_digits, 16) if hex_digits is not None else int(decimal_digits, 10)
-                if word > 0xFFFF:
+                if len(parts) != 2 or not re.match(r"^(0x[0-9A-Fa-f]{1,4}|\d+)$", parts[1]) \
+                        or int(parts[1], 0) > 0xFFFF:
                     raise AsmError(line_no, "usage: .word <0..65535>")
                 if len(program.instructions) >= WORD_COUNT:
                     raise AsmError(line_no, f"program exceeds {WORD_COUNT} words")
+                word = int(parts[1], 0)
                 program.instructions.append(Instruction(
                     len(program.instructions), word, ".word", f".word {word:#06x}", 1, line_no))
             else:
