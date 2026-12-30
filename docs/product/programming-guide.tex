@@ -124,7 +124,7 @@ Reading bits 5 and 4 gives the page now executing. Link the pages in load order 
 Each buffer holds 1,024 words of 16 bits. Engine~0 writes \texttt{BUF\_CFG} for the first buffer or \texttt{BUF2\_CFG} for the second. Bits 1 and 0 select the writer and bits 5 and 4 the reader. For example, \texttt{0x20} lets engine~0 write and engine~2 read. The writer gets even cycles and the reader gets odd cycles. The following instructions apply to both buffers.
 \begin{itemize}
 \item Store the high byte in \texttt{BUF\_HI}, then commit with \texttt{BUF\_LO}. Leave at least two cycles between commits.
-\item Wait at least four cycles after moving the read pointer. If waiting for a new word there, also allow two cycles after seeing the write pointer advance. Read \texttt{BUF\_HI} before \texttt{BUF\_LO}. Reading the low byte advances the pointer.
+\item Wait at least four cycles after moving the read pointer. If waiting for a new word there, also allow two cycles after seeing the write pointer advance, or three if the writer may set the pointer in the very next cycle after a store. Read \texttt{BUF\_HI} before \texttt{BUF\_LO}. Reading the low byte advances the pointer.
 \item To sample the shared clock count, read \texttt{CYC\_LO}, \texttt{CYC\_HI} and \texttt{CYC\_TOP} in that order. Each engine gets a separate snapshot. At 50~MHz the 24-bit count wraps every 335.54~ms.
 \item After the last store of a message to buffer~2, its writer can write any byte to \texttt{MSG\_COUNT} to increment it. The count wraps at 256. Writing \texttt{BUF2\_CFG} clears the count and the staged high byte.
 \end{itemize}

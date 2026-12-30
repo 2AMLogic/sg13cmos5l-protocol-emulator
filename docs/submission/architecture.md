@@ -336,7 +336,8 @@ stores at least two cycles apart and allow at least four cycles after the
 read pointer moves before either byte is read. Read `BUF_HI` first because
 the selected reader advances the pointer on `BUF_LO`. If the reader is
 already waiting at a word, allow two cycles after observing the write
-pointer advance before reading the word.
+pointer advance before reading the word. Allow three cycles if the writer
+may set the write pointer in the very next cycle after a store.
 
 Apply the same schedule to `BUF2_*`. The pointers are word addresses modulo
 1,024. Read a pointer's low byte before its high two bits. Writing

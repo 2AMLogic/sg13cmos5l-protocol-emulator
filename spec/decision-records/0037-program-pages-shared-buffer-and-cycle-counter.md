@@ -68,12 +68,16 @@ ones, so neither can delay the other and every latency is fixed.
 
 - Two `BUF_LO` writes are at least 2 cycles apart.
 - `BUF_HI` and `BUF_LO` are read at least 4 cycles after the read pointer moves.
-- The write pointer reads as moved only once the word is in the memory. A reader
-  whose pointer has been at that word for 4 cycles may read it 2 cycles after
-  seeing the move.
+- After a store, the write pointer reads as moved only once the word is in the
+  memory. A reader whose pointer has been at that word for 4 cycles may read it
+  2 cycles after seeing the move.
+- One case needs 3 cycles. If the writer sets the write pointer in the very next
+  cycle after a store, the new pointer reads back at once, which can be 1 cycle
+  before the word is in the memory. A reader that cannot rule this out waits
+  3 cycles after seeing the move. No committed program sets the pointer there.
 
 A stored word keeps its address, so the write pointer may be moved in the very
-next cycle. A store that has executed completes even if its engine is stopped.
+next cycle, with the 3-cycle rule above for the reader. A store that has executed completes even if its engine is stopped.
 
 ### What a loaded program can still rely on
 
@@ -131,18 +135,22 @@ dated note and a DR 0017 amendment:
 The list under "Consequences" describes 2026-12-28, before this design had a
 layout. Since then the layout was built by the Tiny Tapeout flow (gds run
 [52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000)
-at `222e0d44c`), and the evidence was made again on it:
+at `222e0d44c`), and the evidence was made again on it. That flow, LibreLane, is
+the sign-off flow and the only one in which this design fits. The klt/OpenROAD
+flow needs 1,602,380 um², 130.8 % of the 8×4 tile, at the 40 % utilization its
+study asks for ([record](../../verification/records/die-area-baseline/records/20261228-122400-02a0f10.md)).
+That is an area estimate without clock tree, routing or fill, not a fit test.
 
 | Question | Record |
 |---|---|
 | Does it meet timing? | [LibreLane, 60 MHz constraint](../../verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md): +0.0955 ns setup, +0.1153 ns hold |
-| Is the layout clean? | [DRC and LVS](../../verification/records/librelane-gds-signoff-check/records/20261228-204000-222e0d4.md) |
-| Do the new registers behave as specified? | [Memory expansion bench](../../verification/records/memory-expansion/records/20261228-223000-222e0d4.md) |
+| Is the layout clean? | [DRC and LVS](../../verification/records/librelane-gds-signoff-check/records/20261228-204000-222e0d4.md): LVS matches and the Tiny Tapeout precheck passes on the PDK's own DRC deck. klt's deck reports 87,700 n-well findings, 17,540 inside each of the five unmodified foundry SRAM macros and none outside them. They are not waived |
+| Do the new registers behave as specified? | [Memory expansion bench](../../verification/records/memory-expansion/records/20261230-161857-e721289.md) |
 | Do the older programs still behave, cycle for cycle? | [Lockstep on the netlist](../../verification/records/lockstep-gate-level/records/20261229-050000-ecf7a74.md), [silicon assurance](../../docs/silicon-assurance-audit.md) |
 | Does the formal proof hold? | [Formal spine](../../verification/records/formal-spine/records/20261230-102548-af2eca3.md) |
 | Does it run on hardware? | [FPGA program library](../../verification/records/fpga-program-library/records/20261230-102548-af2eca3.md). FPGA, not silicon |
 | Was the new memory worth it? | [Classifier exam](../../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md): 92.33 % named, 0.31 % wrong on the original mixture |
-| What can the 2 KB buffer retain with one engine recording incoming edges? | [UART replay](../../verification/records/firmware-classifier-replay-uart/records/20261230-102548-af2eca3.md): of 800 undamaged signals 431 came back complete from the first byte, none with a wrong byte |
+| What can the 2 KB buffer retain with one engine recording incoming edges? | [UART replay](../../verification/records/firmware-classifier-replay-uart/records/20261230-161633-85236c9.md): of 800 undamaged signals 431 came back complete from the first byte, none with a wrong byte |
 
 The classifier uses the pages, the buffer and the cycle counter
 together. It misses fast UART sent without pauses more often: 82.9 % named.
