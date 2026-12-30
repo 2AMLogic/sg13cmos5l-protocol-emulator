@@ -13,7 +13,7 @@ A second example comes from the [FPGA trace audit](../../verification/records/fp
 Counting JTAG clock edges let a corrupted bit pass. The revised checker
 also reads the shifted bits and checks the timing. The team reran it on
 the same archived traces and rejected all 92 damaged or mismatched cases
-across the protocol suite. A [separate two-board decoder](../../verification/records/fpga-twoboard-host-txn/records/20261230-143257-fff32c8.md)
+across the protocol suite. A [separate two-board decoder](../../verification/records/fpga-twoboard-host-txn/records/20261230-151840-4496aa9.md)
 reconstructed transactions from the pins and rejected all 37 damaged
 examples. Both endpoints used our firmware. These results leave third-party
 interoperability open.
@@ -148,7 +148,7 @@ reports but is not a required check on `main`.
   simulator written from the decision records (PR #204,
   [record](../../verification/records/isa-lockstep/records/20261011-182004-080e6be.md) <!-- superseded-ok: the record live at the main this page reviews; re-minted for issue #271 when DR 0001 gained dated notes -->).
   The control space is checked with mutants
-  ([record](../../verification/records/control-space/records/20261228-104620-5e6693b.md)).
+  ([record](../../verification/records/control-space/records/20261230-151847-4496aa9.md)).
 - **Two flows, both named.** Every number is attributed either to the
   competition's LibreLane flow or to this program's klt flow, per
   [DR 0002](../../spec/decision-records/0002-flow-of-record.md).
@@ -248,7 +248,7 @@ design detail. Representative issues:
   simulations now audit `sg13cmos5l_io` pad + Pmod pull-up waveforms
   ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md)), the
   cocotb protocol benches use the logical/RC-calibrated
-  [pad model](../../verification/records/uio-pad-model/records/20261228-104620-5e6693b.md),
+  [pad model](../../verification/records/uio-pad-model/records/20261230-151843-4496aa9.md),
   and Icarus SDF GLS simulates the four SRAM macros as zero-delay `FUNCTIONAL`
   models (relying on 3-corner post-route OpenSTA for SRAM timing arcs).
 - **Coordinated two-key dispatch.** Although all 14 target-spec rows and 23

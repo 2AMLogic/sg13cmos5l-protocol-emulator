@@ -47,8 +47,8 @@ amendments since (seven as of `main` @ `a9ac6940`, 2026-10-11, each with
 | Bench | [`verification/test_firmware_ps2.py`](../../verification/test_firmware_ps2.py) |
 | Pad model | [`verification/uio_pads.py`](../../verification/uio_pads.py): pull-ups on both lines, the other six `uio` pins tied low; the bench requires no contention and the design only ever driving CLK and DATA low |
 | Pin roles | `ps2` phase in [DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md): CLK `uio[2]`, DATA `uio[3]`, the standard I2C Pmod row with its pull-ups |
-| RTL evidence | [`firmware-ps2` 20261228-104337-5e6693b](../../verification/records/firmware-ps2/records/20261228-104337-5e6693b.md) |
-| Gate-level evidence on the current layout | [`firmware-ps2-gate-level` 20261228-205100-222e0d4](../../verification/records/firmware-ps2-gate-level/records/20261228-205100-222e0d4.md) (LibreLane 8x4 netlist, zero-delay) |
+| RTL evidence | [`firmware-ps2` 20261230-151840-4496aa9](../../verification/records/firmware-ps2/records/20261230-151840-4496aa9.md) |
+| Gate-level evidence on the current layout | [`firmware-ps2-gate-level` 20261230-151840-4496aa9](../../verification/records/firmware-ps2-gate-level/records/20261230-151840-4496aa9.md) (LibreLane 8x4 netlist, zero-delay) |
 
 ## What was measured
 

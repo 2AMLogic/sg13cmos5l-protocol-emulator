@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/firmware-onewire/records/20261228-104310-5e6693b.md",
+  "sha256": "sha256:179346ca6d8a1c0935ce8615b2e32f0c8211eef73a6dd9ba030e0e3ddcaf3f73",
+  "matching_input_pins": 23,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/firmware-onewire/artifacts/20261228-104310-5e6693b/klt-functional-verification.json",
+      "sha256": "sha256:e4dc7e56c3972d394660ecb6d0e4017b5e14b0a6af53c4891a663723dac90e7e",
+      "tests": 7
+    }
+  ]
+}

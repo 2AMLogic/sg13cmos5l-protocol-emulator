@@ -1,0 +1,70 @@
+{
+  "predecessor": "verification/records/post-layout-sdf-regression/records/20261228-204700-222e0d4.md",
+  "sha256": "sha256:802f0000eecbbedc5be62cab1108ed134baa8ac94bcd01f6a9ebe8a69a426543",
+  "matching_input_pins": 123,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/post-layout-sdf-regression/artifacts/20261228-204700-222e0d4/nom_fast_1p32V_m40C-i2c_sr-klt-functional-verification.published.json",
+      "sha256": "sha256:0501fadb4a48610c8252c08a6b952fe8ff60b212283d5dc864f62ad38bd7f624",
+      "tests": 5
+    },
+    {
+      "file": "verification/records/post-layout-sdf-regression/artifacts/20261228-204700-222e0d4/nom_fast_1p32V_m40C-spi-klt-functional-verification.published.json",
+      "sha256": "sha256:72a4958276b86fa30bfb11e7b8d40545df93b97bacfc543c5eaee3a136824d3a",
+      "tests": 5
+    },
+    {
+      "file": "verification/records/post-layout-sdf-regression/artifacts/20261228-204700-222e0d4/nom_fast_1p32V_m40C-uart_rx-klt-functional-verification.published.json",
+      "sha256": "sha256:887cb21c2807c6eefed02d8dab800c0c6bddcc8d39ce9d1fb38b8dd898cfa34d",
+      "tests": 12
+    },
+    {
+      "file": "verification/records/post-layout-sdf-regression/artifacts/20261228-204700-222e0d4/nom_fast_1p32V_m40C-uart_tx-klt-functional-verification.published.json",
+      "sha256": "sha256:c8b255a730688d0893630afef4b8afe2dd3096cdfe6bcf0970c624658ae3d8d4",
+      "tests": 5
+    },
+    {
+      "file": "verification/records/post-layout-sdf-regression/artifacts/20261228-204700-222e0d4/nom_slow_1p08V_125C-i2c_sr-klt-functional-verification.published.json",
+      "sha256": "sha256:f5a00162c1b47fb9baccd2673e41673211f7d0385bbe943eb15cd9d11e1c8dc1",
+      "tests": 5
+    },
+    {
+      "file": "verification/records/post-layout-sdf-regression/artifacts/20261228-204700-222e0d4/nom_slow_1p08V_125C-spi-klt-functional-verification.published.json",
+      "sha256": "sha256:5789c08cbabae2b3692d89cf8cdda04b9593844c5f168a0e65d14f791152e2a1",
+      "tests": 5
+    },
+    {
+      "file": "verification/records/post-layout-sdf-regression/artifacts/20261228-204700-222e0d4/nom_slow_1p08V_125C-uart_rx-klt-functional-verification.published.json",
+      "sha256": "sha256:e883edad2a1733aa9866f73712164db4fd26c8aa112f4782ef895c3a60cb09cd",
+      "tests": 12
+    },
+    {
+      "file": "verification/records/post-layout-sdf-regression/artifacts/20261228-204700-222e0d4/nom_slow_1p08V_125C-uart_tx-klt-functional-verification.published.json",
+      "sha256": "sha256:455c0c7b04e903bb01b7fcb2d4c656695274c9f1352e775c603676ffa05f6793",
+      "tests": 5
+    },
+    {
+      "file": "verification/records/post-layout-sdf-regression/artifacts/20261228-204700-222e0d4/nom_typ_1p20V_25C-i2c_sr-klt-functional-verification.published.json",
+      "sha256": "sha256:db5cdc54018474736a5f55ae4bc385144a5d3f9532ef0f1aff01bf50ca57710c",
+      "tests": 5
+    },
+    {
+      "file": "verification/records/post-layout-sdf-regression/artifacts/20261228-204700-222e0d4/nom_typ_1p20V_25C-spi-klt-functional-verification.published.json",
+      "sha256": "sha256:537d4da986c31952c7b8ea17940be14a0088302e52b81d35defe0c92e5f21137",
+      "tests": 5
+    },
+    {
+      "file": "verification/records/post-layout-sdf-regression/artifacts/20261228-204700-222e0d4/nom_typ_1p20V_25C-uart_rx-klt-functional-verification.published.json",
+      "sha256": "sha256:cc101331c7ce57a779236d4521f8f7c510143325616405b44813805f0718006d",
+      "tests": 12
+    },
+    {
+      "file": "verification/records/post-layout-sdf-regression/artifacts/20261228-204700-222e0d4/nom_typ_1p20V_25C-uart_tx-klt-functional-verification.published.json",
+      "sha256": "sha256:c8cc52bcd5e00ea7ed2b9fdfba1205d7bbef8cd504882cfd9568a3aac2391e09",
+      "tests": 5
+    }
+  ]
+}

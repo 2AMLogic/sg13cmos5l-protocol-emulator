@@ -1,0 +1,10 @@
+{
+  "predecessor": "verification/records/fpga-program-library/records/20261230-143517-fff32c8.md",
+  "sha256": "sha256:192ed62aedc6b95b34ea0d4c72239069fe6770fa8094298677d7672fd0424908",
+  "matching_input_pins": 114,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20",
+    "firmware/tools/pages.py": "sha256:5341baa25315af63d43b1024ee9a15d35f4e2593e57349e18d8fad8616fb72b9"
+  },
+  "archived_passing_rtl_reports": []
+}
