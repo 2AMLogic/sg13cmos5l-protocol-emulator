@@ -241,7 +241,7 @@
         "role": "testbench",
         "path": "formal/verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:636b40ee8099d6ffe6d5f6ec183f2c62e0a82ae91e5514ab19e738da697a4b03"
+        "content_hash": "sha256:57d1ab3e0249c0a17ca7ee3c1cc64a9822110f56b728b5b69be6903613e9cdb5"
       },
       {
         "check": "present",
@@ -500,7 +500,7 @@
         "role": "testbench",
         "path": "scripts/run_logic_optimization_study.py",
         "passed": true,
-        "content_hash": "sha256:677a14329d97aa8516aeafb8bd2234a9076ccde8820e713d9286c7e9be1b3825"
+        "content_hash": "sha256:fa1cfac83862b981df1309ed248bcb57b26597b11e746c780c81e8a046e0abbe"
       },
       {
         "check": "present",
@@ -584,14 +584,14 @@
         "role": "testbench",
         "path": "scripts/test_icepi_zero_fpga.py",
         "passed": true,
-        "content_hash": "sha256:03b3c908c15d1f1d81abd448bdad45c20aa415fcf3ae61e7d76e6e4cb328ac5c"
+        "content_hash": "sha256:e5a77446f30f276dc01bc15c0588782d9d2d8e373902e1df219d062f404abe34"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "scripts/test_logic_optimization_study.py",
         "passed": true,
-        "content_hash": "sha256:eb3d8170f9cc2d836f9a6cb1eeda23f240d2714e98a2d415cf2cd85ebf30a260"
+        "content_hash": "sha256:49168b26c6aa8b516418622692ecd617060f789dfd866871a827983abff04be4"
       },
       {
         "check": "present",
@@ -626,7 +626,7 @@
         "role": "testbench",
         "path": "scripts/test_verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:ee349ab9202b0899bd7a3f6ab7d65881afe8b96c90b89399175783ca16c5438e"
+        "content_hash": "sha256:83f994b380938bfa257701cf82b816c1c36a4559aebc3b30e3f3735d92835546"
       },
       {
         "check": "present",
