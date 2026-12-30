@@ -66,6 +66,19 @@ def test_global_constant_cannot_shadow_a_page_label():
         fails(pair, "main: label 'done' is also a global constant")
 
 
+def test_global_constant_cannot_retarget_a_control_register():
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        first, second, out = (Path(tmp) / n for n in ("a.asm", "b.asm", "out.hex"))
+        first.write_text("WCTL RUN, R0\n")
+        for name in ("RUN", "run"):
+            second.write_text(f".equ {name} 2\nHALT\n")
+            for extra in ([], ["--check"]):
+                assert pages.main([str(out), str(first), str(second), *extra]) == 1
+            assert not out.exists()
+        fails([("a", ".equ Buf_Rhi 2\n")], "control register name")
+
+
 def test_comments_are_left_alone():
     assert pages.link([("a", "HALT ; see page(zz)\n")])[0] == [0xF000]
 

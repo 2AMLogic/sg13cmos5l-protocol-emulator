@@ -221,7 +221,10 @@ def run_sim(var, cells, ms, raw=False):
             head = cur.take(4)
             yield answer(head + cur.take(5 * int.from_bytes(head[2:4], "big") + 1))
         else:
-            F.check_reply(cmd, cur.take(n), n)
+            rsp = cur.take(n)
+            F.check_reply(cmd, rsp, n)
+            if cmd[1] == R.CMD_EXEC:
+                C.check_exec_started(rsp, board="A", expected_crc=int.from_bytes(cmd[3:5], "big"))
     cur.assert_done()
 
 

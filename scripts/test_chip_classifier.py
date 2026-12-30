@@ -49,6 +49,19 @@ class GaplessTest(unittest.TestCase):
             G.check(words, 433)
 
 
+class SimExecTest(unittest.TestCase):
+    def test_a_sender_that_never_entered_run_is_not_scored(self):
+        exec_a = bytes([0, K.R.CMD_EXEC, 0, 0x72, 0x61])
+        cur = K.R._ByteCursor(bytes(4) + bytes.fromhex("5aa00872610001"), "Board A")  # CRC mismatch
+        board_b = K.R._ByteCursor(bytes(8), "Board B")
+        var = Mock(start=Mock(return_value=([], [(exec_a, 7)])))
+        with patch.object(K.R, "_run_twoboard_iverilog_script", return_value=(cur, board_b)), \
+                patch.object(K, "a_setup", return_value=[]), patch.object(K, "b_setup", return_value=[]), \
+                patch.object(K.C, "decode_ping", return_value=(0, 0, 0)), patch.object(K.F, "values"), \
+                patch.object(K.F, "check_reply"), self.assertRaisesRegex(RuntimeError, "Board A EXEC"):
+            list(K.run_sim(var, ["spi:1.0"], 1))
+
+
 class AnswerTest(unittest.TestCase):
     def test_time_runs_from_the_first_edge(self):
         got = K.answer(reply([record(1000, 8, 0), record(5000, 4, 0), record(80000, 0, 6)]))

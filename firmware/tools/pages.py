@@ -13,7 +13,8 @@ which become plain `LDI`s:
 
 `.equ NAME value` in any page names a number for all of them; `NAME` or
 `NAME+3` may then stand where a number does. Labels in any page must have
-names distinct from these global constants.
+names distinct from these global constants, and a constant may not be named
+like a control register (`RUN`, `run`, ...).
 
 A page is named by its file, without `.asm`. The image is the pages in the
 order given; every page but the last is filled to 256 words with HALT.
@@ -46,6 +47,8 @@ def _constants(pages):
             if m:
                 if m[1] in equ:
                     raise asm.AsmError(line_no, f"{name}: {m[1]!r} is defined twice")
+                if m[1].upper() in asm.CTL_REGS:  # substitution would retarget WCTL/RCTL
+                    raise asm.AsmError(line_no, f"{name}: {m[1]!r} is a control register name")
                 try:
                     equ[m[1]] = int(m[2], 0)
                 except ValueError:
