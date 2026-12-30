@@ -69,13 +69,14 @@ function makeEpisode(index, from, to, markerEvent, start, end, events) {
   };
   if (marker === null) return episode;
   let currentB = priorProtocol;
+  const judged = slotKind !== "custom";   // a visitor's program: no name is right or wrong
   for (const event of events) {
     if (episode.tFirstEdge === null) {
       if (isStimulusEdge(event)) episode.tFirstEdge = event.t;
       else if (event.kind === "rejected") currentB = null;
       else if (event.kind === "accepted") {
         currentB = event.protocol;
-        if (slotKind !== "protocol" || event.protocol !== truth) episode.wrongNames.push(event.protocol);
+        if (judged && (slotKind !== "protocol" || event.protocol !== truth)) episode.wrongNames.push(event.protocol);
       }
       continue;
     }
@@ -89,7 +90,7 @@ function makeEpisode(index, from, to, markerEvent, start, end, events) {
       currentB = event.protocol;
       if (episode.acceptedName === null) episode.acceptedName = event.protocol;
       if (applicable.acceptance && event.protocol === truth && episode.tAccepted === null) episode.tAccepted = event.t;
-      else if (event.protocol !== truth) episode.wrongNames.push(event.protocol);
+      else if (judged && event.protocol !== truth) episode.wrongNames.push(event.protocol);
     }
     if (event.kind === "load_start" && event.board === "B" && episode.tLoadStart === null) episode.tLoadStart = event.t;
     if (event.kind === "load_end" && event.board === "B" && episode.tLoadStart !== null && episode.tLoadEnd === null) {
@@ -115,7 +116,9 @@ export function buildStates(episodes, events, startsInReset = false) {
     .filter((episode) => episode.tFirstEdge !== null)
     .map((episode) => ({
       t: episode.tFirstEdge,
-      kind: episode.applicable && !episode.applicable.rejection && episode.applicable.acceptance ? "cold_edge" : "first_edge",
+      // B held no protocol before a visitor's program either, so its first edge finds B listening.
+      kind: episode.slotKind === "custom"
+        || (episode.applicable && !episode.applicable.rejection && episode.applicable.acceptance) ? "cold_edge" : "first_edge",
     }));
   const isLoadKind = (kind) => kind === "load_start" || kind === "load_end";
   for (const event of events) {
@@ -141,12 +144,14 @@ export function buildStates(episodes, events, startsInReset = false) {
     }
     return false;
   };
-  transitions.forEach(({ t, kind, responderRunning, classifierRunning }, index) => {
+  transitions.forEach(({ t, kind, responderRunning, classifierRunning, noImage }, index) => {
     // A's traffic starts the measurements even while B is still booting.
     if (kind === "first_edge" && !booting) set(t, "rejecting");
     if (kind === "cold_edge" && !booting) set(t, "listening");
     if (kind === "rejected") set(t, "listening");
-    if (kind === "accepted") set(t, (responderRunning ?? !loadFollows(index)) ? "talking" : "loading");
+    // A name B holds no program for starts no load and no conversation.
+    if (kind === "accepted" && noImage) set(t, "listening");
+    else if (kind === "accepted") set(t, (responderRunning ?? !loadFollows(index)) ? "talking" : "loading");
     if (kind === "load_start") set(t, "loading");
     if (kind === "load_end" && state === "loading") {
       booting = booting && classifierRunning === false && responderRunning === false;
@@ -311,7 +316,7 @@ export function seenUpTo(episode, t) {
       const ok = event.ok && (!event.protocol || event.protocol === truth);
       seen[ok ? "ok" : "failed"] += 1;
     }
-    if (event.kind === "accepted" && event.protocol !== truth) seen.wrongNames.push(event.protocol);
+    if (event.kind === "accepted" && episode.slotKind !== "custom" && event.protocol !== truth) seen.wrongNames.push(event.protocol);
   }
   return seen;
 }

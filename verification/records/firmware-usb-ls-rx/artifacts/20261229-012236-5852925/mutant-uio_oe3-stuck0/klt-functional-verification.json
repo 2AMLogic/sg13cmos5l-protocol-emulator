@@ -1,0 +1,86 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "usb_ls_rx_pins",
+  "status": "fail",
+  "test_count": 1,
+  "passed_count": 0,
+  "failed_count": 1,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_report_pins_and_no_drive_on_the_pair",
+      "status": "failed",
+      "sim_time_ns": 192960.0,
+      "real_time_s": 11.899,
+      "error_type": "AssertionError",
+      "error_message": "pin check: uio_oe was not 0x18 (1593 cycles)"
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "flow/post-layout-sdf/usb-ls-rx/out-gates/mutant-uio_oe3-stuck0/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:5d61fbb19981360a0141041e4481620ded627848416cee682e50b22debcf7929"
+    },
+    "test_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:69b0b9098bb9601d941e8fd0d0e3698db5843adc6aacd22b80737dfae04d4d44"
+    },
+    "build_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:2c2bccb2f9b95c007df70c6d5b83ecbf81b64e6d0460136852f0b96aca3721ac"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "ec081bb1aa8cbfd559e3f3a6ab30fedf123fbf291be59605a4b0e947994f9e72"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "b0adbc84c8f78feb01c3d8d9d55e9818ee6502347d336f3a1f846e6a5d64e0a2"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "68d39add0372d0e50368cd2dd958c6997c0ffdb17b62405789418f9ec78b3c30"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.14.dev664+g318850d54f95",
+    "klt_git_commit": "318850d54f95cdf611b186e1c5fdcca80fd8acf2",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@318850d54f95cdf611b186e1c5fdcca80fd8acf2",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:44c26c7597cd27d525024fce56fbe369a0599a5aece05a56fe6ff78bc1e670c1"
+    },
+    "request_sha256": "a3aced2596287737fa3e4ca1874e132f2d3e1b44bbbd0fbe299865b99fa7c34b"
+  }
+}

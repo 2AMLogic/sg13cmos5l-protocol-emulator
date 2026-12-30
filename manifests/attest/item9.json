@@ -26,6 +26,7 @@
     "flow/sdc_constraints.py",
     "flow/test_post_layout_protocols.py",
     "flow/test_sdc_constraints.py",
+    "flow/usb_ls_rx_netlist.py",
     "formal/verify_spine.py",
     "scripts/assurance_coverage.py",
     "scripts/check_evidence_inventories.py",
@@ -300,6 +301,8 @@
     "verification/uart_boot_host.py",
     "verification/uio_pad_mutants.py",
     "verification/uio_pads.py",
+    "verification/usb_ls_rx_envelope.py",
+    "verification/usb_ls_rx_pins.py",
     "verification/vendor/gf180-eth-10-100/README.md",
     "verification/vendor/gf180-eth-10-100/eth_10baset.v"
   ],

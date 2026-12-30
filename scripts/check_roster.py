@@ -4,8 +4,8 @@
 Validates `firmware/roster.json` against:
   1. Schema completeness: required top-level metadata, all per-family fields,
      and full `board_a` / `board_b` end descriptors.
-  2. Source reality under `firmware/asm/`: every non-null `image` (and every
-     `alternate_images` entry) exists under `firmware/asm/`, assembles cleanly
+  2. Source reality: each image, alternate and bank assembles from its
+     inventoried directory (firmware/asm or the bench-local USB RX bank set)
      with `firmware/tools/asm.py`, matches its declared word count (`<= 256`),
      and its `current_behavior.halts` boolean matches exact control-flow-graph
      (CFG) reachability of `HALT` (opcode 0xF) from `PC = 0` (distinguishing
@@ -102,6 +102,11 @@ PROFILE_TO_PHASE = {
     "can": "can",
     "modbus": "modbus",
     "usb_ls_tx": "usb_ls_tx",
+    # DR 0035: the four banks of the low-speed USB receiver share one bus phase
+    "usb_ls_rx_sup": "usb_ls_rx",
+    "usb_ls_rx_line": "usb_ls_rx",
+    "usb_ls_rx_proto": "usb_ls_rx",
+    "usb_ls_rx_report": "usb_ls_rx",
     "jtag": "jtag",
 }
 
@@ -159,6 +164,9 @@ END_KEYS = (
 )
 
 ID_RE = re.compile(r"^[a-z0-9_]+$")
+#: Banked (multi-engine) image sets kept beside their bench instead of under
+#: `firmware/asm/`; each directory is one set, loaded one image per bank.
+BANKED_IMAGE_DIRS = ("verification/cocotb/usb_ls_rx",)
 PIN_RE = re.compile(r"^(ui_in|uo_out|uio)\[([0-7])\]$")
 
 
@@ -174,12 +182,8 @@ def is_num(val: object) -> bool:
     return isinstance(val, (int, float)) and not isinstance(val, bool)
 
 
-def asm_cfg_halts(asm_path: Path) -> tuple[int, bool]:
-    """Assemble `asm_path` and compute exact CFG reachability of `HALT` from PC=0."""
-    program = asm_tool.assemble_text(
-        asm_path.read_text(encoding="utf-8"),
-        source_name=asm_path.name,
-    )
+def asm_cfg_halts(program: asm_tool.Program) -> tuple[int, bool]:
+    """Count words and compute CFG reachability of HALT from PC=0."""
     words = program.words
     n = len(words)
     reachable: set[int] = set()
@@ -590,7 +594,7 @@ def validate_roster(
             errors.append(f"{ewhere}.image: {eimg!r} already referenced in families/exclusions")
         referenced_asm.add(eimg)
         try:
-            ewords, ehalts = asm_cfg_halts(epath)
+            ewords, ehalts = asm_cfg_halts(asm_tool.assemble_file(epath))
         except asm_tool.AsmError as exc:
             errors.append(f"{ewhere}: {eimg} failed to assemble: {exc}")
             continue
@@ -616,6 +620,12 @@ def validate_roster(
             rel = f"firmware/asm/{asm_file.name}"
             if rel not in referenced_asm:
                 notes.append(f"{rel}: present in firmware/asm/ but not yet listed in roster.json")
+
+    for directory in BANKED_IMAGE_DIRS:
+        for path in sorted((root / directory).glob("*.asm")):
+            rel = path.relative_to(root).as_posix()
+            if rel not in referenced_asm:
+                errors.append(f"{rel} is not listed in the banked firmware inventory")
 
     summary = {
         "total_entries": len(families),
@@ -665,8 +675,12 @@ def validate_image_against_source_and_dr0010(
     referenced_asm: set[str],
     errors: list[str],
 ) -> None:
-    if not isinstance(image, str) or not image.startswith("firmware/asm/") or not image.endswith(".asm"):
-        errors.append(f"{where}: image {image!r} must be 'firmware/asm/<name>.asm' or null")
+    if (
+        not isinstance(image, str)
+        or Path(image).parent.as_posix() not in ("firmware/asm", *BANKED_IMAGE_DIRS)
+        or not image.endswith(".asm")
+    ):
+        errors.append(f"{where}: image {image!r} must be an .asm file in an inventoried firmware directory")
         return
     asm_path = root / image
     if not asm_path.is_file():
@@ -675,7 +689,10 @@ def validate_image_against_source_and_dr0010(
     referenced_asm.add(image)
 
     try:
-        word_count, actual_halts = asm_cfg_halts(asm_path)
+        program = asm_tool.assemble_text(asm_path.read_text(encoding="utf-8"), source_name=image)
+        word_count, actual_halts = asm_cfg_halts(program)
+        if Path(image).parent.as_posix() in BANKED_IMAGE_DIRS:
+            errors.extend(asm_tool.check_against(program, asm_path.parent))
     except asm_tool.AsmError as exc:
         errors.append(f"{where}: {image} failed to assemble: {exc}")
         return
@@ -740,7 +757,7 @@ def validate_end(
         errors.append(f"{ewhere}: must be an object")
         return
     missing = [k for k in END_KEYS if k not in end]
-    extra = [k for k in end if k not in END_KEYS]
+    extra = [k for k in end if k not in END_KEYS and k != "bank_images"]
     if missing:
         errors.append(f"{ewhere}: missing required fields {missing}")
         return
@@ -914,6 +931,51 @@ def validate_end(
                 referenced_asm=referenced_asm,
                 errors=errors,
             )
+
+    banked = isinstance(image, str) and Path(image).parent.as_posix() in BANKED_IMAGE_DIRS
+    if banked or "bank_images" in end:
+        validate_bank_images(
+            root=root, dr_table=dr_table, dr_inv=dr_inv, emu_table=emu_table,
+            emu_inv=emu_inv, end=end, where=ewhere,
+            referenced_asm=referenced_asm, errors=errors,
+        )
+
+
+def validate_bank_images(*, root, dr_table, dr_inv, emu_table, emu_inv, end, where,
+                         referenced_asm, errors) -> None:
+    """A multi-engine end: one image per bank, all on the end's pins, the set
+    complete against its directory, and `image` one of them."""
+    banks = end.get("bank_images")
+    if not isinstance(banks, list):
+        errors.append(f"{where}.bank_images: expected the four banks of the receiver")
+        return
+    if len(banks) != 4:
+        errors.append(f"{where}.bank_images: expected four banks, got {len(banks)}")
+    images = set()
+    for idx, bank in enumerate(banks):
+        bwhere = f"{where}.bank_images[{idx}]"
+        if not isinstance(bank, dict) or not {"bank", "image", "words", "halts"} <= bank.keys():
+            errors.append(f"{bwhere}: expected bank, image, words and halts")
+            continue
+        if not is_int(bank["bank"]) or bank["bank"] != idx:
+            errors.append(f"{bwhere}.bank: expected {idx}, got {bank['bank']!r}")
+        image = bank["image"]
+        if not isinstance(image, str) or Path(image).parent.as_posix() not in BANKED_IMAGE_DIRS:
+            errors.append(f"{bwhere}.image: expected a bench-local bank image, got {image!r}")
+            continue
+        images.add(image)
+        if not Path(image).name.startswith(f"usb_ls_rx_e{idx}_"):
+            errors.append(f"{bwhere}.image: {image} does not belong to bank {idx}")
+        if not isinstance(bank["halts"], bool):
+            errors.append(f"{bwhere}.halts: expected a boolean")
+        validate_image_against_source_and_dr0010(
+            root=root, dr_table=dr_table, dr_inv=dr_inv, emu_table=emu_table,
+            emu_inv=emu_inv, image=image, declared_words=bank["words"],
+            declared_halts=bank["halts"], declared_pins=end["pins"], where=bwhere,
+            referenced_asm=referenced_asm, errors=errors,
+        )
+    if not isinstance(end.get("image"), str) or end["image"] not in images:
+        errors.append(f"{where}.image: expected the end's image to be one of its bank_images")
 
 
 def main(argv: list[str] | None = None) -> int:
