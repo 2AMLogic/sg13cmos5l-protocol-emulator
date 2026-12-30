@@ -21,7 +21,7 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 
 import { AsmError, WORD_COUNT, assemble } from "../js/asm.js";
-import { FLASH_BYTES, PROGRAMS, RUN_CYCLES, WIRINGS, decode, hexBytes, hexWords, stimulus } from "../js/sim-stimulus.js";
+import { FLASH_BYTES, PROGRAMS, RESET_CYCLES, RUN_CYCLES, WIRINGS, decode, hexBytes, hexWords, stimulus } from "../js/sim-stimulus.js";
 import { CUSTOM, LOADABLE, NS_PER_CYCLE, createObserver } from "../js/sim-observe.js";
 import { buildTimeline, viewAt } from "../js/timeline.js";
 import { loadChip, runStimulus } from "../wasm/run_node.mjs";
@@ -217,6 +217,53 @@ test("DR 0039: board A archives two messages in the second buffer and reads back
   const changes = outputs.filter((value, i) => i && value !== outputs[i - 1]);
   // MSG_COUNT twice, then the first record's header, payload and CRC-8/ATM.
   assert.deepEqual(changes.slice(0, 5), [1, 2, 0x14, 0x4a, 0xf1]);
+});
+
+test("DR 0039: the assembled loopback reports both recorders and detects a disconnected channel", async () => {
+  const original = read("../fpga/icepi_zero/examples/s6_buffer_loopback.asm");
+  // On the Icepi both pads feed back. The browser bench wires A[6] to B's transmitter.
+  // Move just the second recorder and its driver from bit 6 to the local pull-up on bit 7.
+  const local = original.replaceAll("0x50", "0x90").replaceAll("0x40", "0x80");
+  const programs = [original, local].map(assemble);
+  assert.deepEqual(programs, python([original, local]).map(result => result.words));
+  const chip = await loadChip(resolve(SITE, "wasm/chip.js"));
+  for (const [index, words] of programs.entries()) {
+    const second = index === 0 ? 0x40 : 0x80;
+    const { load, run, flashA, flashB } = message(stimulus("crossed", words));
+    const a = [], b = [], bytes = [];
+    let previous = 0xff;
+    await runStimulus(chip, [...load, ...new Array(4096).fill(run)], flashA, flashB,
+      (cycle, pins, obA, obB) => {
+        if (cycle < load.length) return;
+        const board = decode(cycle, pins, obA, obB).a;
+        assert.equal(board.uioOe & (~(0x10 | second) | board.uioOut), 0, "only pull the selected pins low");
+        // The next clock samples each pad. Two synchronizer clocks precede capture.
+        const stamp = cycle - RESET_CYCLES + 3;
+        const falling = previous & ~board.uioIn;
+        if (falling & 0x10) a.push([board.uioIn, stamp]);
+        if (falling & second) b.push([board.uioIn, stamp]);
+        previous = board.uioIn;
+        bytes.push(board.uo);
+      });
+    const start = bytes.indexOf(0xa6);
+    assert.ok(start >= 0 && start + 45 < bytes.length);
+    assert.equal(a.length, 3);
+    if (index === 0) {
+      assert.equal(b.length, 0);
+      assert.deepEqual(bytes.slice(start, start + 3), [0xa6, 3, 0]);
+      assert.equal(bytes.at(-1), 0xee, "the unmodified program must report the missing second channel");
+      continue;
+    }
+    assert.equal(b.length, 3);
+    assert.deepEqual(bytes.slice(start, start + 3), [0xa6, 3, 3]);
+    assert.deepEqual(b.map(([, t], i) => t - a[i][1]), [8, -16, 0]);
+    assert.ok((a[2][1] & 0xff) < (a[1][1] & 0xff), "the captured low byte wraps");
+    for (let i = 0; i < 3; i++) {
+      const pos = start + 12 * (i + 1);
+      assert.deepEqual(bytes.slice(pos, pos + 4), [a[i][0], a[i][1] & 0xff, b[i][0], b[i][1] & 0xff]);
+    }
+    assert.ok(bytes.slice(start + 45).every(byte => byte === 0x5a));
+  }
 });
 
 test("CAN: the worker reports what the per-cycle reference shows, and the timeline reads it", async () => {
