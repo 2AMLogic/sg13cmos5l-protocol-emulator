@@ -83,24 +83,24 @@ Earlier two-board results for S.5 are on the [project site](https://2amlogic.git
 ## 4-Engine ECP5 Synthesis, Place-and-Route & Timing Summary
 
 The S.6 candidate uses six SRAMs and the ICP2 v3 bridge. The numbers
-below describe the archived bitstream used for the S.6 board tests.
-That build predates the raw receive fix in `lane_link.v`. The
+below describe the image that `bash fpga/icepi_zero/build.sh` builds from
+this source, including the raw receive fix in `lane_link.v`. The
 [metrics file](build_metrics.json) includes tool versions and the compressed
 bitstream hash. The copy in [docs/data](../../docs/data/icepi_zero_fpga.json)
-comes from the same build. Running `bash fpga/icepi_zero/build.sh` in a
-scratch checkout builds the corrected receiver and rewrites both files.
-Keep the archived hash with the board captures when replaying the demo.
+comes from the same build. The board tests of 29 December 2026 used an
+earlier image without that fix. Each board record names the hash of the image
+it ran.
 
 | Metric | S.6 result | Available | Utilization |
 |---|---:|---:|---:|
-| Yosys `LUT4` | 12,367 | 24,288 | 50.92% |
-| nextpnr `TRELLIS_COMB` | 12,369 | 24,288 | 50.93% |
-| `TRELLIS_FF` | 2,969 | 24,288 | 12.22% |
+| Yosys `LUT4` | 12,710 | 24,288 | 52.33% |
+| nextpnr `TRELLIS_COMB` | 12,712 | 24,288 | 52.34% |
+| `TRELLIS_FF` | 2,970 | 24,288 | 12.23% |
 | `DP16KD` | 24 | 56 | 42.86% |
 | `TRELLIS_IO` | 38 | 197 | 19.29% |
 | `DCCA` | 1 | 56 | 1.79% |
 | Inferred latches | 0 | | |
-| Compressed bitstream | 334,489 bytes | | |
+| Compressed bitstream | 340,064 bytes | | |
 
 The chip uses seven EBRs for the four program memories, two buffers
 and boot ROM. The bridge uses four for staging, five for the RLE trace
@@ -108,10 +108,10 @@ and eight for the 16 KiB flash responder. The placement script groups
 the 17 wrapper EBRs in the east and the seven chip EBRs in the west.
 
 The onboard oscillator and the LPF set **50 MHz**. The reported routed
-maximum is **51.314 MHz** with +0.512 ns slack (seed 59, heap timing weight
+maximum is **50.546 MHz** with +0.216 ns slack (seed 83, heap timing weight
 120). The `--freq 60` option alone does not change this clock's explicit
-LPF constraint. These figures describe ECP5 static timing on RTL
-`746591ac9`. ASIC corner timing and physical board operation need
+LPF constraint. These figures describe ECP5 static timing on the
+S.6 RTL. ASIC corner timing and physical board operation need
 separate checks.
 
 ### Test both recorders through the FPGA bridge

@@ -123,7 +123,7 @@ the timestamps offline. The die image and ASIC timing results describe S.5.
 | Engines | 4, each with 4 registers, 16 opcodes and 1,024 × 16 bits of program memory |
 | S.6 shared memory | Two 1,024 × 16-bit buffers. Six SRAMs total, 12 KiB including program memory |
 | S.6 timing controls | 24-bit cycle count, two pin-change recorders and one prescaled reply timer |
-| S.6 Icepi Zero, archived build | 51.314 MHz routed maximum at a 50 MHz constraint, 24 block RAMs ([build metrics](fpga/icepi_zero/build_metrics.json)) |
+| S.6 Icepi Zero build | 50.546 MHz routed maximum at a 50 MHz constraint, 24 block RAMs ([build metrics](fpga/icepi_zero/build_metrics.json)) |
 | S.5 layout | 8×4 tiles, 1,724 × 711 µm, 20,301 logic cells and 5 memories |
 | S.5 clock | 50 MHz, met at all three corners after routing. Worst setup slack is +3.4 ns with 4 ns input and output delays, and worst hold slack +0.12 ns. The layout also meets 60 MHz |
 | S.5 Tiny Tapeout checks | `gds`, `precheck` and `gl_test` passed ([`gds` workflow](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/workflows/gds.yaml)); the committed GDS is from run [52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000) |
