@@ -217,7 +217,10 @@ flowchart LR
   SRAM macros at their digital pins, and proves unbounded sequential equivalence
   in `yosys-abc dsec` across all **58 of 58** output port bundles (**489**
   physical bits: `uo_out[7:0]`, `uio_out[7:0]`, `uio_oe[7:0]` and `5 × 11` SRAM
-  port bundles).
+  port bundles). The script counts the outputs in both exported models, so a
+  port that is too narrow in the wrapper stops the run. As a control it holds the
+  top address bit of one program memory, and then of the shared buffer, at 0 in
+  the netlist, which merges two pages. Both faults must be found.
 
 ---
 

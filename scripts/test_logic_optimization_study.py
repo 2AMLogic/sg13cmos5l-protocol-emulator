@@ -119,7 +119,7 @@ module demo_top (clk, rst_n, en, din, dout);
     .A_MEN(1'b1),
     .A_WEN(en),
     .A_REN(n_en),
-    .A_ADDR({6'b000000, din}),
+    .A_ADDR({din, 6'b000000, din}),
     .A_DIN({14'h0000, din}),
     .A_BM(16'hFFFF),
     .A_DOUT(sram_dout),
@@ -129,7 +129,7 @@ module demo_top (clk, rst_n, en, din, dout);
     .A_BIST_MEN(1'b0),
     .A_BIST_WEN(1'b0),
     .A_BIST_REN(1'b0),
-    .A_BIST_ADDR(8'h00),
+    .A_BIST_ADDR(10'h200),
     .A_BIST_DIN(16'h0000),
     .A_BIST_BM(16'h0000)
   );
@@ -137,8 +137,14 @@ endmodule
 """
         net = rlos.parse_gate_level_verilog_text(vlog, cells, "demo_top")
         self.assertEqual(len(net.flops), 1)
-        # 2 primary output bits + 89 SRAM macro input bits = 91 checked output bits!
-        self.assertEqual(len(net.po_map), 91)
+        # Two primary output bits plus 93 non-clock SRAM inputs.
+        self.assertEqual(len(net.po_map), 95)
+        for i in (0, 1):
+            self.assertEqual(net.po_map[f"sram0_A_ADDR[{8 + i}]"], net.pi_map[f"din[{i}]"])
+            self.assertEqual(net.po_map[f"sram0_A_BIST_ADDR[{8 + i}]"], i)
+        for good, short in (("{din, 6'b000000, din}", "{6'b000000, din}"), ("10'h200", "8'h00")):
+            with self.subTest(port=good), self.assertRaisesRegex(ValueError, "width 8 != 10"):
+                rlos.parse_gate_level_verilog_text(vlog.replace(good, short), cells, "demo_top")
         # 4 non-clock primary inputs (rst_n, en, din[0], din[1]) + 16 SRAM A_DOUT inputs = 20 PIs!
         self.assertEqual(len(net.pi_map), 20)
         self.assertEqual(len(net.excluded_macros), 2)
@@ -147,6 +153,29 @@ endmodule
         self.assertNotEqual(mut_v, vlog)
         self.assertEqual(info["from_cell"], "sg13cmos5l_inv_1")
         self.assertEqual(info["to_cell"], "sg13cmos5l_buf_1")
+
+    @unittest.skipUnless(shutil.which("yosys"), "Yosys unavailable")
+    def test_actual_synthesis_requests_expose_all_sram_address_bits(self) -> None:
+        for design in ("program-memory", "protocol-emulator"):
+            with self.subTest(design=design):
+                name = f"synthesize-{design}.json"
+                top = json.loads((REPO_ROOT / "flow" / name).read_text())["hdl_toplevel"]
+                net = rlos.load_unoptimized_rtl_gold(top, rlos.synthesis_sources(name))
+                banks = sum(m.startswith(rlos.SRAM_MACRO + ":") for m in net.excluded_macros)
+                if design == "protocol-emulator":
+                    self.assertGreaterEqual(banks, 5)
+                    self.assertEqual(len(net.po_map), 24 + 93 * banks)
+                else:
+                    self.assertEqual(banks, 1)
+                for bank in range(banks):
+                    prefix = f"sram{bank}_"
+                    self.assertEqual(sum(k.startswith(prefix) for k in net.po_map), 93)
+                    for port in ("A_ADDR", "A_BIST_ADDR"):
+                        for bit in range(10):
+                            self.assertIn(f"{prefix}{port}[{bit}]", net.po_map)
+                    address = {net.po_map[f"{prefix}A_ADDR[{bit}]"] for bit in range(10)}
+                    self.assertEqual(len(address), 10)
+                    self.assertTrue(address.isdisjoint({0, 1}), "address pin tied to a constant")
 
     def test_cone_pruning_and_hygiene_scrubber(self) -> None:
         net = rlos.BitNetlist("prune_fixture")

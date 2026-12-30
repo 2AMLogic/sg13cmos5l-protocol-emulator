@@ -22,7 +22,7 @@ Orchestrates the full machine-checked 8-layer formal verification spine across:
   5. 4-SRAM Gate-Level Silicon Equivalence (`gate_level_equiv`):
      - Unbounded sequential equivalence (`yosys` + `yosys-abc`) comparing 4-engine top-level
        RTL against `--gl-netlist` (or `-D__librelane__` IHP `sg13cmos5l_stdcell` synthesis
-       when pre-PnR baseline has fewer SRAM macros) across 47 pad & SRAM macro assertions.
+       when pre-PnR baseline has fewer SRAM macros) across all pad & SRAM macro assertions.
   6. Independent Second-Engine Unbounded Model Checking (`#529` / PR `#579`):
      - `rIC3` IC3 + `ABC pdr` full-top `no_data_dependent_latency` and 16,385-edge
        (`1 + 1024*16`) `serial_load_latency` shift-in proofs.
@@ -154,7 +154,7 @@ endmodule
 """
 
 def build_gl_dsec_wrapper_verilog(num_srams: int) -> str:
-    """Generate a dual-network sequential equivalence wrapper (`3 + 11*K` port bundles, `24 + 89*K` bits)."""
+    """Generate a dual-network sequential equivalence wrapper (`3 + 11*K` port bundles, `24 + 93*K` bits)."""
     in_d = ",\n".join(
         f"    input wire [15:0] in_sram{k}_A_DOUT" for k in range(num_srams)
     )
@@ -170,7 +170,7 @@ def build_gl_dsec_wrapper_verilog(num_srams: int) -> str:
         p = f"sram{k}"
         sep = "," if k + 1 < num_srams else ""
         outs.append(
-            f"    output wire [7:0] o_{p}_AA, o_{p}_BA,\n"
+            f"    output wire [9:0] o_{p}_AA, o_{p}_BA,\n"
             f"    output wire [15:0] o_{p}_AD, o_{p}_ABM, o_{p}_BD, o_{p}_BBM,\n"
             f"    output wire o_{p}_AM, o_{p}_AW, o_{p}_AR, o_{p}_ADL, "
             f"o_{p}_BC, o_{p}_BE, o_{p}_BM, o_{p}_BW, o_{p}_BR{sep}"
@@ -204,6 +204,24 @@ module gl_dsec_wrap (
   );
 endmodule
 """
+
+
+def aiger_output_count(aig: bytes) -> int:
+    """Number of outputs in a binary AIGER file (header `aig M I L O A`)."""
+    fields = aig.split(b"\n", 1)[0].split()
+    if len(fields) < 6 or fields[0] != b"aig":
+        raise SpineVerificationError(f"Unexpected AIGER header: {fields[:6]!r}")
+    return int(fields[4])
+
+
+def tie_sram_address_bit_low(cut_json: Path, out_json: Path, port: str, bit: int) -> None:
+    """Copy a boundary-cut netlist with one SRAM address bit held at 0 (negative control)."""
+    data = json.loads(cut_json.read_text(encoding="utf-8"))
+    bits = data["modules"]["tt_um_2amlogic_protocol_emulator"]["ports"][port]["bits"]
+    if len(bits) != 10 or bits[bit] == "0":
+        raise SpineVerificationError(f"Address control cannot be planted on {port}[{bit}]")
+    bits[bit] = "0"
+    out_json.write_text(json.dumps(data), encoding="utf-8")
 
 
 class SpineVerificationError(RuntimeError):
@@ -1632,6 +1650,7 @@ def verify_gate_level_equiv(
         wrap_v.write_text(build_gl_dsec_wrapper_verilog(expected_srams), encoding="utf-8")
         gold_aig = td_p / "gold.aig"
         gate_aig = td_p / "gate.aig"
+        gate_cut = td_p / "gate_cut.json"
 
         def build_gold_aig() -> bytes:
             if cached_artifacts and "gold_aig_bytes" in cached_artifacts:
@@ -1729,7 +1748,6 @@ def verify_gate_level_equiv(
                 gl_to_read.write_text(src_txt, encoding="utf-8")
 
             gate_j = td_p / "gate.json"
-            gate_cut = td_p / "gate_cut.json"
             gt_prep = (
                 f"read_verilog {lib_v}; "
                 f"read_verilog {bb_files}; "
@@ -1748,14 +1766,17 @@ def verify_gate_level_equiv(
             if pres.returncode != 0 or not gate_j.is_file():
                 raise SpineVerificationError(f"Yosys GL elaboration failed:\n{pres.stderr}")
             _promote_sram_boundary_and_check_clocks(gate_j, gate_cut, expected_srams)
+            export_gate_aig(gate_cut, gate_aig)
+            return src_txt, lbl
 
+        def export_gate_aig(cut: Path, aig: Path) -> None:
             gt_aig_cmd = (
-                f"read_json {gate_cut}; read_verilog {wrap_v}; "
+                f"read_json {cut}; read_verilog {wrap_v}; "
                 f"hierarchy -top gl_dsec_wrap; "
                 f"proc; flatten; opt_expr; opt_merge; opt_dff; "
                 f"async2sync; zinit -all; dffunmap; opt_clean; "
                 f"setundef -zero -undriven; techmap; opt_clean; aigmap; opt_clean; "
-                f"write_aiger -zinit {gate_aig}"
+                f"write_aiger -zinit {aig}"
             )
             gta_res = subprocess.run(
                 [str(tools.yosys), "-q", "-p", gt_aig_cmd],
@@ -1763,15 +1784,23 @@ def verify_gate_level_equiv(
                 text=True,
                 check=False,
             )
-            if gta_res.returncode != 0 or not gate_aig.is_file():
+            if gta_res.returncode != 0 or not aig.is_file():
                 raise SpineVerificationError(f"Yosys GL AIGER export failed:\n{gta_res.stderr}")
-            return src_txt, lbl
 
         with ThreadPoolExecutor(max_workers=2) as sub_pool:
             fut_gold = sub_pool.submit(build_gold_aig)
             fut_gate = sub_pool.submit(build_gate_aig)
             gold_aig_bytes = fut_gold.result()
             gl_source_text, gl_label = fut_gate.result()
+
+        # Count the outputs ABC will compare instead of trusting the formula: a
+        # port that is too narrow in the wrapper drops bits from both models.
+        for label, aig_bytes in (("RTL", gold_aig_bytes), ("netlist", gate_aig.read_bytes())):
+            found = aiger_output_count(aig_bytes)
+            if found != want_output_bits:
+                raise SpineVerificationError(
+                    f"{label} model has {found} output bits, expected {want_output_bits}"
+                )
 
         abc_res = subprocess.run(
             [str(tools.yosys_abc), "-c", f"dsec -F 1 -r -m {gold_aig} {gate_aig}"],
@@ -1789,10 +1818,37 @@ def verify_gate_level_equiv(
                 f"Unexpected `yosys-abc dsec` result for {gl_label}:\n{out.strip()}"
             )
 
+        # Page-select controls: aliasing pages must be caught, in a program memory
+        # and in the shared buffer (about a minute each). The count above covers the rest.
+        def address_control(port_bit: Tuple[str, int]) -> str:
+            port, bit = port_bit
+            bad_cut = td_p / f"bad_{port}_{bit}.json"
+            bad_aig = td_p / f"bad_{port}_{bit}.aig"
+            tie_sram_address_bit_low(gate_cut, bad_cut, port, bit)
+            export_gate_aig(bad_cut, bad_aig)
+            res = subprocess.run(
+                [str(tools.yosys_abc), "-c", f"dsec -F 1 -r -m {gold_aig} {bad_aig}"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if "NOT EQUIVALENT" not in res.stdout + res.stderr:
+                raise SpineVerificationError(f"Address control survived: {port}[{bit}] tied low")
+            return f"{port}[{bit}]"
+
+        with ThreadPoolExecutor(max_workers=2) as ctl_pool:
+            address_controls = list(
+                ctl_pool.map(
+                    address_control,
+                    [(f"sram{k}_A_ADDR", 9) for k in sorted({0, expected_srams - 1})],
+                )
+            )
+
     return {
         "gl_netlist": gl_label,
         "sram_macros_verified": expected_srams,
         "output_bits_verified": want_output_bits,
+        "address_controls_caught": address_controls,
         "assertions_proved": want_assertions,
         "assertions_total": want_assertions,
         "elapsed_sec": round(time.perf_counter() - t0, 3),
@@ -2481,7 +2537,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if gl_res is not None:
         print(
             f"[PASS] Stage 5 - Post-Route Gate-Level Equivalence: {gl_res['assertions_proved']}/"
-            f"{gl_res['assertions_total']} unbounded sequential assertions vs {gl_res['gl_netlist']} "
+            f"{gl_res['assertions_total']} unbounded sequential assertions, "
+            f"{gl_res['output_bits_verified']} output bits, "
+            f"{len(gl_res['address_controls_caught'])} page-select faults caught, vs {gl_res['gl_netlist']} "
             f"({gl_res['elapsed_sec']:.2f}s)"
         )
     else:

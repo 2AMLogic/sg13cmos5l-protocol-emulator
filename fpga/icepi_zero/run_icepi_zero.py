@@ -1062,9 +1062,12 @@ def _read_single_board_response(path: Path) -> Tuple[bytes, str]:
     return bytes(payload), monitor
 
 
-def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, object]:
+def run_iverilog_loopback(
+    jobs: Optional[Sequence[SimJob]] = None, prog_depth: Optional[int] = None
+) -> Dict[str, object]:
     """Compile the 4-engine `icepi_zero_top` under `iverilog` and execute a
-    single-board UART host-bridge session over `usb_rx`/`usb_tx`."""
+    single-board UART host-bridge session over `usb_rx`/`usb_tx`.
+    `prog_depth` overrides the bridge's staging depth (4096 in the board build)."""
     iverilog = find_sim_tool("iverilog")
     vvp = find_sim_tool("vvp")
 
@@ -1126,9 +1129,19 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
         vvp_bin = tmp_dir / "icepi_zero_loopback.vvp"
         script_file = tmp_dir / "uart_script.txt"
         resp_file = tmp_dir / "uart_resp.txt"
+        tops = ["-s", "tb_icepi_zero_loopback"]
+        if prog_depth is not None:
+            override = tmp_dir / "prog_depth.v"
+            override.write_text(
+                "module set_prog_depth;\n  defparam tb_icepi_zero_loopback.u_dut."
+                f"u_host_bridge.PROG_DEPTH = {int(prog_depth)};\nendmodule\n",
+                encoding="utf-8",
+            )
+            verilog_sources.append(override)
+            tops += ["-s", "set_prog_depth"]
 
         subprocess.run(
-            [iverilog, "-g2012", "-Wall", "-s", "tb_icepi_zero_loopback", "-o", str(vvp_bin)]
+            [iverilog, "-g2012", "-Wall", *tops, "-o", str(vvp_bin)]
             + [str(s) for s in verilog_sources],
             check=True,
         )
