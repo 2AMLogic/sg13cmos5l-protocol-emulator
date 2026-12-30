@@ -1,0 +1,177 @@
+{
+ "traces": 1000,
+ "published_rows": "verification/records/firmware-classify-roster-tree/artifacts/20261230-004500-f5b1dc8/rtl-results.jsonl",
+ "published_rows_sha256": "sha256:9e341a63f5118231fe8dfad38d6ab944c2ba53f2d0544ca10ed9548fa3b69fec",
+ "shards": {
+  "tree-verilator-0of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-1of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-2of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-3of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-4of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-5of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-6of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-7of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-8of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-9of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-10of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-11of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-12of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-13of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-14of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-verilator-15of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "verilator"
+  },
+  "tree-icarus-3of100": {
+   "rows": 10,
+   "tests": [
+    {
+     "name": "test_roster_tree_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  }
+ }
+}
