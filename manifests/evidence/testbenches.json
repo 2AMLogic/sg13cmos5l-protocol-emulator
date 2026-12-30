@@ -2215,7 +2215,7 @@
         "role": "testbench",
         "path": "verification/usb_ls_device_commands.py",
         "passed": true,
-        "content_hash": "sha256:67479b43bb23cfba136eec8ed1a745e71b8b76e197592db2c42fddfb973a3012"
+        "content_hash": "sha256:ef3e15d2353090133da8ac59987a4bfc2e381e5fa9a4e05fc5f16526254a7787"
       },
       {
         "check": "present",
