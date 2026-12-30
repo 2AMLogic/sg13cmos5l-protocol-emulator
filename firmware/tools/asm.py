@@ -63,7 +63,7 @@ data-dependent-latency violation" when used for protocol timing -- the
 assembler flags, as a *warning*, any conditional branch whose governing
 flags were last set by an instruction consuming an `IN`-sampled (tainted)
 register. Taint survives a trip through writable control state (`WCTL`
-then `RCTL`); the per-register rules are at `_lint_data_dependent_branches`
+then `RCTL`); the per-register rules are at `lint_data_dependent_branches`
 and in firmware/README.md. Warning-level, not an error, because DR 0001 itself names the
 legitimate case (an I2C ACK wait is a protocol handshake, not a timing
 budget).
@@ -388,9 +388,10 @@ def _parse_ctl(token: str, line_no: int, *, write: bool, allow_reserved: bool):
 #       stays tainted (the CRC accumulates; a clean write of one byte does
 #       not clean the other three). RCTL CRC_CFG / CRC_POLY / CRC_STATE /
 #       CRC_NEXT return its taint.
-#   BUF_HI, BUF_LO, BUF_WLO, BUF_WHI (DR 0037)   ALWAYS tainted on read:
-#       another engine may have filled the buffer from a pin.
-#   PM_PAGE, BUF_CFG, BUF_RLO, BUF_RHI   plain registers, as UIO_DIR.
+#   BUF_* (DR 0037)            always potentially pin-derived. Data, pointers
+#       and ownership are shared. Hardware ignores unauthorized writes, and
+#       BUF_RHI / BUF_WHI return snapshots taken on the low-byte read.
+#   PM_PAGE                    per-engine page selection.
 #   CYC_LO, CYC_HI             never tainted: time, not data.
 #   LINE_* (DR 0015 P2)        one piece of state ("p2"): LINE_CFG
 #       overwrites the mode, level, run count and stuffed flag, so it sets
@@ -412,15 +413,20 @@ def _parse_ctl(token: str, line_no: int, *, write: bool, allow_reserved: bool):
 #   - everywhere, in a program containing a WCTL RUN: a computed jump can
 #     land on any address, labelled or not.
 _CTL_STORED = ("UIO_DIR", "UIO_OD", "PM_ADDR", "PIN_UO_MASK", "PIN_UIO_MASK", "MBOX_DATA",
-               "PM_PAGE", "BUF_CFG", "BUF_RLO", "BUF_RHI")
-_CTL_PM_READ = ("PM_DATA_HI", "PM_DATA_LO", "BUF_WLO", "BUF_WHI", "BUF_HI", "BUF_LO")
+               "PM_PAGE")
+_CTL_EXTERNAL_READ = ("PM_DATA_HI", "PM_DATA_LO", "BUF_CFG", "BUF_WLO", "BUF_WHI",
+                      "BUF_RLO", "BUF_RHI", "BUF_HI", "BUF_LO")
 _CTL_CRC = ("PM_CRC_LO", "PM_CRC_HI")
 _CTL_P1 = ("CRC_CFG", "CRC_POLY", "CRC_STATE", "CRC_BIT", "CRC_BYTE", "CRC_NEXT")
 _CTL_P2 = ("LINE_CFG", "LINE_PUT", "LINE_OUT", "LINE_STUF")
 
 
-def _lint_data_dependent_branches(program: Program, label_addrs: set) -> None:
-    """Append DR 0001's data-dependent-latency warnings to `program`.
+def is_run(ins: Instruction) -> bool:
+    return ins.mnemonic == "WCTL" and (ins.word & 0xFF) == CTL_REGS["RUN"][0]
+
+
+def lint_data_dependent_branches(program: Program, run_entries=frozenset()) -> None:
+    """Compute DR 0001's data-dependent-latency warnings for one page.
 
     Runs over the assembled instructions (it changes no word): a `BZ`/`BNZ`
     warns when the flag-setting op governing it consumed a tainted
@@ -429,25 +435,32 @@ def _lint_data_dependent_branches(program: Program, label_addrs: set) -> None:
     """
     idx = {name: entry[0] for name, entry in CTL_REGS.items()}
     stored = {idx[n] for n in _CTL_STORED}
-    pm_read = {idx[n] for n in _CTL_PM_READ}
+    external_read = {idx[n] for n in _CTL_EXTERNAL_READ}
     crc = {idx[n] for n in _CTL_CRC}
     p1 = {idx[n] for n in _CTL_P1}
     p2 = {idx[n] for n in _CTL_P2}
-    run = idx["RUN"]
-
-    def is_run(ins: Instruction) -> bool:
-        return ins.mnemonic == "WCTL" and (ins.word & 0xFF) == run
+    program.warnings.clear()
 
     has_run = any(is_run(i) for i in program.instructions)
     # Labels, plus the targets of branches written as bare addresses
     # (forward references are resolved by now, so every branch word
     # carries its target in imm8).
-    merge_addrs = set(label_addrs) | {
+    branch_targets = {
         i.word & 0xFF for i in program.instructions if i.mnemonic in ("JMP", "BZ", "BNZ")
     }
 
+    merge_addrs = set(program.labels.values()) | branch_targets | run_entries
+    # The linker supplies possible computed entries. At those addresses the
+    # caller owns the GPRs and Z. Local branches can also bypass a clean write.
+    unknown_entries = set()
+    if run_entries:
+        unknown_entries.update(run_entries | branch_targets)
+        if len(program.instructions) == WORD_COUNT:
+            unknown_entries.add(0)  # the 8-bit PC can wrap within this page
+
     tainted = [False, False, False, False]  # per-register taint
-    last_flag_setter: Optional[Tuple[str, Tuple[bool, ...]]] = None
+    # None means Z is independent of pins. Otherwise describe its source.
+    flag_source = None
     # Stored control state. Keys: the plain register indices, "hi" (the
     # WCTL PM_DATA_HI latch, write-only but half of every committed word)
     # and "crc" (PM_CRC_HI:LO, one accumulator behind two indices).
@@ -465,8 +478,12 @@ def _lint_data_dependent_branches(program: Program, label_addrs: set) -> None:
 
         # A program with a WCTL RUN can land on any address, so every
         # instruction is a merge point for the stored control state.
-        if has_run or ins.addr in merge_addrs:
+        if has_run or ins.addr in merge_addrs or ins.addr in unknown_entries:
             forget_ctl()
+
+        if ins.addr in unknown_entries:
+            tainted = [True] * 4
+            flag_source = "an incoming instruction"
 
         if mnemonic == "LDI":
             tainted[rd] = False
@@ -475,7 +492,7 @@ def _lint_data_dependent_branches(program: Program, label_addrs: set) -> None:
         elif mnemonic == "RCTL":
             if k in stored:
                 tainted[rd] = ctl[k]
-            elif k in pm_read:
+            elif k in external_read:
                 tainted[rd] = True
             elif k in crc:
                 tainted[rd] = ctl["crc"]
@@ -504,18 +521,16 @@ def _lint_data_dependent_branches(program: Program, label_addrs: set) -> None:
         elif mnemonic == "MOV":
             tainted[rd] = tainted[rs]
         elif mnemonic in FLAG_SETTING_OPS:
-            last_flag_setter = (mnemonic, (tainted[rd], tainted[rs]))
             tainted[rd] = tainted[rd] or tainted[rs]
-        if mnemonic in ("BZ", "BNZ") and last_flag_setter is not None:
-            setter, taints = last_flag_setter
-            if any(taints):
-                program.warnings.append(
-                    f"line {ins.line_no}: {mnemonic} branches on flags set by "
-                    f"{setter} over IN-sampled (pin-derived) data -- a "
-                    "data-dependent-latency hazard if this loop produces "
-                    "protocol timing (DR 0001 'Timing model'; legitimate "
-                    "for protocol handshakes, e.g. an I2C ACK wait)"
-                )
+            flag_source = mnemonic if tainted[rd] else None
+        if mnemonic in ("BZ", "BNZ") and flag_source:
+            program.warnings.append(
+                f"line {ins.line_no}: {mnemonic} branches on flags set by "
+                f"{flag_source} over IN-sampled (pin-derived) data -- a "
+                "data-dependent-latency hazard if this loop produces "
+                "protocol timing (DR 0001 'Timing model'; legitimate "
+                "for protocol handshakes, e.g. an I2C ACK wait)"
+            )
 
         if mnemonic in ("JMP", "HALT") or is_run(ins):
             forget_ctl()
@@ -720,7 +735,7 @@ def assemble_text(
         ins.word = (opcode << 12) | target
         ins.text = f"{ins.mnemonic} {label}"
 
-    _lint_data_dependent_branches(program, set(labels.values()))
+    lint_data_dependent_branches(program)
 
     # Build cycle sections.
     for name, start, end in closed_sections:

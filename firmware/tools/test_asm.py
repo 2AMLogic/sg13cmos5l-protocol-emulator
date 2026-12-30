@@ -545,6 +545,18 @@ def test_ctl_lint_buffer_reads_are_pin_data_and_time_is_not():
     for reg in ("CYC_LO", "CYC_HI"):
         assert warns("IN R0, UI_IN\nWCTL BUF_LO, R0\n" + f"RCTL R1, {reg}\n" + BRANCH_ON_R1) == 0, reg
 
+def test_ctl_lint_shared_buffer_writes_do_not_clear_read_taint():
+    # The high byte is the snapshot taken by the low-byte read.
+    snapshot = ("IN R0, UI_IN\nWCTL BUF_RHI, R0\nRCTL R1, BUF_RLO\n"
+                "LDI R0, 0\nWCTL BUF_RHI, R0\nRCTL R1, BUF_RHI\n")
+    assert warns(snapshot + BRANCH_ON_R1) == 1
+    # Handing the reader to engine 1 makes engine 0's second write ineffective.
+    reader = ("IN R0, UI_IN\nWCTL BUF_RLO, R0\nLDI R0, 0x10\nWCTL BUF_CFG, R0\n"
+              "LDI R0, 0\nWCTL BUF_RLO, R0\nRCTL R1, BUF_RLO\n")
+    assert warns(reader + BRANCH_ON_R1) == 1
+    # Only engine 0 writes BUF_CFG. A secondary can observe its pin-derived value.
+    assert warns("LDI R0, 0\nWCTL BUF_CFG, R0\nRCTL R1, BUF_CFG\n" + BRANCH_ON_R1) == 1
+
 def test_crc_byte_counts_nine_cycles_in_a_section():
     p = one(".cyclesec s\nWCTL CRC_BYTE, R0\nWCTL CRC_BIT, R0\nRCTL R1, CRC_NEXT\n.endcyclesec\n")
     assert p.sections[0].cycles == 9 + 1 + 1 and p.total_cycles == 11
@@ -657,6 +669,8 @@ ALL_TESTS = [
     test_ctl_cycle_costs_follow_dr0012_table,
     test_ctl_reserved_indices_are_errors_without_flag,
     test_ctl_allow_reserved_assembles_them_as_one_cycle,
+    test_ctl_lint_buffer_reads_are_pin_data_and_time_is_not,
+    test_ctl_lint_shared_buffer_writes_do_not_clear_read_taint,
     test_ctl_lint_rctl_is_not_pin_data,
     test_ctl_lint_taint_survives_wctl_rctl_roundtrip,
     test_ctl_lint_constant_write_readback_is_clean,

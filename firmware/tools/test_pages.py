@@ -82,6 +82,51 @@ def test_cli_prints_each_pages_timing_warnings():
             assert f"warning: {second}: line 5: BNZ" in err.getvalue()
 
 
+def test_cli_warns_on_pin_data_and_flags_carried_across_run():
+    import contextlib
+    import io
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        first, second, out = (Path(tmp) / n for n in ("a.asm", "b.asm", "out.hex"))
+        first.write_text("IN R2, UI_IN\nAND R2, R2\n" + GO.format("b", "entry"))
+        second.write_text("HALT\nentry: BZ 3\nNOP\nLDI R1, 1\nAND R2, R1\nBNZ 7\n"
+                          "WAIT 40\nLDI R2, 0\nAND R2, R2\nBZ 10\nHALT\n")
+        for extra in ([], ["--check"]):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                assert pages.main([str(out), str(first), str(second), *extra]) == 0
+            assert f"warning: {second}: line 2: BZ" in err.getvalue()
+            assert f"warning: {second}: line 6: BNZ" in err.getvalue()
+            assert "line 10:" not in err.getvalue()
+
+
+def test_run_preserves_an_input_across_pages_in_the_model():
+    source = "IN R2, UI_IN\n" + GO.format("b", "entry")
+    target = "entry: LDI R1, 1\nAND R2, R1\nBZ stop\nWAIT 40\nstop: HALT\n"
+    words, programs = pages.link([("a", source), ("b", target)])
+    assert len(programs["b"].warnings) == 1
+    edges = [isa.run(words, lambda e: (pin, 0), 100)[1].edge for pin in (0, 1)]
+    assert edges[1] - edges[0] == 41, edges
+
+
+def test_run_can_enter_between_an_immediate_load_and_a_second_run():
+    # C jumps into A after the literal address load, so A's RUN may land
+    # anywhere in B with R2 and the jump address supplied by the caller.
+    source = ("LDI R1, 0\njump: LDI R0, page(b)\nWCTL PM_PAGE, R0\n"
+              "WCTL RUN, R1\n")
+    target = "HALT\nLDI R2, 0\nAND R2, R2\nBZ 4\nHALT\n"
+    caller = ("IN R2, UI_IN\nIN R1, UIO_IN\n" + GO.format("a", "jump"))
+    _, programs = pages.link([("c", caller), ("a", source), ("b", target)])
+    assert any("line 4: BZ" in warning for warning in programs["b"].warnings)
+
+
+def test_dynamic_run_can_skip_a_clean_write_in_another_page():
+    source = "IN R2, UI_IN\nLDI R0, page(b)\nWCTL PM_PAGE, R0\nIN R0, UIO_IN\nWCTL RUN, R0\n"
+    target = "LDI R2, 0\nAND R2, R2\nBZ 4\nWAIT 40\nHALT\n"
+    _, programs = pages.link([("a", source), ("b", target)])
+    assert any("line 3: BZ" in warning for warning in programs["b"].warnings)
+
+
 def test_global_constant_cannot_retarget_a_control_register():
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
