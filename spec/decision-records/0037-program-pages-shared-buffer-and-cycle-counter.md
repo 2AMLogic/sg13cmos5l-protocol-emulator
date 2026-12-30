@@ -117,6 +117,15 @@ The boot ROM's warm-start check still covers page 0 only.
 - This design replaces the fallback only if its layout passes the Tiny Tapeout
   checks and its evidence is complete in time for 2027-01-18.
 
+This record also supersedes, in part, two frozen records, each of which carries a
+dated note and a DR 0017 amendment:
+
+- `spec/decision-records/0001-isa.md`, "Program memory sizing and loading": the size (256 words becomes 1,024
+  per engine, in four pages) and the load limit (word 256 becomes word 1,024).
+- `spec/decision-records/0005-program-memory-implementation.md`,
+  decisions 1 and 3: the macro (256x16 becomes 1024x16) and the preserved
+  program size.
+
 ## Evidence as of 2026-12-29
 
 The list under "Consequences" describes 2026-12-28, before this design had a
