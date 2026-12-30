@@ -1,11 +1,10 @@
 # Row 13, stretch column: a PS/2 device on two open-drain lines
 
 Status: **written 2026-10-11** for issue #134 (deliverable D6) from issue #235.
-It describes evidence that is in the repository. It does not mark target-spec
-row 13 met: the row is Proposed and outside DR 0004's register, so the
-2026-10-11 two-key act (PR #242), which ratified rows 1-12, did not bind it.
-Its primary
-column is [`row13-ws2812.md`](row13-ws2812.md).
+The first two-key act (PR #242) covered rows 1–12. DR 0028 ratified row 13
+on 2026-12-12. PS/2 supplies the stretch example for the target.
+[Ratification act](../../spec/decision-records/0028-second-two-key-ratification-act.md)
+· [Primary WS2812 example](row13-ws2812.md)
 
 ## What the stretch column asks
 
@@ -91,7 +90,8 @@ and an unchecked host parity (caught by the byte comparison).
 
 ## What is not claimed
 
-- Row 13 is **Proposed and unmet**; a PS/2 device is not a ratified result.
+- Row 13 remains **unmet** pending silicon clock and pad measurements.
+  [Gap tracker](../../spec/gap-to-submission.md)
 - The source is a secondary description of a de facto interface. The author says
   he did not have IBM's manual.
 - The keyboard and mouse command sets are not implemented, only the byte layer

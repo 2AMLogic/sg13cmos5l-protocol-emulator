@@ -44,6 +44,7 @@ from __future__ import annotations
 import argparse
 from contextlib import redirect_stderr
 from copy import deepcopy
+from dataclasses import replace
 import io
 import json
 from pathlib import Path
@@ -398,6 +399,70 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
                 assert "skew" not in k, f"unexpected skew field {k!r}"
 
 
+def test_i2c_timing_summaries(summary_path: Path = SUMMARY_JSON) -> None:
+    track = _load_summary(summary_path)["tracks"]["track1_post_pnr_sdf_protocols"]
+    suite = next(row for row in track["canonical_protocols"] if row["protocol_id"] == "i2c_controller")
+    images = {image["image"]: image for image in track["firmware_images"]}
+    fixed_count_setups_ns = {
+        "i2c_fast_sr": {"t_SU;STA": 600.0, "t_SU;STO": 1200.0},
+        "i2c_std": {"t_SU;STO": 4100.0},
+        "i2c_std_sr": {"t_SU;STA": 4700.0, "t_SU;STO": 4100.0},
+    }
+    assert set(suite["verified_images"]) == {name for name, family in rsa.IMAGE_TO_PROTOCOL_SUITE.items() if family == "i2c_controller"}
+    assert suite["primary_image"] in suite["verified_images"]
+    for name in suite["verified_images"]:
+        image = images[name]
+        mode = "Fast" if "fast" in name else "Standard"
+        expected = (
+            f"Passed applicable row 12 timing checks for UM10204 {mode}-mode "
+            "on the sampled digital bus with ideal pull-ups (0 DR 0020 active-high drive glitches)"
+        )
+        grade = subprocess.run(
+            [sys.executable, rsa.__file__, "--dry-iss", "--only-images", name],
+            check=True, capture_output=True, text=True,
+        )
+        assert any(line.endswith(expected) for line in grade.stderr.splitlines()), name
+        for run in (image["rtl_reference"], *image["corners"].values()):
+            check = run["protocol_check"]
+            assert check["summary"] == expected, name
+            if name in fixed_count_setups_ns:
+                setup = {key.split("@")[0]: ns for key, ns in check["measurements"].items()
+                         if key.startswith(("t_SU;STA", "t_SU;STO"))}
+                assert setup == fixed_count_setups_ns[name], (name, setup)
+        if name == suite["primary_image"]:
+            assert suite["protocol_check_summary"] == expected
+
+
+def test_ws2812_pulse_summary(summary_path: Path = SUMMARY_JSON) -> None:
+    plan = rsa.build_protocol_plan("ws2812")
+    signal = rsa.Signal(0)
+    rsa.ws2812.encode_frame(signal, [(1, 2, 3)] * 8, t0=1000)
+    events = [(0, "00000000", "00000000", "00000000")]
+    for t_ns, level in signal.transitions:
+        uo_out = "10000000" if level else "00000000"
+        events.append((round(t_ns * 1000), uo_out, "00000000", "00000000"))
+
+    track = _load_summary(summary_path)["tracks"]["track1_post_pnr_sdf_protocols"]
+    image = next(row for row in track["firmware_images"] if row["image"] == "ws2812")
+    suite = next(row for row in track["canonical_protocols"] if row["protocol_id"] == "ws2812")
+    expected = "Decoded 8 GRB pixels (24 bits each) with 0 reported pulse-timing violations"
+    for tail_ns, latched in [(1000, False), (60000, True)]:
+        cycles = round((signal.transitions[-1][0] + tail_ns) / rsa.CLK_PERIOD_NS)
+        decoded = rsa.ws2812.Ws2812Decoder(require_leading_reset=False).decode(
+            signal, 0, cycles * rsa.CLK_PERIOD_NS
+        )
+        assert decoded.frames[0].latched == latched
+        grade = rsa.grade_protocol_waveform(replace(plan, num_cycles=cycles), events, [])
+        assert grade["pixels_per_frame"] == 8 and grade["violations"] == 0
+        assert grade["summary"] == expected
+
+    assert suite["protocol_check_summary"] == expected
+    for result in (image["rtl_reference"], *image["corners"].values()):
+        check = result["protocol_check"]
+        assert check["pixels_per_frame"] == 8 and check["violations"] == 0
+        assert check["summary"] == expected
+
+
 def test_track2_boot_straps_and_async_reset_offsets_3corner_sdf(summary_path: Path = SUMMARY_JSON) -> None:
     doc = _load_summary(summary_path)
     t2 = doc["tracks"]["track2_boot_straps_and_reset_offsets"]
@@ -482,6 +547,19 @@ def test_track3_spice_pad_audit_cross_consistency(summary_path: Path = SUMMARY_J
     assert i2c_m["legacy_62_63_fail_count_on_valid_loads"] == 6
     assert i2c_m["legacy_62_63_fail_ratio_on_valid_loads"] == "6/9"
     assert i2c_m["standard_mode_100khz_258_242_pass_ratio"] == "12/15"
+    standard = t3["i2c_standard_mode_100khz"]
+    assert standard == rsa.build_track3_summary(SPICE_JSON)["i2c_standard_mode_100khz"]
+    assert (standard["loads_swept"], standard["rise_time_qualified"], standard["qualified_passing"]) == (15, 14, 12)
+    misses = {(s["r_pu_ohm"], s["c_bus_pf"], s["corner"]): s["t_high_ns"] for s in standard["scl_high_misses"]}
+    assert misses == {
+        (2200, 400, "slow"): 3819.211, (2200, 400, "typ"): 3804.561, (2200, 400, "fast"): 3797.125,
+        (4700, 200, "slow"): 3726.517, (4700, 200, "typ"): 3719.106, (4700, 200, "fast"): 3715.338,
+    }
+    rendered = rsa.render_silicon_assurance_markdown(doc)
+    for (_, _, corner), high in misses.items():
+        measurement = f"{high:,.1f} ns ({corner})"
+        assert measurement in rendered and measurement in AUDIT_MD.read_text(encoding="utf-8")
+
     assert i2c_m["onewire_15p4kbps_pass_ratio"] == "15/15"
 
     dr20 = t3["dr0020_open_drain_glitch_audit"]
@@ -1992,6 +2070,8 @@ def main() -> int:
     summary_tests = [
         test_schema_provenance_and_public_hygiene,
         test_track1_all_protocols_and_firmware_images_3corner_sdf,
+        test_i2c_timing_summaries,
+        test_ws2812_pulse_summary,
         test_track2_boot_straps_and_async_reset_offsets_3corner_sdf,
         test_track3_spice_pad_audit_cross_consistency,
         test_track4_sram_buffering_and_drc_electrical_margins,

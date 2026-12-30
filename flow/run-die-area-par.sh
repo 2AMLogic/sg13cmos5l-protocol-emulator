@@ -29,11 +29,11 @@
 # `flow/tt-cmos5l-reference.json` (`tile_sizes.die_area`), the DIE_AREA the
 # flow of record's own tooling hardens a `tiles` value into, vendored with
 # its provenance; its area is `(urx - llx) * (ury - lly)`:
-#   - `2x2`: target-spec row 7's ratified "Area <= 2x2 TT tiles".
-#   - `8x4`: the competition's maximum allocation.
-# The reference core of a window (its die less LibreLane's margins, as
-# multiples of the SITE dimensions read from the stdcell LEF) is what the
-# summary sets the occupied-core estimate against. The template comment's
+#   - `2x2` provides a historical die-area comparison.
+#   - `8x4` is the ratified row 7 submission allocation (DR 0026).
+# The summary divides estimated occupied area by the 8x4 reference core
+# area. LibreLane insets that core from the die by margins expressed in
+# multiples of the SITE dimensions from the stdcell LEF. The template comment's
 # order-of-magnitude tile pitch is no longer multiplied by a tile count
 # here: before issue #752 the summary read `2.24x the 2x2 budget` off it for
 # a die that is 1.23x the flow of record's 2x2 window, beside a
@@ -46,10 +46,11 @@
 # the two are never silently interchanged.
 #
 # Environment requirements (docs/environment.md, flow/README.md):
-#   - `klt` on $PATH at the exact commit layout/toolchain.json pins
-#     (scripts/setup-env.sh provisions it). If your ambient `klt` is
-#     stale, install the pinned build somewhere and point `KLT_BIN` at
-#     it -- the pinned revision must postdate
+#   - `klt` on $PATH. This repo pins no klt version and tracks the
+#     fleet's (issue #371): layout/toolchain.json's `klt_install` is the
+#     bare requirement `klayout-tools`, which scripts/setup-env.sh
+#     installs. To run a specific build instead, point `KLT_BIN` at it
+#     -- the build must postdate
 #     2AMLogic/klayout-tools#1861 (single-underscore IHP liberty naming).
 #   - An `openroad` binary on $PATH. On hosts where `openroad` is the
 #     docker wrapper scripts/install-openroad-docker.sh generates, $PWD

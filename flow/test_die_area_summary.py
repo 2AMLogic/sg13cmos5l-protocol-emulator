@@ -221,12 +221,10 @@ class WindowTests(unittest.TestCase):
 
     def test_windows_carry_their_roles(self):
         self.assertEqual(sorted(das.WINDOW_ROLES), ["2x2", "8x4"])
-        self.assertEqual(das.TARGET_WINDOW, "2x2")
-        self.assertEqual(das.ALLOCATION_WINDOW, "8x4")
         for window, block in self.windows.items():
             self.assertEqual(block["role"], das.WINDOW_ROLES[window])
-        self.assertIn("row 7", self.windows["2x2"]["role"])
-        self.assertIn("competition", self.windows["8x4"]["role"])
+        self.assertIn("historical", self.windows["2x2"]["role"])
+        self.assertIn("row 7", self.windows["8x4"]["role"])
 
     def test_reference_core_matches_the_feasibility_record(self):
         recorded = json.loads(FEASIBILITY.read_text())["tile_budget"]["per_tiles"]
@@ -344,9 +342,9 @@ class DesignEntryTests(unittest.TestCase):
                     comparison["measured_die_area_um2"], par_response(top)["die_area_um2"]
                 )
             occupied = entry["occupied_core_vs_reference_core"]
-            self.assertEqual(occupied["window"], "2x2")
+            self.assertEqual(occupied["window"], "8x4")
             self.assertEqual(occupied["units"], "um^2 / um^2")
-            self.assertEqual(occupied["role"], das.WINDOW_ROLES["2x2"])
+            self.assertEqual(occupied["role"], das.WINDOW_ROLES["8x4"])
 
     def test_measured_figures_are_klt_s_unchanged(self):
         for top in (TOP, PMEM):
@@ -367,10 +365,10 @@ class DesignEntryTests(unittest.TestCase):
 
     def test_occupied_core_against_the_reference_core(self):
         full = self.entry(TOP)["occupied_core_vs_reference_core"]
-        self.assertEqual(full["window_core_area_um2"], CORE_2X2)
+        self.assertEqual(full["window_core_area_um2"], CORE_8X4)
         self.assertEqual(full["occupied_core_area_um2_estimate"], round(156242 * 41.8306 / 100, 2))
-        self.assertEqual(full["ratio"], 0.5159)
-        self.assertEqual(full["percent"], 51.59)
+        self.assertEqual(full["ratio"], 0.0541)
+        self.assertEqual(full["percent"], 5.41)
 
     def test_conclusion_stays_at_the_legalized_placement_stage(self):
         for top in (TOP, PMEM):
@@ -654,10 +652,11 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(window_ratio(full, "2x2")["ratio"], 1.2277)
         self.assertEqual(window_ratio(full, "8x4")["percent"], 13.19)
         self.assertEqual(round(full["place_and_route"]["occupied_core_area_um2_estimate"]), 65357)
-        self.assertEqual(full["occupied_core_vs_reference_core"]["percent"], 51.59)
+        self.assertEqual(full["occupied_core_vs_reference_core"]["percent"], 5.41)
         pmem = doc["designs"][0]
         self.assertEqual(window_ratio(pmem, "2x2")["ratio"], 0.6398)
         self.assertEqual(window_ratio(pmem, "8x4")["percent"], 6.87)
+        self.assertEqual(pmem["occupied_core_vs_reference_core"]["percent"], 2.73)
 
     def test_summary_never_carries_the_retired_arithmetic(self):
         self.run_ok()

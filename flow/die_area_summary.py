@@ -59,15 +59,10 @@ from pathlib import Path
 FLOW = Path(__file__).resolve().parent
 REFERENCE_PATH = "flow/tt-cmos5l-reference.json"
 FEASIBILITY_SCRIPT = FLOW / "run-sram-macro-feasibility.py"
-# spec/target-spec.md row 7, "Area <= 2x2 TT tiles" (ratified), and the
-# competition's maximum allocation. Each is looked up by name; neither is
-# derived from the other.
-TARGET_WINDOW = "2x2"
-ALLOCATION_WINDOW = "8x4"
-WINDOWS = (TARGET_WINDOW, ALLOCATION_WINDOW)
+TARGET_WINDOW = "8x4"
 WINDOW_ROLES = {
-    "2x2": "target-spec row 7 budget (ratified 'Area <= 2x2 TT tiles')",
-    "8x4": "competition maximum allocation",
+    "2x2": "historical comparison (superseded row 7 target)",
+    TARGET_WINDOW: "ratified row 7 submission allocation (DR 0026)",
 }
 REFERENCE_SOURCE = (
     "flow/tt-cmos5l-reference.json tile_sizes.die_area: the LibreLane DIE_AREA per "
@@ -222,7 +217,7 @@ def reference_windows(reference: dict, site: tuple[float, float]) -> dict[str, d
     except (OSError, SyntaxError, AttributeError) as exc:
         raise SummaryError(f"cannot import {FEASIBILITY_SCRIPT}: {exc}") from exc
     out: dict[str, dict] = {}
-    for name in WINDOWS:
+    for name in WINDOW_ROLES:
         if name not in boxes:
             raise SummaryError(f"tile_sizes.die_area has no {name!r} window")
         box = [float(value) for value in boxes[name]]
@@ -326,7 +321,7 @@ def design_entry(
                 "ratio": round(die / windows[name]["die_area_um2"], 4),
                 "percent": round(100.0 * die / windows[name]["die_area_um2"], 2),
             }
-            for name in WINDOWS
+            for name in WINDOW_ROLES
         ],
         "occupied_core_vs_reference_core": {
             "window": TARGET_WINDOW,
