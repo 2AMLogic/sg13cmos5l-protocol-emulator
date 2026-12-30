@@ -269,7 +269,7 @@
         "role": "testbench",
         "path": "scripts/test_board_a_hopper.py",
         "passed": true,
-        "content_hash": "sha256:c2a8821ca2a12bfdf95bbd6c7679975f46958acefb1cabf84f6fdf4d8c2c4ae5"
+        "content_hash": "sha256:b28be96e63e4229f2f55eeb9be3350814cbf8823c50389007b01f5163713ac6c"
       },
       {
         "check": "present",
