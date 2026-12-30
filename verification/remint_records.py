@@ -918,9 +918,42 @@ def report_result(report: dict, digest: str) -> str:
     return "; ".join(parts) + "."
 
 
+def report_movement(leaves: list, report: dict) -> str:
+    """The refresh disclosure rule (manifests/README.md, issue #403): graded
+    moves, then `scripts/signoff_movement_diff.py` output (full checklist
+    hashes, changed text/notes by tier and id), against each superseded
+    record's saved report."""
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    import signoff_movement_diff as smd
+
+    sections = []
+    for path, _ in sorted(leaves):
+        saved = path.parent.parent / "artifacts" / path.stem / BASELINE_ARTIFACTS[0]
+        if not saved.is_file():
+            lines = ["no saved report; movement cannot be compared"]
+        else:
+            try:
+                old = smd.load_report(str(saved))
+                before, after = (smd.key_items(n, r) for n, r in
+                                 (("old report", old), ("new report", report)))
+                lines = []
+                for key in (k for k in after if k in before):
+                    a, b = ((i.get("status"), i.get("reason"))
+                            for i in (before[key], after[key]))
+                    if a != b:
+                        lines.append(f"graded {smd.item_label(key)}: {a[0]} ({a[1]}) "
+                                     f"-> {b[0]} ({b[1]})")
+                lines = (lines or ["no item status or reason moved"]) + smd.compare(old, report)
+            except smd.MovementDiffError as exc:
+                raise ValueError(f"cannot compare with `{path.stem}`: {exc}") from exc
+        sections.append(f"Against `{path.stem}`:\n\n~~~text\n" + "\n".join(lines) + "\n~~~\n")
+    return "\n".join(sections)
+
+
 def render_baseline_record(new_id: str, supersedes: list[str], revision: str,
                            inputs: list[dict], version: dict, result: str,
-                           stale_by_id: dict[str, list[str]], now: dt.datetime) -> str:
+                           stale_by_id: dict[str, list[str]], now: dt.datetime,
+                           movement: str) -> str:
     """A complete `signoff-baseline` record written from the run, not copied
     from a leaf: the leaves may disagree, and what this record asserts is
     what the report just said."""
@@ -972,7 +1005,8 @@ def render_baseline_record(new_id: str, supersedes: list[str], revision: str,
     ]
     bullets = "\n".join(f"- **{name}**: {value}" for name, value in fields)
     return ("<!-- record-meta\n" + json.dumps(meta, indent=2) + "\n-->\n\n"
-            f"# T1 signoff baseline refreshed on `{revision[:12]}`\n\n" + bullets + "\n")
+            f"# T1 signoff baseline refreshed on `{revision[:12]}`\n\n" + bullets + "\n\n"
+            "## Movement from the superseded reports\n\n" + movement)
 
 
 @contextmanager
@@ -1132,17 +1166,24 @@ def envelope_input_paths(citation: str, ctx: cr.InputContext,
     if isinstance(members, list):
         bindings.extend(member.get("path") for member in members if isinstance(member, dict))
     directory = Path(citation).parent
+    root = os.path.realpath(ctx.repo_root)
+
+    def tracked(name: str) -> str | None:
+        """The tracked file the grader opens for this spelling, if any."""
+        rel = os.path.relpath(os.path.realpath(os.path.join(root, name)), root)
+        return rel if rel in ctx.inventory else None
+
     for binding in bindings:
         if isinstance(binding, dict):
             name = binding.get("path")
-            if binding.get("scope") == "repo" and isinstance(name, str) and name in ctx.inventory:
-                yield name
+            if binding.get("scope") == "repo" and isinstance(name, str) and tracked(name):
+                yield tracked(name)
         elif isinstance(binding, str) and Path(binding).name:
             # A legacy producer path can resolve beside the archived envelope.
             local = Path(binding).name if Path(binding).is_absolute() else binding
-            for candidate in (binding, posixpath.normpath(directory / local)):
-                if candidate in ctx.inventory:
-                    yield candidate
+            for candidate in (binding, str(directory / local)):
+                if tracked(candidate):
+                    yield tracked(candidate)
 
 
 def baseline_inputs(snapshot: Path, leaves: list) -> tuple[dict, dict]:
@@ -1193,7 +1234,8 @@ def baseline_inputs(snapshot: Path, leaves: list) -> tuple[dict, dict]:
 
 def publish_baseline(revision: str, scratch: Path, art_dir: Path, new_rec: Path,
                      artifacts: dict[str, bytes], text: str) -> None:
-    """Stage complete files in `scratch`, then move them into the checkout.
+    """Stage complete files in `scratch` (on the destination filesystem), then
+    move them into place.
     Any failure, including Ctrl-C, removes whatever this mint published.
     Ownership is read from the filesystem, so an interrupt that lands just
     after a publishing call returns is still rolled back.
@@ -1260,11 +1302,15 @@ def refresh_snapshot(klt: str, revision: str, snapshot: Path, scratch: Path) -> 
     new_rec = exp_dir / "records" / f"{new_id}.md"
     inputs = [{"path": rel, "content_hash": digest} for rel, digest in hashes.items()]
     text = render_baseline_record(new_id, leaf_ids, revision, inputs, version,
-                                  result, stale_by_id, when)
+                                  result, stale_by_id, when,
+                                  report_movement(leaves, json.loads(report_bytes)))
 
-    publish_baseline(revision, scratch, art_dir, new_rec,
-                     {BASELINE_ARTIFACTS[0]: report_bytes,
-                      BASELINE_ARTIFACTS[1]: raw_version.encode("utf-8")}, text)
+    # Not beside the lock: the Git directory may be on another filesystem
+    # than a linked worktree, where rename and link fail with EXDEV.
+    with tempfile.TemporaryDirectory(prefix=".remint-staging-", dir=exp_dir) as staging:
+        publish_baseline(revision, Path(staging), art_dir, new_rec,
+                         {BASELINE_ARTIFACTS[0]: report_bytes,
+                          BASELINE_ARTIFACTS[1]: raw_version.encode("utf-8")}, text)
     print(f"MINTED: {new_rec.relative_to(REPO_ROOT)} (supersedes {len(leaf_ids)} live "
           f"record{'s' if len(leaf_ids) != 1 else ''}: {', '.join(leaf_ids)}); "
           f"artifacts in {art_dir.relative_to(REPO_ROOT)}; review before commit")

@@ -752,6 +752,8 @@ def build_baseline(tmp: Path, leaves: int = 1, vary: bool = False,
     repo = init_fixture_repo(tmp, *SCRIPTS)
     (repo / "scripts").mkdir()
     (repo / "scripts" / "signoff-report.sh").write_text(runner, encoding="utf-8")
+    shutil.copyfile(T.SCRIPT_DIR.parent / "scripts" / "signoff_movement_diff.py",
+                    repo / "scripts" / "signoff_movement_diff.py")
     (repo / BASE_MANIFEST).parent.mkdir()
     (repo / BASE_MANIFEST).write_text(BASE_MANIFEST_TEXT, encoding="utf-8")
     (repo / EXTRA_INPUT).parent.mkdir(parents=True)
@@ -1107,7 +1109,7 @@ def refresh_merge_cases(failures: list) -> None:
         (repo / layout).write_text("layout bytes")
         (repo / spec).write_text("{}")
         (repo / candidate).write_text(json.dumps({
-            "status": "clean", "file": {"scope": "repo", "path": layout},
+            "status": "clean", "file": {"scope": "repo", "path": f"./{layout}"},
             "provenance": {"input": {"content_hash": T._sha256_text("layout bytes")}}}))
         T._commit(repo, "add a candidate measurement")
         T._git(repo, "branch", "update-measurement")
@@ -1136,12 +1138,14 @@ def refresh_merge_cases(failures: list) -> None:
             check("citation-change branch passes record lint", lint(repo).returncode == 0, "", failures)
             T._git(repo, "switch", "update-measurement")
             (repo / candidate).write_text('{"status": "violations"}')
+            (repo / layout).write_text("revised layout bytes")
             T._commit(repo, "revise the candidate while it is uncited")
             check("measurement-change branch passes record lint", lint(repo).returncode == 0, "", failures)
             T._git(repo, "merge", "--no-edit", "use-measurement")
             result = lint(repo)
             check("the conflict-free merge fails on the newly cited measurement",
-                  result.returncode == 1 and candidate in result.stdout and new[0] in result.stdout,
+                  result.returncode == 1 and candidate in result.stdout and layout in result.stdout
+                  and new[0] in result.stdout,
                   result.stdout, failures)
 
     with fixture_repo(build_baseline) as repo:
@@ -1170,6 +1174,58 @@ def refresh_merge_cases(failures: list) -> None:
                   and set(new_baseline(repo)) == {other, new[0]}
                   and list(baseline_artifacts(repo, "").iterdir()) == [baseline_artifacts(repo, new[0])]
                   and original == {p: p.read_bytes() for p in files}, out, failures)
+
+
+def refresh_movement_cases(failures: list) -> None:
+    """The record discloses what moved against each superseded saved report."""
+    old_hash, new_hash = "sha256:" + "a" * 64, "sha256:" + "b" * 64
+    old = json.loads(json.dumps(BASE_REPORT))
+    old["source_doc_content_hash"] = old_hash
+    old["items"][0]["text"] = "old wording"
+    old["items"][2].update(status="met", reason=None)
+    new = dict(BASE_REPORT, source_doc_content_hash=new_hash)
+    klt_text = BASE_KLT.replace(_heredoc(BASE_REPORT), _heredoc(new))
+    with fixture_repo(build_baseline, klt=klt_text) as repo:
+        saved = baseline_artifacts(repo, LEAF_IDS[0])
+        saved.mkdir(parents=True)
+        (saved / "signoff-report.json").write_text(json.dumps(old), encoding="utf-8")
+        T._commit(repo, "save the predecessor's report")
+        code, out = tool(repo, "--refresh-baseline", "--klt", str(repo / "klt-stub"))
+        ids = new_baseline(repo)
+        text = T.record_path(repo, "signoff-baseline", ids[0]).read_text(
+            encoding="utf-8") if ids else ""
+        check("record gives both checklist hashes, changed text and graded moves",
+              code == 0 and old_hash in text and new_hash in text
+              and "moved T1 item 1 text" in text
+              and "graded T1 item 3: met (None) -> unmet (check_failed)" in text,
+              out + text, failures)
+
+
+# Fail like a cross-mount rename for anything staged under the Git directory.
+CROSS_DEVICE_REFRESH = """
+import errno, os, sys
+sys.path.insert(0, "verification")
+import remint_records as r
+def guard(real):
+    def moved(src, dst):
+        if ".git" in os.fspath(src).split(os.sep):
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        real(src, dst)
+    return moved
+os.rename, os.link = guard(os.rename), guard(os.link)
+sys.exit(r.main(["--refresh-baseline", "--klt", sys.argv[1]]))
+"""
+
+
+def refresh_staging_cases(failures: list) -> None:
+    with fixture_repo(build_baseline) as repo:
+        proc = subprocess.run([sys.executable, "-c", CROSS_DEVICE_REFRESH, str(repo / "klt-stub")],
+                              cwd=repo, capture_output=True, text=True)
+        exp = baseline_artifacts(repo, "").parent
+        check("publication never moves files across from the Git directory, and "
+              "leaves no staging directory",
+              proc.returncode == 0 and len(new_baseline(repo)) == 1
+              and not list(exp.glob(".remint-staging-*")), proc.stdout + proc.stderr, failures)
 
 
 def results_xml_cases(failures: list) -> None:
@@ -1890,6 +1946,8 @@ def run_cases(failures: list) -> int:
     refresh_pointer_cases(failures)
     refresh_interrupt_cases(failures)
     refresh_merge_cases(failures)
+    refresh_movement_cases(failures)
+    refresh_staging_cases(failures)
     results_xml_cases(failures)
     rerun_links_cases(failures)
     grand_predecessor_cases(failures)

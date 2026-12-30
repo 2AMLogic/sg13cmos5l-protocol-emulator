@@ -955,6 +955,14 @@ capture, PVT corner sweeps, or Monte Carlo.
   Items 9 and 10 were re-attested with `--skip-local-only` and the baseline
   refreshed, both at klt `0.10.14`.
 
+  A further review round (2026-12-30) closed four more: the refresh resolves
+  each envelope binding (`./`, `..`, symlinks) to the tracked file before
+  pinning it; it stages on the destination filesystem, so a linked worktree on
+  another mount can mint; its record discloses the movement from each
+  superseded report; and, after merging main, one refresh supersedes both live
+  leaves. Items 9 and 10 were re-attested with `--skip-local-only` at klt
+  `0.10.14`.
+
 - **Every citation pins a `content_hash`**, and what it is the hash of
   depends on the cited envelope (clarified 2026-10-10, issue #168; the
   manifests on `main` have always followed this, the sentence here did
@@ -1341,6 +1349,9 @@ short excerpt, added/removed items keyed by tier and id — matching items
 by tier+id regardless of row order) or a single "no non-graded movement"
 line; it is information, not a gate, so it exits 0 whether fields moved
 or matched. Paste its output into the record being minted.
+`verification/remint_records.py --refresh-baseline` does this itself: its
+record carries the graded moves and this comparison against every superseded
+record's saved report.
 
 ## Companion links
 
