@@ -53,8 +53,8 @@ echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 with isolated wrapper A
 
 echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz, East-wing wrapper + West-wing local EBR floorplan)"
 PNR_OK=0
-# seed:timing weight. 59:120 closes the DR 0039 6-SRAM (24-EBR) build at >50.7 MHz with the pinned OSS CAD Suite.
-PNR_TRIES="59:120 13:120 83:120 17:120 4:120 102:90 104:90 23:120"
+# seed:timing weight. 83:120 closes the six-SRAM design (24 EBRs) on macOS with the pinned OSS CAD Suite.
+PNR_TRIES="83:120 59:120 13:120 17:120 4:120 102:90 104:90 23:120"
 # The same tool release places the design differently on Linux. 4:120 closes there.
 if [[ "$(uname)" == Linux ]]; then
   PNR_TRIES="4:120 ${PNR_TRIES}"
