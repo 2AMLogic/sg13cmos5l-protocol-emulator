@@ -47,7 +47,6 @@ if __package__ in (None, ""):
 
 import classifier_study  # noqa: F401
 from classifier_study import equivalence, export, harness  # noqa: E402
-from reference_models import isa  # noqa: E402
 
 STEP_LOG_FORMAT = "classifier-compression-step-log 1"
 RULE_MANIFEST_FORMAT = "classifier-compression-rules 1"
@@ -1118,31 +1117,7 @@ class RuledIntegerScoreTableModel(harness.ExportedIntegerModel):
         stream = self.schema.extract_token_stream(
             waveform, self.active_indices, max_observations=self.max_observations
         )
-        in_word = isa.encode("IN", rd=0, port=isa.PORT_UI_IN)
-        in_addrs = {addr for addr, w in enumerate(firmware.image) if w == in_word}
-        if len(in_addrs) != 1:
-            raise AssertionError(f"expected one IN R0, UI_IN in firmware, found {len(in_addrs)}")
-        in_addr = next(iter(in_addrs))
-
-        m = isa.Machine(firmware.image)
-        feed_idx = 0
-        last_time_ns: Optional[int] = None
-        while not m.halted:
-            if m.edge >= max_edges:
-                raise isa.ModelError(f"firmware did not HALT within {max_edges} edges")
-            ui_val = 0xFF
-            if m.primed and m._remaining == 0 and m.pc == in_addr:
-                if feed_idx < len(stream):
-                    ui_val, last_time_ns = stream[feed_idx]
-                    feed_idx += 1
-                else:
-                    ui_val = 0xFF
-            m.step(ui_in=ui_val, uio_in=0)
-
-        out_code = m.row.uo_out
-        if 1 <= out_code <= len(self.classes):
-            return (self.classes[out_code - 1], last_time_ns)
-        return (None, None)
+        return harness._run_firmware_on_isa(firmware.image, stream, self.classes, max_edges)
 
 
 # ------------------------------------ unconstrained large model (ceiling)
