@@ -108,7 +108,7 @@ ECP5, 50 MHz). These are FPGA results, not silicon.
   Board B named 1,024 of 1,024 unattended switches, none wrongly, and dropped
   CAN twice while it was playing, for at most 7 ms
   ([record](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md)).
-- **CAN between boards:** 1,042 of 1,043 frames acknowledged ([record](../../verification/records/fpga-can-handshake/records/20261228-051900-a891540.md)).
+- **CAN between boards:** 1,042 of 1,043 frames acknowledged ([record](../../verification/records/fpga-can-handshake/records/20261230-190403-bad087e.md)).
 - **Tracking of held-out signals on one board:** no wrong name while a known
   protocol was playing; 21 of 140 changes to UART missed ([record](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md)).
 
