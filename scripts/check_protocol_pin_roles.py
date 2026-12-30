@@ -144,6 +144,7 @@ PIN_MODE_PROFILES = {
     # DR 0035 (issue #913): of the four low-speed USB receive images only
     # Engine 3's reporter drives runtime pins (RX_STROBE, RX_STATUS).
     "usb_ls_rx_report": ("usb_ls_rx",),
+    "usb_ls_device_tx": ("usb_ls_device",),
 }
 # Profiles whose driven pins idle LOW, which is `uio_out`'s reset value: there
 # is no idle image to write before enabling the driver (their handler requires
@@ -169,14 +170,14 @@ DRIVE_PP = {"TX", "CS", "SCLK", "MOSI", "DIN", "IR_TX", "SWCLK", "SWDIO", "DE",
             "CAN_TXD", "BCLK", "WS", "SD", "USB_DP", "USB_DM", "TD+", "TD-",
              "CH1_STB", "CH2_STB", "CH3_STB", "L_HI_STB", "L_LO_STB", "R_HI_STB", "R_LO_STB",
              "G_STB", "R_STB", "B_STB", "RESULT_STB", "TMS", "TDI", "TCK",
-             "RX_STATUS", "RX_STROBE"} | {f"RESULT[{i}]" for i in range(8)}
+             "RX_STATUS", "RX_STROBE", "DEV_DP", "DEV_DM", "CONFIGURED"} | {f"RESULT[{i}]" for i in range(8)}
 DRIVE_OD = {"SCL", "SDA", "PS2_CLK", "PS2_DATA", "DQ"}
 # DR 0010 can section: the CAN image's UIO_DIR scratch use (issue #450 review).
 CAN_UIO_DIR_WRITE_SITES = 7
 CAN_UIO_DIR_SETUP = 0x05
 
 SAMPLE = {"MISO", "RX", "IR_RX", "SWDIO", "CAN_RXD", "RX_WS", "RX_BCLK", "RX_SD", "TDO",
-          "RX_DP", "RX_DM"}
+          "RX_DP", "RX_DM", "DEV_DP", "DEV_DM"}
 
 # Phase role vocabulary (the record's `phases` object must match exactly).
 PHASE_VOCAB = {
@@ -246,6 +247,7 @@ PHASE_VOCAB = {
     # a verdict flag on uio.
     "usb_ls_rx": {"RX_DP", "RX_DM", "RX_STATUS", "RX_STROBE"},
     "usb_ls_rx_result": {f"RESULT[{i}]" for i in range(8)},
+    "usb_ls_device": {"DEV_DP", "DEV_DM", "CONFIGURED"},
     # DR 0027 Engine 0 live UART host-command supervisor (issue #944):
     # Tiny Tapeout USB-UART Option B (RX = ui_in[1], TX = uo_out[0]).
     "host_supervisor": {"RX", "TX"},
@@ -318,6 +320,7 @@ PATTERNS = {
     "bench_can",            # TX_PIN/TX_BIT + RX_BIT = port, n, n
     "usb_ls_images",        # usb_ls_tx.asm: Low-Speed idle-J, LINE_OUT pair, SE0, LINE_CFG polarity
     "bench_usb_ls",         # DP_PIN/DP_BIT + DM_PIN/DM_BIT = "port", n
+    "usb_ls_device_handoff", "usb_ls_device_drive", "bench_usb_ls_device",
     "usb_ls_rx_handoff",    # usb_ls_rx_e0: PIN_UIO_MASK = STROBE|STATUS, PIN_UO_MASK = 0xFF, no IN/OUT/pin mode
     "usb_ls_rx_pair",       # usb_ls_rx_e1: R3/R2/R1 = DP|DM / DP (K) / DM (J); each IN UIO_IN is followed by AND Rx, R3
     "usb_ls_rx_nopins",     # usb_ls_rx_e2: no IN, OUT, pin mask or pin mode
@@ -3169,6 +3172,60 @@ class Checker:
             if pb is None or found != [str(pb[1])]:
                 c.err(f"{rel}: {role}_BIT is {found or 'missing'}; the table places {role} on "
                       f"{'no pin' if pb is None else f'uio[{pb[1]}]'}")
+
+    def prof_usb_ls_device_control(self, rel, ent, text):
+        phase = "usb_ls_device"
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, self.phase_ports(phase, ["CONFIGURED"], "out"),
+                         self.phase_ports(phase, ["DEV_DP", "DEV_DM"], "in"))
+        self.usb_ls_rx_no_pin_modes(rel, ins, ("UIO_DIR", "UIO_OD", "PIN_UO_MASK"))
+        mask = self.pin_modes["usb_ls_device_tx"]["uio_dir"]
+        sites = [(idx, i) for idx, i in enumerate(ins)
+                 if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "PIN_UIO_MASK"]
+        if len(sites) != 1:
+            self.concrete.err(f"{rel}: E0 must assign the USB pair once")
+        for idx, i in sites:
+            self.usb_ls_rx_ldi(rel, ins, idx, i["ops"][1], mask, "assign the USB pair")
+            selects = [k for k in range(idx) if ins[k]["m"] == "WCTL"
+                       and ctl_reg_name(ins[k]["ops"][0]) == "ENG_CTRL"]
+            if selects:
+                k = selects[-1]
+                self.usb_ls_rx_ldi(rel, ins, k, ins[k]["ops"][1], 0xA0, "select E2")
+            else:
+                self.concrete.err(f"{rel}: missing E2 selection")
+        if self.role_pin(phase, "CONFIGURED") != ("uo_out", 0):
+            self.concrete.err(f"{rel}: configuration value 0/1 is reported on uo_out[0]")
+
+    def prof_usb_ls_device_tx(self, rel, ent, text):
+        phase = "usb_ls_device"
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, self.phase_ports(phase, ["DEV_DP", "DEV_DM"], "out"), set())
+        self.usb_ls_rx_no_pin_modes(rel, ins, ("UIO_OD", "PIN_UIO_MASK", "PIN_UO_MASK"))
+        sites = [k for k, i in enumerate(ins)
+                 if i["m"] == "WCTL" and ctl_reg_name(i["ops"][0]) == "UIO_DIR"]
+        if len(sites) != 2:
+            self.concrete.err(f"{rel}: expected one pair enable and one release")
+            return
+        mask = self.pin_modes["usb_ls_device_tx"]["uio_dir"]
+        for k, expected in zip(sites, (mask, 0)):
+            self.usb_ls_rx_ldi(rel, ins, k, ins[k]["ops"][1], expected, "UIO_DIR")
+        for role, rx_role in (("DEV_DP", "RX_DP"), ("DEV_DM", "RX_DM")):
+            if self.role_pin(phase, role) != self.role_pin("usb_ls_rx", rx_role):
+                self.concrete.err(f"{rel}: {role} must share the DR 0035 line reader's {rx_role}")
+        writes = [k for k, i in enumerate(ins) if i["m"] == "OUT" and i["ops"][0] == "UIO_OUT"]
+        if not writes or not writes[0] < sites[0] < writes[-1] < sites[1]:
+            self.concrete.err(f"{rel}: expected J preload, enable, EOP J and release in order")
+            return
+        for k in (writes[0], writes[-1]):
+            self.usb_ls_rx_ldi(rel, ins, k, ins[k]["ops"][1], self.mask_of(phase, "DEV_DM"), "idle J")
+
+    def prof_bench_usb_ls_device(self, rel, ent, text):
+        pair = re.findall(r"^DP, DM = (\d+), (\d+)$", text, re.M)
+        pins = [self.role_pin("usb_ls_device", role) for role in ("DEV_DP", "DEV_DM")]
+        expected = tuple(str(pin[1]) if pin else None for pin in pins)
+        self.concrete.sites += 1
+        if pair != [expected]:
+            self.concrete.err(f"{rel}: resolved DP, DM {pair} differ from device phase {expected}")
 
     # ------------------------------------------ profile: host_supervisor (#944)
     def prof_host_supervisor(self, rel, ent, text):

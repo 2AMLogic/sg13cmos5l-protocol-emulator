@@ -968,6 +968,21 @@ concrete_mutation_case(
     "LDI    R0, 0xA0",
     "select report engine",
 )
+_DEVICE = "verification/cocotb/usb_ls_device/"
+concrete_mutation_case(
+    "USB device supervisor gives the pair to E1",
+    _DEVICE + "ep0_control.asm",
+    "LDI R0, 0xA0",
+    "LDI R0, 0x90",
+    "select E2",
+)
+concrete_mutation_case(
+    "USB device continues driving after EOP",
+    _DEVICE + "ep2_bytes.asm",
+    "WCTL UIO_DIR, R0        ; release",
+    "WCTL UIO_DIR, R1        ; release",
+    "UIO_DIR is 0x02",
+)
 table_move_case("USB LS RX D+ moved in the table alone", "usb_ls_rx",
                 "uio[0]", "uio[2]", "RX_DP", "test_usb_ls_rx.py")
 
@@ -3003,6 +3018,7 @@ def _(fx):
         "prof_usb_ls_tx", "prof_bench_usb_ls",
         "prof_usb_ls_rx_sup", "prof_usb_ls_rx_line", "prof_usb_ls_rx_proto",
         "prof_usb_ls_rx_report", "prof_bench_usb_ls_rx",
+        "prof_usb_ls_device_control", "prof_usb_ls_device_tx", "prof_bench_usb_ls_device",
         "prof_host_supervisor", "prof_bench_host_supervisor",
         "prof_i2s_rx", "prof_bench_i2s_rx",
         "prof_jtag", "prof_bench_jtag", "prof_i2c_txn", "prof_swd_txn",
