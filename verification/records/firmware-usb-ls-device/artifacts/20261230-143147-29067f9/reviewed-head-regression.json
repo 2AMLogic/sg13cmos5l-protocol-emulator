@@ -1,0 +1,6 @@
+{
+  "revision": "400b1031b58adc39f7ff2c3fc89038ee794f90a8",
+  "stimulus_revision": "29067f9d096ab7baa20230a9ac4f7da513d26be6",
+  "test": "test_enumeration",
+  "first_failure": "missing d2 reply to packet 13"
+}

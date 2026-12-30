@@ -20,9 +20,9 @@ listing beside it. The counts below include both executable and literal words.
 
 | Bank | Image | Loaded words | Additional working storage |
 |---|---|---:|---|
-| E0 | `ep0_control` | 215 | Six words at F0–F5 hold address, phase, pointer or pending value, length, PID and saved context |
+| E0 | `ep0_control` | 229 | Six words at F0–F5 hold address, phase, pointer or pending value, length, PID and saved context |
 | E1 | `usb_ls_rx_e1_line` | 162 | Registers |
-| E2 | `ep2_bytes` | 215 | Includes two 18-word descriptor tables starting at B3 and C5 |
+| E2 | `ep2_bytes` | 232 | Includes two 18-word descriptor tables starting at C4 and D6 |
 | E3 | `ep3_packets` | 241 | Two predecoded fields at F4–F5 and ten packet-body words at F6–FF |
 
 E1 supplies decoded wire bits and one qualified EOP. E2 removes stuffed bits
@@ -31,9 +31,12 @@ and reflected CRC-5/CRC-16 residuals. It predecodes the eight SETUP bytes while
 the CRC field arrives, and releases the request to E0 only after validation.
 E0 matches the current address. It starts reads at DATA1, clamps the requested
 length to the available descriptor, and advances the pointer and toggle only
-after the host ACK. The IN status packet for SET_ADDRESS or SET_CONFIGURATION
-is a DATA1 ZLP. E0 commits the pending value on the host ACK (§9.4.6). The OUT
-status stage of a read uses a host DATA1 ZLP and a device ACK.
+after the host ACK. SET_ADDRESS, SET_CONFIGURATION and a zero-length descriptor
+request have no data stage. Their IN status packet is a DATA1 ZLP. E0 commits
+a pending address or configuration on the host ACK (§9.4.6). A descriptor
+read with a data stage ends with a host DATA1 ZLP in an OUT transaction. E0
+remembers the completed read and repeats the ACK if the host retries that OUT
+status. An addressed SETUP or bus reset clears the completed state.
 
 E2 alone drives D+ and D− on `uio[0]` and `uio[1]`. E0 stops E1 while E2
 drives a response. E2 checks that grant, preloads J, enables push-pull,
@@ -43,6 +46,24 @@ J, E2 releases both pins and signals E0 to restart E1. A D− pull-up holds
 J through the handoff. Configuration 0/1 appears on `uo_out[0]`.
 [Pin map and ownership](0010-protocol-pin-roles.md)
 
+## Host ACK window
+
+After a device DATA packet, E2 reports the first wire bit decoded by E1.
+E0 accepts the start of that packet during the response window and waits for
+E3 to validate the complete ACK. E0 expires the expectation if the start
+misses the deadline or the response isn't a valid ACK. A new IN retries
+the same data or status packet with a fresh window.
+
+E2 releases the pins 33 clocks after EOP J and signals E0 one clock later.
+E0 re-arms E1 and starts its 90 six-clock polls 44–46 clocks after J. The
+last status sample is therefore 578–580 clocks after J. From first K to
+E0's mailbox visibility, allow 13–26 clocks for E1 pickup and E2 dispatch,
+including the E1 crossover re-read. The resulting first-K cutoff is
+552–567 clocks after EOP J, about 16.7–17.2 device bit times at 33 clocks
+per bit. This fits the 16–18 bit-time timeout in DR 0031. The bench uses a
+late isolated ACK and then retries IN with an ACK that starts inside the
+window and finishes after it.
+
 ## Bus reset and recovery
 
 E0 samples both pins every five clocks in `count_se0`, or seven clocks at
@@ -50,9 +71,11 @@ the outer-loop boundary. Any sampled J, K or SE1 cancels the count. The
 two eight-bit counters take 128 groups of 256 iterations. At 50 MHz the
 loop takes `128 × (256 × 5 + 2) × 20 ns = 3.281920 ms`. Entry, engine
 control and clearing the configuration pin add a few hundred nanoseconds.
-The configured-device test observes the pin drop about 3.2824 ms after the
+The configured-device test observes the pin drop about 3.2825 ms after the
 host asserts SE0. A two-bit keep-alive returns to J long before the
-threshold and preserves both address and configuration.
+threshold and preserves both address and configuration. SE0 that begins
+immediately after a device DATA reply can add up to 12 µs while E0 finishes
+the host ACK start window.
 
 USB 2.0 §7.1.7.5 and Table 7-14 permit reset detection from 2.5 µs to
 10 ms. The host drives 10 ms of SE0 and allows 10 ms of reset recovery.
@@ -82,13 +105,13 @@ write to E2. The total includes both E2 visits. Reproduce with
 
 | Accepted response | E3 | E0 | Lower total | Upper total |
 |---|---:|---:|---:|---:|
-| Device descriptor SETUP ACK | 39 | 49 | 172 | 194 |
-| Configuration descriptor SETUP ACK | 39 | 50 | 173 | 195 |
+| Device descriptor SETUP ACK | 39 | 50 | 173 | 195 |
+| Configuration descriptor SETUP ACK | 39 | 51 | 174 | 196 |
 | Empty descriptor SETUP ACK | 39 | 40 | 163 | 185 |
 | SET_ADDRESS or SET_CONFIGURATION ACK | 39 | 37 | 160 | 182 |
-| IN, eight bytes | 43 | 59 | 186 | 208 |
-| IN, short data | 43 | 58 | 185 | 207 |
-| IN, zero-length status | 43 | 43 | 170 | 192 |
+| IN, eight bytes | 43 | 60 | 187 | 209 |
+| IN, short data | 43 | 59 | 186 | 208 |
+| IN, zero-length status | 43 | 44 | 171 | 193 |
 | ACK to OUT status data | 36 | 31 | 151 | 173 |
 
 E1 polls SE0 every three clocks and commits EOP 18 clocks after the first
@@ -121,8 +144,8 @@ Even if E3 is finishing the CRC at this point, it reaches the status read
 within the three-clock polling allowance. E0 has resumed its eight-clock
 mailbox poll well before the command arrives.
 
-The counted envelope is 3,020–4,160 ns at 50 MHz. Even the shortest tested
-host bit leaves 109 ns from the conservative late bound to the ceiling before
+The counted envelope is 3,020–4,180 ns at 50 MHz. Even the shortest tested
+host bit leaves 89 ns from the conservative late bound to the ceiling before
 output delay. The external-pin records below measure the routed edges directly.
 
 ## Clock and line assumptions
@@ -205,34 +228,41 @@ Hardware reliability and USB electrical compliance require separate measurements
 
 The independent host checks every returned PID, descriptor byte, length,
 toggle, applicable CRC, stuffing, EOP, output enable and release. It retries
-an unacknowledged IN, reads an 18-byte descriptor as 8+8+2, truncates a read
-at five bytes, checks pending and committed values, applies a keep-alive,
-rejects wrong-address traffic and a corrupted SETUP, and completes a valid
+an unacknowledged IN and a missed OUT-status ACK, reads an 18-byte descriptor
+as 8+8+2, truncates a read at five bytes, checks IN status for a zero-length
+descriptor request, checks ACK expiry and retry for a pending configuration,
+applies a keep-alive, rejects wrong-address traffic and a corrupted SETUP, and completes a valid
 transfer after reset. Early and late controls exercise the first-K assertions
 at 1.9 and 6.6 nominal bits in the cocotb bench. Each enumeration leg
 records the raw host J and device K timestamps, both window margins, and
 enable and release times. A separate test substitutes a serial-loaded E0 with an adjustable
 delay and sends deliberately early and late ACKs through the production E2
 transmitter. It exercises the same receiver on actual D+/D− transitions.
-[Wire timing controls](../../verification/records/usb-ls-device-turnaround-controls/records/20261230-091735-dda4635.md)
-· [Enumeration evidence](../../verification/records/firmware-usb-ls-device/records/20261230-085500-46d40e7.md)
+[Wire timing controls](../../verification/records/usb-ls-device-turnaround-controls/records/20261230-142457-29067f9.md)
+· [Enumeration and transfer replay evidence](../../verification/records/firmware-usb-ls-device/records/20261230-143147-29067f9.md)
 
+The RTL run covers both full-duration resets. The zero-delay gate and routed
+transfer replays start from the serial loader defaults and run through the
+configured device's keep-alive and descriptor read. The preceding records
+preserve the complete gate and routed reset runs for the prior images.
 
 | Leg | Replies | First K, min–max (ns) | Least floor margin (ns) | Least ceiling margin (ns) | Reset threshold (ms) |
 |---|---:|---:|---:|---:|---:|
-| RTL | 26 | 3,138.333–3,934.000 | 1,796.295 | 349.985 | 3.282415 |
-| Zero-delay gates | 26 | 3,138.333–3,934.000 | 1,796.295 | 349.985 | 3.282415 |
-| Typical SDF | 26 | 3,138.450–3,965.149 | 1,795.718 | 350.489 | 3.282434 |
-| Slow SDF | 26 | 3,138.451–3,965.150 | 1,795.719 | 334.467 | 3.282435 |
-| Fast SDF | 26 | 3,137.864–3,964.563 | 1,796.132 | 350.075 | 3.282434 |
+| RTL | 30 | 3,068.933–3,998.000 | 1,715.295 | 318.459 | 3.282455 |
+| Zero-delay gates | 27 | 3,068.223–3,997.665 | 1,714.585 | 319.256 | — |
+| Typical SDF | 27 | 3,093.116–3,997.451 | 1,759.783 | 318.470 | — |
+| Slow SDF | 27 | 3,093.117–3,997.452 | 1,759.784 | 318.469 | — |
+| Fast SDF | 27 | 3,068.423–3,997.865 | 1,714.785 | 319.056 | — |
 
-The RTL and zero-delay legs use cocotb with Icarus. The three full-duration
-routed legs use compiled CVC and an HDL host. Both hosts drive the normal
-serial loader and decode external-pin observations with the same independent
-USB receiver. The compiled host records resolved D+/D−, output enables,
+The RTL leg uses cocotb with Icarus. The gate replay uses Icarus with an HDL
+host, and the routed replays use the same host with compiled CVC. Both hosts
+drive the normal serial loader and decode external-pin observations with the
+same independent USB receiver. The HDL host records resolved D+/D−, output enables,
 configuration and host-drive transitions at picosecond resolution. Its 1 ns
 poll controls when it can issue another command. The recorded transition
-times determine turnaround and release.
+times determine turnaround and release. In the four gate and routed replays,
+the isolated ACK starts 12.519 µs after EOP J and leaves configuration at zero.
+The ACK after the IN retry starts about 10.821 µs after EOP J and commits it.
 
 All three compiled legs use the same frozen LibreLane tile. Each normalized
 corner supplies 51,133 cell IOPATHs and 25,684–26,236 nonzero interconnect
@@ -244,4 +274,4 @@ the per-corner warnings, and compressed pin traces for regrading. The separate
 Icarus wire-control records describe their partial annotation. The capture-cell
 experiment above addresses the asynchronous input left ideal by both digital
 models.
-[Three-corner propagation and pin traces](../../verification/records/usb-ls-device-routed-enumeration/records/20261230-094640-1ad943f.md)
+[Three-corner propagation and pin traces](../../verification/records/usb-ls-device-routed-enumeration/records/20261230-143155-29067f9.md)

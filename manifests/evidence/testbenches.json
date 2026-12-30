@@ -486,42 +486,42 @@
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_device/ep0_control.asm",
         "passed": true,
-        "content_hash": "sha256:9854cf0ec9c48066145bebd16cc9f14b7f4c1f50ba720a113501033acec9cfec"
+        "content_hash": "sha256:0c4b1c8ce3a8386191a067bbd52ec29ba75998f62343e5a3c01020709dbb9689"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_device/ep0_control.cycles.txt",
         "passed": true,
-        "content_hash": "sha256:432f9338be5cf817ff68bf5f2c91036e9e966877d4c8f293a224857dfb7fbaff"
+        "content_hash": "sha256:11e5f58818cb840a9f11ac0ef5ca7b9346ec7131044ee7b36e2bab42fa2d5731"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_device/ep0_control.hex",
         "passed": true,
-        "content_hash": "sha256:ec45b9465e5010067b7e1552696c4d3bbf0ef4e356312e52095ffab6d64408f1"
+        "content_hash": "sha256:fd62cc1ae7a5d89dc394b076e51518ebe136bd607ab86abb07b44fb781d217ce"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_device/ep2_bytes.asm",
         "passed": true,
-        "content_hash": "sha256:ae4078ed1621f829e3237ffa97bb439cedbfa03b9ecff3db0d28ecec4f0f78e1"
+        "content_hash": "sha256:3292f5a4cba7b62a93769c169c13d010a7de1cf6c2442d5ed4e99435376f3d0b"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_device/ep2_bytes.cycles.txt",
         "passed": true,
-        "content_hash": "sha256:53a64b72e53c55e502c949e420f97de931c311aa66a5d79ddabefa23cac917c3"
+        "content_hash": "sha256:50d807d0bdb39c5ade6ccca76e5df13e73997859504522f2d34eeb1155ddb488"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_device/ep2_bytes.hex",
         "passed": true,
-        "content_hash": "sha256:a325aecb5ee6884c85efc9d27994bbcaac71c7e8fdf6c8e2c673d004e2ebf6d6"
+        "content_hash": "sha256:0089872e938533ec37a055533b4a3bb77a612daca4313667715082c78f71245c"
       },
       {
         "check": "present",
@@ -2166,7 +2166,7 @@
         "role": "testbench",
         "path": "verification/test_usb_ls_device.py",
         "passed": true,
-        "content_hash": "sha256:115d043e0c6db99e15f96c33fca22755f7db3d34ae812f61f9becbc73e57e029"
+        "content_hash": "sha256:cb741dcc9fe312eee39dc7281e57cd2cff4ebfe89744c1e2e4ed15144fbc4a05"
       },
       {
         "check": "present",
@@ -2215,7 +2215,7 @@
         "role": "testbench",
         "path": "verification/usb_ls_device_commands.py",
         "passed": true,
-        "content_hash": "sha256:ef3e15d2353090133da8ac59987a4bfc2e381e5fa9a4e05fc5f16526254a7787"
+        "content_hash": "sha256:192c5cb7c139d5e158db3eb40fb680b566981453271c1d9f56b2a122943d41b4"
       },
       {
         "check": "present",
