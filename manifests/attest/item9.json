@@ -381,7 +381,26 @@
     "verification/usb_ls_rx_envelope.py",
     "verification/usb_ls_rx_pins.py",
     "verification/vendor/gf180-eth-10-100/README.md",
-    "verification/vendor/gf180-eth-10-100/eth_10baset.v"
+    "verification/vendor/gf180-eth-10-100/eth_10baset.v",
+    "flow/usb_ls_device_cvc.py",
+    "flow/usb_ls_device_netlist.py",
+    "flow/usb_ls_input_characterization.py",
+    "spec/decision-records/sketches/0039_turnaround.py",
+    "verification/cocotb/usb_ls_device/ep0_control.asm",
+    "verification/cocotb/usb_ls_device/ep0_control.cycles.txt",
+    "verification/cocotb/usb_ls_device/ep0_control.hex",
+    "verification/cocotb/usb_ls_device/ep2_bytes.asm",
+    "verification/cocotb/usb_ls_device/ep2_bytes.cycles.txt",
+    "verification/cocotb/usb_ls_device/ep2_bytes.hex",
+    "verification/cocotb/usb_ls_device/ep3_packets.asm",
+    "verification/cocotb/usb_ls_device/ep3_packets.cycles.txt",
+    "verification/cocotb/usb_ls_device/ep3_packets.hex",
+    "verification/duts/usb_ls_device_command_host.v",
+    "verification/request-usb-ls-device-timing-controls.json",
+    "verification/request-usb-ls-device.json",
+    "verification/test_usb_ls_device.py",
+    "verification/usb_ls_device_commands.py",
+    "verification/usb_ls_device_timing_controls.py"
   ],
   "cold_start": {
     "argv": [

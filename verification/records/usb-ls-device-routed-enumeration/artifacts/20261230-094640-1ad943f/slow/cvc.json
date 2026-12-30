@@ -1,0 +1,11 @@
+{
+  "corner": "nom_slow_1p08V_125C",
+  "cell_alias_declarations": 16,
+  "timingcheck_blocks_removed": 1172,
+  "adapted_cells_sha256": "sha256:867bc7721aa08110f53540629ab2fe395cd2a1a0f8beac789d0c65c2b577f7d3",
+  "propagation_sdf_sha256": "sha256:74c02a077581163ec2201de2ba4ad5ed3f4f967e7f64f29a17d9f043b518a9cf",
+  "iopaths": 51133,
+  "interconnects": 25684,
+  "command_stream_sha256": "sha256:7193d3b07a15a07b7587ddfdbf94c3fb9bbedc2c6065e1bbc7c9417e5fd3ab50",
+  "trace_sha256": "sha256:46c87acbd0076fbdb7e8bc836592e5f2f3df9ad3f52ede06611ffdbf68e0df62"
+}

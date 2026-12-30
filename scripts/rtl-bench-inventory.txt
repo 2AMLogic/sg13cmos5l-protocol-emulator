@@ -12,6 +12,7 @@
 include classifier-contest
 include firmware-classify-rules
 include firmware-classify-roster
+include usb-ls-device
 include firmware-end-to-end
 include firmware-protocol-switch
 include firmware-nec-ir-rx
@@ -54,6 +55,7 @@ include isa-lockstep
 include boot-rom
 include firmware-host-supervisor
 include firmware-usb-ls
+include usb-ls-device-timing-controls
 include firmware-i2s
 include firmware-i2s-rx
 include firmware-spi-miso-delay
