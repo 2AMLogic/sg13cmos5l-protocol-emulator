@@ -1,0 +1,177 @@
+{
+ "traces": 1000,
+ "published_rows": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/rtl-results.jsonl",
+ "published_rows_sha256": "sha256:2be76c01409f5f1f61a7992125d843c3096355a2e0a98fad3dcca52557c9dc8b",
+ "shards": {
+  "rules-0of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-1of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-2of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-3of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-4of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-5of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-6of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-7of16": {
+   "rows": 63,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-8of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-9of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-10of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-11of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-12of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-13of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-14of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-15of16": {
+   "rows": 62,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  },
+  "rules-702of1000": {
+   "rows": 1,
+   "tests": [
+    {
+     "name": "test_roster_set_1000_equivalence_and_negative_controls",
+     "status": "passed"
+    }
+   ],
+   "engine": "icarus"
+  }
+ }
+}
