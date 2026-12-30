@@ -23,6 +23,10 @@ cost more simulated cycles than the slice); the gate-level run executes them.
 """
 
 import copy
+import json
+from pathlib import Path
+
+import cocotb
 
 import sdf_protocol_alignment as _align
 import test_firmware_i2c as _i2c
@@ -31,15 +35,9 @@ import test_firmware_spi as _spi
 import test_firmware_uart as _uart
 import test_firmware_uart_rx as _rx
 import test_random_regression as bench
+from gate_sdf_slice import SDF_SKIPPED_TESTS, SLICE, graded_counts, slice_problems
 
 PROTOCOL = "random_regression"
-
-SLICE = {"uart": 4, "spi": 4, "i2c": 2, "i2c_rd": 1, "uart_rx": 2}
-SDF_SKIPPED_TESTS = (
-    "test_negative_controls_mutated_templates_fail",
-    "test_i2c_rd_negative_controls",
-    "test_uart_rx_negative_controls",
-)
 
 _generate = bench.ft.generate
 _case_count = bench.case_count
@@ -70,6 +68,19 @@ REPORT = _align.install(
     spi_check_burst=True,
 )
 TESTS = _align.register(bench, globals())
+
+
+@cocotb.test()
+async def test_zzz_report_executed_slice(dut):
+    """The bench writes its default case count into `verdicts.json`; replace
+    it with the per-family counts of the cases actually graded."""
+    problems = slice_problems(bench.VERDICTS)
+    assert not problems, problems
+    if bench._ARTIFACT_DIR:
+        path = Path(bench._ARTIFACT_DIR) / "verdicts.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["cases_per_protocol"] = graded_counts(doc["verdicts"])
+        path.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
 if _align.ALIGNMENT is not None:
     for _name in SDF_SKIPPED_TESTS:

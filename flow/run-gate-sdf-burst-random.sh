@@ -14,7 +14,7 @@
 # are listed in prepare.log; none is loaded by any run here).
 #
 # Usage: ./flow/run-gate-sdf-burst-random.sh <scratch-dir>
-# <scratch-dir> must lie inside the repository (results_report.py refuses to
+# <scratch-dir> must be new, empty or a previous run of this script, and lie inside the repository (results_report.py refuses to
 # publish outside it); flow/post-layout-sdf/<name> is gitignored.
 # Toolchain: klt and cocotb as the existing records name them (KLT_BIN);
 # the wrappers need cocotb >= 2.1.
@@ -27,7 +27,16 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ $# -eq 1 ] || { echo "usage: $0 <scratch-dir>" >&2; exit 2; }
-mkdir -p "$1"; OUT="$(cd "$1" && pwd)"
+# Refuse before touching anything: the scratch directory is inside the
+# repository, and is new, empty, or one this runner marked as its own.
+MARKER=".run-gate-sdf-burst-random"
+OUT="$(realpath -m -- "$1")"
+[[ "$OUT" == "$(realpath -- "$REPO_ROOT")"/?* ]] \
+  || { echo "FATAL: ${OUT} is not inside ${REPO_ROOT}" >&2; exit 2; }
+if [ -e "$OUT" ] && [ ! -f "${OUT}/${MARKER}" ]; then
+  [ -d "$OUT" ] && [ -z "$(ls -A -- "$OUT")" ] \
+    || { echo "FATAL: ${OUT} exists and is not a scratch directory of this runner" >&2; exit 2; }
+fi
 TOP=tt_um_2amlogic_protocol_emulator
 FROZEN="${REPO_ROOT}/verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513"
 CORNERS=(nom_typ_1p20V_25C nom_slow_1p08V_125C nom_fast_1p32V_m40C)
@@ -37,6 +46,7 @@ source "${REPO_ROOT}/flow/_klt.sh"
 klt_resolve
 klt_require_verbs "functional-verification"
 
+mkdir -p "$OUT"; : > "${OUT}/${MARKER}"
 rm -rf "${OUT}/in" "${OUT}/shadow" "${OUT}/runs"
 ACQ="${OUT}/in"; SHADOW="${OUT}/shadow"
 mkdir -p "${ACQ}/tt_submission" "${ACQ}/GDS_logs/runs/frozen/final/sdc" \
@@ -134,7 +144,7 @@ for k,v in (("CLK_PERIOD","clock_period_ns"),("DRIVE_OFFSET","drive_offset_ns"),
     print(f"export PE_ALIGN_{k}_NS={a[v]!r}")
 ' "${SDF_DIR}/sdc/alignment.json")"
 export KLT REPO_ROOT
-printf '%s\n' "${OUT}"/runs/nom_*-random "${OUT}"/runs/*-spi_burst "${OUT}"/runs/gate-random \
+printf '%s\n' "${OUT}"/runs/*-spi_burst "${OUT}"/runs/nom_*-random "${OUT}"/runs/gate-random \
   | xargs -P "${JOBS:-2}" -n 1 bash "${OUT}/run-one.sh"
 
 python3 "${REPO_ROOT}/flow/grade_gate_sdf_burst_random.py" "$OUT"
