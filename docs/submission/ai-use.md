@@ -137,7 +137,7 @@ reports but is not a required check on `main`.
   That record supersedes the last failing one
   ([`704a3fb`](../../verification/records/post-layout-sdf-regression/records/20261010-083555-704a3fb.md) <!-- superseded-ok: history of the failed-then-fixed record chain -->),
   whose netlist it shares. That core regression used GDS run 38044212536
-  (netlist SHA-256 `027f17bd…`). The earlier 256-word design ran UART TX,
+  (netlist SHA-256 `027f17bd…`). The 1,024-word design ran UART TX,
   UART RX, SPI and I²C on the final netlist from GDS run 52359005000 (`9f4a8933…`).
   All four protocols passed at all three corners. [Protocol regression
   record](../../verification/records/post-layout-sdf-regression/records/20261230-151600-4496aa9.md).
