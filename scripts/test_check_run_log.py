@@ -403,6 +403,26 @@ class CheckRunLogTests(unittest.TestCase):
         self.assertTrue(res.ok, msg=res.errors)
         self.assertEqual(res.windows[0].first_edge_t_ns, 2000)
 
+    def test_engine_load_word_count_covers_the_whole_four_page_image(self) -> None:
+        b = run_log.RunLogBuilder(
+            source_kind="simulation",
+            seed=896001,
+            git_commit="7a106c475",
+            date_utc="2026-12-24T09:15:00Z",
+            lanes=_standard_lanes(),
+        )
+        load = b.add_engine_load(40, board="a", engine=2, phase="start", protocol="classifier", word_count=1024)
+        records = b.build_records()
+        self.assertEqual(records[1]["word_count"], 1024)
+        res = check_run_log.check_log(records)
+        self.assertTrue(res.ok, msg=f"unexpected errors: {res.errors}")
+
+        with self.assertRaises(run_log.RunLogFormatError):
+            b.add_engine_load(50, board="a", engine=2, phase="end", protocol="classifier", word_count=1025)
+        load["word_count"] = 1025
+        res = check_run_log.check_log([records[0], load])
+        self.assertTrue(any("word_count must be 1..1024" in e for e in res.errors), msg=res.errors)
+
     def test_builder_sort_key_is_captured_at_insertion(self) -> None:
         b = run_log.RunLogBuilder(
             source_kind="simulation",

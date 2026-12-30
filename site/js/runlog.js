@@ -385,8 +385,8 @@ function validateUnified(records) {
       if (typeof rec.protocol !== "string" || rec.protocol.length === 0) {
         throw new LogError(`line ${lineNo} (engine_load): protocol must be a non-empty string`);
       }
-      if (rec.word_count !== undefined && rec.word_count !== null && (!isInt(rec.word_count) || rec.word_count < 1 || rec.word_count > 256)) {
-        throw new LogError(`line ${lineNo} (engine_load): word_count must be 1..256`);
+      if (rec.word_count !== undefined && rec.word_count !== null && (!isInt(rec.word_count) || rec.word_count < 1 || rec.word_count > 1024)) {
+        throw new LogError(`line ${lineNo} (engine_load): word_count must be 1..1024`);
       }
       if (rec.pm_crc !== undefined && rec.pm_crc !== null && (typeof rec.pm_crc !== "string" || !/^0x[0-9a-f]{4}$/.test(rec.pm_crc))) {
         throw new LogError(`line ${lineNo} (engine_load): pm_crc must match 0x<4 hex>`);
