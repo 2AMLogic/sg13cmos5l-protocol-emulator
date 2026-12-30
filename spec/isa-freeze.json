@@ -321,7 +321,7 @@
       "kind": "isa-change",
       "invalidates_row13_evidence": false,
       "sha256_before": "8fdd9bc479fb1bb3d066f0758756d1119be705f3a2e63e9ee12a30012e08ceec",
-      "sha256_after": "d1255306e0597b583a84117d687e2ae85cb9ef3807f13db139cd59817a3e6ee4",
+      "sha256_after": "6fe97630fcbcbc71570172d4622ae7aab21dbaa239173d1ba3a8d8b4531d417a",
       "dr": 37,
       "summary": "DR 0037 names the control indices 0x20..0x29 and adds the .word data directive; every existing program assembles to the same words; row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
     },
