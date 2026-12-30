@@ -2434,7 +2434,8 @@ conversation:
   `0`. Success is `decoded_value_match`: Board B decodes and publishes bytes
   matching what Board A sent, reported separately from conversation times.
 - **`excluded` (3 entries)**: `USB low-speed` (`usb_ls_tx.asm` is TX-only at
-  33 cycles/bit; RX/turnaround waits on #858's feasibility go/no-go), `JTAG`
+  33 cycles/bit and the four-bank receiver in DR 0035 decodes a modelled host.
+  A two-board TX-to-RX demo still needs verification. Turnaround and enumeration are tracked in #914), `JTAG`
   (`jtag_probe.asm` is controller-only, with 9 / 17 cycles/TCK in steady-state scans and a 2-cycle navigation minimum; joining hopping
   waits on a follow-up TAP target responder image), and
   `10BASE-T` (two-engine TX firmware `eth_10bt_{p,n}.asm` is in
@@ -2486,7 +2487,7 @@ All 16 shipped families fit #887's budget of at most
 | 13 | SWD | `conversation` (`changing_read_reply`) | 2 / 1 | `swd_probe.asm` (halts, fixed, 256/256 words) | `null` (target) | #895 |
 | 14 | NEC infrared | `one-way` | 1 / 0 | `nec_ir.asm` (loops, 38 kHz carrier) | `nec_ir_rx.asm` (loops, demodulated) | #887 |
 | 15 | JTAG | `excluded` (conditional) | 3 / 1 | `jtag_probe.asm` (halts, fixed) | `null` | #859 |
-| 16 | USB low-speed | `excluded` (conditional) | 2 / 0 | `usb_ls_tx.asm` (halts, fixed) | `null` | #858 |
+| 16 | USB low-speed | `excluded` (conditional) | 2 / 0 | `usb_ls_tx.asm` (halts, fixed) | [Four RX banks](../verification/cocotb/usb_ls_rx) | #913 (receive), #914 (enumeration) |
 | — | 10BASE-T | `excluded` (`52.98 MHz < 60 MHz`) | 2 / 0 | `null` | `null` | #877 |
 
 ## `ps2_host.asm` — PS/2 keyboard/mouse host (issue #903, epic #888)
