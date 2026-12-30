@@ -89,7 +89,11 @@ def switching_results() -> dict[str, str]:
         digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
         if hashes[path.relative_to(ROOT).as_posix()] != digest:
             raise ValueError(f"switch test input changed: {path.name}")
-    image = json.loads(metrics.read_bytes())["bitstream"]["sha256"]
+    build = json.loads(metrics.read_bytes())
+    image = build["bitstream"]["sha256"]
+    clock = build["clock"]
+    if build["engine_count"] != 4 or clock["target_mhz"] != 50 or not clock["meets_50mhz"]:
+        raise ValueError("expected the four-engine 50 MHz FPGA image")
     seeds = {7601, 7602, 7603}
     runs = set()
     transitions = set()
@@ -142,7 +146,7 @@ def switching_results() -> dict[str, str]:
     damaged = "one status reading" if stats["damaged"] == 1 else f"{stats['damaged']:,} status readings"
     return {
         "N": f"{sum(map(len, times.values())):,}", "PAIRS": str(len(transitions)),
-        "RUNS": str(len(runs)), "DAMAGE": damaged,
+        "RUNS": str(len(runs)), "DAMAGE": damaged, "FMAX": f"{clock['fmax_mhz']:.3f}",
         "ERRORS": f"{stats['errors']:,}", "FAILED": f"{stats['failed']:,}",
         "REPLIES": f"{stats['right'] + stats['failed']:,}", "WORST": f"{max(map(max, times.values())) / 1e6:.2f}",
         "TBL": table, "NAMES": json.dumps(NAMES, ensure_ascii=False), "DATA": json.dumps(data, separators=(",", ":")),
