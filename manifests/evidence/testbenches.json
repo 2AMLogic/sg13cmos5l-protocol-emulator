@@ -31,7 +31,7 @@
         "role": "testbench",
         "path": "firmware/tools/pages.py",
         "passed": true,
-        "content_hash": "sha256:8ed1672480a77f59088040af0b50761e0f8ee04bbfd5fb2409fcd81d46b23ca1"
+        "content_hash": "sha256:f508b660c2806d5daee28be8ccbbf051934e8df1c311ebc42e354438ae93a57e"
       },
       {
         "check": "present",
@@ -59,7 +59,7 @@
         "role": "testbench",
         "path": "firmware/tools/test_pages.py",
         "passed": true,
-        "content_hash": "sha256:8f853872644d8fe21f529732d430abbc3c65f69ac6c2d0db52d5e57c2d331a4e"
+        "content_hash": "sha256:859e6d6b1e85f5584e8b0a913ded25aeb64f68f7921f86c26be0b4ce256234af"
       },
       {
         "check": "present",

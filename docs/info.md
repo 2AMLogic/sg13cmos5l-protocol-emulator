@@ -252,11 +252,11 @@ same serial load sequence over longer programs:
 The table pairs each top-level [assembly source](../firmware/asm) with its
 [assembled image](../firmware/build). Multi-page programs are linked with
 [`pages.py`](../firmware/tools/pages.py). The
-[SWD target](../verification/records/firmware-swd-target/records/20261230-114650-e919b90.md)
+[SWD target](../verification/records/firmware-swd-target/records/20261230-142237-fff32c8.md)
 occupies 1,009 words across four pages. The
 [on-chip classifier](../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md)
 splits the work across three engines. The
-[UART replay](../verification/records/firmware-classifier-replay-uart/records/20261230-114650-e919b90.md)
+[UART replay](../verification/records/firmware-classifier-replay-uart/records/20261230-143257-fff32c8.md)
 adds the fourth: it reads a UART message back from the shared buffer, from the
 first byte, once the classifier has named the signal. Candidate
 protocols beyond the built set — every seed protocol ranked by sourced
@@ -709,7 +709,7 @@ On Icepi Zero boards at 50 MHz, [16 internal traces and eight external
 captures](../verification/records/fpga-16-protocol-saleae/records/20261230-102548-af2eca3.md)
 passed their checks. For NEC infrared the internal buffer held 30 data bits.
 The Saleae captured all 32.
-Two boards also passed [four I²C and eight SWD cases](../verification/records/fpga-twoboard-host-txn/records/20261230-114650-e919b90.md).
+Two boards also passed [four I²C and eight SWD cases](../verification/records/fpga-twoboard-host-txn/records/20261230-143257-fff32c8.md).
 Both endpoints used this design. The linked record regrades those archived traces;
 no board was run again for it.
 

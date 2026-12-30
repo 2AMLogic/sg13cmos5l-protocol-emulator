@@ -301,7 +301,7 @@ and in [DR 0015](../../spec/decision-records/0015-stretch-protocols-with-neutral
 Each engine starts in page 0. Branches use the eight-bit address in the
 current page. To enter page 2 at address 7, write `0x20` to `PM_PAGE`, then
 write `7` to `RUN`. This leaves the data window (`PM_DATA_*`) on page 0.
-[The SWD target](../../verification/records/firmware-swd-target/records/20261230-114650-e919b90.md)
+[The SWD target](../../verification/records/firmware-swd-target/records/20261230-142237-fff32c8.md)
 uses a 1,009-word image linked across all four pages. Serial load reaches
 all 1,024 words per engine. UART boot loads up to 256 words. SPI flash and
 warm start use 255 words plus a CRC. The ROM checks only page 0.
