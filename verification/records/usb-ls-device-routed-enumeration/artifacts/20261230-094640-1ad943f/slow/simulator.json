@@ -1,0 +1,26 @@
+{
+  "simulator": "OSS_CVC_7.00b-x86_64-rhel6x of 07/07/14 (Linux-elf).",
+  "source_commit": "1c5e043ec33ef6f1fdbf38565501c944893a83cf",
+  "compiler_sha256": "sha256:85f666475baeac5cd3eaacff5317b3226796b86d9d2ac0d4952342fd419a4751",
+  "scope": "host_tile.dut",
+  "compilation_flags": [
+    "+notimingchecks",
+    "+sdf_annotate",
+    "paths.sdf+host_tile.dut"
+  ],
+  "compile_warnings_by_id": {
+    "3155": 110,
+    "531": 16,
+    "597": 36,
+    "679": 28,
+    "559": 10,
+    "3106": 19
+  },
+  "simulation_warnings_by_id": {
+    "3155": 110,
+    "679": 28,
+    "3106": 19
+  },
+  "host_result": "PASS entire host stream 42815928250",
+  "simulated_ps": 42815928250
+}

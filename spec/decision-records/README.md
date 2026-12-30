@@ -28,6 +28,7 @@ and `scripts/check_ratification_gate.py`; see [`spec/README.md`](../README.md)
 | [`0035-low-speed-usb-receive-only.md`](0035-low-speed-usb-receive-only.md) | `Proposed 2026-12-28` | Low-speed USB receive-only on the frozen four-engine ISA (DR 0031 Step 2a, #913): the four engine programs, the report pins, the structural CRC field gate, the SE0 glitch filter counted, the input envelope, the unresolved `IN` costed, and the amendment of DR 0015 for low-speed receive only. No RTL/ISA change. |
 | [`0036-two-step-identification-roster-set.md`](0036-two-step-identification-roster-set.md) | `Proposed 2026-12-27` | Full-roster set and five-name baseline for #891. On `roster-v4`, `classify_rules.asm` gives 38.00 % wrong names and 45.38 % family recall. The architecture decision awaits a roster-capable candidate. |
 | [`0037-one-step-roster-candidate.md`](0037-one-step-roster-candidate.md) | `Proposed 2026-12-28` | The roster-capable one-step candidate for #891 gave 16.30 % wrong names on `roster-v4`. The one-step test fails and DR 0036 admits step two. |
+| [`0039-low-speed-usb-endpoint-zero.md`](0039-low-speed-usb-endpoint-zero.md) | `Proposed 2026-12-30` | Shared-pair EP0 enumeration with a digital host, counted turnaround, bus reset and transistor-level input characterization (#914). |
 
 ## `Ratified` decision records
 

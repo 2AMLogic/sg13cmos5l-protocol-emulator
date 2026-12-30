@@ -1,0 +1,11 @@
+{
+  "corner": "nom_fast_1p32V_m40C",
+  "cell_alias_declarations": 16,
+  "timingcheck_blocks_removed": 1172,
+  "adapted_cells_sha256": "sha256:867bc7721aa08110f53540629ab2fe395cd2a1a0f8beac789d0c65c2b577f7d3",
+  "propagation_sdf_sha256": "sha256:5d9c82600fc14e0f52898aaa4bf9a2ed3c62bf7a6b2a6c1055515fcbefbe98b4",
+  "iopaths": 51133,
+  "interconnects": 26236,
+  "command_stream_sha256": "sha256:7193d3b07a15a07b7587ddfdbf94c3fb9bbedc2c6065e1bbc7c9417e5fd3ab50",
+  "trace_sha256": "sha256:13e57c638f90866d47354c1ae77ca72fab13587ae6afcc058ba873e1bb209197"
+}
