@@ -309,3 +309,24 @@ slack is 13.1922 ns, so the estimate still holds.
 [Routed corners and slack](../../verification/records/usb-ls-device-routed-enumeration/records/20261230-172234-d373491.md)
 · [Full RTL and gate runs](../../verification/records/firmware-usb-ls-device/records/20261230-171202-330402b.md)
 · [Timing controls](../../verification/records/usb-ls-device-turnaround-controls/records/20261230-164724-86ee47d.md)
+
+## On the S.6 chip
+
+The six-SRAM design in [DR 0039](0039-second-buffer-pin-change-capture-and-watch-timer.md)
+uses the same four USB firmware images. The loader samples the program CRC
+bytes 7.5 and 13 ns after the last shift. The next word still starts on the
+same 20 ns clock. With the extracted delays of run 52719069817, the smallest
+setup slack from the four USB input flops at 50 MHz is 13.4686 ns, above the
+6 ns used in the conditional estimate.
+
+The [full RTL and zero-delay gate runs](../../verification/records/firmware-usb-ls-device/records/20261230-183521-6fbd604.md) produced identical
+pin reports, with 30 replies and no contention. All five [turnaround
+tests](../../verification/records/usb-ls-device-turnaround-controls/records/20261230-183521-6fbd604.md) rejected both mistimed ACKs.
+
+At each of the [three routed corners](../../verification/records/usb-ls-device-routed-enumeration/records/20261230-183521-6fbd604.md), Icarus graded all
+27 replies in the shorter transfer replay with no contention. It simulates
+propagation delays and skips SDF timing checks. The full-duration CVC
+comparison missed the reply to packet 2 at slow and typical and reported
+an unexpected reply to packet 21 at fast. Regrading the saved fast trace
+showed that packets 6 and 8 had already repeated the first descriptor
+chunk with valid CRCs. The routed record includes the traces and decoder.
