@@ -2,7 +2,7 @@
 """Low-speed USB receive on the routed netlist (issue #913): the zero-delay
 gate-level leg and the three-corner SDF leg.
 
-Both run through `klt functional-verification` on the frozen S.5
+Both run through `klt functional-verification` on the frozen S.6
 four-engine LibreLane netlist: `gates` runs `verification/usb_ls_rx_pins.py`
 (every test of the RTL receive bench, graded at the pins), `sdf` runs
 `verification/usb_ls_rx_envelope.py` (one case of each claimed behaviour with
@@ -24,7 +24,7 @@ non-zero and before the observe point. The receive enable mask must be static.
 
 Environment: `KLT_BIN` (a klt whose interpreter has cocotb 2.1), `PDK_ROOT`
 (default ~/share/pdk; use IHP-Open-PDK e73adb4045731ddec21634146d536380057f6a26
-for the cell models from gds run 52359005000). Writes `flow/post-layout-sdf/usb-ls-rx/<layout>/<mode>[-<corner>]/`
+for the cell models from gds run 52719069817). Writes `flow/post-layout-sdf/usb-ls-rx/<layout>/<mode>[-<corner>]/`
 (git-ignored); `--out DIR` freezes the artifacts in an empty directory inside the repository.
 Exit 0 only if every run is as required.
 """
@@ -51,8 +51,8 @@ import sram_output_delay  # noqa: E402
 import results_report  # noqa: E402
 from post_layout_end_to_end import alignment, publish  # noqa: E402
 
-FROZEN = REPO / "verification/records/post-layout-sdf-regression/artifacts/20261228-204500-222e0d4"
-SRAM_COUNT = 5
+FROZEN = REPO / "verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350"
+SRAM_COUNT = 6
 TOP = "tt_um_2amlogic_protocol_emulator"
 CORNERS = ("nom_typ_1p20V_25C", "nom_slow_1p08V_125C", "nom_fast_1p32V_m40C")
 MODULES = {"gates": "usb_ls_rx_pins", "control": "usb_ls_rx_pins", "sdf": "usb_ls_rx_envelope"}
@@ -145,7 +145,7 @@ def prepare(run_dir: Path, pdk: Path, corners) -> dict:
         "netlist": {"source": str(netlist.relative_to(REPO)), "source_sha256": sha(netlist),
                     "sim_sha256": sha(sim), "physical_only_cells_pruned": pruned,
                     "instance_renames": len(renames)},
-        "flow": "LibreLane (Tiny Tapeout gds workflow, run 52359005000) netlist; Icarus via klt",
+        "flow": "LibreLane (Tiny Tapeout gds workflow, run 52719069817) netlist; Icarus via klt",
         "cell_models": {p.name: sha(p) for p in (stdcell, udp)},
         "sram_models": {str(p.relative_to(REPO)): sha(p) for p in macros},
         "sdc": {"source": str(sdc.relative_to(REPO)), "sha256": sha(sdc)},

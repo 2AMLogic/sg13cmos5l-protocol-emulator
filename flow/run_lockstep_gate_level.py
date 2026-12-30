@@ -115,10 +115,14 @@ def run(job):
     if b.returncode:
         return {"module": module, "test": test, "kind": kind, "error": b.stderr[-600:]}
     cfg = lambda *a: subprocess.run(["cocotb-config", *a], capture_output=True, text=True, check=True).stdout.strip()
+    libpy = cfg("--libpython")
+    pygpi = subprocess.run(["cocotb-config", "--pygpi-entry-point"], capture_output=True, text=True)
     env = dict(os.environ, PYTHONPATH=f"{REPO / 'verification'}:{os.environ.get('PYTHONPATH', '')}",
                COCOTB_TEST_MODULES=module, COCOTB_TOPLEVEL=TOP, TOPLEVEL_LANG="verilog", COCOTB_RANDOM_SEED="1",
-               COCOTB_RESULTS_FILE=str(d / "results.xml"), LIBPYTHON_LOC=cfg("--libpython"),
+               COCOTB_RESULTS_FILE=str(d / "results.xml"), LIBPYTHON_LOC=libpy,
                PYGPI_PYTHON_BIN=cfg("--python-bin"))
+    if pygpi.returncode == 0 and pygpi.stdout.strip():
+        env["GPI_USERS"] = f"{libpy};{pygpi.stdout.strip()}"
     if test:
         env["COCOTB_TEST_FILTER"] = f"{test}$"
     with open(d / "sim.log", "w") as log:

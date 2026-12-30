@@ -1,0 +1,22 @@
+nom_fast_1p32V_m40C / images: pass
+nom_fast_1p32V_m40C / can: pass
+nom_fast_1p32V_m40C / uart: pass
+nom_fast_1p32V_m40C / unknown: pass
+nom_fast_1p32V_m40C / negative_control_uart_in_can_slot: pass
+nom_fast_1p32V_m40C / counterexample_noise: pass
+PASS: 6/6 (corner, case) cells passed; wrote <repo>/flow/post-layout-sdf/end-to-end/routed/results.json
+== mode routed; cases: images can uart unknown negative_control_uart_in_can_slot counterexample_noise; jobs 2
+   prepared tt_um_2amlogic_protocol_emulator.sim.v: 37011 physical-only cells pruned, 700 instance renames; corners ['nom_fast_1p32V_m40C', 'nom_slow_1p08V_125C', 'nom_typ_1p20V_25C']
+== alignment (from SDC): period 20.0 ns, drive +4.0 ns, sample +16.0 ns
+== nom_fast_1p32V_m40C / images (test_images_and_chain_flash) ==
+== nom_fast_1p32V_m40C / can (test_can_retried_frame_is_acknowledged_at_the_pins) ==
+   nom_fast_1p32V_m40C / images: klt rc=0 elapsed_s=59 grade_rc=0
+== nom_fast_1p32V_m40C / uart (test_uart_traffic_loads_the_uart_slot_at_the_pins) ==
+   nom_fast_1p32V_m40C / can: klt rc=0 elapsed_s=761 grade_rc=0
+== nom_fast_1p32V_m40C / unknown (test_unknown_retry_traffic_loads_nothing_at_the_pins) ==
+   nom_fast_1p32V_m40C / uart: klt rc=0 elapsed_s=901 grade_rc=0
+== nom_fast_1p32V_m40C / negative_control_uart_in_can_slot (test_negative_control_uart_image_in_the_can_slot_is_never_acknowledged) ==
+   nom_fast_1p32V_m40C / unknown: klt rc=0 elapsed_s=905 grade_rc=0
+== nom_fast_1p32V_m40C / counterexample_noise (test_counterexample_unknown_noise_drives_w1_at_the_pins) ==
+   nom_fast_1p32V_m40C / negative_control_uart_in_can_slot: klt rc=0 elapsed_s=880 grade_rc=0
+   nom_fast_1p32V_m40C / counterexample_noise: klt rc=0 elapsed_s=385 grade_rc=0
