@@ -235,7 +235,7 @@ none got a name. A take made from today's `main` runs a different CAN sender
 - **CAN between the boards** (#873, still open): Board B acknowledged 1,042
   of 1,043 CAN 2.0A frames at 125 kbit/s; in the one failure its CRC check
   refused a damaged frame and it sent no acknowledge. Record
-  [`20261228-051900-a891540`](../../verification/records/fpga-can-handshake/records/20261228-051900-a891540.md).
+  [`20261230-190403-bad087e`](../../verification/records/fpga-can-handshake/records/20261230-190403-bad087e.md).
 - **Held-out signals on one board** (#886): no wrong name while a known
   protocol played; 21 of 140 changes to UART missed and none of 568 to the
   other four. Record

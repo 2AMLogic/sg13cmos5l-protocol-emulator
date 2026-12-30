@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
@@ -536,6 +537,41 @@ class CheckRunLogTests(unittest.TestCase):
         self.assertTrue(res3.ok, msg=res3.errors)
         self.assertEqual(res3.windows[0].first_edge_t_ns, 300)
         self.assertEqual(res3.windows[0].acceptance_ns, 600)
+
+    def test_pin_trace_exporters_edge_order_repeats_and_timing(self) -> None:
+        def _sample(uo: int, **extra: object) -> SimpleNamespace:
+            return SimpleNamespace(uo_out=uo, **extra)
+
+        # Lane ids sort opposite to pin-map order, so only map order explains the result.
+        pin_map = {"z_lane": ("uo", 1, "a_to_b"), "a_lane": ("uo", 0, "b_to_a")}
+        cases = (
+            (
+                "add_rle_trace",
+                [_sample(0, run_cycles=3), _sample(0, run_cycles=5), _sample(3, run_cycles=1)],
+                111,
+            ),
+            ("add_pin_events", [_sample(0), _sample(0, phase_edge=3), _sample(3, phase_edge=8)], 111),
+            (
+                "add_pin_events",
+                [_sample(0), _sample(0, t_ns=60.0), _sample(3, t_ns=160.0, phase_edge=8)],
+                167,
+            ),
+        )
+        for method, trace, expected_t_ns in cases:
+            with self.subTest(method=method, expected_t_ns=expected_t_ns):
+                b = run_log.RunLogBuilder(
+                    source_kind="simulation",
+                    seed=1,
+                    git_commit="7a106c475",
+                    date_utc="2026-12-30T00:00:00Z",
+                )
+                added = getattr(b, method)(trace, pin_map=pin_map, clk_period_ns=13, t_offset_ns=7)
+                self.assertEqual(added, 2)
+                edges = [r for r in b.build_records() if r["type"] == "wire_edge"]
+                self.assertEqual(
+                    [(r["t_ns"], r["lane"], r["level"]) for r in edges],
+                    [(expected_t_ns, "z_lane", 1), (expected_t_ns, "a_lane", 1)],
+                )
 
     def test_negative_controls_all_rejected(self) -> None:
         base = _build_known_answer_fixture(include_summaries=True)
