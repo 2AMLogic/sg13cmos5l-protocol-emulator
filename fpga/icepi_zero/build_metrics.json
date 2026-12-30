@@ -7,43 +7,43 @@
   "speed_grade": 6,
   "top_module": "icepi_zero_top",
   "dut_module": "tt_um_2amlogic_protocol_emulator",
-  "architecture": "DR 0027 4-engine concurrent protocol emulator (5 x 1024x16 SRAM)",
+  "architecture": "DR 0037 4-engine concurrent protocol emulator (5 x 1024x16 SRAM)",
   "engine_count": 4,
   "clock": {
     "port": "clk_50mhz",
     "site": "M1",
     "net": "$glbnet$clk_50mhz$TRELLIS_IO_IN",
     "target_mhz": 50.0,
-    "fmax_mhz": 50.664,
-    "slack_ns": 0.262,
+    "fmax_mhz": 50.5,
+    "slack_ns": 0.198,
     "meets_50mhz": true
   },
   "summary": {
-    "lut4": 9598,
-    "trellis_comb": 9600,
-    "trellis_ff": 2546,
+    "lut4": 9865,
+    "trellis_comb": 9867,
+    "trellis_ff": 2547,
     "dp16kd_ebr": 23,
     "trellis_io": 38,
     "latch_count": 0
   },
   "yosys_cells": {
     "DP16KD": 23,
-    "L6MUX21": 700,
-    "LUT4": 9598,
-    "PFUMX": 2393,
-    "TRELLIS_FF": 2546,
+    "L6MUX21": 794,
+    "LUT4": 9865,
+    "PFUMX": 2508,
+    "TRELLIS_FF": 2547,
     "TRELLIS_IO": 8
   },
   "nextpnr_utilization": {
     "TRELLIS_COMB": {
-      "used": 9600,
+      "used": 9867,
       "available": 24288,
-      "utilization_pct": 39.53
+      "utilization_pct": 40.62
     },
     "TRELLIS_FF": {
-      "used": 2546,
+      "used": 2547,
       "available": 24288,
-      "utilization_pct": 10.48
+      "utilization_pct": 10.49
     },
     "DP16KD": {
       "used": 23,
@@ -74,11 +74,19 @@
   "bitstream": {
     "path": "fpga/icepi_zero/build/icepi_zero.bit",
     "compressed": true,
-    "size_bytes": 292574,
-    "sha256": "a4bbac8147bc82d5cb4e53f36d5ab69e2cd266c0bee20be365cb2ddfcfe1976e"
+    "size_bytes": 297152,
+    "sha256": "e9539e14633deeb8a4c6a3d7ee3b71424962385e7317c271b53460efe49c72ae"
+  },
+  "placement": {
+    "host": "Linux x86_64",
+    "seed": 104,
+    "timing_weight": 90,
+    "criticality_exponent": 4,
+    "script_sha256": "0f857ed59e343a9c3ab5a1aca2438b63f3b58bb7baed1a4b4fa80280432628e6",
+    "floorplan_sha256": "00b16e6817579dde586b21c45f3fb40cf2e7fe0f7ea33c0c5d7b6563513c4b91"
   },
   "toolchain": {
-    "yosys": "Yosys 0.69+272 (git sha1 230fb23f8, Release, Clang /usr/local/osxcross/target/bin/aarch64-apple-darwin25.5-clang++ 21.1.8)",
+    "yosys": "Yosys 0.69+272 (git sha1 230fb23f8, Release, Clang /usr/bin/clang++ 21.1.8)",
     "nextpnr_ecp5": "\"nextpnr-ecp5\" -- Next Generation Place and Route (Version nextpnr-0.11.1-54-g861c57be)"
   }
 }

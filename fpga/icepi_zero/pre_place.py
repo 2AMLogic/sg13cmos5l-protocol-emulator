@@ -3,27 +3,19 @@
 #
 # Physical EBR floorplan for `icepi_zero_top` on `LFE5U-25F-6BG256C` (`nextpnr-ecp5 --pre-place`).
 #
-# Why this exists:
-#   The unmodified 4-engine ASIC DUT (`u_dut`: 1 boot ROM `DP16KD` + 4 engine 1024x16
-#   SRAM `DP16KD`s = 5 EBRs) and all 38 40-pin header / clock I/O pads sit in the West
-#   half of the `LFE5U-25F` die (`X <= 44`), whereas the FPGA bench wrapper adds 14
-#   non-timing-critical support EBRs (`8` in `u_spi_flash_bram` for the 16 KiB SPI flash
-#   responder + `6` in `u_host_bridge` for program staging and RLE trace capture).
-#
-#   Without floorplanning, the analytical placer scatters wrapper EBRs into the West EBR
-#   slots (`X = 4..39`), wedging apart `u_dut`'s `u_boot_rom` -> `u_sram` critical path
-#   (~49.3 MHz). Pinning the 14 wrapper EBRs into the East EBR wing (`X >= 46` across
-#   `Y = 25` and `Y = 37`, 20 sites available) leaves the entire West wing uncongested
-#   for `u_dut`, closing >51 MHz on Seed 1 (and passing across multiple seeds) with
-#   `src/` and `rtl/` 100% untouched.
+# Keep all 17 wrapper EBRs (8 flash, 4 staging, 5 trace) in the east wing.
+# The four program SRAMs, shared buffer and boot ROM need short routes to
+# the engines. Their synchronous outputs feed the next address in one cycle.
 
 _ctx = globals()["ctx"]
 _PlaceStrength = globals()["PlaceStrength"]
 
+sites = {}
 east_bels = []
 for bel in _ctx.getBels():
-    if "DP16KD" in str(_ctx.getBelType(bel)):
+    if str(_ctx.getBelType(bel)) == "DP16KD":
         loc = _ctx.getBelLocation(bel)
+        sites[loc.x, loc.y] = bel
         if loc.x >= 46:
             east_bels.append((loc.x, loc.y, loc.z, bel))
 
@@ -31,11 +23,10 @@ for bel in _ctx.getBels():
 east_bels.sort(key=lambda item: (-item[0], -item[1], item[2]))
 
 wrap_idx = 0
-for kv in sorted(_ctx.cells, key=lambda item: str(item.first)):
+memories = [kv for kv in _ctx.cells if str(kv.second.type) == "DP16KD"]
+for kv in sorted(memories, key=lambda item: str(item.first)):
     cname = str(kv.first)
     cell = kv.second
-    if "DP16KD" not in str(cell.type):
-        continue
     if "u_spi_flash_bram" in cname or "u_host_bridge" in cname:
         if wrap_idx >= len(east_bels):
             raise RuntimeError(
@@ -43,3 +34,19 @@ for kv in sorted(_ctx.cells, key=lambda item: str(item.first)):
             )
         _ctx.bindBel(east_bels[wrap_idx][3], cell, _PlaceStrength.STRENGTH_FIXED)
         wrap_idx += 1
+
+# Reserve one distinct EBR per memory, with room around the program banks
+# for each engine's decode. Keep the boot ROM close to the supervisor.
+dut_sites = {
+    "u_prog_mem": (35, 25),
+    "u_eng1_pm": (33, 37),
+    "u_eng2_pm": (39, 37),
+    "u_eng3_pm": (24, 25),
+    "u_ext": (28, 37),
+    "u_boot_rom": (33, 25),
+}
+for name, site in dut_sites.items():
+    matches = [kv.second for kv in memories if name in str(kv.first)]
+    if len(matches) != 1:
+        raise RuntimeError(f"Expected one DP16KD for {name}, found {len(matches)}")
+    _ctx.bindBel(sites[site], matches[0], _PlaceStrength.STRENGTH_FIXED)

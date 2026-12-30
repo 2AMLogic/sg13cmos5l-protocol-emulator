@@ -78,22 +78,35 @@ Results from two boards are on the [project site](https://2amlogic.github.io/sg1
 
 ## 4-Engine ECP5 Synthesis, Place-and-Route & Timing Summary
 
-Measured on the ICP2 v3 bitstream built by `./fpga/icepi_zero/build.sh` with
-OSS CAD Suite 20261009 (`fpga/icepi_zero/build_metrics.json`
-and `docs/data/icepi_zero_fpga.json`, `synth_ecp5 -noccu2` with isolated wrapper
-ABC9 cones (`abc9.D=1000`), `nextpnr-ecp5 --placer-heap-timingweight 40 --pre-place pre_place.py`
-partitioning the 14 wrapper EBRs into the East wing (`X >= 46`), target
-`LFE5U-25F-6BG256C`, speed grade `6`):
+The Linux x64 build uses OSS CAD Suite 20261009 and the 50 MHz clock
+constraint in `icepi_zero.lpf`. Yosys maps the chip separately from the
+host bridge and SPI flash. The floorplan in `pre_place.py` keeps the 17
+wrapper RAMs in the east wing and fixes the six chip memories near the
+engines. This shortens the single-cycle path from a program RAM through
+instruction decode back to its address inputs.
 
-The chip of DR 0037 (1,024 words per engine, shared buffer) uses `9,598` LUT4,
-`2,546` `TRELLIS_FF` and `23` `DP16KD`, and closes at **50.66 MHz** on placement
-seed 104 (`build_metrics.json`).
+With seed 104 and timing weight 90, the Linux build reached **50.50 MHz**
+with 0.198 ns of slack, 9,865 LUT4s, 2,547 flip-flops and zero latches.
+The [build metrics](build_metrics.json) and [documentation copy](../../docs/data/icepi_zero_fpga.json)
+give the measured frequency, placement settings, resource counts and
+bitstream digest for the current build. The FPGA workflow runs `build.sh`
+directly and uploads both files with the bitstream, timing report and
+synthesis statistics. Check a fresh local build with
 
-The table below is a snapshot of the 256-word chip, taken before the Board A
-hopper logic. With the hopper, the same flow and OSS CAD Suite 20261009 close at
-**50.80 MHz** on placement seed 3 (`8,276` LUT4, `2,177` `TRELLIS_FF`,
-`19` `DP16KD`). `build.sh` tries seed 3 first and rewrites the metrics files
-for the bitstream it builds.
+```bash
+ICEPI_CHECK_BUILD=1 python3 -m unittest scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_metrics_match_placed_bitstream
+```
+
+The DR 0037 build uses 23 `DP16KD` blocks. Four hold the 1,024-word
+programs, one holds the shared buffer, one holds the boot ROM, and the
+wrapper uses four for staging, five for the trace and eight for SPI flash.
+The board measurements in the evidence records refer to the bitstreams
+tested there. The earlier macOS image reached 50.66 MHz on seed 104,
+before the raw receiver correction.
+
+The table below is a historical snapshot of the 256-word chip before the
+Board A hopper. With the hopper that design reached 50.80 MHz on seed 3
+with 8,276 LUT4s, 2,177 flip-flops and 19 RAM blocks.
 
 | Metric | Value | Device Available | Utilization |
 |---|---:|---:|---:|
