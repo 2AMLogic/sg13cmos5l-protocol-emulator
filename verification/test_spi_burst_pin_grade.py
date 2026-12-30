@@ -86,7 +86,7 @@ def envelope(bench, config):
     netlist = grader.NETLIST_SHA256["gate" if config == "gate" else "sdf"]
     env["testbench"] = grader.MODULES[bench]
     env["environment"] = {"random_seed": grader.SEEDS[bench],
-                          "sources": [{"path": "dut.v", "sha256": f"sha256:{netlist}"}]}
+                          "sources": [{"path": "dut.v", "sha256": netlist}]}
     if config != "gate":
         digest = grader.SDF_SHA256[config]
         env["environment"]["sdf"] = {"annotated": True, "file": {
@@ -113,7 +113,7 @@ def test_evidence(out, verdicts):
     assert burst_grade(programs)["pass"]
     # A genuine RTL run compiles other sources; a report from another run.
     rtl = envelope("spi_burst", "gate")
-    rtl["environment"]["sources"] = [{"path": "src/tt_um.v", "sha256": "sha256:" + "0" * 64}]
+    rtl["environment"]["sources"] = [{"path": "src/tt_um.v", "sha256": "0" * 64}]
     write_doc(klt, rtl)
     assert not burst_grade(programs)["pass"]
     write_doc(klt, envelope("spi_burst", "gate"))

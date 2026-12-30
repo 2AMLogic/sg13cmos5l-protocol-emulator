@@ -105,7 +105,7 @@ def _grade_run(run, config, bench):
     environment = env.get("environment") or {}
     netlist = NETLIST_SHA256["gate" if config == "gate" else "sdf"]
     sources = environment.get("sources") or [{}]
-    if sources[0].get("sha256") != f"sha256:{netlist}":
+    if sources[0].get("sha256") != netlist:  # klt writes it bare
         reasons.append(f"compiled netlist is not the frozen {config} netlist: {sources[0].get('path')!r}")
     if env.get("testbench") != MODULES[bench]:
         reasons.append(f"testbench {env.get('testbench')!r}, expected {MODULES[bench]}")
