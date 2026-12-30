@@ -1,0 +1,10 @@
+{"answer": "uart", "commit_ns": 416440, "events": [], "trace_id": "roster-v4-uart-gen-00003"}
+{"answer": "i2c", "commit_ns": 74700, "events": [], "trace_id": "roster-v4-i2c-gen-00003"}
+{"answer": "dmx512", "commit_ns": 371040, "events": [], "trace_id": "roster-v4-dmx512-gen-00003"}
+{"answer": "swd", "commit_ns": 46560, "events": [], "trace_id": "roster-v4-i2s-gen-00003"}
+{"answer": "ps2", "commit_ns": 810280, "events": [], "trace_id": "roster-v4-ps2-gen-00003"}
+{"answer": "uart", "commit_ns": 2798800, "events": [], "trace_id": "roster-v4-onewire-gen-00003"}
+{"answer": "usb_ls", "commit_ns": 46520, "events": [], "trace_id": "roster-v4-swd-gen-00003"}
+{"answer": "jtag", "commit_ns": 44540, "events": [], "trace_id": "roster-v4-jtag-gen-00003"}
+{"answer": "unknown", "commit_ns": 14775740, "events": [], "trace_id": "roster-v4-noise-gen-00003"}
+{"answer": "unknown", "commit_ns": 7387820, "events": [], "trace_id": "roster-v4-stuck-gen-00023"}

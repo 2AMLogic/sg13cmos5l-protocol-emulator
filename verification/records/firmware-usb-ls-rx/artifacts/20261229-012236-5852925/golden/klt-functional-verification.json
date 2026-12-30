@@ -1,0 +1,150 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "usb_ls_rx_pins",
+  "status": "pass",
+  "test_count": 12,
+  "passed_count": 12,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_committed_images_are_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.005
+    },
+    {
+      "name": "test_report_pins_and_no_drive_on_the_pair",
+      "status": "passed",
+      "sim_time_ns": 192960.0,
+      "real_time_s": 13.402
+    },
+    {
+      "name": "test_tokens_data_and_handshake_decode",
+      "status": "passed",
+      "sim_time_ns": 3849600.0,
+      "real_time_s": 827.149
+    },
+    {
+      "name": "test_one_dribble_bit_is_accepted",
+      "status": "passed",
+      "sim_time_ns": 2774319.9999999995,
+      "real_time_s": 566.71
+    },
+    {
+      "name": "test_se0_glitch_filter",
+      "status": "passed",
+      "sim_time_ns": 392320.0,
+      "real_time_s": 71.831
+    },
+    {
+      "name": "test_eop_must_return_to_idle_j",
+      "status": "passed",
+      "sim_time_ns": 274800.0,
+      "real_time_s": 35.948
+    },
+    {
+      "name": "test_se1_aborts_packet_and_recovers",
+      "status": "passed",
+      "sim_time_ns": 370800.0,
+      "real_time_s": 77.965
+    },
+    {
+      "name": "test_negative_controls",
+      "status": "passed",
+      "sim_time_ns": 1214459.999999999,
+      "real_time_s": 250.144
+    },
+    {
+      "name": "test_independent_receiver_grades_the_same_lines",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 143.616
+    },
+    {
+      "name": "test_shortest_eop_and_idle",
+      "status": "passed",
+      "sim_time_ns": 1352580.0,
+      "real_time_s": 212.481
+    },
+    {
+      "name": "test_trailing_transition_is_not_dribble",
+      "status": "passed",
+      "sim_time_ns": 699560.0,
+      "real_time_s": 94.3
+    },
+    {
+      "name": "test_supported_and_reserved_pids",
+      "status": "passed",
+      "sim_time_ns": 273800.0,
+      "real_time_s": 24.202
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "flow/post-layout-sdf/usb-ls-rx/out-gates/golden/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:cbedb36e1cb66518b3928364411a41e2ba61c3856adca2c545e76eef90db0c4a"
+    },
+    "test_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:535a3fa2bc190b60ba47144986edaa3eef6bdab30f3f59566abf35530235fb3a"
+    },
+    "build_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:2c2bccb2f9b95c007df70c6d5b83ecbf81b64e6d0460136852f0b96aca3721ac"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "26a009a671e6dc8593f58e95e61ab083af2c5522ee02185e810f9b374b162816"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "b0adbc84c8f78feb01c3d8d9d55e9818ee6502347d336f3a1f846e6a5d64e0a2"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "68d39add0372d0e50368cd2dd958c6997c0ffdb17b62405789418f9ec78b3c30"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.14.dev664+g318850d54f95",
+    "klt_git_commit": "318850d54f95cdf611b186e1c5fdcca80fd8acf2",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@318850d54f95cdf611b186e1c5fdcca80fd8acf2",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:12c73e2f716f9ed38e88e71607e4a01bc89a4aedf13f1a7d4de84ad2cbc21ffb"
+    },
+    "request_sha256": "17846308b25f105fdc0f15e2e344f7e5d82940e36690259b39ee3fcda87d7acc"
+  }
+}
