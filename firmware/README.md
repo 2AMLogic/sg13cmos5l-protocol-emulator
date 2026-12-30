@@ -470,7 +470,7 @@ filler until the loader answers `0x15` (zero filler does not work: a message
 followed by its own CRC and then zeros still has CRC 0, so the loader reads it
 as a valid longer image). Auto-baud was not attempted.
 
-The assembler reports data-dependent-branch warnings for this program (21),
+The assembler reports data-dependent-branch warnings for this program (27),
 all intended: the two strap branches, the warm start's zero-signature and CRC
 verdicts, and in
 the UART load the start-edge poll, the phase dispatch, the handlers and the
@@ -2035,8 +2035,7 @@ does on each access.
 The lint follows registers and flags along every path: fall-through,
 branches, loops and `RUN`, including `RUN` between the pages of a linked
 image. A branch warns if any path brings pin data to it. If the target of a
-`RUN` is not a constant, the lint assumes it can reach the start and every
-label of a page.
+`RUN` is not a constant, the lint assumes it can reach any address.
 
 Stored control state is known only along
 straight-line code from reset, where every control register and the CRC

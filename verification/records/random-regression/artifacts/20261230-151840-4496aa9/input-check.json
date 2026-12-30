@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/random-regression/records/20261228-122100-02a0f10.md",
+  "sha256": "sha256:43780a872c35b39e22a4d03d75a16c9aebd7e0dfb9f0bf8e34941a15646eb94b",
+  "matching_input_pins": 33,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/random-regression/artifacts/20261228-122100-02a0f10/klt-functional-verification.json",
+      "sha256": "sha256:0bb9c8bc860e8392bbb00b62a38355a66daebc8a8c1f6265513bac2e28a020d7",
+      "tests": 10
+    }
+  ]
+}

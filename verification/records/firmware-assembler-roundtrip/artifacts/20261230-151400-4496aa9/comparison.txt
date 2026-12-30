@@ -1,0 +1,9 @@
+asm encoding AST matches outside the diagnostic calls and their implementation
+pages encoding AST matches outside the diagnostic calls and their implementation
+{
+  "tracked_sources": 2236,
+  "archived_seed_programs": 100,
+  "distinct_texts": 450,
+  "standalone_programs": 436,
+  "standalone_warning_changes": []
+}

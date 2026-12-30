@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/firmware-dmx512/records/20261228-104548-5e6693b.md",
+  "sha256": "sha256:93a329c8cef76288465b274c6d633964452e665f1206f5b642c32833dac985a0",
+  "matching_input_pins": 19,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/firmware-dmx512/artifacts/20261228-104548-5e6693b/klt-functional-verification.json",
+      "sha256": "sha256:ac65a9ac662dc1bac779080372f2ab7604b50b45210cc35b5a98500636635b50",
+      "tests": 2
+    }
+  ]
+}

@@ -63,7 +63,7 @@ data-dependent-latency violation" when used for protocol timing -- the
 assembler flags, as a *warning*, any conditional branch whose governing
 flags were last set by an instruction consuming an `IN`-sampled (tainted)
 register. Taint survives a trip through writable control state (`WCTL`
-then `RCTL`); the per-register rules are at `_lint_data_dependent_branches`
+then `RCTL`); the per-register rules are at `lint_data_dependent_branches`
 and in firmware/README.md. Warning-level, not an error, because DR 0001 itself names the
 legitimate case (an I2C ACK wait is a protocol handshake, not a timing
 budget).
@@ -423,7 +423,7 @@ def _parse_ctl(token: str, line_no: int, *, write: bool, allow_reserved: bool):
 # fall-through, BZ/BNZ, JMP and RUN, across the pages of a linked image. A
 # branch warns if any path reaches it with tainted flags. A RUN goes to the
 # address and page set by the last LDI on each path. If either is unknown it
-# may reach any page, or the start and every label of a page.
+# may reach any page, or any address of a page.
 #
 # Stored control state is not followed that far. It is known only along
 # straight-line code from reset (where every control register and the CRC
@@ -548,7 +548,7 @@ def lint_data_dependent_branches(pages: List["Program"]) -> None:
         to = s.consts[(ins.word >> 10) & 3]
         where = range(len(pages)) if s.page is None or len(pages) == 1 else [s.page >> 4 & 3]
         return [(q, a) for q in where if q < len(pages)
-                for a in ([to] if to is not None else {0, *pages[q].labels.values()})]
+                for a in ([to] if to is not None else range(len(pages[q].instructions)))]
 
     before: dict = {}
     # Start at reset. Then cover code no path reached: it has unknown state.

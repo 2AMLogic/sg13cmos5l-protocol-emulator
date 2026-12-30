@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/firmware-modbus/records/20261228-104309-5e6693b.md",
+  "sha256": "sha256:e9b8462d180590a75c4d5293346921713a0f6b9ea5cb8483d0a104f0f9701f0a",
+  "matching_input_pins": 19,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/firmware-modbus/artifacts/20261228-104309-5e6693b/klt-functional-verification.json",
+      "sha256": "sha256:12e482b50f0f4e8dfb43024e3879e68e9992eef32546df8eb48d09c29342d6bf",
+      "tests": 5
+    }
+  ]
+}
