@@ -26,7 +26,7 @@
   ],
   "derived": [
     {
-      "path": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-klt-yosys.v",
+      "path": "verification/records/librelane-gds-signoff-check/artifacts/20261230-182120-be9d350/reference-klt-yosys.v",
       "generator": "klt synthesize flow/synthesize-protocol-emulator.json",
       "check": {
         "argv": [
@@ -38,7 +38,7 @@
       }
     },
     {
-      "path": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v",
+      "path": "verification/records/librelane-gds-signoff-check/artifacts/20261230-182120-be9d350/reference-asrouted.v",
       "generator": "LibreLane (gds workflow, TinyTapeout/tt-gds-action@ihp-cmos5l)",
       "check": {
         "argv": [

@@ -253,7 +253,7 @@ and [DR 0030 pin map](0030-emulator-pin-map-and-flash-layout.md).
 The firmware roster and catalog list the four bank images beside their bench.
 The roster checker reassembles each image, checks its hex and cycle listing,
 and matches the pins against DR 0010. The updated roster also reproduces
-all 1,000 classifier answers and commit times in the [roster-v4 replay](../../verification/records/firmware-classify-rules/records/20261230-164942-86ee47d.md).
+all 1,000 classifier answers and commit times in the [roster-v4 replay](../../verification/records/firmware-classify-rules/records/20261230-173543-0f05c4c.md).
 
 USB stays excluded from the two-board demo. A TX-to-RX run between two cores and ratification of the receive
 amendment are still needed for that demo. The follow-on device shares the
@@ -262,9 +262,9 @@ line reader and enumerates on a resolved pair. [DR 0040](0040-low-speed-usb-endp
 
 | Leg | Coverage | Evidence |
 |---|---|---|
-| RTL | Full suite, including engine ownership, mailbox overrun and shortest EOP/idle checks | [12/12 passed](../../verification/records/firmware-usb-ls-rx/records/20261230-004200-f5b1dc8.md) |
-| Zero-delay routed gates | Full suite with external byte, verdict and enable grading. Two injected faults exercise E1 timing and the status output enable. | [Gate results](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-004800-8d150b5/gates/results.json) |
-| Routed SDF | One load and eight waveform captures per corner on the four-engine LibreLane netlist from gds run 52359005000 (the 1,024-word layout) | [Typical](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-004800-8d150b5/typ/results.json), [slow](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-004800-8d150b5/slow/results.json), [fast](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-004800-8d150b5/fast/results.json) |
+| RTL | Full suite, including engine ownership, mailbox overrun and shortest EOP/idle checks | [12/12 passed](../../verification/records/firmware-usb-ls-rx/records/20261230-215252-dde9668.md) |
+| Zero-delay routed gates | Full suite with external byte, verdict and enable grading. Two injected faults exercise E1 timing and the status output enable. | [Gate results](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/gates/results.json) |
+| Routed SDF | One load and eight waveform captures per corner on the four-engine LibreLane netlist from gds run 52359005000 (the 1,024-word layout) | [Typical](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/typ/results.json), [slow](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/slow/results.json), [fast](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/fast/results.json) |
 
 Of the twelve RTL and zero-delay tests, ten exercise the DUT, one reassembles
 the banks, and one grades the host waveforms with the independent receiver.
@@ -277,7 +277,7 @@ EOP-return, SE1, trailing-transition and PID-table tests run on RTL and
 zero-delay gates. Each corner sampled 73,491 receive clocks. The latest data transitions were
 2.19 ns (typical), 3.44 ns (slow) and 1.48 ns (fast) after the clock edge, and
 the latest status or strobe transition was at 3.57 ns (slow). Every one
-preceded the output deadline, 16 ns into the 20 ns clock. The enable monitor recorded zero transitions during all 24 captures. The record includes the SDF digests and model revisions. [Routed receive record](../../verification/records/firmware-usb-ls-rx/records/20261230-004800-8d150b5.md).
+preceded the output deadline, 16 ns into the 20 ns clock. The enable monitor recorded zero transitions during all 24 captures. The record includes the SDF digests and model revisions. [Routed receive record](../../verification/records/firmware-usb-ls-rx/records/20261230-182256-be9d350.md).
 
 The envelope in §4 excludes the paired-edge case. Icarus applies partial SDF
 annotation with conditional arcs dropped or unapplied and timing checks

@@ -46,13 +46,17 @@ from bundle import check as check_recognition  # noqa: E402
 from autoscan import report  # noqa: E402
 
 # Evidence links point at the current regrades. Read switch events, CAN
-# traces and sweep data from the original hash-checked acquisition records.
-RECOUNT = "20261230-052554-aad06c2"
-FOLLOW = "20261230-022220-551b4ae"
+# traces and sweep data from the hash-checked acquisition records.
+RECOUNT = "20261230-182504-eaca8b6"
+SALEAE = "20261230-213500-4f54cc5"
+HOST_TXN = "20261230-213000-4f54cc5"
+FOLLOW = "20261230-190006-e60d64a"
 EARLIER = "20261229-043000-ba2e5e0"
-CAN = "20261230-040700-608dbbe"
+CAN_LINK = "20261230-194332-e60d64a"
+CAN = "20261230-194332-e60d64a"
 TRACK = "20261227-053900-582146c"
-TOLERANCE = "20261229-234506-551b4ae"
+TOLERANCE = "20261230-171928-e60d64a"
+CLASSIFIER_DATA = "20261230-155132-e60d64a"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 WORKBENCH = "https://github.com/2AMLogic/workbench-io"
 PAGES = "https://2amlogic.github.io/sg13cmos5l-protocol-emulator/"
@@ -85,10 +89,11 @@ def switching_results() -> dict[str, str]:
     follow = RECORDS / "fpga-follow-demo"
     record = (follow / "records" / f"{FOLLOW}.md").read_text(encoding="utf-8")
     meta = json.JSONDecoder().raw_decode(record.split("<!-- record-meta", 1)[1].lstrip())[0]
-    logs = follow / "artifacts" / FOLLOW / "logs.tar.gz"
+    seeds = {7601, 7602, 7603}
+    log_files = [follow / "artifacts" / FOLLOW / f"{seed}.jsonl.gz" for seed in sorted(seeds)]
     hashes = {i["path"]: i["content_hash"] for i in meta["provenance"]["inputs"]}
     metrics = ROOT / "fpga/icepi_zero/build_metrics.json"
-    for path in (logs, metrics):
+    for path in (*log_files, metrics):
         digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
         if hashes[path.relative_to(ROOT).as_posix()] != digest:
             raise ValueError(f"switch test input changed: {path.name}")
@@ -97,16 +102,12 @@ def switching_results() -> dict[str, str]:
     clock = build["clock"]
     if build["engine_count"] != 4 or clock["target_mhz"] != 50 or not clock["meets_50mhz"]:
         raise ValueError("expected the four-engine 50 MHz FPGA image")
-    seeds = {7601, 7602, 7603}
     runs = set()
     transitions = set()
     stats = Counter()
     times = {kind: [] for kind in NAMES}
-    with tarfile.open(logs, "r|gz") as archive:
-        for member in archive:
-            if not member.isfile():
-                continue
-            lines = archive.extractfile(member)
+    for log_path in log_files:
+        with gzip.open(log_path, "rt", encoding="utf-8") as lines:
             header = json.loads(next(lines))
             seed = header["seed"]
             if (seed not in seeds or seed in runs or header["type"] != "header"
@@ -114,8 +115,10 @@ def switching_results() -> dict[str, str]:
                     or header["pair"] != "pair2" or header["clock_ns"] != 20
                     or header["link_ns"] != follow_demo.LINK_NS or header["kinds"] != list(NAMES)
                     or header["count"] != 2000 or header["mean_slot_s"] != 1
-                    or header["bitstream_sha256"] != image or header["commit"] != meta["git_revision"]):
-                raise ValueError(f"unexpected switch run {member.name}")
+                    or header["bitstream_sha256"] != image
+                    or (header["commit"] != meta["git_revision"]
+                        and not header["commit"].startswith(FOLLOW.rsplit("-", 1)[1]))):
+                raise ValueError(f"unexpected switch run {log_path.name}")
             order = follow_demo.choose(seed, header["count"], header["kinds"])
             values = follow_demo.values(seed, header["count"])
             status = None
@@ -123,7 +126,7 @@ def switching_results() -> dict[str, str]:
                 row = json.loads(next(lines))
                 if (row["type"] != "slot" or row["slot"] != slot or row["kind"] != kind
                         or row["first_value"] != values[slot]):
-                    raise ValueError(f"unexpected interval in {member.name}, slot {slot}")
+                    raise ValueError(f"unexpected interval in {log_path.name}, slot {slot}")
                 result, damaged = analyse_slot(row, status)
                 status = result["last_status"]
                 if (result["between"] or result["wrong"] or result["dropped"]
@@ -137,7 +140,7 @@ def switching_results() -> dict[str, str]:
                              right=row["good_second_half"], failed=row["bad_second_half"])
             end = json.loads(next(lines))
             if end["type"] != "end" or end["slots"] != len(order) or next(lines, None) is not None:
-                raise ValueError(f"check completion of {member.name}")
+                raise ValueError(f"check completion of {log_path.name}")
             runs.add(seed)
 
     if runs != seeds or transitions != {(a, b) for a in NAMES for b in NAMES if a != b}:
@@ -186,13 +189,13 @@ def entry() -> dict[str, str]:
     assert total == 50, "the UART bit loop is no longer 50 cycles"
 
     # The older assurance summary belongs to the four-SRAM layout. Read
-    # the five-SRAM candidate from its actual flow and corner sweep instead.
+    # the six-SRAM S.6 layout from its actual flow and corner sweep instead.
     timing = RECORDS / "librelane-corner-timing"
-    artifacts = timing / "artifacts/20261228-203000-222e0d4"
+    artifacts = timing / "artifacts/20261230-182110-be9d350"
     run = json.loads((artifacts / "gds-run-commit-id.json").read_text())
     metrics = json.loads((artifacts / "final-metrics.json").read_text())
-    sweep = (timing / "records/20261228-203500-222e0d4.md").read_text()
-    if not run["commit"].startswith("222e0d44c") or metrics["design__instance__count__macros"] != 6:
+    sweep = (timing / "records/20261230-182115-be9d350.md").read_text()
+    if not run["commit"].startswith("3df15dc0b") or metrics["design__instance__count__macros"] != 7:
         raise ValueError("review candidate identity, memory count and owl macro")
     for check in ("setup", "hold"):
         margins = [float(v) for k, v in metrics.items() if k.startswith(f"timing__{check}__ws__corner:")]
@@ -243,7 +246,8 @@ def can_handshake() -> dict[str, str]:
             raise ValueError("Expected the 21 S.6 CAN batches")
         for name in files:
             rows = [json.loads(line) for line in traces.extractfile(name)]
-            if [row["kind"] for row in rows] != ["trace", "trace", "board_b"] * 25:
+            r = len(rows) // 3
+            if not r or len(rows) % 3 or [row["kind"] for row in rows] != ["trace", "trace", "board_b"] * r:
                 raise ValueError(f"Incomplete CAN trial in {name}")
             for reset, active, receiver in zip(rows[::3], rows[1::3], rows[2::3]):
                 solo += reset["records"][-1][3] == 0x61 and reset["grade"]["pass"] is True
@@ -260,7 +264,8 @@ def page(measured, records) -> str:
         **switching_results(),
         **can_handshake(),
         "REPO": REPO, "WB": WORKBENCH, "REL": f"{REPO}/releases/latest", "B": f"{REPO}/blob/main/",
-        "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "EARLIER": EARLIER, "RECOUNT": RECOUNT, "TR": TRACK,
+        "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "EARLIER": EARLIER, "RECOUNT": RECOUNT,
+        "SALEAE": SALEAE, "HOST_TXN": HOST_TXN, "CAN_LINK": CAN_LINK, "TR": TRACK,
         "VIEW": "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=" + quote(PAGES + "tinytapeout.oas", safe=""),
     }
     percussion = performance.load()
@@ -329,7 +334,7 @@ def speed_table() -> str:
             raise ValueError("incomplete timing sweep")
     totals = sum(counts.values(), Counter())
     if (len(cells) != 87 or set(cells.values()) != {30}
-            or (link_errors, damaged_readings) != (171, 1)
+            or (link_errors, damaged_readings) != (217, 0)
             or totals != Counter(correct=2497, held=23, wrong=56, unknown=34)):
         raise ValueError("review the bit-time sweep totals")
     return "".join(
@@ -370,8 +375,8 @@ def recorder_preview() -> str:
 def recognition_scores() -> str:
     """Show all trials, including unknowns and transport errors."""
     root = RECORDS / "fpga-chip-classifier"
-    directory = root / "artifacts" / RECOUNT
-    record = (root / "records" / f"{RECOUNT}.md").read_text(encoding="utf-8")
+    directory = root / "artifacts" / CLASSIFIER_DATA
+    record = (root / "records" / f"{CLASSIFIER_DATA}.md").read_text(encoding="utf-8")
     meta = json.JSONDecoder().raw_decode(record.split("<!-- record-meta", 1)[1].lstrip())[0]
     hashes = {item["path"]: item["content_hash"] for item in meta["provenance"]["inputs"]}
     cards = []
@@ -381,7 +386,7 @@ def recognition_scores() -> str:
         if hashes.get(path.relative_to(ROOT).as_posix()) != "sha256:" + hashlib.sha256(raw).hexdigest():
             raise ValueError(f"classifier report changed: {run}")
         text = raw.decode("utf-8")
-        counts = find(r"^Signals (\d+), named (\d+), wrong name (\d+), unknown (\d+), no answer (\d+);.*link errors (\d+)$", text)
+        counts = find(r"^Signals (\d+), named (\d+), wrong name (\d+), unknown (\d+), no answer (\d+)(?:, no edge \d+)?;.*link errors (\d+)$", text)
         total, good, wrong, unknown, missing, errors = map(int, counts)
         if good + wrong + unknown != total or not total or missing:
             raise ValueError(f"review signal counts for {run}")

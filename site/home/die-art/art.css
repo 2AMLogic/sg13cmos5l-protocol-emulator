@@ -6,7 +6,7 @@
 .die-entry a:is(:hover,:focus-visible) .die-photo::after {
   content: "";
   position: absolute;
-  inset: 56.4% 1.2% 6.4% 82.1%;
+  inset: 3.2% 1.4% 85.1% 93.5%;
   outline: 2px solid var(--cy);
   box-shadow: 0 0 12px #0009;
 }

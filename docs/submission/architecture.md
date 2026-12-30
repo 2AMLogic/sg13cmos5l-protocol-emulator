@@ -323,7 +323,7 @@ and in [DR 0015](../../spec/decision-records/0015-stretch-protocols-with-neutral
 Each engine starts in page 0. Branches use the eight-bit address in the
 current page. To enter page 2 at address 7, write `0x20` to `PM_PAGE`, then
 write `7` to `RUN`. This leaves the data window (`PM_DATA_*`) on page 0.
-[The SWD target](../../verification/records/firmware-swd-target/records/20261229-220530-551b4ae.md)
+[The SWD target](../../verification/records/firmware-swd-target/records/20261230-155018-3a79f60.md)
 uses a 1,009-word image linked across all four pages. Serial load reaches
 all 1,024 words per engine. UART boot loads up to 256 words. SPI flash and
 warm start use 255 words plus a CRC. The ROM checks only page 0.
@@ -656,10 +656,10 @@ a v2 respin:
 the ISA defines. It is checked by RTL benches, by formal properties, by an
 independent lockstep model and on the gate-level netlist at zero delay.
 
-**Post-route timing.** On layout `222e0d44c`, the worst setup slack is
-[+3.4288 ns at the 50 MHz default](../../verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md)
-and [+0.0955 ns at 60 MHz](../../verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md).
-Worst hold slack is +0.1153 ns at both constraints. The figures apply at
+**Post-route timing.** On S.6 layout `3df15dc0b`, the worst setup slack is
+[+3.8737 ns at the 50 MHz default](../../verification/records/librelane-corner-timing/records/20261230-182115-be9d350.md)
+and [+0.5404 ns at 60 MHz](../../verification/records/librelane-corner-timing/records/20261230-182110-be9d350.md).
+Worst hold slack is +0.1524 ns at both constraints. The figures apply at
 the tile boundary. Silicon measurements are still outstanding.
 
 - [Verification status](verification.md) separates the current layout from
@@ -679,7 +679,7 @@ the tile boundary. Silicon measurements are still outstanding.
   [`post-layout-sdf-regression`](../../verification/records/post-layout-sdf-regression/)
   (the pre-fix failures in the superseded `20261011-114800-e5a0bae` chain <!-- superseded-ok: frozen history of the #244 negative control -->
   and the fixed-netlist pass in the protocol record of the final layout,
-  [`20261228-204700-222e0d4`](../../verification/records/post-layout-sdf-regression/records/20261228-204700-222e0d4.md),
+  [`20261230-182244-be9d350`](../../verification/records/post-layout-sdf-regression/records/20261230-182244-be9d350.md),
   superseding the earlier 2x2 run record
   [`20261208-144827-1e3d0f2`](../../verification/records/post-layout-sdf-regression/records/20261208-144827-1e3d0f2.md) <!-- superseded-ok: the 2x2 run superseded by the 8x4 refresh; named as lineage -->;
   that chain supersedes the pre-fix one). The Tiny Tapeout

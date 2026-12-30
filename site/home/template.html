@@ -64,12 +64,12 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p>From nineteenth-century telegraphy to spacecraft instrumentation. Every interface is a program.</p>
 <p class="dim">Four programmable engines drive the pins of the 2AMPE4, our entry in the <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Jane Street Protocol Emulator ASIC Competition</a>, for an 8×4 Tiny Tapeout slot on the open IHP SG13CMOS5L process.</p>
 <div class="go"><a href="protocols.html">Explore the programs →</a><a href="demo/identify.html">Signal lab →</a><a href="datasheet.pdf">Datasheet</a><a href="@@REPO@@">Source</a></div>
-</div><figure class="die-entry"><a href="#die-art"><span class="die-photo"><img src="die.jpg" width="1800" height="743" alt="S.5 routed die with four program memories, the shared buffer between them and an owl drawn in metal at the lower right."></span><span class="die-label"><span>S.5 reference layout · @@DIE@@</span><strong>Explore the owl in color →</strong></span></a></figure></div></section>
+</div><figure class="die-entry"><a href="#die-art"><span class="die-photo"><img src="die.jpg" width="1800" height="743" alt="S.6 routed die with four program memories, two shared buffers between them and a compact owl drawn in metal at the upper right."></span><span class="die-label"><span>S.6 routed layout · @@DIE@@</span><strong>Explore the owl in color →</strong></span></a></figure></div></section>
 
 <section class="up" id="entry"><h2>The entry, item by item</h2>
 <div class="wide"><p>What the competition asks for, and where to find it.</p></div>
 <table><tbody>
-<tr><td>Layout that passes the Tiny Tapeout checks<td><a href="@@RUN@@">Build and precheck run</a> for S.5 (@@REV@@), and the <a href="@@VIEW@@">3D view</a>
+<tr><td>Layout that passes the Tiny Tapeout checks<td><a href="@@RUN@@">Build and precheck run</a> for S.6 (@@REV@@), and the <a href="@@VIEW@@">3D view</a>
 <tr><td>Architecture and instruction set<td><a href="@@B@@docs/submission/architecture.md">Architecture</a> and the <a href="datasheet.pdf">datasheet</a>
 <tr><td>Assembler and example programs<td><a href="@@B@@firmware/README.md">Firmware guide</a> and the <a href="programming-guide.pdf">programming guide</a>
 <tr><td>How we verified it<td><a href="@@B@@docs/submission/verification.md">Verification report</a>, with its limits
@@ -87,22 +87,22 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <div><h2>Can it name the signal?</h2>
 <p>One board played UART, CAN, I²C and SPI. A second board running S.6 had to name each signal. UART got harder when we removed the pauses between bytes.</p>
 @@SCORES@@
-<p class="dim">These archived classifier logs kept each answer but omitted its USB checksum. We can recount the names. We cannot recheck transmission errors.</p>
+<p class="dim">These S.6 board logs keep every full reply and checksum across all 76 framed settings and eight gapless UART speeds.</p>
 <p><a href="@@V@@fpga-chip-classifier/records/@@RECOUNT@@.md">See the results by signal and rate</a></p></div>
 </div></section>
 
 <section><div class="two"><div><h2>A word travels between two boards</h2>
 <p>One Icepi Zero wrote <code>0xCAFEBABE</code> to the other board’s shared memory and read it back. A 156.25 kHz SWD probe program sent the signals through a three-wire serial link. Both boards ran S.6 with 1,024 program words per engine.</p>
-<p><a href="@@V@@fpga-twoboard-host-txn/records/@@RECOUNT@@.md">See the four I²C and eight SWD tests</a></p></div>
+<p><a href="@@V@@fpga-twoboard-host-txn/records/@@HOST_TXN@@.md">See the four I²C and eight SWD tests</a></p></div>
 <div><h2>What reached the pins</h2><p>On a single board, all 16 internal traces passed their checks, including one partial capture. A separate logic analyzer recorded eight of those signals at 100 million samples per second. It caught all 32 bits of the infrared command when the internal trace memory filled after 30.</p>
-<p><a href="@@V@@fpga-16-protocol-saleae/records/@@RECOUNT@@.md">Inspect the board and analyzer traces</a></p></div></div></section>
+<p><a href="@@V@@fpga-16-protocol-saleae/records/@@SALEAE@@.md">Inspect the board and analyzer traces</a></p></div></div></section>
 
 <section class="up" id="results"><h2>S.6 recognized all @@N@@ protocol switches</h2>
-<div class="wide"><p>Two Icepi Zero boards ran the archived S.6 build at 50 MHz. Board A chose at random among UART, CAN, I²C, SPI and WS2812. Board B had no advance notice. It had to identify the signal from the edges arriving over a three-wire link.</p>
+<div class="wide"><p>Two Icepi Zero boards ran the S.6 build at 50 MHz. Board A chose at random among UART, CAN, I²C, SPI and WS2812. Board B had no advance notice. It had to identify the signal from the edges arriving over a three-wire link.</p>
 <p>Each dot shows the time from the first edge to a correct name. The fastest three protocols took less than a millisecond at the median. UART and CAN took about ten.</p></div>
 <div id="plot"><svg id="svg" role="img" aria-label="Time to identify each switch, in milliseconds. The table below summarizes the distribution for each protocol."></svg><div id="tip"></div></div>
 <details><summary>Show the times as a table</summary><div style="overflow-x:auto"><table><thead><tr><th>Protocol<th>Switches<th>Median, ms<th>95th percentile, ms<th>Worst, ms</thead><tbody>@@TBL@@</tbody></table></div></details>
-<div class="wide"><p class="dim">FPGA tests on 29–30 December 2026 UTC, using our own senders at fixed rates. <a href="@@V@@fpga-follow-demo/records/@@RECOUNT@@.md">Test record</a> · <a href="@@V@@fpga-follow-demo/artifacts/@@RECOUNT@@/follow.md">Results by transition</a> · <a href="@@V@@fpga-follow-demo/artifacts/@@FD@@/logs.tar.gz">Raw board logs</a></p></div></section>
+<div class="wide"><p class="dim">FPGA tests on 30 December 2026 UTC, using our own senders at fixed rates. <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">Test record</a> · <a href="@@V@@fpga-follow-demo/artifacts/@@FD@@/report.md">Results by transition</a> · <a href="@@V@@fpga-follow-demo/artifacts/@@FD@@/7601.jsonl.gz">Raw board logs (seed 7601)</a></p></div></section>
 
 <section><h2>How fast can the receiver switch?</h2><div class="grid">
 <div><b>@@WORST@@ ms</b>was the longest wait for a correct name, measured from the first edge.</div>
@@ -114,10 +114,10 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p>Board A changed protocols every 0.75 to 1.25 seconds. We replayed the status bytes for every interval. Under a rule set before testing, we excluded @@DAMAGE@@ that reverted within 20 µs. Board B needs four consecutive matching answers to accept a name.</p>
 <p>In the second half of each interval we also checked the replies. Of @@REPLIES@@ checks, @@FAILED@@ failed. WS2812 sends data in one direction and has no reply.</p>
 <details><summary>Which signals did we test?</summary>
-<p>These runs used framed traffic. The bridge has since changed how it handles raw input. We have yet to test that change on the boards.</p>
+<p>These runs used the final S.6 FPGA image with the corrected link receiver.</p>
 <p>The senders used fixed rates. The link stretched the short WS2812 pulse from 400 ns to about 480 ns. These runs included no noise or silence. On the same pair of boards, the <a href="@@V@@fpga-follow-demo/records/@@EARLIER@@.md">earlier S.5 design</a> also recognized every switch with these programs.</p>
 <p>When can a wrong name matter? In a separate <a href="@@B@@verification/test_firmware_end_to_end.py">simulation of the flash boot program</a>, one noise pattern looked like CAN. The program enabled the W1 output. Keep the pins isolated when testing unknown signals.</p>
-<p>In a <a href="@@V@@fpga-can-handshake/records/@@RECOUNT@@.md">separate S.6 CAN test</a>, the second board acknowledged all @@CAN_ROUNDS@@ copies of one frame. With that board held in reset, the sender saw no acknowledgment in all @@CAN_ROUNDS@@ controls. The boards used jumpers at 125 kbit/s without CAN transceivers.</p>
+<p>In a <a href="@@V@@fpga-can-handshake/records/@@CAN_LINK@@.md">separate S.6 CAN test</a>, the second board acknowledged all @@CAN_ROUNDS@@ copies of one frame. With that board held in reset, the sender saw no acknowledgment in all @@CAN_ROUNDS@@ controls. The boards used jumpers at 125 kbit/s without CAN transceivers.</p>
 </details></div></section>
 
 <section id="timing-sweep"><h2>When does it mistake a lamp for a CAN bus?</h2>
@@ -126,7 +126,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p>It called 56 of those signals CAN. The other 34 got no name. Even with a correct name, the firmware needs a closer clock match to send a valid reply.</p>
 </div><div>
 <div style="overflow-x:auto"><table aria-label="S.6 switches at varied speeds"><thead><tr><th>Signal<th>Switches<th>Right<th>Wrong<th>Unnamed</thead><tbody>@@SPEED_TABLE@@</tbody></table></div>
-<p class="dim">The receiver already held the right name in 23 more intervals. We excluded those from the switch count. The link logged 171 errors and one damaged status sample.</p>
+<p class="dim">The receiver already held the right name in 23 more intervals. We excluded those from the switch count. The link logged 217 errors and zero damaged status samples.</p>
 <p><a href="@@V@@fpga-timing-tolerance/records/@@RECOUNT@@.md">See all 87 settings and reply timing</a></p></div>
 </div></section>
 
@@ -134,7 +134,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <div><h2>Can it recover the first byte?</h2>
 <p>In this FPGA trace, the chip recognized UART after 19 of the 28 changes on the wire. A second engine had been recording since the start. The chip read the buffer from the beginning and the host decoded all four bytes.</p>
 <p><a href="demo/recognition.html">Pause at the verdict and follow the first edge →</a></p>
-<p>In a separate <a href="@@V@@firmware-classifier-replay-uart/records/20261229-232117-04528d4.md">S.6 simulation of 800 UART messages</a>, the firmware recovered 431 in full. It flagged 239 as lost and missed the UART identification on 130. Every payload byte it returned matched the input.</p></div>
+<p>In a separate <a href="@@V@@firmware-classifier-replay-uart/records/20261230-162548-7ca6295.md">S.6 simulation of 800 UART messages</a>, the firmware recovered 431 in full. It flagged 239 as lost and missed the UART identification on 130. Every payload byte it returned matched the input.</p></div>
 <div><h3>@@BEFORE@@ changes before identification</h3>
 <p>In five tests on each S.5 board, the chip returned all @@CHANGES@@ changes in order, including those @@BEFORE@@ early ones. We checked the first message for UART, CAN, I²C, SPI and WS2812. Very short pulses can escape sampling. A guard stops long bursts before the buffer wraps.</p>
 <p><a href="@@B@@docs/classifier-flowchart.md">Decision rules and limits</a> · <a href="@@V@@fpga-program-library/records/@@RECOUNT@@.md">S.5 board captures and S.6 simulation</a></p></div>
@@ -184,30 +184,30 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <div><h3>The timing is known in advance</h3><p>An instruction takes the same time whatever the data, so the assembler can tell you to the cycle when a pin moves. This is <a href="@@B@@docs/formal-proofs.md">formally proved</a>.</p></div>
 <div><h3>Four engines run at once</h3><p>Each engine has its own program memory. The engines pass data through shared memory, so one can load a new protocol while the others keep talking.</p></div>
 </div>
-<h3 style="margin-top:36px">The S.5 layout in numbers</h3>
+<h3 style="margin-top:36px">The S.6 layout in numbers</h3>
 <table><tbody>
 <tr><td>Size<td>@@DIE@@
-<tr><td>Engines<td>4, each with 1,024 words of program memory
+<tr><td>Engines<td>4, each with 1,024 words of program memory (four 256-word pages)
 <tr><td>Instructions<td>16, frozen before the last protocols were written
 <tr><td>Logic cells<td>@@CELLS@@ standard cells · @@USED@@ core utilization
-<tr><td>Memory<td>Five 1,024 × 16-bit SRAMs, including one shared buffer
-<tr><td>Default clock<td>50 MHz · <a href="@@V@@librelane-corner-timing/records/20261228-203500-222e0d4.md">@@SLACK@@ ns worst setup margin</a>
-<tr><td>Layout @@REV@@<td><a href="@@V@@librelane-corner-timing/records/20261228-203000-222e0d4.md">60 MHz static timing</a> meets setup and hold at all three corners with @@MARGIN@@ ns worst setup margin
+<tr><td>Memory<td>Six 1,024 × 16-bit SRAMs (12 KiB): four program memories and two shared buffers
+<tr><td>Default clock<td>50 MHz · <a href="@@V@@librelane-corner-timing/records/20261230-182115-be9d350.md">@@SLACK@@ ns worst setup margin</a>
+<tr><td>Layout @@REV@@<td><a href="@@V@@librelane-corner-timing/records/20261230-182110-be9d350.md">60 MHz static timing</a> meets setup and hold at all three corners with @@MARGIN@@ ns worst setup margin
 </tbody></table>
 <div class="wide"><h3>What changed in S.6?</h3>
-<p>A sixth SRAM gives the two pin recorders a buffer each. Together the four program memories and two data buffers hold 12 KiB. <a href="recorder.html">Replay the FPGA capture</a> to see which pin changed first and when both changed together. The six-memory layout still needs routing and timing signoff at 60 MHz.</p></div></section>
+<p>A sixth SRAM gives the two pin recorders a buffer each, and a compact passive owl sits in the upper-right corner. Together the four program memories and two data buffers hold 12 KiB, routed and signed off at 60 MHz. <a href="recorder.html">Replay the FPGA capture</a> to see which pin changed first and when both changed together.</p></div></section>
 
 @@ART@@
 
 <section id="checks"><h2>How we checked it</h2>
 <div class="wide" style="margin-bottom:32px"><h3>How fast did the FPGA run?</h3>
 <p>Both Icepi Zero boards ran the full four-engine S.6 design at 50 MHz. The <a href="@@B@@fpga/icepi_zero/build_metrics.json">timing estimate for that FPGA image</a> was @@FMAX@@ MHz. A separate build with one engine and a fixed program ran at 60 MHz on both boards. <a href="demo/recognition.html#clock">Inspect the 24 measured WS2812 pulses</a> and the timing comparison with the ASIC.</p>
-<h3>Signals after routing S.5</h3>
-<p>We simulated S.5 with the delays extracted from its wiring and five memories. At 50 MHz, <a href="@@V@@post-layout-sdf-regression/records/20261228-204700-222e0d4.md">UART, all four SPI modes and I²C</a> passed at the slow, typical and fast corners.</p>
-<p>At 60 MHz, two engines drove the two complementary lines for a <a href="@@V@@post-layout-sdf-regression/records/20261229-161105-95e4c65.md">10BASE-T Ethernet frame</a>. A receiver model decoded it at all three corners. The two outputs switched within 275 picoseconds of each other at the tile boundary. This test stops before the pads, package and transformer.</p></div>
+<h3>Signals after routing S.6</h3>
+<p>We simulated S.6 with the delays extracted from its wiring and six memories. At 50 MHz, <a href="@@V@@post-layout-sdf-regression/records/20261230-182244-be9d350.md">UART, all four SPI modes and I²C</a> passed at the slow, typical and fast corners.</p>
+<p>At 60 MHz, two engines drove the two complementary lines for a <a href="@@V@@post-layout-sdf-regression/records/20261230-182242-be9d350.md">10BASE-T Ethernet frame</a>. A receiver model decoded it at all three corners. The two outputs switched within 1,271 picoseconds of each other at the tile boundary. This test stops before the pads, package and transformer.</p></div>
 <div class="grid">
 <div><b>@@THM@@</b>theorems, checked by the Lean proof assistant. They include the rule that data never changes an instruction's timing. <span class="dim"><a href="@@B@@docs/formal-proofs.md">Proofs</a></span></div>
-<div><b>@@LEC@@</b>groups of outputs and memory pins matched the source design in equivalence checks of the earlier four-SRAM layout. <span class="dim"><a href="@@B@@docs/formal-verification.md">Method</a></span></div>
+<div><b>@@LEC@@</b>groups of outputs and memory pins matched the source design in equivalence checks of the six-SRAM S.6 routed layout. <span class="dim"><a href="@@B@@docs/formal-verification.md">Method</a></span></div>
 <div><b>@@BUG@@</b>bugs we planted on purpose were caught by the proofs. <span class="dim"><a href="@@B@@docs/formal-verification.md">List</a></span></div>
 <div><b>3 corners</b>of voltage and temperature were used for delay simulation of the original @@NP@@ protocols on the 256-word layout. <span class="dim"><a href="@@B@@docs/silicon-assurance-audit.md">Audit</a></span></div>
 </div><div class="wide" style="margin-top:28px"><p>Each record identifies the tested revision. See the <a href="@@B@@docs/submission/verification.md">1,024-word verification report</a> for current timing, board tests and limits. <a href="@@REPO@@/tree/main/verification/records">All records</a></p></div></section>
@@ -222,7 +222,7 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <a href="product-brief.pdf"><b>Product brief</b><span>The chip on one page. PDF</span></a>
 <a href="@@REL@@"><b>Latest release</b><span>Layout, netlist, FPGA image and reports</span></a>
 <a href="@@VIEW@@"><b>Layout in 3D</b><span>Opens the Tiny Tapeout viewer</span></a>
-<a href="tinytapeout.gds"><b>S.5 layout file</b><span>GDS, about 20 MB</span></a>
+<a href="tinytapeout.gds"><b>S.6 layout file</b><span>GDS, about 20 MB</span></a>
 <a href="demo/identify.html"><b>Signal lab</b><span>From clock counts to rhythms, codes and wire protocols</span></a>
 <a href="demo/recognition.html"><b>Identify and replay</b><span>Recover the changes that preceded the decision</span></a>
 <a href="demo/captures.html"><b>FPGA captures</b><span>Zoom in on measured output edges and download the raw trace</span></a>

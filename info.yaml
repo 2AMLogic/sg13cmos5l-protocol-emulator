@@ -19,7 +19,7 @@ project:
   title:        "Protocol emulator ASIC (ISA core)"
   author:       "2AMLogic"
   discord:      ""
-  description:  "Four programmable protocol engines each have 1,024 words of program SRAM. They share two 1,024-word buffers and can capture pin changes and time responses. UART, SPI and I2C run in firmware using the same 16-opcode instruction set."
+  description:  "Four 50 MHz protocol engines each have 1,024 words of SRAM (four 256-word pages; serial loads 1,024, boot loads page 0), two 1,024-word shared buffers (one writer and reader each), pin capture and reply timer for firmware protocols."
   language:     "Verilog"
   # clock_hz is the target-spec row 4 number (>=50 MHz). It was declared here as
   # a DRAFT carried over from the README, UNCONFIRMED by STA on either flow.

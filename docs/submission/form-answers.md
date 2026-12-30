@@ -46,9 +46,8 @@ GitHub Actions run URL (`Q21`). At submission time:
    again if the organizers' reply asks for anything different.
 2. **Pick the judged `main` commit SHA or release tag (`Q10`) and verify its
    passing `.github/workflows/gds.yaml` run (`Q21`).**
-   - This draft covers S.6. Keep Q10, Q19 and Q21 open until the judged
-     revision has a passing run on `main`. Replace the S.5 timing, pin skew
-     and supply estimates in Q28 and Q31 with the results for that revision.
+   - This packet covers S.6 (`3df15dc0b`). Keep Q10, Q19 and Q21 open until the judged
+     revision has a passing four-job `gds.yaml` run on `main`.
      If using the S.5 fallback,
      use the packet and evidence from that revision.
    - To check `Q10` and `Q21`, or to move them to a newer `main` commit or tag:
@@ -184,7 +183,7 @@ Tell us what you tested, under what conditions and what's still untested."*
 
 <!-- form-answer:Q14:begin -->
 ```text
-Two Icepi Zero boards running S.6 took opposite roles. A 1,009-word SWD target uses all four program pages and one shared buffer. Its peer wrote 0xCAFEBABE and read it back. All eight SWD and four I²C cases passed over a three-wire link, including WAIT, FAULT and clock stretching (verification/records/fpga-twoboard-host-txn/records/20261230-052554-aad06c2.md). On one board, 16 internal protocol traces at 50 MHz and eight external captures at 100 MS/s passed their checks (verification/records/fpga-16-protocol-saleae/records/20261230-052554-aad06c2.md). Third-party target interoperability and fabricated silicon remain untested.
+Two Icepi Zero boards running S.6 took opposite roles. A 1,009-word SWD target uses all four program pages and one shared buffer. Its peer wrote 0xCAFEBABE and read it back. All eight SWD and four I²C cases passed over a three-wire link, including WAIT, FAULT and clock stretching (verification/records/fpga-twoboard-host-txn/records/20261230-213000-4f54cc5.md). On one board, 16 internal protocol traces at 50 MHz and eight external captures at 100 MS/s passed their checks (verification/records/fpga-16-protocol-saleae/records/20261230-213500-4f54cc5.md). Third-party target interoperability and fabricated silicon remain untested.
 ```
 <!-- form-answer:Q14:end -->
 
@@ -228,7 +227,7 @@ Architecture and instruction set
 - docs/submission/architecture.md gives every encoding, instruction cost, control register and pin-ownership rule. Run python3 scripts/check_architecture.py to compare the tables with the tools.
 - spec/decision-records/0027-multi-engine-8x4-architecture.md describes the four engines and mailboxes.
 - spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md describes the implementation of program pages, buffer scheduling and timestamps.
-- spec/decision-records/0039-second-buffer-pin-change-capture-and-watch-timer.md describes the proposed S.6 additions of a second shared buffer, pin-change capture and a response timer.
+- spec/decision-records/0039-second-buffer-pin-change-capture-and-watch-timer.md describes the S.6 additions of a second shared buffer, pin-change capture and a response timer.
 
 Build and load a protocol
 - firmware/README.md and firmware/asm/demo_roundtrip.asm are the starting points. firmware/tools/proto_dsl.py balances timing across branches.
@@ -253,9 +252,11 @@ One planned application is the Workbench IO board-debug tool at https://github.c
 
 Options: `Yes, built on GitHub Actions` | `Yes, built locally` | `No`
 
-**Pending for S.6.** Use the prepared option below only after the exact layout
-linked in Q21 passes the hosted precheck. The S.5 result belongs to the
-five-memory fallback.
+**Verified on S.6 feature branch; record `main` run at submission.** S.6 passed
+`gds`, hosted `precheck` and `gl_test` in
+[run 52719069817](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817)
+at `3df15dc0b`. Use the prepared option below after the exact `main` commit
+linked in Q21 also passes the four-job `gds.yaml` run (including `viewer`).
 
 <!-- form-answer:Q19:begin -->
 ```text
@@ -265,8 +266,8 @@ Yes, built on GitHub Actions
 
 ### `Q21` — *"Link to the passing GitHub Actions run for the submitted version."* *(required on `Q20` branch — operator fills at submission time)*
 
-The five-memory fallback was first built by
-[run 52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000) at `222e0d44c`, on a feature
+The six-memory S.6 layout was first built by
+[run 52719069817](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817) at `3df15dc0b`, on a feature
 branch, where `viewer` does not run. The answer must be the `main` run for the
 selected commit, including the viewer.
 At submission time, replace `<PASSING_GDS_RUN_ID_FOR_Q10>` with the passing
@@ -293,13 +294,13 @@ or pinned tool versions."*
 
 Every key in [`src/config.json`](../../src/config.json) that differs from
 `TinyTapeout/ttihp-verilog-template` (`cmos5l` branch) is audited automatically
-by `scripts/check_submission_form.py`. The [S.5 build](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000) supplies the layout for
-[post-route timing](../../verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md)
-and [`librelane-pdn-bridge 20261228-203200-222e0d4`](../../verification/records/librelane-pdn-bridge/records/20261228-203200-222e0d4.md).
+by `scripts/check_submission_form.py`. The [S.6 build](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817) supplies the layout for
+[post-route timing](../../verification/records/librelane-corner-timing/records/20261230-182110-be9d350.md)
+and [`librelane-pdn-bridge 20261230-182112-be9d350`](../../verification/records/librelane-pdn-bridge/records/20261230-182112-be9d350.md).
 
 <!-- form-answer:Q28:begin -->
 ```text
-Yes. S.6 adds a second shared buffer and moves the passive artwork into the upper-right corner. Hosted precheck for S.6 is pending.
+Yes. S.6 adds a second shared buffer and places the compact passive artwork in the upper-right corner (gds run 52719069817 at 3df15dc0b passed gds, hosted precheck and gl_test).
 
 1) Hard macros and power connections in src/config.json
 - MACROS places 6 SRAM instances of IHP's RM_IHPSG13_1P_1024x16_c2_bm_bist single-port memory. Four hold programs (u_prog_mem.u_sram, u_eng1_pm.u_sram, u_eng2_pm.u_sram, u_eng3_pm.u_sram). Two hold shared data (u_ext.u_sram and u_ext.u_sram_b).
@@ -309,7 +310,7 @@ Yes. S.6 adds a second shared buffer and moves the passive artwork into the uppe
 2) Metal4 power grid in src/pdn_cfg.tcl and src/config.json
 - FP_PDN_CFG selects dir::pdn_cfg.tcl. FP_PDN_VPITCH is 44.96 um, four times the SRAM stripe pitch of 11.24 um. FP_PDN_VOFFSET is 93.985 um.
 - The SRAM power pins use vertical Metal4 stripes. The default 50 um pitch would short opposite supplies and ttihp27a excludes TopMetal1.drawing. With FP_PDN_MULTILAYER at 0, the script bridges the stripes on Metal4 and draws full-height VPWR and VGND pins.
-- For comparison, OpenROAD PSM estimated 12.3 mV worst VPWR drop and 15.0 mV worst VGND rise on the five-memory S.5 layout at the typical corner with default switching (verification/records/librelane-pdn-bridge/records/20261228-203200-222e0d4.md).
+- OpenROAD PSM estimated 16.4 mW total power, 27.8 mV worst VPWR drop and 30.5 mV worst VGND rise on the six-memory S.6 layout at the typical corner and 60 MHz with default switching (verification/records/librelane-pdn-bridge/records/20261230-182112-be9d350.md).
 
 3) Timing and routing in src/config.json
 - CLOCK_PERIOD targets 16.6667 ns (60 MHz). The default clock_hz in info.yaml stays at 50 MHz. GRT_RESIZER_HOLD_SLACK_MARGIN is 0.16 ns.
@@ -320,7 +321,7 @@ Yes. S.6 adds a second shared buffer and moves the passive artwork into the uppe
 - PL_RESIZER_SETUP_SLACK_MARGIN is 2 ns. RUN_POST_GRT_RESIZER_TIMING (1) uses GRT_RESIZER_SETUP_SLACK_MARGIN of 1 ns with GRT_RESIZER_SETUP_REPAIR_TNS_PCT at 100. RUN_POST_GRT_DESIGN_REPAIR (1) uses GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH of 260 um. SYNTH_BUFFER_CELL selects sg13cmos5l_buf_2/A/X and EXTRA_EXCLUDED_CELLS excludes sg13cmos5l_buf_1 to protect SRAM input slew.
 
 4) Physical checks in src/config.json
-- RUN_MAGIC_DRC and ERROR_ON_MAGIC_DRC are both 0 because Magic lacks the SG13CMOS5L rules. The hosted Tiny Tapeout precheck uses the foundry KLayout deck. The five-memory S.5 layout 222e0d44c passed precheck with zero layout-versus-schematic errors (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000).
+- RUN_MAGIC_DRC and ERROR_ON_MAGIC_DRC are both 0 because Magic lacks the SG13CMOS5L rules. The hosted Tiny Tapeout precheck uses the foundry KLayout deck. The six-memory S.6 layout 3df15dc0b passed precheck with zero layout-versus-schematic errors (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817).
 
 5) Pinned CI action & gate-level XML verdict (.github/workflows/gds.yaml):
 - TinyTapeout/tt-gds-action (and /precheck, /gl_test, /viewer, /docs) is pinned to commit SHA 715292c32fb10dbb8efe8e4378e66828e6977c05 (ttihp27a), checked by scripts/check_action_pins.py, and gl_test adds scripts/check_test_results.py so cocotb JUnit error elements cannot pass silently.
@@ -360,20 +361,20 @@ Options: `Yes` | `No` | `Not sure`
 
 ### `Q31` — *"Any timing constraints we should know about?"* *(optional on form — answer in full)*
 
-The following records cover S.5. See [default timing and pin skew](../../verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md),
-[60 MHz timing](../../verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md)
-and [reset release](../../verification/records/librelane-corner-timing/records/20261228-203100-222e0d4.md).
+The following records cover S.6 (`3df15dc0b`). See [default timing and pin skew](../../verification/records/librelane-corner-timing/records/20261230-182115-be9d350.md),
+[60 MHz timing](../../verification/records/librelane-corner-timing/records/20261230-182110-be9d350.md)
+and [reset release](../../verification/records/librelane-corner-timing/records/20261230-182111-be9d350.md).
 Check the status of delay-annotated simulation in [verification.md](verification.md) before submission.
 
 <!-- form-answer:Q31:begin -->
 ```text
-The default clock is 50 MHz (info.yaml, 20 ns). The S.6 target is 60 MHz (CLOCK_PERIOD = 16.6667 ns in src/config.json). Post-route signoff for S.6 is pending. We have no measured silicon frequency.
+The default clock is 50 MHz (info.yaml, 20 ns). The S.6 layout sign-off target is 60 MHz (CLOCK_PERIOD = 16.6667 ns in src/config.json). We have no measured silicon frequency.
 
-For the five-memory S.5 layout 222e0d44c, LibreLane used a propagated clock, 5% derates, 0.25 ns uncertainty and I/O delays of 20% of the period. All three corners meet setup and hold with no slew, capacitance or fanout violations. Worst setup at 1.08 V and 125 °C is +3.4288 ns at 50 MHz and +0.0955 ns at 60 MHz. The limiting path starts at Engine 0's SRAM output. Worst hold at 1.32 V and −40 °C is +0.1153 ns at both periods. See verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md and verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md.
+For the six-memory S.6 layout 3df15dc0b (gds run 52719069817), LibreLane used a propagated clock, 5% derates, 0.25 ns uncertainty and I/O delays of 20% of the period. All three corners meet setup and hold with no slew, capacitance or fanout violations. Worst setup at 1.08 V and 125 °C is +3.8737 ns at 50 MHz and +0.5404 ns at 60 MHz. The limiting path starts at Engine 0's SRAM output. Worst hold at 1.32 V and −40 °C is +0.1524 ns at both periods. See verification/records/librelane-corner-timing/records/20261230-182110-be9d350.md and verification/records/librelane-corner-timing/records/20261230-182115-be9d350.md.
 
 Release rst_n synchronously to clk. Meet the input delay for the boot straps. At release, ui_in[7] high selects serial load, one bit per clock on ui_in[0] with ui_in[3:2] selecting the engine. Low selects the boot ROM. SPI flash boot uses a 12.5 MHz serial clock at the default 50 MHz. For asynchronous inputs see spec/decision-records/0021-async-input-sampling.md. Prefer the SCL-polling programs on slow I²C buses.
 
-The optional two-engine 10BASE-T transmit experiment assumes a 60 MHz oscillator within 100 ppm and omits link pulses. On S.5 the static upper bounds on skew between uo_out[0] and uio_out[0] are 4.57, 3.49 and 3.41 ns at slow, typical and fast corners. These bounds stop at the tile boundary and exclude the Tiny Tapeout mux, pads, board and link partner. See spec/decision-records/0029-10base-t-transmit-in-firmware.md.
+The optional two-engine 10BASE-T transmit experiment assumes a 60 MHz oscillator within 100 ppm and omits link pulses. On S.6 the static upper bounds on skew between uo_out[0] and uio_out[0] are 3.13, 3.21 and 3.24 ns at slow, typical and fast corners (1,271 ps worst measured in 3-corner SDF). These bounds stop at the tile boundary and exclude the Tiny Tapeout mux, pads, board and link partner. See spec/decision-records/0029-10base-t-transmit-in-firmware.md.
 ```
 <!-- form-answer:Q31:end -->
 
