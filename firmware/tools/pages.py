@@ -126,6 +126,10 @@ def main(argv):
         print(f"error: {e}", file=sys.stderr)
         return 1
     text = "".join(f"{w:04X}\n" for w in words)
+    # Advisory: some of these branches are intentional handshakes.
+    for source, p in zip(sources, programs.values()):
+        for warning in p.warnings:
+            print(f"warning: {source}: {warning}", file=sys.stderr)
     if check:
         if not out.exists() or out.read_text() != text:
             print(f"{out}: does not match its sources", file=sys.stderr)

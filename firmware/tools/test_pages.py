@@ -66,6 +66,22 @@ def test_global_constant_cannot_shadow_a_page_label():
         fails(pair, "main: label 'done' is also a global constant")
 
 
+def test_cli_prints_each_pages_timing_warnings():
+    import contextlib
+    import io
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        first, second, out = (Path(tmp) / n for n in ("a.asm", "b.asm", "out.hex"))
+        first.write_text("IN R0, UI_IN\nLDI R1, 1\nAND R0, R1\nx: BZ x\n")
+        second.write_text("; page two\nIN R0, UI_IN\nLDI R1, 1\nAND R0, R1\ny: BNZ y\n")
+        for extra in ([], ["--check"]):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                assert pages.main([str(out), str(first), str(second), *extra]) == 0
+            assert f"warning: {first}: line 4: BZ" in err.getvalue()
+            assert f"warning: {second}: line 5: BNZ" in err.getvalue()
+
+
 def test_global_constant_cannot_retarget_a_control_register():
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
