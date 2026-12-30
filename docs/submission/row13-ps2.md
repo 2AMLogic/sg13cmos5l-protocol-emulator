@@ -100,7 +100,7 @@ and an unchecked host parity (caught by the byte comparison).
 - The [earlier silicon assurance suite](../silicon-assurance-audit.md)
   runs all 52 single-engine images from Release S.3. Its PS/2 pull-ups
   were ideal. Physical pull-up rise times remain unmeasured.
-- The [50 MHz FPGA trace](../../verification/records/fpga-16-protocol-saleae/records/20261230-181604-af8fb6a.md)
+- The [50 MHz FPGA trace](../../verification/records/fpga-16-protocol-saleae/records/20261230-193759-c776d8b10.md)
   shows the device sending `0xAA` on the open-drain pins after reset.
   The PS/2 pins were unwired. This checks the frame without an external host.
 - See [the SWD target](row13-swd.md) for the role that samples an externally

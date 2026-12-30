@@ -444,14 +444,14 @@
         "role": "testbench",
         "path": "fpga/icepi_zero/run_fpga_host_txn.py",
         "passed": true,
-        "content_hash": "sha256:ccbf416226a8a3b522147b2ed7606794b3757e13d8ea527d24a4fb945092c864"
+        "content_hash": "sha256:a99ccacbadea2ab9faa387961cb25d162c75a42702ed5e31aa0d0e5d9f4b053b"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "fpga/icepi_zero/run_fpga_twoboard_txn.py",
         "passed": true,
-        "content_hash": "sha256:deb9d209f973c347e21188334d1105e03394b5944615ccd1de77b6189218ea5d"
+        "content_hash": "sha256:d9d03fe0a4d383d004f6dc97cbb95ad73c55eec3968ea3ddc53fd6aa8b76f391"
       },
       {
         "check": "present",
@@ -577,7 +577,7 @@
         "role": "testbench",
         "path": "scripts/test_fpga_twoboard_txn.py",
         "passed": true,
-        "content_hash": "sha256:fb2287fb4e2125b0f733421879399f31959164e416e93966d57258be1255c831"
+        "content_hash": "sha256:0e58525a3e13f9c82c9bb6207f2b7904903e3e1817cf83ea5ec230cd6bdb503c"
       },
       {
         "check": "present",

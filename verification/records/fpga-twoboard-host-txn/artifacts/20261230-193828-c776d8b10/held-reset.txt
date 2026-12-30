@@ -1,0 +1,1 @@
+PASS: Icarus NACK run rejected a CRC-matched target held in reset: Board B EXEC did not enter RUN (status 0x01, hardware CRC 0xa0fa)

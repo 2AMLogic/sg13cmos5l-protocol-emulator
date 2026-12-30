@@ -706,10 +706,10 @@ estimates worst-case supply drop of 12.3 mV and ground rise of 15.0 mV
 at the typical corner with default switching activity at 60 MHz.
 
 On Icepi Zero boards at 50 MHz, [16 internal traces and eight external
-captures](../verification/records/fpga-16-protocol-saleae/records/20261230-181604-af8fb6a.md)
+captures](../verification/records/fpga-16-protocol-saleae/records/20261230-193759-c776d8b10.md)
 passed their checks. For NEC infrared the internal buffer held 30 data bits.
 The Saleae captured all 32.
-Two boards also passed [four I²C and eight SWD cases](../verification/records/fpga-twoboard-host-txn/records/20261230-185919-e1219dd.md).
+Two boards also passed [four I²C and eight SWD cases](../verification/records/fpga-twoboard-host-txn/records/20261230-193828-c776d8b10.md).
 Both endpoints used this design. The linked record regrades those archived traces;
 no board was run again for it.
 
