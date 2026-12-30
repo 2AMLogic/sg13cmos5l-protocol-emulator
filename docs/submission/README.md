@@ -88,7 +88,7 @@ Two checks cover the documents in this directory:
 | D3 | Assembler and examples | [Toolchain](../../firmware/README.md) and [programming guide](../product/programming-guide.pdf) | The [linker](../../firmware/tools/pages.py) combines up to four pages. The [SWD target](../../verification/records/firmware-swd-target/records/20261228-164610-5ab103e.md) uses 1,009 words. | **Ready** |
 | D4 | Verification | [Evidence by design revision](verification.md) | FPGA, three-corner timing and delay-annotated results are available, including CAN from power-up at all three corners. On the final layout, 54 of the 59 firmware images passed with extracted delays at all three corners ([audit](../silicon-assurance-audit.md)). The other five, the classifier and the SWD target, passed on the routed netlist without cell delays. | **Ready** |
 | D5 | AI use | [Workflow and limitations](ai-use.md) | Includes a case where a damaged trace exposed a weakness in a test. | **Ready** |
-| D6 | Demo | [Icepi Zero](../../fpga/icepi_zero/README.md) | [Sixteen protocol traces and eight external captures](../../verification/records/fpga-16-protocol-saleae/records/20261230-044840-cb5aa1b.md) plus [12 two-board I²C and SWD cases](../../verification/records/fpga-twoboard-host-txn/records/20261230-044840-cb5aa1b.md) passed. See the post-freeze examples for [WS2812](row13-ws2812.md), [PS/2](row13-ps2.md) and [SWD](row13-swd.md). | **Ready** |
+| D6 | Demo | [Icepi Zero](../../fpga/icepi_zero/README.md) | [Sixteen protocol traces and eight external captures](../../verification/records/fpga-16-protocol-saleae/records/20261230-074322-b58a864.md) plus [12 two-board I²C and SWD cases](../../verification/records/fpga-twoboard-host-txn/records/20261230-074322-b58a864.md) passed. See the post-freeze examples for [WS2812](row13-ws2812.md), [PS/2](row13-ps2.md) and [SWD](row13-swd.md). | **Ready** |
 | D7 | Required external parts | Parts list in [`docs/info.md`](../info.md), aligned with Tiny Tapeout Pmod pinouts ([DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md)) and electrically audited in `ngspice` | [`docs/info.md`](../info.md) documents external I²C/1-Wire/PS/2 pull-ups, QSPI flash Pmod, USB-LS `27 Ω`/`1.5 kΩ` network, CAN/RS-485/DALI transceivers, and pin assignments on `uio[0..7]` / `uo_out[0..7]` / `ui_in[0..7]`, enforced by `scripts/check_protocol_pin_roles.py` and audited in [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md). | **Ready** (2026-12-12, Release `S.3`). DRs 0008 and 0010 ratified under DR 0028. |
 
 The dated updates below preserve the earlier design history. Use the
@@ -114,7 +114,7 @@ update adds the demo write-up and changes no state.
   ([`20261228-222846-a900051`](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md)) <!-- superseded-ok: names the sender the earlier record measured -->
   measured the stepped CAN sender of revision `8298d1a52`. The
   regenerated one from #1074 was measured later the same day: 6,000 of 6,000
-  switches named ([`20261230-044840-cb5aa1b`](../../verification/records/fpga-follow-demo/records/20261230-044840-cb5aa1b.md)). The
+  switches named ([`20261230-074322-b58a864`](../../verification/records/fpga-follow-demo/records/20261230-074322-b58a864.md)). The
   write-up's filming check names both by SHA-256 so a take is not captioned
   with figures it did not produce.
 
@@ -128,9 +128,9 @@ ECP5, 50 MHz). These are FPGA results, not silicon.
   wrongly, and never lost a name while its protocol played
   ([record](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md)). <!-- superseded-ok: the longer run, made before the CAN programs were corrected -->
   With the corrected CAN programs (#1074) a repeat named 6,000 of 6,000
-  ([record](../../verification/records/fpga-follow-demo/records/20261230-044840-cb5aa1b.md)).
+  ([record](../../verification/records/fpga-follow-demo/records/20261230-074322-b58a864.md)).
 - **CAN between boards:** 511 of 511 frames acknowledged on the 1,024-word
-  design ([record](../../verification/records/fpga-can-handshake/records/20261230-044840-cb5aa1b.md)).
+  design ([record](../../verification/records/fpga-can-handshake/records/20261230-074322-b58a864.md)).
   The earlier design had 1,042 of 1,043 over both board pairs.
 - **Tracking of held-out signals on one board (earlier 256-word design):** no wrong name while a known
   protocol was playing; 21 of 140 changes to UART missed ([record](../../verification/records/fpga-protocol-tracking/records/20261228-234600-af2423f.md)).

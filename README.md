@@ -131,9 +131,9 @@ The two counts measure different stages, so they are not expected to be equal.
 - **There is no silicon yet.** The results here are simulation, formal proof,
   static analysis and runs on FPGA boards. On the archived board bitstream the design named
   6,000 of 6,000 protocol switches
-  ([record](verification/records/fpga-follow-demo/records/20261230-044840-cb5aa1b.md)) and two
+  ([record](verification/records/fpga-follow-demo/records/20261230-074322-b58a864.md)) and two
   boards each passed all 150 cases of the example library at 50 MHz
-  ([record](verification/records/fpga-program-library/records/20261230-044840-cb5aa1b.md)).
+  ([record](verification/records/fpga-program-library/records/20261230-074322-b58a864.md)).
 - **Three I²C programs have too little timing margin on slow buses.** Data still
   decodes correctly, but `i2c_std`, `i2c_std_sr` and `i2c_fast_sr` can miss I²C
   minimum times when the lines rise slowly

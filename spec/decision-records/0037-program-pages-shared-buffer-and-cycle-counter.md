@@ -129,7 +129,7 @@ at `222e0d44c`), and the evidence was made again on it:
 | Do the new registers behave as specified? | [Memory expansion bench](../../verification/records/memory-expansion/records/20261228-223000-222e0d4.md) |
 | Do the older programs still behave, cycle for cycle? | [Lockstep on the netlist](../../verification/records/lockstep-gate-level/records/20261229-050000-ecf7a74.md), [silicon assurance](../../docs/silicon-assurance-audit.md) |
 | Does the formal proof hold? | [Formal spine](../../verification/records/formal-spine/records/20261229-000100-222e0d4.md) |
-| Does it run on hardware? | [FPGA program library](../../verification/records/fpga-program-library/records/20261230-044840-cb5aa1b.md). FPGA, not silicon |
+| Does it run on hardware? | [FPGA program library](../../verification/records/fpga-program-library/records/20261230-074322-b58a864.md). FPGA, not silicon |
 | Was the new memory worth it? | [Classifier exam](../../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md): 92.33 % named, 0.31 % wrong on the original mixture |
 | Does the buffer keep what arrives while the program decides? | [UART replay](../../verification/records/firmware-classifier-replay-uart/records/20261229-041100-31527ec.md): of 800 undamaged signals 431 came back complete from the first byte, none with a wrong byte |
 
