@@ -23,6 +23,11 @@ zero-padded decimal operands that the browser assembler accepts. Issue
 [#1104](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/1104)
 tracks the parser correction and the associated evidence re-runs.
 
+In a cycle report, the mnemonic field on an `ADDR` row distinguishes a
+literal `.word` from an instruction. Each literal occupies one word and
+contributes one to the listing's static section and program totals. Its
+value is data. Only instruction rows have a latency to compare with the ISA.
+
 ## Layout (DR 0003's fixed shape)
 
 ```

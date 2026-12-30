@@ -20,6 +20,7 @@ Verifies:
 
 from __future__ import annotations
 
+import io
 import json
 import sys
 import tempfile
@@ -256,30 +257,78 @@ class RunFpgaTwoboardTxnUnitTest(unittest.TestCase):
 
 
 class ReleaseLaneLinkTest(unittest.TestCase):
-    def test_both_boards_end_in_reset_with_the_lane_link_off(self) -> None:
-        sent: dict = {}
+    runners = (tw_txn.run_twoboard_i2c_lanelink_hardware, tw_txn.run_twoboard_swd_lanelink_hardware)
+    release = [runner.HostBridgeCodec.encode_soft_reset(True), bytes([0xA5, tw_txn.CMD_SET_LINK, 0]),
+               runner.HostBridgeCodec.encode_set_bench(0)]
 
-        class Port:
-            def __init__(self, port: str, **_: object) -> None:
-                self.log = sent.setdefault(port, [])
+    class Port:
+        def __init__(self):
+            self.commands = []
+            self.fail_release = False
 
-            def __enter__(self) -> "Port":
-                return self
+        def __enter__(self):
+            return self
 
-            def __exit__(self, *_: object) -> None:
-                return None
+        def __exit__(self, *_):
+            pass
 
-            def write(self, cmd: bytes) -> None:
-                self.log.append(bytes(cmd))
+        def reset_input_buffer(self):
+            pass
 
-            def read(self, n: int) -> bytes:
-                return bytes([0x5A, self.log[-1][1] | 0x80, self.log[-1][2]])[:n]
+        def write(self, cmd):
+            self.commands.append(bytes(cmd))
 
-        with mock.patch.object(runner, "open_serial_port", Port):
-            tw_txn._release_lane_link(("b", "a"), 115200)
-        C = runner.HostBridgeCodec
-        want = [C.encode_soft_reset(True), bytes([0xA5, tw_txn.CMD_SET_LINK, 0]), C.encode_set_bench(0)]
-        self.assertEqual(sent, {"b": want, "a": want})
+        def read(self, n):
+            cmd = self.commands[-1]
+            header = bytes([0x5A, cmd[1] | 0x80])
+            if cmd[1] == runner.CMD_PING:
+                return header + b"ICP2" + bytes([1, runner.PING_CAP_1024_WORD_BANKS])
+            if cmd[1] == runner.CMD_STAGE_PROG:
+                return header + cmd[2:4] + runner.compute_bytes_crc16(cmd[4:]).to_bytes(2, "big")
+            if cmd[1] == runner.CMD_EXEC:
+                return header + bytes([3]) + cmd[3:5] + bytes(2)
+            if self.fail_release and cmd == bytes([0xA5, tw_txn.CMD_SET_LINK, 0]):
+                raise OSError("link release failed")
+            return header + cmd[2:3]
+
+    def test_release_started_target_when_host_port_cannot_open(self):
+        for run in self.runners:
+            for fail_release in (False, True):
+                target = self.Port()
+                target.fail_release = fail_release
+                offline = OSError("board A offline")
+
+                def open_port(port, **kwargs):
+                    if port == "a":
+                        raise offline
+                    return target
+
+                with self.subTest(run=run.__name__, fail_release=fail_release), mock.patch.object(
+                    runner, "open_serial_port", open_port
+                ), mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
+                    with self.assertRaises(OSError) as caught:
+                        run("a", "b", suite=[])
+                    self.assertIs(caught.exception, offline)
+                    self.assertEqual(target.commands[-4][1], runner.CMD_EXEC)
+                    self.assertEqual(target.commands[-3:], self.release)
+                    if fail_release:
+                        self.assertIn("link release failed", stderr.getvalue())
+
+    def test_both_boards_release_even_when_one_cleanup_fails(self):
+        for run in self.runners:
+            for failing_port in (None, "a", "b"):
+                boards = {port: self.Port() for port in ("a", "b")}
+                with self.subTest(run=run.__name__, failing=failing_port), mock.patch.object(
+                    runner, "open_serial_port", lambda port, **kwargs: boards[port]
+                ):
+                    if failing_port:
+                        boards[failing_port].fail_release = True
+                        with self.assertRaisesRegex(OSError, "link release failed"):
+                            run("a", "b", suite=[])
+                    else:
+                        self.assertEqual(run("a", "b", suite=[]), [])
+                    for board in boards.values():
+                        self.assertEqual(board.commands[-3:], self.release)
 
 
 if __name__ == "__main__":

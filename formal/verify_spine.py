@@ -1257,6 +1257,7 @@ def verify_cycle_table_and_reports(
     )
 
     total_report_words = 0
+    total_data_rows = 0
     total_report_sections = 0
     for cpath in cycle_files:
         lines = cpath.read_text(encoding="utf-8").splitlines()
@@ -1284,7 +1285,14 @@ def verify_cycle_table_and_reports(
                 addr = int(ma.group(1), 16)
                 word = int(ma.group(2), 16)
                 cyc = int(ma.group(3))
-                if cyc != lean_cycles[word]:
+                # check_against above ties every row to its source mnemonic.
+                # The assembler lists literal .word data with one accounting
+                # cycle regardless of the opcode that its bits resemble.
+                if assembled.instructions[addr].mnemonic == ".word":
+                    if cyc != 1:
+                        raise SpineVerificationError(f"{cpath.name} addr {addr:#04x}: .word requires cycles=1")
+                    total_data_rows += 1
+                elif cyc != lean_cycles[word]:
                     raise SpineVerificationError(
                         f"{cpath.name} addr {addr:#04x} word {word:#06x}: report cycles={cyc} != Lean={lean_cycles[word]}"
                     )
@@ -1316,7 +1324,8 @@ def verify_cycle_table_and_reports(
     return {
         "words_verified": 65536,
         "reports_verified": len(cycle_files),
-        "report_instruction_rows": total_report_words,
+        "report_instruction_rows": total_report_words - total_data_rows,
+        "report_data_rows": total_data_rows,
         "report_cycle_sections": total_report_sections,
         "elapsed_sec": round(time.perf_counter() - t0, 3),
     }

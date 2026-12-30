@@ -21,6 +21,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 import sys
@@ -293,6 +294,37 @@ class VerifySpineTests(unittest.TestCase):
         corrupted[0xB010] = 99
         with self.assertRaisesRegex(verify_spine.SpineVerificationError, "Cycle-table mismatch"):
             verify_spine.verify_cycle_table_and_reports(corrupted)
+
+    def test_cycle_report_with_embedded_literal(self) -> None:
+        cycles = _python_reference_isa_cycles()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for rel in ("firmware/tools/asm.py", "verification/reference_models/isa.py"):
+                dest = root / rel
+                dest.parent.mkdir(parents=True)
+                shutil.copyfile(REPO_ROOT / rel, dest)
+            src = root / "firmware/mixed.asm"
+            src.write_text(".cyclesec mixed\nWAIT 239\nHALT\n.word 0xBEEF\n.word 0xB0EF\n.endcyclesec\n")
+            assembler = root / "firmware/tools/asm.py"
+            assemble = [sys.executable, assembler, src]
+            subprocess.run(assemble, check=True, capture_output=True)
+            report = (root / "firmware/build/mixed.cycles.txt").read_text()
+            self.assertIn("WORD 0xB0EF WAIT 239 cycles=240", report)
+            self.assertIn("WORD 0xBEEF .word 0xbeef cycles=1", report)
+            self.assertIn("TOTAL-CYCLES 243", report)
+            self.assertIn("start=0 end=3 cycles=243", report)
+            result = verify_spine.verify_cycle_table_and_reports(cycles, repo_root=root)
+            self.assertEqual(result["report_instruction_rows"], 2)
+            self.assertEqual(result["report_data_rows"], 2)
+
+            # Mutate the report writer and regenerate so byte-for-byte assembly
+            # still agrees. The independent timing audit must reject this WAIT.
+            assembler.write_text(assembler.read_text().replace(
+                "cycles={ins.cycles}", "cycles={1 if ins.mnemonic == 'WAIT' else ins.cycles}"
+            ))
+            subprocess.run(assemble, check=True, capture_output=True)
+            with self.assertRaisesRegex(verify_spine.SpineVerificationError, "report cycles=1 != Lean=240"):
+                verify_spine.verify_cycle_table_and_reports(cycles, repo_root=root)
 
     def test_lean_kernel_compile_print_axioms_and_exports(self) -> None:
         self._require_formal_tools()
