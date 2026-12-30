@@ -1,0 +1,170 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_usb_ls_rx",
+  "status": "pass",
+  "test_count": 12,
+  "passed_count": 12,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_committed_images_are_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.005
+    },
+    {
+      "name": "test_report_pins_and_no_drive_on_the_pair",
+      "status": "passed",
+      "sim_time_ns": 192960.0,
+      "real_time_s": 1.109
+    },
+    {
+      "name": "test_tokens_data_and_handshake_decode",
+      "status": "passed",
+      "sim_time_ns": 3849600.0,
+      "real_time_s": 36.254
+    },
+    {
+      "name": "test_one_dribble_bit_is_accepted",
+      "status": "passed",
+      "sim_time_ns": 2774319.9999999995,
+      "real_time_s": 26.895
+    },
+    {
+      "name": "test_se0_glitch_filter",
+      "status": "passed",
+      "sim_time_ns": 392320.0,
+      "real_time_s": 3.372
+    },
+    {
+      "name": "test_eop_must_return_to_idle_j",
+      "status": "passed",
+      "sim_time_ns": 274800.0,
+      "real_time_s": 2.249
+    },
+    {
+      "name": "test_se1_aborts_packet_and_recovers",
+      "status": "passed",
+      "sim_time_ns": 370800.0,
+      "real_time_s": 3.547
+    },
+    {
+      "name": "test_negative_controls",
+      "status": "passed",
+      "sim_time_ns": 1214459.999999999,
+      "real_time_s": 13.336
+    },
+    {
+      "name": "test_independent_receiver_grades_the_same_lines",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 50.851
+    },
+    {
+      "name": "test_shortest_eop_and_idle",
+      "status": "passed",
+      "sim_time_ns": 1352580.0,
+      "real_time_s": 13.807
+    },
+    {
+      "name": "test_trailing_transition_is_not_dribble",
+      "status": "passed",
+      "sim_time_ns": 699560.0,
+      "real_time_s": 6.287
+    },
+    {
+      "name": "test_supported_and_reserved_pids",
+      "status": "passed",
+      "sim_time_ns": 273800.0,
+      "real_time_s": 2.003
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/records/firmware-usb-ls-rx/artifacts/20261230-062909-f5036aa/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:1822d9692a13ea360e53971a054b3cbf6d29b33b5c9a16b156fdf4db34536bf3"
+    },
+    "test_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:85178a0b254efa0c3eb8f9307ff9001c359726ee84bf6357914b736b3520968d"
+    },
+    "build_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "src/tt_um_2amlogic_protocol_emulator.v",
+        "scope": "repo",
+        "sha256": "c861fdbe954cbf694954185f4008a73515376ce3e896f9dd67b2c3822a029689"
+      },
+      {
+        "path": "rtl/protocol_core.v",
+        "scope": "repo",
+        "sha256": "d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a"
+      },
+      {
+        "path": "rtl/protocol_boot_rom.v",
+        "scope": "repo",
+        "sha256": "329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe"
+      },
+      {
+        "path": "rtl/protocol_program_memory.v",
+        "scope": "repo",
+        "sha256": "094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd"
+      },
+      {
+        "path": "rtl/protocol_extension.v",
+        "scope": "repo",
+        "sha256": "bcbc59bc984b15e94848f2101fe4804b2e691c8a24fe1094b5705acb924e4e6e"
+      },
+      {
+        "path": "rtl/protocol_engine_shim.v",
+        "scope": "repo",
+        "sha256": "43aa290999a937aa07bf773e5074daa18cd480e174c8273ddcda1aecdda21ff3"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
+        "scope": "repo",
+        "sha256": "c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        "scope": "repo",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.14",
+    "klt_git_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
+    "klt_reinstall_spec": "klayout-tools==0.10.14",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:90a036272203fbd999e23e927ba5579b498e69f55c2b26af539af01fdb1fa821"
+    },
+    "request_sha256": "20971aa0092fc82b54a62e453c7945a00fdd46ed6d30800354369f3bc55c7363"
+  }
+}
