@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "fpga/icepi_zero"), str(ROOT / "scripts")]
@@ -60,10 +61,12 @@ class AnswerTest(unittest.TestCase):
     def test_log_without_the_marker_is_refused(self):
         with self.assertRaises(RuntimeError):
             K.answer(reply([record(0, 4, 0)]))
+        with self.assertRaises(RuntimeError):
+            K.answer(reply([]))
 
     def test_report_counts_every_signal(self):
         logs = [[record(0, 8, 0), record(20, 4, 0), record(90000, 0, s)] for s in (6, 6, 4, 7)] + [[record(0, 8, 0)]]
-        rows = [{"type": "header"}] + [{"type": "signal", "n": i, "cell": "spi:1.0", "link_errors": 1, "log": reply(x)[4:-1].hex()}
+        rows = [{"type": "header"}] + [{"type": "signal", "n": i, "cell": "spi:1.0", "link_errors": 1, "log_reply": reply(x).hex()}
                                        for i, x in enumerate(logs)]
         with tempfile.TemporaryDirectory() as tmp:
             run, var = Path(tmp) / "run.jsonl", Path(tmp) / "variants.json"
@@ -73,6 +76,56 @@ class AnswerTest(unittest.TestCase):
         self.assertIn("Signals 5, named 2, wrong name 1, unknown 1, no answer 1;", text)
         self.assertIn("link errors 5", text)
         self.assertIn("| spi | 100.00 | 157.2 | 5 | 2 | 1 | 1 | 1 | 89 / 89 |", text)
+
+    def test_capture_validates_the_last_retry_before_archiving(self):
+        good = reply([record(0, 8, 0), record(20, 4, 0), record(90000, 0, 2)])
+        damaged = bytearray(good)
+        damaged[-2] ^= 4                         # changes the reported UART name to SPI
+        for last in (bytes(damaged), good):
+            with self.subTest(valid_last=last == good), tempfile.TemporaryDirectory() as tmp:
+                run = Path(tmp) / "run.jsonl"
+                var = Mock()
+                var.v = {"uart:1.0": dict(kind="uart", scale=1.0, real_scale=1.0, bit_cycles=1302)}
+                exec_cmd = F.C.encode_exec(0x1234, 0)
+                switch = [(exec_cmd, 7)]
+                var.start.return_value = ([], switch)
+                link = F.Link.__new__(F.Link)
+                link.read_log = Mock(side_effect=[bytes(damaged), bytes(damaged), last])
+                link.resync = Mock()
+                link.all = Mock(side_effect=lambda cmds: [
+                    b"\x5a\xa0\x03\x12\x34\x00\x00" if cmd == exec_cmd else
+                    b"\x5a\x87" + bytes(6) for cmd, _ in cmds
+                ])
+                with patch.object(F, "Link", return_value=link), patch.object(K.time, "sleep"):
+                    if last == good:
+                        K.run_a("mock", var, ["uart:1.0"], 1, 0, run, {})
+                        self.assertIn("Signals 1, named 1, wrong name 0", K.report([run], var))
+                        saved = json.loads(run.read_text().splitlines()[1])
+                        self.assertEqual(saved["log_reply"], good.hex())
+                        saved["log_reply"] = bytes(damaged).hex()
+                        run.write_text(json.dumps(saved) + "\n")
+                        with self.assertRaisesRegex(RuntimeError, "log reply damaged"):
+                            K.report([run], var)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, "log reply damaged"):
+                            K.run_a("mock", var, ["uart:1.0"], 1, 0, run, {})
+                        self.assertEqual(list(K.rows([run])), [])
+                self.assertEqual(link.read_log.call_count, 3)
+                self.assertEqual(link.resync.call_count, 2)
+
+    def test_legacy_archive_requires_explicit_opt_in(self):
+        raw = reply([record(0, 8, 0), record(20, 4, 0), record(90000, 0, 2)])
+        row = dict(type="signal", n=0, cell="uart:1.0", link_errors=0, log=raw[4:-1].hex())
+        var = Mock()
+        var.v = {"uart:1.0": dict(kind="uart", scale=1.0, real_scale=1.0, bit_cycles=1302)}
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / "run.jsonl"
+            run.write_text(json.dumps(row) + "\n")
+            with self.assertRaisesRegex(RuntimeError, "lacks its original READ_TRACE reply"):
+                K.report([run], var)
+            text = K.report([run], var, allow_legacy_payload=True)
+            self.assertIn("Signals 1, named 1, wrong name 0", text)
+            self.assertIn("1 signals lack the original wire checksum", text)
 
     def test_board_b_gets_all_four_programs(self):
         cmds = K.b_setup()

@@ -79,11 +79,13 @@ Earlier two-board results for S.5 are on the [project site](https://2amlogic.git
 ## 4-Engine ECP5 Synthesis, Place-and-Route & Timing Summary
 
 The S.6 candidate uses six SRAMs and the ICP2 v3 bridge. The numbers
-below are from local synthesis and routing of the full design. The
+below describe the archived bitstream used for the S.6 board tests.
+That build predates the raw receive fix in `lane_link.v`. The
 [metrics file](build_metrics.json) includes tool versions and the compressed
 bitstream hash. The copy in [docs/data](../../docs/data/icepi_zero_fpga.json)
-comes from the same build. Run `bash fpga/icepi_zero/build.sh` at the
-repository root to reproduce the flow.
+comes from the same build. Running `bash fpga/icepi_zero/build.sh` in a
+scratch checkout builds the corrected receiver and rewrites both files.
+Keep the archived hash with the board captures when replaying the demo.
 
 | Metric | S.6 result | Available | Utilization |
 |---|---:|---:|---:|
@@ -515,6 +517,16 @@ The bridge applies all four `CMD_SET_LINK` bits but its acknowledgement repeats
 only the low two, so it reads `03` for the raw settings `07` and `0B` as well. The
 host learns that the command arrived, but cannot confirm raw mode from it. The
 archived raw runs rest on the setting that was sent, not on a readback.
+
+Raw receive now holds the framed decoder in its resynchronization state and
+reports no frame errors. In the archived bitstream, ordinary raw transitions
+could increment Board B's framed-link error counter. The counter from that
+bitstream cannot diagnose the quality of its raw input. The archived classifier
+logs also discarded the original USB reply checksum. Their reported names can
+be recounted, but the integrity of those replies cannot be checked afterwards.
+The corrected controller validates every reply and saves its complete bytes,
+including the checksum. Use `--legacy-payload` for an explicitly marked
+historical recount of an old payload-only archive.
 
 ```bash
 python3 fpga/icepi_zero/chip_classifier.py --setup-b /dev/ttyUSB0              # Board B's host, once

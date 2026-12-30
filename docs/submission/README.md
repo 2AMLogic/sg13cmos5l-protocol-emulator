@@ -16,6 +16,8 @@ and [programming guide](../product/programming-guide.pdf) describe two shared
 buffers and the new capture and reply controls. The [verification summary](verification.md#s6-candidate)
 separates candidate checks from earlier physical results. The [form packet](form-answers.md) describes S.6 as a candidate.
 The FPGA results include [40 recorder tests and two controls](../../verification/records/fpga-s6-recorders/records/20261229-203805-c346d95.md).
+The board captures predate the raw receive fix. See the
+[limits of the recordings](verification.md#s6-candidate) before using them.
 Review and physical verification are still open. Choose the revision for
 Q10 and its matching build for Q21 together.
 

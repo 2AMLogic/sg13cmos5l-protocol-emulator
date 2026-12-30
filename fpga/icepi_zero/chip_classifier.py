@@ -83,11 +83,13 @@ def run_a(port, var, cells, seed, run_s, out, meta, raw=False):
             rsp = link.all(switch)
             C.check_exec_started(rsp[-1], board="A", expected_crc=int.from_bytes(switch[-1][0][3:5], "big"))
             time.sleep(run_s)
-            raw = link.log()
-            put(type="signal", n=i, cell=cell, link_errors=F.decode_status(link.all(F.SLOT_END)[0])["link_errors"], log=raw[4:-1].hex())
+            wire_reply = link.log()
+            observed = answer(wire_reply)   # validate even the final read attempt before archiving
+            put(type="signal", n=i, cell=cell, link_errors=F.decode_status(link.all(F.SLOT_END)[0])["link_errors"],
+                log_reply=wire_reply.hex())
             if i % 100 == 0:
                 f.flush()
-                print(i, cell, answer(raw), flush=True)
+                print(i, cell, observed, flush=True)
         link.all([MUTE])
         put(type="end", signals=len(cells), ended=stamp())
 
@@ -103,7 +105,7 @@ def order(cells, reps, seed):
 def answer(raw):
     """(first name, ns from the first edge, status at the start, later names) from a log reply."""
     ev, _ = F.split_damaged(F.decode_log(raw))
-    if not ev[0][1] & 8:
+    if not ev or not ev[0][1] & 8:
         raise RuntimeError("log does not start with the marker")
     first = next((t for t, f, _ in ev if f & 4), None)
     names, prev = [], ev[0][2] & 7
@@ -115,21 +117,30 @@ def answer(raw):
     return "unknown" if name == UNKNOWN else F.NAMES.get(name, "?"), ns, ev[0][2] & 7, [n for _, n in names[1:]]
 
 
-def rows(paths):
+def rows(paths, *, allow_legacy_payload=False):
     for p in paths:
         for line in Path(p).read_text(encoding="utf-8").splitlines():
             r = json.loads(line)
             if r["type"] == "signal":
-                raw = bytes.fromhex(r["log"])
-                body, x = (len(raw) // 5).to_bytes(2, "big") + raw, 0
-                for b in body:
-                    x ^= b
-                yield r, answer(b"\x5a\xb0" + body + bytes([x]))
+                if "log_reply" in r:
+                    wire_reply = bytes.fromhex(r["log_reply"])
+                elif allow_legacy_payload:
+                    # Historical archives discarded the wire checksum. Recount
+                    # their saved readings only when explicitly requested.
+                    payload = bytes.fromhex(r["log"])
+                    body, x = (len(payload) // 5).to_bytes(2, "big") + payload, 0
+                    for b in body:
+                        x ^= b
+                    wire_reply = b"\x5a\xb0" + body + bytes([x])
+                else:
+                    raise RuntimeError(f"{p}: signal {r['n']} lacks its original READ_TRACE reply; "
+                                       "use --legacy-payload to recount an old archive")
+                yield r, answer(wire_reply)
 
 
-def report(paths, var):
+def report(paths, var, *, allow_legacy_payload=False):
     q = {}
-    for r, a in rows(paths):
+    for r, a in rows(paths, allow_legacy_payload=allow_legacy_payload):
         q.setdefault(r["cell"], []).append((r, a))
     everything = [x for v in q.values() for x in v]
     kind = lambda r: r["cell"].split(":")[0]  # noqa: E731
@@ -148,6 +159,10 @@ def report(paths, var):
         out.append(f"| {d['kind']} | {100 * d['real_scale']:.2f} | {50e3 / d['bit_cycles']:.1f} | {len(a)} | {len(ns)} | "
                    f"{sum(x[0] not in (None, 'unknown', d['kind']) for x in a)} | {sum(x[0] == 'unknown' for x in a)} | {sum(x[0] is None for x in a)} | "
                    + (f"{statistics.median(ns):.0f} / {max(ns):.0f} |" if ns else "- |"))
+    legacy = sum("log_reply" not in r for r, _ in everything)
+    if legacy:
+        out += ["", f"Historical recount: {legacy} signals lack the original wire checksum; "
+                    "their transport integrity cannot be verified."]
     return "\n".join(out)
 
 
@@ -188,6 +203,7 @@ def main():
     ap.add_argument("--run-a", metavar="PORT")
     ap.add_argument("--sim", action="store_true")
     ap.add_argument("--report", nargs="+", type=Path)
+    ap.add_argument("--legacy-payload", action="store_true", help="recount historical payload-only logs with an integrity caveat")
     ap.add_argument("--variants", type=Path)
     ap.add_argument("--raw", action="store_true")
     ap.add_argument("--cells", help="comma-separated kind:scale (default all)")
@@ -205,7 +221,7 @@ def main():
     var = T.Variants(a.variants)
     cells = a.cells.split(",") if a.cells else [c for c, d in var.v.items() if d["kind"] == "ws2812" or not a.raw]
     if a.report:
-        print(report(a.report, var))
+        print(report(a.report, var, allow_legacy_payload=a.legacy_payload))
     elif a.sim:
         for cell, x in zip(cells, run_sim(var, cells, a.ms, a.raw)):
             print(cell, x)

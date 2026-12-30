@@ -287,14 +287,15 @@ class Link:
         return [self.xfer(c, n) for c, n in cmds]
 
     def log(self):
-        for _ in range(2):
+        for attempt in range(3):
             try:
                 raw = self.read_log()
                 decode_log(raw)
                 return raw
             except RuntimeError:
+                if attempt == 2:
+                    raise
                 self.resync()
-        return self.read_log()
 
     def read_log(self):
         self.ser.write(C.encode_read_trace(0, 2048))

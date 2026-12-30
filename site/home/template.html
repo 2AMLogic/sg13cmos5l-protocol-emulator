@@ -97,7 +97,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p><a href="@@V@@fpga-16-protocol-saleae/records/20261230-035245-f1c5ad0.md">Inspect the board and analyzer traces</a></p></div></div></section>
 
 <section class="up" id="results"><h2>S.6 recognized all @@N@@ protocol switches</h2>
-<div class="wide"><p>Two Icepi Zero boards ran S.6 at 50 MHz. Board A chose at random among UART, CAN, I²C, SPI and WS2812. Board B had no advance notice. It had to identify the signal from the edges arriving over a three-wire link.</p>
+<div class="wide"><p>Two Icepi Zero boards ran the archived S.6 build at 50 MHz. Board A chose at random among UART, CAN, I²C, SPI and WS2812. Board B had no advance notice. It had to identify the signal from the edges arriving over a three-wire link.</p>
 <p>Each dot shows the time from the first edge to a correct name. The fastest three protocols took less than a millisecond at the median. UART and CAN took about ten.</p></div>
 <div id="plot"><svg id="svg" role="img" aria-label="Time to identify each switch, in milliseconds. The table below summarizes the distribution for each protocol."></svg><div id="tip"></div></div>
 <details><summary>Show the times as a table</summary><div style="overflow-x:auto"><table><thead><tr><th>Protocol<th>Switches<th>Median, ms<th>95th percentile, ms<th>Worst, ms</thead><tbody>@@TBL@@</tbody></table></div></details>
@@ -113,6 +113,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p>Board A changed protocols every 0.75 to 1.25 seconds. We replayed the status bytes for every interval. Under a rule set before testing, we excluded @@DAMAGE@@ that reverted within 20 µs. Board B needs four consecutive matching answers to accept a name.</p>
 <p>In the second half of each interval we also checked the replies. Of @@REPLIES@@ checks, @@FAILED@@ failed. WS2812 sends data in one direction and has no reply.</p>
 <details><summary>Which signals did we test?</summary>
+<p>These runs used framed traffic. The bridge has since changed how it handles raw input. We have yet to test that change on the boards.</p>
 <p>The senders used fixed rates. The link stretched the short WS2812 pulse from 400 ns to about 480 ns. These runs included no noise or silence. On the same pair of boards, the <a href="@@V@@fpga-follow-demo/records/@@EARLIER@@.md">earlier S.5 design</a> also recognized every switch with these programs.</p>
 <p>In a <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">separate S.6 CAN test</a>, the second board acknowledged all @@CAN_ROUNDS@@ copies of one frame. With that board held in reset, the sender saw no acknowledgment in all @@CAN_ROUNDS@@ controls. The boards used jumpers at 125 kbit/s without CAN transceivers.</p>
 </details></div></section>
