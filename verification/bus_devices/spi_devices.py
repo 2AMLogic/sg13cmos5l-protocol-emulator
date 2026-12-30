@@ -175,16 +175,7 @@ class SpiController:
         )
 
         cursor = port.event_cursor()
-        last_miso_change_ps = -10**12
         last_miso_val = port.read_miso()
-
-        def sync_miso_history() -> None:
-            nonlocal cursor, last_miso_change_ps, last_miso_val
-            cursor, evs = port.bus_events_since(cursor)
-            for t_ev, _sclk, _mosi, miso_v, _cs in evs:
-                if miso_v != last_miso_val:
-                    last_miso_val = miso_v
-                    last_miso_change_ps = t_ev
 
         # Assert CS
         t_cs_fall = half_edges[0]
@@ -199,12 +190,11 @@ class SpiController:
         miso_change_times_ps: list[int] = []
 
         def sync_miso_changes() -> None:
-            nonlocal cursor, last_miso_change_ps, last_miso_val
+            nonlocal cursor, last_miso_val
             cursor, evs = port.bus_events_since(cursor)
             for t_ev, _sclk, _mosi, miso_v, _cs in evs:
                 if miso_v != last_miso_val:
                     last_miso_val = miso_v
-                    last_miso_change_ps = t_ev
                     miso_change_times_ps.append(t_ev)
 
         for i in range(n_bits):
