@@ -115,7 +115,7 @@ function mountViewer(source) {
     elements.stateName.textContent = STATE_TEXT[view.bState];
     if (view.aLoad?.loading) elements.aLine.textContent = loadText(view.aLoad);
     else if (view.aSenderEngine === null) elements.aLine.textContent = view.bState === "reset" ? "in reset" : "waiting for sender";
-    else elements.aLine.textContent = `speaks ${view.aProtocol}` + (view.aLoad ? ` on E${view.aSenderEngine}` : "");
+    else elements.aLine.textContent = `${timeline.log.custom ? "runs" : "speaks"} ${view.aProtocol}` + (view.aLoad ? ` on E${view.aSenderEngine}` : "");
     elements.bLine.textContent = {
       reset: "in reset",
       booting: "supervisor running · starting the classifier",
@@ -131,10 +131,13 @@ function mountViewer(source) {
       const entry = elements.times[measure];
       entry.row.dataset.status = status;
       entry.value.textContent = formatDuration(value);
-      entry.status.textContent = MEASURE_STATUS[status];
+      entry.status.textContent = timeline.log.custom ? "not measured for your program" : MEASURE_STATUS[status];
     }
     const episode = view.episode;
-    if (episode.marker === null) {
+    if (timeline.log.custom) {
+      elements.switchTitle.textContent = episode.marker === null ? "Board startup" : "Your program on board A";
+      elements.switchDetail.textContent = "Board A runs the program you typed. Its replies and board B's answer are not judged.";
+    } else if (episode.marker === null) {
       elements.switchTitle.textContent = timeline.log.startsInReset ? "Board startup" : "Opening conversation";
       elements.switchDetail.textContent = `${episode.roundTrips.ok} correct replies, ${episode.roundTrips.failed} failed, before the first switch.`;
     } else {
@@ -235,7 +238,7 @@ function mountViewer(source) {
     showGuided();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.target.tagName === "SELECT" || event.target.tagName === "INPUT") return;
+    if (event.target.tagName === "SELECT" || event.target.tagName === "INPUT" || event.target.tagName === "TEXTAREA") return;
     if (event.code === "Space") { event.preventDefault(); playback.toggle(); setPlaying(); }
     if (event.code.startsWith("Arrow") || event.key.toLowerCase() === "n") following = false;
     if (event.code === "ArrowRight") playback.seek(playback.time + 5000 * playback.speed);
