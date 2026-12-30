@@ -9,11 +9,11 @@ controls. One test also used `0x20` as an example of an unassigned address.
 That address now selects program pages. The [table](architecture.md) and
 the test now use `0x2A` as the first reserved address after the counter.
 
-A second example comes from the [FPGA trace audit](../../verification/records/fpga-16-protocol-saleae/records/20261230-102548-af2eca3.md).
+A second example comes from the [FPGA trace audit](../../verification/records/fpga-16-protocol-saleae/records/20261230-181604-af8fb6a.md).
 Counting JTAG clock edges let a corrupted bit pass. The revised checker
 also reads the shifted bits and checks the timing. The team reran it on
 the same archived traces and rejected all 92 damaged or mismatched cases
-across the protocol suite. A [separate two-board decoder](../../verification/records/fpga-twoboard-host-txn/records/20261230-151840-4496aa9.md)
+across the protocol suite. A [separate two-board decoder](../../verification/records/fpga-twoboard-host-txn/records/20261230-181604-af8fb6a.md)
 reconstructed transactions from the pins and rejected all 37 damaged
 examples. Both endpoints used our firmware. These results leave third-party
 interoperability open.

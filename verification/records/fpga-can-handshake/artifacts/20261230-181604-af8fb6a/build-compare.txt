@@ -1,0 +1,6 @@
+s5-linux build_metrics.json identical
+s5-linux build/icepi_zero.config identical
+s5-linux build/icepi_zero.json identical
+s5-linux build/icepi_zero.bit identical
+s5-linux build/nextpnr_report.json identical
+s5-linux build/yosys_stat.json identical

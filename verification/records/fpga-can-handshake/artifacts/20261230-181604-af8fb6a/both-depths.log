@@ -1,0 +1,52 @@
+Python 3.12.13
+<home>/pdks/tools/oss-cad-suite/bin/iverilog
+<home>/pdks/tools/oss-cad-suite/bin/vvp
+610389e89d7cffb13ad2bb630b9b95ed9df8ce1b
+ fpga/icepi_zero/host_bridge.v     | 22 +++++++++++-----------
+ fpga/icepi_zero/run_icepi_zero.py | 19 ++++++++++++++++---
+ scripts/test_icepi_zero_fpga.py   | 22 ++++++++++++++++++++++
+ 3 files changed, 49 insertions(+), 14 deletions(-)
+ce8b628d9cde6714a070fab6cd2f2a120b84ec6a0702b1c6166380f2a431b1dd  fpga/icepi_zero/host_bridge.v
+e64c90301dc171698f86a54b4f6f4866557bcc2b8119aa8121c636987570de34  fpga/icepi_zero/run_icepi_zero.py
+e5a77446f30f276dc01bc15c0588782d9d2d8e373902e1df219d062f404abe34  scripts/test_icepi_zero_fpga.py
+test_iverilog_loads_every_bank_at_both_staging_depths (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_iverilog_loads_every_bank_at_both_staging_depths)
+Each bank keeps its own words with 256-word and 1,024-word banks. ... <scratch>/icepi_zero_sim_fjyj85p3/prog_depth.v:1: warning: timescale for set_prog_depth inherited from another file.
+<scratch>/bridge/s5-positive/fpga/icepi_zero/tb_icepi_zero_loopback.v:29: ...: The inherited timescale is here.
+warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s5-positive/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s5-positive/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s5-positive/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s5-positive/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s5-positive/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s5-positive/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s5-positive/rtl/protocol_engine_shim.v:38
+       :   -- module protocol_extension declared here: <scratch>/bridge/s5-positive/rtl/protocol_extension.v:39
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s5-positive/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s5-positive/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s5-positive/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s5-positive/src/tt_um_2amlogic_protocol_emulator.v:43
+<scratch>/icepi_zero_sim_74tq23mt/prog_depth.v:1: warning: timescale for set_prog_depth inherited from another file.
+<scratch>/bridge/s5-positive/fpga/icepi_zero/tb_icepi_zero_loopback.v:29: ...: The inherited timescale is here.
+warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s5-positive/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s5-positive/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s5-positive/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s5-positive/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s5-positive/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s5-positive/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s5-positive/rtl/protocol_engine_shim.v:38
+       :   -- module protocol_extension declared here: <scratch>/bridge/s5-positive/rtl/protocol_extension.v:39
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s5-positive/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s5-positive/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s5-positive/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s5-positive/src/tt_um_2amlogic_protocol_emulator.v:43
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 61.539s
+
+OK

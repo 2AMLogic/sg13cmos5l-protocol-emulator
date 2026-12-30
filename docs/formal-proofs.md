@@ -30,8 +30,8 @@ state, pin inputs and other SRAM words cannot add or remove a clock cycle.
 | **Instruction timing, firmware-image & Boot-ROM tables** | Lean runtime export vs `asm.py`, `isa.py`, `56` `.cycles.txt` reports, Boot ROM, RTL and the four Layer 9 firmware images | **all 65,536** 16-bit words + **256 of 256** Boot-ROM words + **four 256-word firmware images** (`0.22 s` for the cycle-table and report check) |
 | **Planted bugs (negative controls)** | Synthetic faults across Layers 1–8 RTL/tables, Layer 9 Lean firmware timing/polarity/passive-listen proofs & `.hex` images, and the routed gate-level netlist | **28 of 28** caught (`53.52 s`; `20 of 20` active in `--quick`, `8` Lean-dependent mutants skipped) |
 
-The full verification run on `2026-12-30` passed in `335 s` on Linux,
-with all counts in the table ([record](../verification/records/formal-spine/records/20261230-102548-af2eca3.md)). The stage times in the table and below are
+The full verification run on `2026-12-30` passed in `131 s` on macOS,
+with all counts in the table ([record](../verification/records/formal-spine/records/20261230-181556-af8fb6a.md)). The stage times in the table and below are
 from earlier runs, on the 256-word design. The Lean models of the loader and of concurrency still describe a
 256-word memory, which is one page of today's; page selection is checked by the RTL benches
 and by the equivalence with the routed netlist.
