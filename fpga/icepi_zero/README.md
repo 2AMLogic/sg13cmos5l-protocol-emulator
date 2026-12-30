@@ -479,6 +479,16 @@ only the low two, so it reads `03` for the raw settings `07` and `0B` as well. T
 host learns that the command arrived, but cannot confirm raw mode from it. The
 archived raw runs rest on the setting that was sent, not on a readback.
 
+Raw receive now holds the framed decoder in its resynchronization state and
+reports no frame errors. In the archived bitstream, ordinary raw transitions
+could increment Board B's framed-link error counter. The counter from that
+bitstream cannot diagnose the quality of its raw input. The archived classifier
+logs also discarded the original USB reply checksum. Their reported names can
+be recounted, but the integrity of those replies cannot be checked afterwards.
+The corrected controller validates every reply and saves its complete bytes,
+including the checksum. Use `--legacy-payload` for an explicitly marked
+historical recount of an old payload-only archive.
+
 ```bash
 python3 fpga/icepi_zero/chip_classifier.py --setup-b /dev/ttyUSB0              # Board B's host, once
 python3 fpga/icepi_zero/chip_classifier.py --run-a /dev/ttyUSB0 --variants variants.json --reps 60 --out run.jsonl

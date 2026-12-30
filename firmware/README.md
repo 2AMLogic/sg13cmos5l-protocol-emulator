@@ -16,6 +16,13 @@ retro controllers, measurement tools and historical signaling. The
 exporting serial loads and checking the recorded RTL outputs. These
 examples target the 1,024-word candidate and carry separate test records.
 
+When using the memory-expansion assembler's `.word` directive, spell decimal
+data without leading zeroes (for example `.word 7`) or use hexadecimal
+(`.word 0x0007`). The Python assembler currently raises an error for some
+zero-padded decimal operands that the browser assembler accepts. Issue
+[#1104](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/1104)
+tracks the parser correction and the associated evidence re-runs.
+
 ## Layout (DR 0003's fixed shape)
 
 ```
