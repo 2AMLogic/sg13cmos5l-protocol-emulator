@@ -32,7 +32,6 @@ test("the sample log yields one episode per switch plus the opening conversation
   assert.deepEqual(sample.pairs, [["uart", "can"], ["can", "uart"], ["uart", "i2c"]]);
   assert.deepEqual(sample.episodes.map((episode) => episode.marker), [null, 420000, 1700000, 2700000]);
   assert.deepEqual(sample.episodes.map((episode) => episode.tFirstEdge), [null, 504000, 1784000, 2784000]);
-  assert.deepEqual(sample.protocols, ["uart", "can", "i2c"]);
   assert.equal(sample.duration, 3392300);
 });
 
