@@ -262,7 +262,7 @@
         "role": "testbench",
         "path": "scripts/signoff-report.sh",
         "passed": true,
-        "content_hash": "sha256:388c5556e81ce96c1e5fe73a45a528134078e010c1f4414cafc6322ea78c4305"
+        "content_hash": "sha256:cbad72a4fea3c3c02bd0a3a87085c2491805057375ebd8d04ed92829f638834a"
       },
       {
         "check": "present",
@@ -1025,7 +1025,7 @@
         "role": "testbench",
         "path": "verification/remint_records.py",
         "passed": true,
-        "content_hash": "sha256:8a79639a2d5b28f9b1de2b306d00e23e402b8d7d2264b19c1790fe1312823719"
+        "content_hash": "sha256:6c8c9f4f7d3acbe98065407bedbd80e942822050f832954451ab04a345173535"
       },
       {
         "check": "present",

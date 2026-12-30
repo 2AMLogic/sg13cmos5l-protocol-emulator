@@ -7,7 +7,13 @@ script and the README ever disagree, fix the script.
 
 Zero dependencies beyond the Python 3 standard library and `git`. Reads
 tracked files only (`git ls-files`), so untracked scratch runs are never
-linted.
+linted. Outside a git work tree -- a plain extract of a tree, which is what
+`loom-daemon merge-pr tree-checks` runs its checks in (`git archive` of the
+trial merge, no `.git`) -- every file on disk is by construction a tracked
+entry of that tree. Reconstruct a temporary Git index from the archive
+entries (including the empty directories Git emits for gitlinks) and use
+the same Git pathspecs and mode checks as in a checkout. The append-only
+check, which needs a base to diff against, prints its usual SKIP (#1081).
 
 Checks, per record `verification/records/<experiment>/records/<record-id>.md`:
 
@@ -84,6 +90,18 @@ Checks, per record `verification/records/<experiment>/records/<record-id>.md`:
    artifact citations, it does not audit general Markdown. It applies to
    live and superseded records alike; a superseded record is frozen
    history, but the artifact it cites must still be in the tree.
+9. **One live baseline** (#1081) -- in an experiment that states ONE current
+   verdict for the whole block (`SINGLE_LIVE_RECORD_EXPERIMENTS`,
+   `signoff-baseline`), exactly one record may be live, and a tree that
+   carries the block's signoff manifest must have one. Two branches can
+   each pass every check above alone and add a timestamped record; their
+   conflict-free merge then leaves both live, neither naming the other, and
+   each pinning the evidence inventory of its own branch. Liveness is the
+   effective supersession over the whole checked tree -- every on-layout
+   record, historical ones included -- exactly as check 4 computes it, so
+   the fix is one record whose `supersedes` lists every live ID
+   (`verification/remint_records.py --refresh-baseline`). Every other
+   experiment may legitimately carry many live records.
 
 Usage:
     python3 verification/check_records.py
@@ -99,6 +117,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from contextlib import contextmanager
 import json
 import os
 import posixpath
@@ -106,7 +125,13 @@ import re
 import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+# A script running in a pristine archive must not generate inventory entries
+# of its own by importing its sibling.
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
 
 from _repo_utils import REPO_ROOT, run_git, sha256_of
 
@@ -159,6 +184,24 @@ FRESHNESS_EXEMPT_INPUT_PATHS = frozenset({
     "spec/decision-records/0015-stretch-protocols-with-neutral-primitives.md",
     "spec/decision-records/0016-isa-flag-and-shift-details.md",
 })
+
+# Experiments that state ONE current verdict for the whole block, so exactly
+# one of their records may be live on any tree (#1081). `signoff-baseline` is
+# the T1 grading of the committed manifest and evidence: two branches each
+# pass CI alone, each adds a timestamped record, and their conflict-free
+# merge leaves both live -- neither names the other, each pins the evidence
+# inventory of its own branch, and the linter had no rule against it (#960,
+# #994, #1020, #1052, #1065, #1076 were each a repair of one such merge).
+# The remedy is one record whose `supersedes` lists every live ID, which
+# `verification/remint_records.py --refresh-baseline` mints from a fresh
+# render. Every other experiment records distinct runs and may carry as many
+# live records as it has benches.
+SINGLE_LIVE_RECORD_EXPERIMENTS = frozenset({
+    "signoff-baseline",
+})
+# A tree that carries the block's signoff manifest has a verdict to state, so
+# each of those experiments must also have a live record there.
+BLOCK_SIGNOFF_MANIFEST = "manifests/sg13cmos5l-protocol-emulator.json"
 
 REQUIRED_META_KEYS = (
     "record_id",
@@ -282,6 +325,76 @@ def supersession_error(path: Path, supersedes, known_ids: set) -> str | None:
     return None
 
 
+def _is_git_work_tree() -> bool:
+    """Whether `REPO_ROOT` is inside a git work tree, so that `git ls-files`
+    describes its tracked files."""
+    result = subprocess.run(
+        ["git", "rev-parse", "--is-inside-work-tree"],
+        cwd=REPO_ROOT, capture_output=True, text=True,
+    )
+    return result.returncode == 0 and result.stdout.strip() == "true"
+
+
+IN_GIT_WORK_TREE = _is_git_work_tree()
+
+
+def _archive_index_entries() -> bytes:
+    """Build index-info entries from a lossless Git archive extract.
+
+    Git archives regular files with their executable bit, symlinks as links,
+    and gitlinks as empty directories. Git has no tracked empty directories,
+    so represent an empty directory conservatively as mode 160000. Object
+    IDs are immaterial to ls-files; the placeholder is never dereferenced.
+    """
+    entries = []
+    for dirpath, dirnames, filenames in os.walk(REPO_ROOT, followlinks=False):
+        here = Path(dirpath)
+        if here != REPO_ROOT and not dirnames and not filenames:
+            entries.append(("160000", here))
+        for name in [*filenames, *(d for d in dirnames if (here / d).is_symlink())]:
+            path = here / name
+            mode = path.lstat().st_mode
+            if stat.S_ISLNK(mode):
+                entries.append(("120000", path))
+            elif stat.S_ISREG(mode):
+                entries.append(("100755" if mode & stat.S_IXUSR else "100644", path))
+            else:
+                raise LintError(f"{path}: unsupported entry in trial tree")
+    return b"".join(
+        f"{mode} {'1' * 40}\t".encode() + os.fsencode(path.relative_to(REPO_ROOT)) + b"\0"
+        for mode, path in entries
+    )
+
+
+@contextmanager
+def archive_git_index():
+    """Make Git's own inventory/pathspec queries available in a trial extract.
+
+    The daemon provides archive entries, not the original tree object or an
+    index. The temporary repository contains just an index; no file is
+    added to the trial tree or read into Git's object store.
+    """
+    entries = _archive_index_entries()
+    with tempfile.TemporaryDirectory(prefix="record-linter-index-") as tmp:
+        subprocess.run(["git", "init", "--bare", "--quiet", "--template=",
+                        "--object-format=sha1", tmp], check=True, capture_output=True)
+        git_env = {"GIT_DIR": tmp, "GIT_WORK_TREE": str(REPO_ROOT),
+                   "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+        subprocess.run(["git", "update-index", "-z", "--index-info"],
+                       cwd=REPO_ROOT, env=dict(os.environ, **git_env),
+                       input=entries, check=True, capture_output=True)
+        previous = {key: os.environ.get(key) for key in git_env}
+        os.environ.update(git_env)
+        try:
+            yield
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+
 def _tracked_record_files() -> list[Path]:
     # `-z`: without it git octal-quotes non-ASCII paths (core.quotePath), and
     # a look-alike directory name would crash the linter instead of being
@@ -330,29 +443,30 @@ def tracked_symlink_errors(entries: list[tuple[str, str]] | None = None) -> list
     return errors
 
 
-def symlink_error(path: Path) -> str | None:
+def symlink_error(path: Path, source_root: Path | None = None) -> str | None:
     """Reject a record that is, or is reached through, a symlink on disk
     anywhere below `RECORDS_ROOT` (file or directory)."""
     try:
         rel = path.relative_to(RECORDS_ROOT)
     except ValueError:
         return None
-    current = RECORDS_ROOT
+    root = source_root or REPO_ROOT
+    current = root / RECORDS_ROOT.relative_to(REPO_ROOT)
     for part in rel.parts:
         current = current / part
         if current.is_symlink():
             return (
-                f"{path}: `{current.relative_to(REPO_ROOT)}` is a symlink; "
+                f"{path}: `{current.relative_to(root)}` is a symlink; "
                 f"records must not be, or sit under, a symlink"
             )
     return None
 
 
-def _is_tracked(rel_path: str) -> bool:
+def _is_tracked(rel_path: str, repo_root: Path | None = None) -> bool:
     # A pathspec can match arbitrary filename bytes. Only a nonempty match matters.
     result = subprocess.run(
         ["git", "ls-files", "-z", "--error-unmatch", "--", rel_path],
-        cwd=REPO_ROOT, capture_output=True,
+        cwd=repo_root or REPO_ROOT, capture_output=True,
     )
     return result.returncode == 0 and bool(result.stdout)
 
@@ -435,13 +549,17 @@ def input_error(path: Path, item) -> str | None:
     prefix = f"{path}: record-meta.provenance.inputs entry"
     if not isinstance(item, dict) or "path" not in item or "content_hash" not in item:
         return f"{prefix} needs `path` and `content_hash`"
-    rel_path = item["path"]
     content_hash = item["content_hash"]
     if not isinstance(content_hash, str) or not CONTENT_HASH_RE.match(content_hash):
         return (
-            f"{prefix} `{rel_path}` has content_hash {content_hash!r}; "
+            f"{prefix} `{item['path']}` has content_hash {content_hash!r}; "
             f"expected `sha256:` followed by 64 lowercase hex digits"
         )
+    return input_path_error(prefix, item["path"])
+
+
+def input_path_error(prefix: str, rel_path) -> str | None:
+    """Validate an input spelling before resolving or hashing it."""
     if not isinstance(rel_path, str) or not rel_path.strip():
         return f"{prefix} has an empty or non-string path {rel_path!r}"
     if rel_path.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", rel_path):
@@ -460,17 +578,19 @@ _ORDINARY_PATH_RE = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
 class InputContext:
     """Per-run caches for provenance-input checks: one repo-wide tracked-file
     inventory, a per-spelling cache of Git's pathspec answer, the resolved repo
-    root, and a content-hash cache (#723)."""
+    root, and a content-hash cache (#723). A refresh may supply its pinned
+    snapshot as the repo root."""
 
-    def __init__(self) -> None:
+    def __init__(self, repo_root: Path | None = None) -> None:
+        self.repo_root = repo_root or REPO_ROOT
         # Git emits filesystem bytes. Text mode would translate CR and reject
         # undecodable bytes even in filenames unrelated to any record.
         out = subprocess.run(
-            ["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, check=True
+            ["git", "ls-files", "-z"], cwd=self.repo_root, capture_output=True, check=True
         ).stdout
         self.inventory = frozenset(os.fsdecode(name) for name in out.split(b"\0") if name)
         self.tracked_by_spelling: dict[str, bool] = {}
-        self.root = REPO_ROOT.resolve()
+        self.root = self.repo_root.resolve()
         self.hashes: dict[str, str] = {}
 
     def is_tracked(self, rel_path: str) -> bool:
@@ -486,13 +606,44 @@ class InputContext:
         ):
             return True
         if rel_path not in self.tracked_by_spelling:
-            self.tracked_by_spelling[rel_path] = _is_tracked(rel_path)
+            self.tracked_by_spelling[rel_path] = _is_tracked(rel_path, self.repo_root)
         return self.tracked_by_spelling[rel_path]
 
     def sha256(self, rel_path: str) -> str:
         if rel_path not in self.hashes:
-            self.hashes[rel_path] = sha256_of(REPO_ROOT / rel_path)
+            self.hashes[rel_path] = sha256_of(self.repo_root / rel_path)
         return self.hashes[rel_path]
+
+
+def archive_attribute_errors(ctx: InputContext) -> list[str]:
+    """The archive must carry every tracked entry and its original bytes.
+
+    The trial extract cannot recover a file hidden by export-ignore, or
+    its original bytes after export-subst. Check tracked attribute files
+    in CI as well as in the archive, including rules that might only match
+    paths added by a sibling branch.
+    """
+    errors = []
+    for name in sorted(ctx.inventory):
+        if posixpath.basename(name) != ".gitattributes":
+            continue
+        path = REPO_ROOT / name
+        if path.is_symlink() or not path.is_file():
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            line = line.lstrip()
+            if line.startswith("#"):
+                continue
+            # Attribute patterns may be C-style double quoted. Skip the
+            # pattern, then examine only the whitespace-delimited attributes.
+            match = re.match(r'(?:"(?:[^"\\]|\\.)*"|\S+)\s+(.*)', line)
+            if match and any(
+                attr.split("=", 1)[0] in {"export-ignore", "export-subst"}
+                for attr in match[1].split()
+            ):
+                errors.append(f"{name}:{number}: archive export attributes can hide or "
+                              "alter tracked paths in the trial merge; a lossless archive is required")
+    return errors
 
 
 def live_input_error(
@@ -501,7 +652,7 @@ def live_input_error(
     """A live record's (already well-formed) input must name a git-tracked
     regular file that resolves inside the repo. `ctx`, when given, supplies
     the shared per-run caches; without it every call asks Git."""
-    src = REPO_ROOT / rel_path
+    src = (ctx.repo_root if ctx else REPO_ROOT) / rel_path
     try:
         resolved = src.resolve(strict=True)
     except (FileNotFoundError, RuntimeError, OSError):
@@ -742,6 +893,8 @@ def check_append_only(
     trial merge: `github.event.merge_group.base_sha`, used directly with no
     merge-base), else against the merge-base of `base_ref` and HEAD. `require`
     upgrades an unresolvable base from a printed SKIP to a returned error."""
+    if not IN_GIT_WORK_TREE:
+        return _fail_or_skip("append-only check: trial tree has no Git history", require)
     label = base_sha if base_sha is not None else base_ref
     try:
         if base_sha is not None:
@@ -795,6 +948,53 @@ def report_append_only(args: argparse.Namespace) -> list[str]:
     return errors
 
 
+def live_record_ids(metas_by_path: dict, superseded: set) -> dict[str, list[str]]:
+    """`experiment -> sorted record ids` of every on-layout record no valid
+    supersession names: the live records of the checked tree. Liveness here
+    is check 4's, over the whole tree -- a record superseded by any record
+    in its experiment, historical ones included, is not live, whatever a
+    branch added or left out. A record whose metadata does not parse
+    (`None` in `metas_by_path`) is already an error and still counts: an
+    unreadable baseline is a baseline, not an absence."""
+    live: dict[str, list[str]] = {}
+    for path in metas_by_path:
+        if (experiment_key(path), path.stem) not in superseded:
+            live.setdefault(experiment_key(path), []).append(path.stem)
+    return {experiment: sorted(ids) for experiment, ids in live.items()}
+
+
+def single_live_record_errors(live: dict[str, list[str]],
+                              required: bool = False) -> list[str]:
+    """Check 9 (#1081): every `SINGLE_LIVE_RECORD_EXPERIMENTS` experiment
+    with two or more live records, one error naming every live id, and
+    (when `required`) every such experiment with none. The
+    records are each valid on their own -- that is how the fork passed two
+    CI runs -- so the error is the experiment's, not a record's, and says
+    what one record must name to end it."""
+    errors = []
+    for experiment in sorted(SINGLE_LIVE_RECORD_EXPERIMENTS):
+        ids = live.get(experiment, [])
+        if required and not ids:
+            errors.append(
+                f"verification/records/{experiment}: no live record, but the "
+                f"tree carries `{BLOCK_SIGNOFF_MANIFEST}`, which requires "
+                f"exactly one current baseline (#1081)"
+            )
+        if len(ids) < 2:
+            continue
+        listed = ", ".join(f"`{i}`" for i in ids)
+        errors.append(
+            f"verification/records/{experiment}: {len(ids)} live records "
+            f"({listed}) in an experiment that carries exactly one current "
+            f"baseline; each branch passed alone and none of them "
+            f"supersedes another, so this tree forks the baseline. Mint "
+            f"ONE record whose `supersedes` lists every live id -- "
+            f"`python3 verification/remint_records.py --refresh-baseline` "
+            f"-- never one successor per leaf (#1081)"
+        )
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -826,7 +1026,13 @@ def main() -> int:
 
     if args.append_only:
         return int(bool(report_append_only(args)))
+    if IN_GIT_WORK_TREE:
+        return lint_tree(args)
+    with archive_git_index():
+        return lint_tree(args)
 
+
+def lint_tree(args: argparse.Namespace) -> int:
     all_errors: list[str] = []
 
     # NOTE: an empty/absent records tree must NOT short-circuit -- deleting
@@ -890,6 +1096,10 @@ def main() -> int:
             superseded.add((experiment, target))
 
     ctx = InputContext()
+    archive_errors = archive_attribute_errors(ctx)
+    for error in archive_errors:
+        print(f"FAIL: {error}")
+    all_errors.extend(archive_errors)
     for path in record_files:
         if path in metas_by_path:
             meta = metas_by_path[path]
@@ -907,6 +1117,15 @@ def main() -> int:
         else:
             print(f"OK:   {path.relative_to(REPO_ROOT)}")
         all_errors.extend(errors)
+
+    # Check 9 is an experiment's property, so it is reported once, after the
+    # per-record results: each live record above may read OK alone.
+    fork_errors = single_live_record_errors(
+        live_record_ids(metas_by_path, superseded),
+        required=(REPO_ROOT / BLOCK_SIGNOFF_MANIFEST).is_file())
+    for error in fork_errors:
+        print(f"FAIL: {error}")
+    all_errors.extend(fork_errors)
 
     print()
     all_errors.extend(report_append_only(args))

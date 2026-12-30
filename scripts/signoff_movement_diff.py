@@ -73,15 +73,18 @@ def key_items(path: str, report: dict) -> dict[tuple, dict]:
                 f"{path}: items[{n}] has no string 'tier' (not a signoff report?)"
             )
         tier, id_ = item["tier"], item.get("id")
-        if (tier, id_) in keyed:
+        key = (tier, id_, item.get("partition") or "")
+        if key in keyed:
             show = "id null" if id_ is None else f"id {id_!r}"
             raise MovementDiffError(f"{path}: duplicate item key ({tier}, {show})")
-        keyed[(tier, id_)] = item
+        keyed[key] = item
     return keyed
 
 
 def item_label(key: tuple) -> str:
-    tier, id_ = key
+    tier, id_, partition = key
+    if partition:
+        return f"{tier} item {id_}.{partition}"
     return f"{tier} item {id_}" if id_ is not None else f"{tier} row (id null)"
 
 
@@ -142,8 +145,8 @@ def compare(old: dict, new: dict) -> list[str]:
     old_items, new_items = key_items("old report", old), key_items("new report", new)
 
     def sort_key(key: tuple):
-        tier, id_ = key
-        return (tier, id_ is None, id_ if id_ is not None else 0)
+        tier, id_, partition = key
+        return (tier, id_ is None, id_ if id_ is not None else 0, partition)
 
     for key in sorted(set(old_items) & set(new_items), key=sort_key):
         a, b = old_items[key], new_items[key]

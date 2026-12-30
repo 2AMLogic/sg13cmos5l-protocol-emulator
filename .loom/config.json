@@ -46,6 +46,13 @@
       "documentation"
     ]
   },
+  "merge": {
+    "treeChecks": [
+      "python3 verification/check_records.py",
+      "python3 scripts/check_evidence_inventories.py"
+    ],
+    "treeChecksTimeoutSecs": 900
+  },
   "terminals": [
     {
       "id": "terminal-1",
