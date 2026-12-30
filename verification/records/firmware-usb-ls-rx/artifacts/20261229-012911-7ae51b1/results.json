@@ -1,0 +1,227 @@
+{
+  "schema": "pe.usb_ls_rx_netlist/1",
+  "mode": "sdf",
+  "prepare": {
+    "netlist": {
+      "source": "verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513/tt_um_2amlogic_protocol_emulator.v",
+      "source_sha256": "sha256:49f333b305d3345c903000c84d627b6e1cc2d7d3b801c7d67822abb9d8c27bdf",
+      "sim_sha256": "sha256:26a009a671e6dc8593f58e95e61ab083af2c5522ee02185e810f9b374b162816",
+      "physical_only_cells_pruned": 67632,
+      "instance_renames": 428
+    },
+    "flow": "LibreLane (Tiny Tapeout gds workflow, run 48902157729) netlist; Icarus via klt",
+    "cell_models": {
+      "sg13cmos5l_stdcell.v": "sha256:b0adbc84c8f78feb01c3d8d9d55e9818ee6502347d336f3a1f846e6a5d64e0a2",
+      "sg13cmos5l_udp.v": "sha256:5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+    },
+    "sram_models": {
+      "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v": "sha256:9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a",
+      "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v": "sha256:e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+    },
+    "sdc": {
+      "source": "verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513/tt_um_2amlogic_protocol_emulator.sdc",
+      "sha256": "sha256:b1eebe0bdede7bfba2f181eae451cc80ea7ab71e41ade10ba138782cc0cab4c2"
+    },
+    "alignment": {
+      "clock_period_ns": 20.0,
+      "drive_offset_ns": 4.0,
+      "sample_offset_ns": 16.0,
+      "output_delay_ns": 4.0
+    },
+    "sdf": {
+      "nom_typ_1p20V_25C": {
+        "source": "verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513/nom_typ_1p20V_25C.sdf",
+        "source_sha256": "sha256:dbd04253f92019b135a386f7e52df7ad02a51e7816db83a5cb0fbdd196e5c930",
+        "normalized_sha256": "sha256:e770f98f1fd4d3732311716f0d38f3ca790a5ad51471c0e6ccb4599a1ea6dfaf",
+        "header_triplets_typ_filled": 3,
+        "zero_delay_interconnects_dropped": 9567,
+        "antenna_diode_interconnects_dropped": 4,
+        "antenna_diode_cell_blocks_dropped": 0,
+        "macro_cell_blocks_dropped": 4,
+        "renamed_instances_in_sdf": 177
+      }
+    }
+  },
+  "limitations": [
+    "SRAM macro runs as the zero-delay FUNCTIONAL vendor model (its SDF CELL block is removed)",
+    "no pad electrical behaviour; D+/D- are ideal digital levels",
+    "SDF annotation is partial: see each envelope's environment.sdf"
+  ],
+  "runs": [
+    {
+      "run": "nom_typ_1p20V_25C",
+      "kind": "sdf",
+      "corner": "nom_typ_1p20V_25C",
+      "rc": 0,
+      "elapsed_s": 2777,
+      "as_required": true,
+      "reasons": [],
+      "netlist_sha256": "sha256:26a009a671e6dc8593f58e95e61ab083af2c5522ee02185e810f9b374b162816",
+      "tests": {
+        "test_receive_envelope": "passed"
+      },
+      "sdf": {
+        "file": {
+          "path": null,
+          "scope": "external",
+          "sha256": "sha256:e770f98f1fd4d3732311716f0d38f3ca790a5ad51471c0e6ccb4599a1ea6dfaf"
+        },
+        "corner": "typ",
+        "entries": "all",
+        "annotated": true,
+        "partial": true,
+        "dropped": {
+          "iopath_cond_expression": {
+            "count": 16788,
+            "reason": "Icarus Verilog's SDF parser accepts only a bare signal or a simple equality as a conditional-path condition; an operator expression (e.g. '(COND ~CLK&~D&SETN (IOPATH ...))', OpenSTA's write_sdf shape for state-dependent arcs) is 'Invalid/malformed COND' and aborts the whole annotation. Those COND-wrapped IOPATH entries were removed before annotation and counted here, and 'arcs' names every affected cell arc. The cell's unconditional arcs are kept, but the state-dependent delay detail of the dropped arcs is NOT represented in this run. A dropped arc with no unconditional IOPATH on the same from/to in the same cell would run with no delay, so the run is refused before the build (issue #9513) and a refusal's 'count' and 'arcs' cover only those arcs. Simple 'COND D' / 'COND D==1'b1' and CONDELSE entries stay in the SDF, counted as 'iopath_cond_unsupported'",
+            "arcs": [
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "B1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a21oi_2",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "A1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "A2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "B2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "C1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "A1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "A2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "B2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_mux2_1",
+                "from": "S",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux4_1",
+                "from": "S0",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux4_1",
+                "from": "S1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_o21ai_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xnor2_1",
+                "from": "A",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xnor2_1",
+                "from": "B",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xor2_1",
+                "from": "A",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_xor2_1",
+                "from": "B",
+                "to": "X"
+              }
+            ]
+          },
+          "iopath_cond_unsupported": {
+            "count": 378,
+            "reason": "Icarus Verilog applies no COND-wrapped IOPATH entry. A simple condition (e.g. '(COND D (IOPATH ...))' or '(COND D==1'b1 ...)') and CONDELSE parse, but the simulator discards the entry unannotated ('COND not supported.' / 'CONDELSE not supported.', printed only under 'vvp -sdf-warn', which this run passes). Those entries were left in the SDF and counted here, and 'arcs' names every affected cell arc. Each listed arc still carries the delay of the unconditional IOPATH on the same from/to in the same cell, because an arc with none is refused before the build (issue #9513); only the state-dependent delay detail of the conditional entries is not represented in this run",
+            "arcs": [
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "A1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "A2",
+                "to": "X"
+              }
+            ]
+          },
+          "timingcheck": {
+            "count": 1172,
+            "reason": "Icarus Verilog implements SDF delay annotation (IOPATH/INTERCONNECT) but not SDF TIMINGCHECK -- every TIMINGCHECK section in the SDF is dropped, so $setup/$hold/$width checks run against the cell library's own placeholder timing, not the characterised limits in the SDF"
+          }
+        },
+        "timescale": "1ns",
+        "time_unit": "1ns"
+      },
+      "pin_events": {
+        "uo_out": {
+          "count": 791,
+          "zero_delay": 0,
+          "min_delay_ps": 1480,
+          "max_delay_ps": 1630
+        },
+        "uio_out": {
+          "count": 354,
+          "zero_delay": 0,
+          "min_delay_ps": 1380,
+          "max_delay_ps": 1510
+        },
+        "uio_oe": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        }
+      }
+    }
+  ],
+  "all_as_required": true
+}

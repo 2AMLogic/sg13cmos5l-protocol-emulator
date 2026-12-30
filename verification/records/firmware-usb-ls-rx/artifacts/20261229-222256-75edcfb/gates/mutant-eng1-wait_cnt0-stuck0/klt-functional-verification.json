@@ -1,0 +1,89 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "usb_ls_rx_pins",
+  "status": "fail",
+  "test_count": 1,
+  "passed_count": 0,
+  "failed_count": 1,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_report_pins_and_no_drive_on_the_pair",
+      "status": "failed",
+      "sim_time_ns": 192960.0,
+      "real_time_s": 6.26,
+      "error_type": "AssertionError",
+      "error_message": "pin check: 0 packets reported, expected 1: []"
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/records/firmware-usb-ls-rx/artifacts/20261229-222256-75edcfb/gates/mutant-eng1-wait_cnt0-stuck0/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:14da602ed1aa9abefe68b71f15c2d4a01084e6c3682faff5c6ad0ba6fca803d4",
+      "request_dir_path": ".klt/functional-verification/results_icarus.xml"
+    },
+    "test_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:2f23e926a3a7219b40893d888fb32fd0d2d31e09c218866af609a140341bd6b5",
+      "request_dir_path": ".klt/functional-verification/test_icarus.log"
+    },
+    "build_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "request_dir_path": ".klt/functional-verification/build_icarus.log"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "737794959453880d7f58b8212e762b45067005fdce168237f60bffe1cc3816e4"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "45ec8c7c0519e1a42b9ed16444009f294127aca5c9bdcdd175bb660972935496"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.14",
+    "klt_git_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
+    "klt_reinstall_spec": "klayout-tools==0.10.14",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:c123153c0525a61d124ee5e529a05e1eb111b5314b94b898d1f57925ea5eaa2d"
+    },
+    "request_sha256": "c1846da3571efed3381cd938a97aa03227b342decb1daa306f17cef0ef09cdcb"
+  }
+}
