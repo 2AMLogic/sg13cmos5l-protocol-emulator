@@ -1,6 +1,6 @@
 # 0040. Low-speed USB endpoint zero on the shared digital pair
 
-**Proposed 2026-12-30 · Issue #914 · DR 0031 Step 2b**
+Status: **Proposed 2026-12-30.** Issue #914, DR 0031 Step 2b.
 
 This record was DR 0039 until the S.6 branch merged it. Two branches took that
 number on the same day, and the RTL cites the

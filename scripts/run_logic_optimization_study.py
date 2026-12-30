@@ -173,8 +173,9 @@ OPTIMIZATION_PASS_PIPELINE: list[dict[str, str]] = [
     },
 ]
 
+SRAM_ADDR_WIDTH = 10
 SRAM_INPUT_PORTS: tuple[tuple[str, int], ...] = (
-    ("A_ADDR", 8),
+    ("A_ADDR", SRAM_ADDR_WIDTH),
     ("A_DIN", 16),
     ("A_BM", 16),
     ("A_MEN", 1),
@@ -186,10 +187,17 @@ SRAM_INPUT_PORTS: tuple[tuple[str, int], ...] = (
     ("A_BIST_MEN", 1),
     ("A_BIST_WEN", 1),
     ("A_BIST_REN", 1),
-    ("A_BIST_ADDR", 8),
+    ("A_BIST_ADDR", SRAM_ADDR_WIDTH),
     ("A_BIST_DIN", 16),
     ("A_BIST_BM", 16),
 )
+SRAM_INPUT_BITS = sum(width for _, width in SRAM_INPUT_PORTS)
+
+
+def synthesis_sources(request_name: str) -> list[Path]:
+    """Use the same blackboxes and RTL files as the checked-in synthesis request."""
+    request = REPO_ROOT / "flow" / request_name
+    return [(request.parent / src).resolve() for src in json.loads(request.read_text())["sources"]]
 
 
 def sha256_file(path: Path) -> str:
@@ -574,6 +582,8 @@ def _sram_bank_from_inst(inst_name: str, total_srams: int) -> int:
         return 2
     if "u_eng3_pm" in inst_name:
         return 3
+    if "u_ext.u_sram_b" in inst_name:
+        return 5
     if "u_ext." in inst_name:
         return 4
     if "u_prog_mem" in inst_name or total_srams == 1:
@@ -815,7 +825,7 @@ def parse_gate_level_verilog_text(
             continue
         if ctype == SRAM_MACRO:
             bank = _sram_bank_from_inst(iname, total_srams)
-            net.excluded_macros.append(f"{SRAM_MACRO}:{iname} (bank {bank}, 89 input bits checked, 16 A_DOUT bits shared PI)")
+            net.excluded_macros.append(f"{SRAM_MACRO}:{iname} (bank {bank}, {SRAM_INPUT_BITS} input bits checked, 16 A_DOUT bits shared PI)")
             clk_bits = parse_expr_bits_msb_first(conns["A_CLK"])
             if clk_bits != ["clk"]:
                 raise ValueError(f"SRAM {iname} A_CLK not connected directly to `clk`: {clk_bits}")
@@ -1127,7 +1137,7 @@ def load_unoptimized_rtl_gold(
             continue
         if ct == SRAM_MACRO:
             bank = _sram_bank_from_inst(cname, total_srams)
-            net.excluded_macros.append(f"{SRAM_MACRO}:{cname} (bank {bank}, 89 input bits checked, 16 A_DOUT bits shared PI)")
+            net.excluded_macros.append(f"{SRAM_MACRO}:{cname} (bank {bank}, {SRAM_INPUT_BITS} input bits checked, 16 A_DOUT bits shared PI)")
             conns = c["connections"]
             if conns["A_CLK"] != [clk_bit]:
                 raise ValueError(f"RTL SRAM {cname} A_CLK != clk")
@@ -1239,10 +1249,11 @@ def load_unoptimized_rtl_gold(
                 for idx_b, b in enumerate(bits):
                     net.po_map[f"{pnm}[{idx_b}]"] = bit_driver[b]
 
-    for bank, _cname, conns in sorted(macro_srams):
+    for bank, cname, conns in sorted(macro_srams):
         for pnm, width in SRAM_INPUT_PORTS:
             bits = conns[pnm]
-            assert len(bits) == width
+            if len(bits) != width:
+                raise ValueError(f"RTL SRAM {cname} {pnm} width {len(bits)} != {width}")
             if width == 1:
                 net.po_map[f"sram{bank}_{pnm}"] = bit_driver[bits[0]]
             else:
@@ -1363,7 +1374,10 @@ def prove_sequential_equivalence_z3(
     has_top_banks = "ui_in[7]" in all_pis and "sram3_A_DOUT[0]" in all_pis
     has_pm_mode = "mode_pin" in all_pis and "load_en" in all_pis
 
-    # Fixed bank masks for lanes 0..55 (14 lanes per bank 0..3) during full 256-word serial load:
+    # Shift all 1,024 words to exercise both page bits and the full flag.
+    # Keep the four extra load clocks and the post-load stimulus offsets.
+    load_end = 16 * (1 << SRAM_ADDR_WIDTH) + 4
+    # Fixed bank masks for lanes 0..55 (14 lanes per bank 0..3).
     bank_b0_mask = 0
     bank_b1_mask = 0
     for ln_i in range(56):
@@ -1382,10 +1396,10 @@ def prove_sequential_equivalence_z3(
         if "rst_n" in d:
             d["rst_n"] = MASK64
         if has_pm_mode:
-            if step < 4100:
+            if step < load_end:
                 d["mode_pin"] = (d["mode_pin"] & ~0xFFFF) | 0x0FFF
                 d["load_en"] = d["load_en"] | 0x0FFF
-            elif step == 4100:
+            elif step == load_end:
                 d["mode_pin"] = 0
         if has_top_banks:
             if step < 68:
@@ -1396,15 +1410,15 @@ def prove_sequential_equivalence_z3(
                 fb1 = 0xFF000000_00000000 if (fast_bank & 2) else 0
                 d["ui_in[2]"] = bank_b0_mask | fb0
                 d["ui_in[3]"] = bank_b1_mask | fb1
-            elif step < 4100:
-                # Lanes 0..55 complete all 256 words (4,096 clocks) on banks 0..3 -> exercises wr_addr[7:0] & full on all 4 banks!
+            elif step < load_end:
+                # Lanes 0..55 continue the full load on program banks 0..3.
                 # Lanes 56..63 drop MODE=0 into run_phase!
                 d["ui_in[7]"] = 0x00FFFFFF_FFFFFFFF
                 d["ui_in[2]"] = (d["ui_in[2]"] & 0xFF000000_00000000) | bank_b0_mask
                 d["ui_in[3]"] = (d["ui_in[3]"] & 0xFF000000_00000000) | bank_b1_mask
-            elif step == 4100:
+            elif step == load_end:
                 d["ui_in[7]"] = 0
-            elif step == 4240:
+            elif step == load_end + 140:
                 d["rst_n"] = 0xFFFFFFFF_FFFF00FF
 
         for bus in ("instr_word", "rom_word", "sram0_A_DOUT", "sram1_A_DOUT", "sram2_A_DOUT", "sram3_A_DOUT"):
@@ -1420,7 +1434,7 @@ def prove_sequential_equivalence_z3(
                             w = (w & 0xFF00) | rng.getrandbits(8)
                     words.append(w)
                 # Boot supervisor wake-up sequence on lanes entering run_phase:
-                if has_top_banks and ((69 <= step <= 84) or (4101 <= step <= 4116)):
+                if has_top_banks and ((69 <= step <= 84) or (load_end < step <= load_end + 16)):
                     seq = [
                         0x103E, 0xA01A, 0x14AA, 0xA41F,
                         0x101E, 0xA01A, 0xA41F,
@@ -1429,7 +1443,7 @@ def prove_sequential_equivalence_z3(
                         0xA005, 0x0000,  # WCTL RUN + NOP -> sets rom_exit = 1!
                         0xC0A5, 0xB03C,  # JMP 0xA5 + WAIT 0x3C!
                     ]
-                    wf = seq[(step - (69 if step < 100 else 4101)) % len(seq)]
+                    wf = seq[(step - (69 if step < 100 else load_end + 1)) % len(seq)]
                     if bus in ("sram0_A_DOUT", "rom_word"):
                         for ln_i in (range(56, 64) if step < 100 else range(0, 56)):
                             words[ln_i] = wf
@@ -1454,7 +1468,7 @@ def prove_sequential_equivalence_z3(
     t_st = step_async_reset_once_64(gate, pi0, t_st)
     record_sample(g_st, t_st)
 
-    n_sim_steps = 4280 if (has_top_banks or has_pm_mode) else (360 if Ng > 20 else 80)
+    n_sim_steps = load_end + 180 if (has_top_banks or has_pm_mode) else (360 if Ng > 20 else 80)
     for step in range(n_sim_steps):
         pi_cur = make_pis(step)
         g_vals, g_raw = eval_netlist_64(gold, pi_cur, g_st)
@@ -1521,8 +1535,8 @@ def prove_sequential_equivalence_z3(
                     gs64[vid - 1] = val
                 else:
                     ts64[vid - 1 - Ng] = val
-        pic = make_pis(4120 + rnd)
-        pin = make_pis(4121 + rnd)
+        pic = make_pis(load_end + 20 + rnd)
+        pin = make_pis(load_end + 21 + rnd)
         if rnd % 5 == 0 and "rst_n" in pic:
             pic["rst_n"] = rng.getrandbits(64)
             pin["rst_n"] = rng.getrandbits(64)
@@ -2260,15 +2274,7 @@ def main(argv: list[str] | None = None) -> int:
     target_specs: list[tuple[str, list[Path], bool, bool]] = [
         (
             "tt_um_2amlogic_protocol_emulator",
-            [
-                REPO_ROOT / "flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
-                REPO_ROOT / "art/tt_2am_owl_emblem.v",
-                REPO_ROOT / "src/tt_um_2amlogic_protocol_emulator.v",
-                REPO_ROOT / "rtl/protocol_core.v",
-                REPO_ROOT / "rtl/protocol_boot_rom.v",
-                REPO_ROOT / "rtl/protocol_program_memory.v",
-                REPO_ROOT / "rtl/protocol_engine_shim.v",
-            ],
+            synthesis_sources("synthesize-protocol-emulator.json"),
             True,
             True,
         ),
@@ -2276,10 +2282,7 @@ def main(argv: list[str] | None = None) -> int:
         ("protocol_boot_rom", [REPO_ROOT / "rtl/protocol_boot_rom.v"], False, False),
         (
             "protocol_program_memory",
-            [
-                REPO_ROOT / "flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
-                REPO_ROOT / "rtl/protocol_program_memory.v",
-            ],
+            synthesis_sources("synthesize-program-memory.json"),
             True,
             False,
         ),
@@ -2473,6 +2476,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     }
 
+    top_proof = targets_report["tt_um_2amlogic_protocol_emulator"]["equivalence_proof"]
+    sram_count = sum(m.startswith(SRAM_MACRO + ":") for m in top_proof["excluded_hard_macros"])
     summary_doc = sanitize_json_obj(
         {
             "schema_version": STUDY_SCHEMA_VERSION,
@@ -2492,10 +2497,10 @@ def main(argv: list[str] | None = None) -> int:
             "tool_versions": tool_versions,
             "exclusions": {
                 "hard_sram_macros": (
-                    "4 x RM_IHPSG13_1P_1024x16_c2_bm_bist (1 per engine; 0 um^2 in stdcell area totals; "
-                    "blackboxed for internal bitcell array equivalence, with all 89 input pins per bank "
-                    "= 356 macro boundary bits proved sequentially equivalent and all 16 A_DOUT pins per "
-                    "bank = 64 bits modeled as shared unconstrained primary inputs)."
+                    f"{sram_count} x {SRAM_MACRO} (0 um^2 in stdcell area totals). "
+                    f"The proof checks {SRAM_INPUT_BITS} input bits per SRAM "
+                    f"({sram_count * SRAM_INPUT_BITS} total) and models the {sram_count * 16} "
+                    "A_DOUT bits as shared unconstrained inputs. Internal bitcells are blackboxed."
                 ),
                 "passive_artwork_macro": (
                     "1 x tt_2am_owl_emblem (portless passive CMOS5L artwork macro; 0 um^2 in stdcell area "

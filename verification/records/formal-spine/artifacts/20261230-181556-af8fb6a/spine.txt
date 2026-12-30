@@ -1,0 +1,16 @@
+========================================================================
+  8-Layer Silicon-to-Host Formal Spine Verification (S.1 + S.2 DR 0027)
+========================================================================
+[INFO] Standard-cell Verilog: pinned fetched:IHP-Open-PDK@e73adb404573 (sha256:485945f1b167... verified in $TMPDIR)
+[PASS] Stage 1 - Lean 4 Formal Spine: 167 theorems, 0 sorry, 0 custom axioms (34.04s)
+[PASS] Stage 2 - Layer 5 Boot-ROM 3-Way Match: 232 shipped words / 256-word table exact (0.00s)
+[PASS] Stage 2b - Layer 9 Firmware Images: ETH10BT_P 216 shipped words / 256-word table exact, ETH10BT_N 209 shipped words / 256-word table exact, CLASSIFY_RULES 236 shipped words / 256-word table exact, SUPERVISOR 188 shipped words / 256-word table exact (0.00s)
+[PASS] Stage 3 - Layer 6 Cycle-Table & Reports: 65536/65536 words + 56 .cycles.txt reports (0.11s)
+[PASS] Stage 4 - Direct RTL Yosys+Z3 SMT Suites: 50 unbounded checks across 7 suites (7.43s)
+[PASS] Stage 5 - Post-Route Gate-Level Equivalence: 58/58 unbounded sequential assertions, 489 output bits, 2 page-select faults caught, vs verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v (104.65s)
+[PASS] Stage 6 - Second-Engine (ABC PDR; optional rIC3 not installed, skipped) & 16,385-Edge Serial Load: 27 assertions proved (12.90s)
+[PASS] Stage 7 - Negative-Control Mutant Sweep: 28/28 (100%) synthetic mutants killed (25.97s)
+------------------------------------------------------------------------
+RESULT: PASS — 8-Layer Silicon-to-Host Formal Spine verified in 130.63s
+========================================================================
+rc 0

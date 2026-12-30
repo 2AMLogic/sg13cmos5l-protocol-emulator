@@ -424,6 +424,28 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         self.assertTrue(res["all_passed"], res)
         self.assertTrue(res["ping_status"] & runner.PING_CAP_1024_WORD_BANKS)
 
+    def test_iverilog_loads_every_bank_at_both_staging_depths(self) -> None:
+        """Each bank keeps its own words with 256-word and 1,024-word banks."""
+        has_iverilog = shutil.which("iverilog") or Path("/opt/homebrew/bin/iverilog").exists()
+        if not has_iverilog and ALLOW_NO_IVERILOG:
+            self.skipTest("iverilog not installed in this tool-light environment")
+        for depth in (1024, 4096):
+            with self.subTest(depth=depth), tempfile.TemporaryDirectory(prefix="icepi_depth_") as tmp:
+                full = depth // 4
+                jobs = []
+                for name, sizes in (("one_word", {0: 1, 1: 1}), ("secondary_only", {2: 3}),
+                                    ("full_banks", {0: 5, 1: full, 3: full})):
+                    banks = {}
+                    for bank, size in sizes.items():
+                        banks[bank] = Path(tmp) / f"{name}{bank}.hex"
+                        banks[bank].write_text("".join(
+                            f"{(k * 0x9E37 ^ 0x1111 * (bank + 1)) & 0xFFFF:04x}\n" for k in range(size)))
+                    jobs.append(runner.SimJob(label=name, bank_programs=banks, protocol=None,
+                                              capture_cycles=64))
+                res = runner.run_iverilog_loopback(jobs, prog_depth=depth)
+                self.assertTrue(res["all_passed"], res)
+                self.assertEqual(bool(res["ping_status"] & runner.PING_CAP_1024_WORD_BANKS), depth == 4096)
+
     def test_lpf_peer_can_and_uart_rx_pullups(self) -> None:
         lpf_text = (FPGA_DIR / "icepi_zero.lpf").read_text(encoding="utf-8")
         iobuf_re = re.compile(r'^\s*IOBUF\s+PORT\s+"([^"]+)"\s+([^;]+);', re.M)

@@ -147,8 +147,8 @@ That is an area estimate without clock tree, routing or fill, not a fit test.
 | Is the layout clean? | [DRC and LVS](../../verification/records/librelane-gds-signoff-check/records/20261228-204000-222e0d4.md): LVS matches and the Tiny Tapeout precheck passes on the PDK's own DRC deck. klt's deck reports 87,700 n-well findings, 17,540 inside each of the five unmodified foundry SRAM macros and none outside them. They are not waived |
 | Do the new registers behave as specified? | [Memory expansion bench](../../verification/records/memory-expansion/records/20261230-161857-e721289.md) |
 | Do the older programs still behave, cycle for cycle? | [Lockstep on the netlist](../../verification/records/lockstep-gate-level/records/20261229-050000-ecf7a74.md), [silicon assurance](../../docs/silicon-assurance-audit.md) |
-| Does the formal proof hold? | [Formal spine](../../verification/records/formal-spine/records/20261230-102548-af2eca3.md) |
-| Does it run on hardware? | [FPGA program library](../../verification/records/fpga-program-library/records/20261230-151840-4496aa9.md). FPGA, not silicon |
+| Does the formal proof hold? | [Formal spine](../../verification/records/formal-spine/records/20261230-181556-af8fb6a.md) |
+| Does it run on hardware? | [FPGA program library](../../verification/records/fpga-program-library/records/20261230-181604-af8fb6a.md). FPGA, not silicon |
 | Was the new memory worth it? | [Classifier exam](../../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md): 92.33 % named, 0.31 % wrong on the original mixture |
 | What can the 2 KB buffer retain with one engine recording incoming edges? | [UART replay](../../verification/records/firmware-classifier-replay-uart/records/20261230-161633-85236c9.md): of 800 undamaged signals 431 came back complete from the first byte, none with a wrong byte |
 

@@ -314,10 +314,10 @@ module host_bridge #(
     end
   endfunction
 
-  // =========================================================================
-  // 4. Program Staging BRAM (4 banks x 1,024 x 16-bit = 4096 x 16 -> 4 DP16KDs)
-  //    & RLE Trace Capture BRAM (2048 x 40-bit -> 5 DP16KDs)
-  // =========================================================================
+  // 4. Program staging BRAM: 4 banks of PROG_DEPTH/4 words (1,024 or 256), as PING
+  //    reports, and the 2048 x 40-bit RLE trace BRAM (5 DP16KDs)
+  localparam integer BANK_AW = (PROG_DEPTH >= 4096) ? 10 : 8;
+  localparam [BANK_AW-1:0] BANK_ADDR_0 = 0, BANK_ADDR_1 = 1, BANK_ADDR_2 = 2;
   reg [15:0] prog_ram [0:PROG_DEPTH-1];
   reg        prog_we;
   reg [11:0] prog_wr_addr;
@@ -1062,9 +1062,9 @@ module host_bridge #(
               stage_half    <= 1'b1;
             end else begin
               stage_half <= 1'b0;
-              if (stage_idx < 11'd1024) begin
+              if (stage_idx < (11'd1 << BANK_AW)) begin
                 prog_we      <= 1'b1;
-                prog_wr_addr <= {stage_bank_sel, stage_idx[9:0]};
+                prog_wr_addr <= {stage_bank_sel, stage_idx[BANK_AW-1:0]};
                 prog_wr_data <= {stage_hi_byte, rx_byte};
               end
               if (stage_idx + 11'd1 >= staged_len) begin
@@ -1115,7 +1115,7 @@ module host_bridge #(
                 first_bank_crc       <= 1'b1;
                 dut_serial_bit       <= 1'b0;
                 dut_crc_hi_sel       <= 1'b0;
-                prog_rd_addr         <= {first_nonempty_bank, 10'd0};
+                prog_rd_addr         <= {first_nonempty_bank, BANK_ADDR_0};
                 rst_cnt              <= 4'd0;
                 cur_crc_lo           <= 8'h00;
                 hw_crc               <= 16'h0000;
@@ -1158,7 +1158,7 @@ module host_bridge #(
             end else begin
               load_mode_active <= 1'b1;
               load_shift_word  <= prog_rd_data;
-              prog_rd_addr     <= {load_bank, 10'd1};
+              prog_rd_addr     <= {load_bank, BANK_ADDR_1};
               load_word_idx    <= 11'd0;
               load_bit_idx     <= 4'd0;
               state            <= ST_EXEC_MODE_SMP;
@@ -1206,13 +1206,13 @@ module host_bridge #(
               dut_serial_bit  <= prog_rd_data[15];
               load_shift_word <= prog_rd_data;
               load_word_idx   <= load_word_idx + 11'd1;
-              prog_rd_addr    <= {load_bank, load_word_idx[9:0] + 10'd2};
+              prog_rd_addr    <= {load_bank, load_word_idx[BANK_AW-1:0] + BANK_ADDR_2};
               load_bit_idx    <= 4'd0;
             end else begin
               // Bank `load_bank` complete: pre-fetch next_bank[0] while reading PM_CRC lo/hi!
               dut_serial_bit <= 1'b0;
               dut_crc_hi_sel <= 1'b0;
-              prog_rd_addr   <= {next_bank, 10'd0};
+              prog_rd_addr   <= {next_bank, BANK_ADDR_0};
               state          <= ST_EXEC_CRC_LO;
             end
           end
@@ -1234,7 +1234,7 @@ module host_bridge #(
             load_bank       <= next_bank;
             dut_serial_bit  <= prog_rd_data[15];
             load_shift_word <= prog_rd_data;
-            prog_rd_addr    <= {next_bank, 10'd1};
+            prog_rd_addr    <= {next_bank, BANK_ADDR_1};
             load_word_idx   <= 11'd0;
             load_bit_idx    <= 4'd0;
             state           <= ST_EXEC_SHIFT;
