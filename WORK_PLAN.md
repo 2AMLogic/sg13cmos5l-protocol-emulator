@@ -3,7 +3,7 @@
 This roadmap is generated from the current GitHub label state.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-28T07:14:26Z (snapshot; compare against live labels)_
+_Generated: 2026-12-29T23:15:33Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -52,25 +52,26 @@ Issues currently being built (`loom:building`).
 - **#886**: [Epic #862] Phase 2: Notice when the protocol changes, and let go of the old one
 - **#891**: [Epic #888] Phase 1: Two-step identification, so one small classifier does not have to know 15 protocols
 - **#895**: [Epic #888] Phase 2: DALI control gear and SWD target
-- **#913**: Low-Speed USB receive-only: Engines 0-2 firmware graded by an independent host model on the RTL top (DR 0031 Step 2a)
-- **#918**: [Epic #909] Phase 1: The large model, and the steps that compress it
-- **#1029**: Drop the per-event sequence counter from RunLogBuilder
+- **#898**: [Epic #889] Phase 1: The page around the scene: what it is, why it matters, the results
+- **#899**: [Epic #889] Phase 2: Stretch: run the real chip design in the browser
+- **#913**: Low-speed USB receive-only: pin roles, inventory and gate/SDF evidence (DR 0035 Step 2a remainder)
+- **#1081**: Prevent recurrent stale signoff-baseline merges on main via merge.treeChecks and full multi-leaf signoff-baseline re-mint
+- **#1098**: verification: run seeded constrained-random regression and 3-byte SPI Mode-0 burst on 8x4 3-corner SDF
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#995**: feat: add Phase 1 large model, compression steps, and rule verifier
-- **#1034**: refactor: sort run-log events by captured timestamp alone
-- **#1051**: Full-roster set and the one-step classifier result: one classifier cannot name the roster (#891)
-- **#1053**: Watch a held protocol, reject it on a name, say so on uo_out, name it again (#886)
-- **#1059**: Low-speed USB receive-only on the four-engine ISA: firmware, host model, RTL bench, DR 0034 (Part of #913)
-- **#1062**: Connect to SWD targets the way ARM IHI 0031G requires
-- **#1063**: Make the project page a full contest entry
+- **#833**: docs(flow): drop retired klt pin text from two runners, with the coupled re-mints
+- **#1084**: Enforce one live signoff-baseline record, gate merges on the trial tree, one-command baseline refresh *(held)*
+- **#1087**: feat: verify four-engine low-speed USB receive on the routed netlist
+- **#1091**: Demo plays a recorded run; recognition section and derived figures on the home page *(held)*
+- **#1094**: Two-step classifier loaded from flash: better than one step, still fails the test (#891)
+- **#1096**: Run a visitor's own assembly program in the browser build (#899)
 
 ## Approved (Awaiting Merge)
 
-PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
+PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
 _None._
 
@@ -86,20 +87,18 @@ Issues carrying `loom:curated`.
 - **#813**: Three flow runners still tell operators to install `klt` "at the exact commit layout/toolchain.json pins" — the pin was removed by #371 *(curated)*
 - **#870**: [Epic #862] Phase 3: End to end in simulation: hear CAN, load CAN, acknowledge *(curated)* *(held)*
 - **#872**: [Epic #863] Phase 1: Bench kit: parts, wiring and FPGA tools for two Icepi Zero boards *(curated)* *(held)*
+- **#875**: [Epic #863] Phase 3: Demo video and write-up section *(curated)* *(held)*
 - **#886**: [Epic #862] Phase 2: Notice when the protocol changes, and let go of the old one *(curated)*
 - **#891**: [Epic #888] Phase 1: Two-step identification, so one small classifier does not have to know 15 protocols *(curated)*
 - **#895**: [Epic #888] Phase 2: DALI control gear and SWD target *(curated)*
 - **#898**: [Epic #889] Phase 1: The page around the scene: what it is, why it matters, the results *(curated)*
-- **#899**: [Epic #889] Phase 2: Stretch: run the real chip design in the browser *(curated)* *(held)*
+- **#899**: [Epic #889] Phase 2: Stretch: run the real chip design in the browser *(curated)*
 - **#901**: [Epic #889] Phase 2: Live mode: the site follows the real boards *(curated)* *(held)*
-- **#902**: [Epic #888] Phase 3: Full roster hopping run in simulation *(curated)* *(held)*
-- **#910**: [Epic #909] Phase 1: Pilot: is there any effect at our size? *(curated)* *(held)*
-- **#911**: [Epic #909] Phase 2: Full comparison across budgets, with ablations *(curated)* *(held)*
-- **#913**: Low-Speed USB receive-only: Engines 0-2 firmware graded by an independent host model on the RTL top (DR 0031 Step 2a) *(curated)*
-- **#918**: [Epic #909] Phase 1: The large model, and the steps that compress it *(curated)*
-- **#921**: [Epic #909] Phase 2: Freeze the analysis plan before the full run *(curated)* *(held)*
+- **#913**: Low-speed USB receive-only: pin roles, inventory and gate/SDF evidence (DR 0035 Step 2a remainder) *(curated)*
 - **#922**: [Epic #909] Phase 3: Results, figures and tables from one script *(curated)* *(held)*
-- **#1060**: SWD host transactions skip the DPIDR read, debug power-up and access size that real targets need *(curated)* *(held)*
+- **#1081**: Prevent recurrent stale signoff-baseline merges on main via merge.treeChecks and full multi-leaf signoff-baseline re-mint *(curated)*
+- **#1097**: Bench bridge: raw link modes are acknowledged as framed mode *(curated)* *(held)*
+- **#1098**: verification: run seeded constrained-random regression and 3-byte SPI Mode-0 burst on 8x4 3-corner SDF *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -110,6 +109,9 @@ Issues carrying `loom:curated`.
 - **#1038**: Remove the SPI controller’s unused MISO history reader and timestamp *(hermit)* *(held)*
 - **#1041**: Remove unused classifier waveform and bytes forwarding methods from RecordedTrace *(hermit)* *(held)*
 - **#1056**: Stop retaining completed virtual-bus tasks in DiscreteEventSim *(hermit)* *(held)*
+- **#1068**: Skip the discarded analyzer parse in Board A hop rehearsals *(hermit)* *(held)*
+- **#1071**: Share the classifier study full-image ISA execution loop *(hermit)*
+- **#1073**: Share the score-table assembly tail between the plain and rule-enabled study renderers *(hermit)*
 
 ## Epics
 
@@ -127,11 +129,11 @@ Issues carrying `loom:curated`.
 | Very important | 1 |
 | Important | 11 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 7 |
-| Held, no other bucket | 9 |
-| PRs awaiting review | 7 |
+| In Progress (`loom:building`) | 9 |
+| Held, no other bucket | 10 |
+| PRs awaiting review | 6 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 22 |
-| Architect / Hermit proposals | 7 |
+| Curated | 20 |
+| Architect / Hermit proposals | 10 |
 | Active epics | 5 |
 <!-- guide:plan-body:end -->

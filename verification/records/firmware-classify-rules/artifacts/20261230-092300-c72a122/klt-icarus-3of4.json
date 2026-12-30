@@ -1,0 +1,105 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "classify_rules_top",
+  "testbench": "test_firmware_classify_roster",
+  "status": "pass",
+  "test_count": 1,
+  "passed_count": 1,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_roster_set_1000_equivalence_and_negative_controls",
+      "status": "passed",
+      "sim_time_ns": 373909370.0,
+      "real_time_s": 875.454
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/records/firmware-classify-rules/artifacts/20261230-092300-c72a122/results-icarus-3of4.xml",
+      "scope": "repo",
+      "sha256": "sha256:cfb87b2a03be1adcb3bc9d5f187a7b4fba396270107fc73e15141d73d67a878b"
+    },
+    "test_log": {
+      "path": "flow/post-layout-sdf/device-dev/classifier/rules-3of4/klt/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:f5efa97a5998966834a6412c78b484a5be10b1ded1af3987fe6203fe3afbf10d"
+    },
+    "build_log": {
+      "path": "flow/post-layout-sdf/device-dev/classifier/rules-3of4/klt/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "runs": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "verification/duts/classify_rules_top.v",
+        "scope": "repo",
+        "sha256": "6f3213ec0a0eb0d3aa7628e7ae0b65c2e9751d973f24493d00140ace8318bc7b"
+      },
+      {
+        "path": "src/tt_um_2amlogic_protocol_emulator.v",
+        "scope": "repo",
+        "sha256": "29eec37b183406c05e7c479488d171e7264e39d7598329f18d25785260a694c2"
+      },
+      {
+        "path": "rtl/protocol_core.v",
+        "scope": "repo",
+        "sha256": "d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a"
+      },
+      {
+        "path": "rtl/protocol_boot_rom.v",
+        "scope": "repo",
+        "sha256": "329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe"
+      },
+      {
+        "path": "rtl/protocol_program_memory.v",
+        "scope": "repo",
+        "sha256": "d3cc4acf674ad1bb8b4d8da3e38cffa6fdfaa5db7e0d891f96d613c6d4e50022"
+      },
+      {
+        "path": "rtl/protocol_engine_shim.v",
+        "scope": "repo",
+        "sha256": "284547cde1b682f81fc99db5c3ab24beacc03530bbb599ae9eab43d410a4cebf"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+        "scope": "repo",
+        "sha256": "9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        "scope": "repo",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.15",
+    "klt_git_commit": "1b91a1d15f443eec46f0f42506c2b3ff4dcd9fcf",
+    "klt_reinstall_spec": "klayout-tools==0.10.15",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:5bdcbd2fd19bf6b6f11b93459a7599b22174fe84d5d6a573f1d72a31f07267ad"
+    },
+    "request_sha256": "da249a9311e01578a42bbcc814b0fbf18869deb46e94430a6d9c8fe03509df69"
+  }
+}

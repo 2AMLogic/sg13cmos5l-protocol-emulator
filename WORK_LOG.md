@@ -21,8 +21,44 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ## Entries
 
+### 2026-12-29
+
+- **PR #1095**: chore(loom): resync installed Loom to v0.20.203
+- **PR #1093**: Run the real design in the browser: WebAssembly build, models, cycle check, on-demand panel (#899)
+- **PR #1079**: Roster-capable one-step classifier candidate: fails the one-step test (#891)
+- **PR #1090**: docs: demo video shot list, script and write-up (part of #875)
+- **PR #1092**: Pilot: is there any effect at our size? (no-go, unresolved) (#910)
+- **PR #1083**: T1 item 5: cite the post-route 3-corner klt sta sweep and SDF regression (t1_met_count 5 → 6)
+- **PR #1088**: docs: state the #944 host supervisor as committed in architecture.md
+- **PR #1086**: chore(loom): resync installed Loom to v0.20.200
+- **PR #1078**: Handle the CAN stuff bit that follows the last CRC bit (#1074)
+- **PR #1072**: Add the interactive color owl to the contest page
+- **PR #1082**: chore(loom): resync installed Loom to v0.20.199
+- **Issue #910** (closed): [Epic #909] Phase 1: Pilot: is there any effect at our size?
+- **Issue #1080** (closed): T1 item 5: wire post-route klt sta 3-corner sweep and functional-verification envelopes into manifests/sg13cmos5l-protocol-emulator.json
+- **Issue #1085** (closed): docs/submission/architecture.md:436 still calls #944 open; check_docs_issue_states fails npm run lint on main
+- **Issue #1074** (closed): can_peer mishandles a stuff bit after the last CRC bit: some CAN payloads are never acknowledged
+
 ### 2026-12-28
 
+- **PR #1059**: Low-speed USB receive-only on the four-engine ISA: firmware, host model, RTL bench, DR 0034 (Part of #913)
+- **PR #1062**: Connect to SWD targets the way ARM IHI 0031G requires
+- **PR #1070**: site: read the replay load lookahead in place instead of slicing
+- **PR #1051**: Full-roster test set and five-name classifier baseline (#891)
+- **PR #1046**: docs: license the owl artwork files under Apache-2.0, trademark reserved
+- **PR #1069**: chore(loom): resync installed Loom to v0.20.196
+- **PR #1066**: fix: refresh the signoff baseline for merged testbench and hygiene evidence
+- **PR #995**: feat: add Phase 1 large model, compression steps, and rule verifier
+- **PR #1063**: Make the project page a full contest entry
+- **PR #1053**: Watch a held protocol, reject it on a name, say so on uo_out, name it again (#886)
+- **PR #1034**: refactor: sort run-log events by captured timestamp alone
+- **Issue #1076** (closed): main: signoff-baseline record 20261228-090120-12a0fe9 has a stale testbenches.json hash, failing the evidence records check
+- **Issue #1060** (closed): SWD host transactions skip the DPIDR read, debug power-up and access size that real targets need
+- **Issue #1067** (closed): Eliminate transition-array copies in replay load lookahead
+- **Issue #992** (closed): Operator decision: owl emblem in the submitted GDS is not Apache-2.0, but Tiny Tapeout terms §4.1 require compatibility
+- **Issue #1065** (closed): main fails record lint: two stale signoff-baseline records after #1053 and #1063
+- **Issue #918** (closed): [Epic #909] Phase 1: The large model, and the steps that compress it
+- **Issue #1029** (closed): Drop the per-event sequence counter from RunLogBuilder
 - **PR #1058**: site: a public home page with the test results and documents
 - **PR #1047**: feat(#1045): host-supplied I2C and SWD transactions
 - **PR #1057**: docs: add the FPGA board results to the submission, datasheet and brief
@@ -708,9 +744,4 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 - **PR #375**: refactor(firmware): generate i2c_fast/i2c_std asm from one template
 - **Issue #374** (closed): Generate i2c_fast.asm / i2c_std.asm from one template like the _sr variants
-
-### 2026-10-29
-
-- **PR #366**: records: reproduce SRAM-macro DRC findings on the bare macro
-- **PR #362**: docs: classify SRAM-macro DRC findings, propose waiver options
 
