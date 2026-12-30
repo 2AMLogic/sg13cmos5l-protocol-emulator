@@ -960,7 +960,7 @@ capture, PVT corner sweeps, or Monte Carlo.
   pinning it; it stages on the destination filesystem, so a linked worktree on
   another mount can mint; its record discloses the movement from each
   superseded report; and, after merging main, one refresh supersedes both live
-  leaves. Items 9 and 10 were re-attested with `--skip-local-only` at klt
+  leaves. Item 9 was re-attested with `--skip-local-only` at klt
   `0.10.14`.
 
 - **Every citation pins a `content_hash`**, and what it is the hash of
