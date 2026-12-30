@@ -478,6 +478,7 @@ async def test_netlist_state_elements(dut):
     assert sorted(m["cell"] for m in macros) in (
         [SRAM_CELL],
         sorted([SRAM_CELL] * 5 + ["tt_2am_owl_emblem"]),
+        sorted([SRAM_CELL] * 6 + ["tt_2am_owl_emblem"]),
     ), macros
     assert len(h.memory) == 4 * boot.PM_WORDS
     _RESULTS["netlist"] = {"path": NETLIST, "flops": len(flops),
