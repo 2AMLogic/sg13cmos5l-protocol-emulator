@@ -71,7 +71,7 @@ STA_SKEW_BOUND_PS = {
     "nom_typ_1p20V_25C": 3_210,
     "nom_fast_1p32V_m40C": 3_240,
 }
-STA_RECORD = "verification/records/librelane-corner-timing/records/20261230-121115-762520a.md"
+STA_RECORD = "verification/records/librelane-corner-timing/records/20261230-182115-be9d350.md"
 
 #: The SDF corner the runner exported for this run (`PE_SDF_CORNER`); it
 #: selects the STA bound. Unset, no bound is named and none is claimed.
