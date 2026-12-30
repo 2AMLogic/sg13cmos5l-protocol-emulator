@@ -18,9 +18,10 @@ from usb_ls_rx_netlist import CORNERS, REPO, TOP, prepare, public_text, publish,
 LEGS = dict(zip(("typ", "slow", "fast"), CORNERS))
 
 
-def run(leg, out):
+def run(leg, out, timing_controls=False):
     pdk = Path(os.environ["PDK_ROOT"]).resolve()
-    run_dir = REPO / "flow/post-layout-sdf/usb-ls-device" / leg
+    name = f"{leg}-timing-controls" if timing_controls else leg
+    run_dir = REPO / "flow/post-layout-sdf/usb-ls-device" / name
     run_dir.mkdir(parents=True, exist_ok=True)
     corner = LEGS.get(leg)
     prep = prepare(run_dir, pdk, [corner] if corner else [])
@@ -28,7 +29,10 @@ def run(leg, out):
         "schema": "klt.functional_verification.request/1", "engine": "icarus",
         "sources": [os.path.relpath(prep[k], run_dir) for k in ("sim", "stdcell", "udp", "wrapper")],
         "hdl_toplevel": TOP,
-        "testbench": {"module": "test_usb_ls_device", "search_path": str(REPO / "verification")},
+        "testbench": {
+            "module": "usb_ls_device_timing_controls" if timing_controls else "test_usb_ls_device",
+            "search_path": str(REPO / "verification"),
+        },
         "options": {"timescale": ["1ns", "1ps"], "coverage": False, "random_seed": 1},
     }
     if corner:
@@ -48,17 +52,23 @@ def run(leg, out):
                             stdout=stdout, stderr=stderr).returncode
     doc = json.loads(envelope.read_text())
     tests = [(t["name"], t["status"]) for t in doc.get("tests", [])]
-    if rc or doc["status"] != "pass" or sorted(tests) != [
-            ("test_enumeration", "passed"), ("test_images", "passed")]:
-        raise RuntimeError(f"{leg}: klt exit {rc}, tests {tests}, see {run_dir}")
+    expected = (["test_first_k_controls"] if timing_controls else ["test_enumeration", "test_images"])
+    if rc or doc["status"] != "pass" or sorted(tests) != [(t, "passed") for t in expected]:
+        raise RuntimeError(f"{name}: klt exit {rc}, tests {tests}, see {run_dir}")
     bus = json.loads(report.read_text())
-    if not bus["replies"] or bus["contention"] or set(bus["timing_controls"]) != {"early", "late"}:
-        raise RuntimeError(f"{leg}: incomplete bus report")
+    if timing_controls:
+        if set(bus) != {"early", "late"}:
+            raise RuntimeError(f"{name}: missing timing control")
+        replies = bus.values()
+    else:
+        if not bus["replies"] or bus["contention"] or set(bus["timing_controls"]) != {"early", "late"}:
+            raise RuntimeError(f"{name}: incomplete bus report")
+        replies = bus["replies"]
     if corner:
         sdf = doc["environment"]["sdf"]
         if not sdf["annotated"] or sdf["file"]["sha256"] != prep["doc"]["sdf"][corner]["normalized_sha256"]:
             raise RuntimeError(f"{leg}: selected SDF did not annotate")
-        if not all(abs(r["first_k_ns"] % 20) > 0.001 for r in bus["replies"]):
+        if not all(0.05 < r["first_k_ns"] % 20 < 16 for r in replies):
             raise RuntimeError(f"{leg}: expected a routed delay on every first K")
     if out:
         out.mkdir(parents=True, exist_ok=False)
@@ -71,14 +81,16 @@ def run(leg, out):
         frozen.write_text(json.dumps(published, indent=2) + "\n")
         for path in (report, run_dir / "prepare.json", request_path):
             (out / path.name).write_text(public_text(path, pdk))
-    print(f"{leg}: {len(bus['replies'])} graded replies, {time.monotonic() - start:.1f} s")
+    print(f"{name}: {len(replies)} graded replies, {time.monotonic() - start:.1f} s")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("leg", choices=["gates", *LEGS])
+    parser.add_argument("--timing-controls", action="store_true",
+                        help="inject early/late ACKs through a serial-loaded test supervisor")
     parser.add_argument("--out", type=Path, help="fresh evidence directory inside the checkout")
     args = parser.parse_args()
     if args.out and (args.out.exists() or not args.out.resolve().is_relative_to(REPO)):
         parser.error("--out must be a new directory inside the checkout")
-    run(args.leg, args.out)
+    run(args.leg, args.out, args.timing_controls)
