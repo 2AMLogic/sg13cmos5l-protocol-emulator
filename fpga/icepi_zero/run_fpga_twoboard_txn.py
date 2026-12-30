@@ -42,10 +42,9 @@ import argparse
 import json
 import sys
 import time
-from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
@@ -421,37 +420,6 @@ _WIRE_TUPLE_TO_ACK = {
 }
 
 
-def verify_lanelink_i2c_wire_vs_strobes(
-    label: str,
-    req: host_txn.I2cRequest,
-    decoded: Dict[str, Any],
-    wf: Dict[str, Any],
-) -> None:
-    """Cross-check pin-decoded I2C wire bytes/ACKs (`reference_models.i2c`) against `req` and probe strobes."""
-    wire_addr = int(wf["address"], 16)
-    if wire_addr != req.address:
-        raise AssertionError(f"[{label}] wire I2C address 0x{wire_addr:02x} != request 0x{req.address:02x}")
-    status = int(decoded["status"], 16)
-    if status == 0x01:
-        if wf["acks"] != [False] or wf["data_bytes"] != []:
-            raise AssertionError(f"[{label}] expected bare address NACK on wire, got acks={wf['acks']} data={wf['data_bytes']}")
-        return
-    if status != 0x00:
-        raise AssertionError(f"[{label}] unexpected I2C status 0x{status:02x} during wire check")
-    exp_wire_bytes = [f"0x{b:02x}" for b in req.write]
-    exp_acks = [True] * (1 + len(req.write))
-    if req.read > 0:
-        exp_wire_bytes.append(f"0x{((req.address << 1) | 1):02x}")
-        exp_wire_bytes.extend(decoded["data_hex"])
-        exp_acks.extend([True] * (1 + (req.read - 1)) + [False])
-    if wf["data_bytes"] != exp_wire_bytes:
-        raise AssertionError(
-            f"[{label}] wire I2C bytes {wf['data_bytes']} != expected {exp_wire_bytes} (strobed={decoded['data_hex']})"
-        )
-    if wf["acks"] != exp_acks:
-        raise AssertionError(f"[{label}] wire I2C ACKs {wf['acks']} != expected {exp_acks}")
-
-
 class _CswTarget(swd_ref.SwdTarget):
     """The reference target plus the CSW write, which it leaves out. CSW is unknown after
     power-up (IHI 0031G C2.6), so a DRW access needs a word-size CSW written first."""
@@ -801,8 +769,6 @@ def run_twoboard_swd_lanelink_sim(
     target_crc = runner.compute_pm_crc(target_words)
 
     lines = ["W 01"]  # Physical 3-wire CAN jumper (Pin 24 <-> Pin 3)
-    expect_a: List[Any] = []
-    expect_b: List[int] = []
 
     def send(board: str, cmd: bytes, rsp_len: Any) -> None:
         lines.extend(f"{board.upper()} {x:02x}" for x in cmd)
@@ -810,7 +776,6 @@ def run_twoboard_swd_lanelink_sim(
             lines.append("X")
         else:
             lines.append(f"{board.lower()} {rsp_len}")
-        (expect_a if board.lower() == "a" else expect_b).append(rsp_len)
 
     # Load Board B once with committed 1,009-word `firmware/build/swd_target.hex`
     send("b", C.encode_ping(), 8)
@@ -851,25 +816,16 @@ def run_twoboard_swd_lanelink_sim(
     cur_a, cur_b = runner._run_twoboard_iverilog_script(lines)
     dt = time.monotonic() - t0
 
-    for n in expect_b:
-        cur_b.take(n)
+    fpga_txn._check_lanelink_sim_setup(cur_b)
+    C.check_stage_prog(cur_b.take(6), board="B", words=target_words)
+    fpga_txn._check_lanelink_exec(cur_b.take(7), board="B", crc=target_crc)
     cur_b.assert_done()
-
-    C.decode_ping(cur_a.take(8))
-    C.decode_soft_reset(cur_a.take(3))
-    cur_a.take(3)
-    C.decode_set_bench(cur_a.take(3))
+    fpga_txn._check_lanelink_sim_setup(cur_a)
 
     results: List[Dict[str, Any]] = []
     for label, req, img, crc, exp_word, exp_status in built:
-        cnt, scrc = C.decode_stage_prog(cur_a.take(6))
-        if (cnt, scrc) != (len(img.words), crc):
-            raise AssertionError(f"[{label}] Board A stage mismatch")
-        status, hw_crc, rle_cnt = C.decode_exec(cur_a.take(7))
-        if hw_crc != crc or not (status & 0x03):
-            raise AssertionError(f"[{label}] Board A exec failed: status=0x{status:02x}")
-        if status & 0x04:
-            raise AssertionError(f"[{label}] RLE trace overflowed 2,048 records (status=0x{status:02x})")
+        C.check_stage_prog(cur_a.take(6), board=f"A [{label}]", words=img.words)
+        _, hw_crc, rle_cnt = fpga_txn._check_lanelink_exec(cur_a.take(7), board=f"A [{label}]", crc=crc)
         hdr = cur_a.take(4)
         eff = (hdr[2] << 8) | hdr[3]
         if eff != rle_cnt:
@@ -918,73 +874,6 @@ def run_twoboard_swd_lanelink_sim(
     return results
 
 
-def _xfer(ser: Any, cmd: bytes, n: int) -> bytes:
-    ser.write(cmd)
-    rsp = ser.read(n)
-    if len(rsp) != n or rsp[0] != 0x5A or rsp[1] != (cmd[1] | 0x80):
-        raise RuntimeError(f"host_bridge cmd {cmd[:4].hex()} failed: {rsp.hex()}")
-    return rsp
-
-
-def _release_lane_link(ser: Any) -> None:
-    """Hold the board in reset and return its header wires to direct-bench use."""
-    C = runner.HostBridgeCodec
-    commands = (C.encode_soft_reset(True), bytes([0xA5, CMD_SET_LINK, 0]), C.encode_set_bench(0))
-    first_error = None
-    for cmd in commands:
-        try:
-            if _xfer(ser, cmd, 3)[2] != cmd[2]:
-                raise RuntimeError(f"Lane-link cleanup command {cmd.hex()} was not acknowledged")
-        except Exception as exc:
-            # A lost reset reply must not prevent the link-disable write.
-            if first_error is None:
-                first_error = exc
-    if first_error is not None:
-        raise first_error
-
-
-@contextmanager
-def _lane_link_board(port: str, baud: int) -> Iterator[Tuple[Any, int]]:
-    C = runner.HostBridgeCodec
-    with ExitStack() as cleanup:
-        ser = cleanup.enter_context(runner.open_serial_port(port=port, baud=baud, timeout=5.0))
-        ser.reset_input_buffer()
-        _, _, features = C.decode_ping(_xfer(ser, C.encode_ping(), 8))
-        # The first write may take effect even if its acknowledgment is lost.
-        cleanup.callback(_release_lane_link, ser)
-        try:
-            C.decode_soft_reset(_xfer(ser, C.encode_soft_reset(True), 3))
-            _xfer(ser, bytes([0xA5, CMD_SET_LINK, 0x01]), 3)
-            C.decode_set_bench(_xfer(ser, C.encode_set_bench(LANES_DIRECT), 3))
-            yield ser, features
-        except BaseException:
-            try:
-                cleanup.close()
-            except Exception as exc:
-                print(f"Lane-link cleanup on {port} failed: {exc}", file=sys.stderr)
-            raise
-
-
-@contextmanager
-def _twoboard_lane_link(
-    port_a: str, port_b: str, baud: int, target_hex: Path
-) -> Iterator[Tuple[Any, int]]:
-    """Keep the target and host links owned until the transaction suite finishes."""
-    C = runner.HostBridgeCodec
-    target_words = runner.parse_hex_words(target_hex)
-    target_crc = runner.compute_pm_crc(target_words)
-    with _lane_link_board(port_b, baud) as (ser_b, features):
-        runner.check_program_capacity(len(target_words), features)
-        C.check_stage_prog(_xfer(ser_b, C.encode_stage_prog(target_words), 6), board="B", words=target_words)
-        cmd = C.encode_exec(target_crc, 0, serial_load=True, check_crc=True, run_capture=True, hold_reset_after=False)
-        status, hw_crc, _ = C.decode_exec(_xfer(ser_b, cmd, 7))
-        if hw_crc != target_crc or not (status & 0x03):
-            raise RuntimeError(f"Board B exec failed: status=0x{status:02x} hw_crc=0x{hw_crc:04x}")
-        with _lane_link_board(port_a, baud) as host:
-            time.sleep(0.02)
-            yield host
-
-
 def run_twoboard_swd_lanelink_hardware(
     port_a: str,
     port_b: str,
@@ -994,36 +883,16 @@ def run_twoboard_swd_lanelink_hardware(
     save_traces: Optional[Path] = None,
 ) -> List[Dict[str, Any]]:
     """Execute live two-board `swd_lanelink_probe` <-> `swd_target.hex` transactions on two physical Icepi Zero boards."""
-    C = runner.HostBridgeCodec
     target_hex = REPO_ROOT / "firmware" / "build" / "swd_target.hex"
     results: List[Dict[str, Any]] = []
-    with _twoboard_lane_link(port_a, port_b, baud, target_hex) as (ser_a, features):
+    with fpga_txn._twoboard_lane_link(port_a, port_b, baud, target_hex) as (ser_a, features):
         for label, req, exp_word, exp_status in suite:
             t0 = time.monotonic()
             img = build_swd_lanelink_probe_image(req)
             crc = runner.compute_pm_crc(img.words)
-            runner.check_program_capacity(len(img.words), features)
-            cnt_a, scrc_a = C.decode_stage_prog(_xfer(ser_a, C.encode_stage_prog(img.words), 6))
-            if (cnt_a, scrc_a) != (len(img.words), crc):
-                raise RuntimeError(f"[{label}] Board A stage CRC mismatch")
-            st_a, hcrc_a, rle_cnt = C.decode_exec(
-                _xfer(
-                    ser_a,
-                    C.encode_exec(
-                        crc,
-                        SWD_LANELINK_CAPTURE_CYCLES,
-                        serial_load=True,
-                        check_crc=True,
-                        run_capture=True,
-                        hold_reset_after=False,
-                    ),
-                    7,
-                )
+            st_a, hcrc_a, rle_cnt = fpga_txn._run_lanelink_program(
+                ser_a, features, img.words, crc, SWD_LANELINK_CAPTURE_CYCLES, board=f"A [{label}]",
             )
-            if hcrc_a != crc or not (st_a & 0x03):
-                raise RuntimeError(f"[{label}] Board A exec failed: status=0x{st_a:02x}")
-            if st_a & 0x04:
-                raise RuntimeError(f"[{label}] Board A RLE trace overflowed 2,048 records")
             records = fpga_txn._read_trace_paged(ser_a, rle_cnt)
             if save_traces is not None:
                 save_traces.mkdir(parents=True, exist_ok=True)
@@ -1097,80 +966,10 @@ def run_twoboard_i2c_lanelink_hardware(
     save_traces: Optional[Path] = None,
 ) -> List[Dict[str, Any]]:
     """Execute live two-board `i2c_probe` <-> `i2c_target.hex` transactions and save raw RLE traces."""
-    C = runner.HostBridgeCodec
-    target_hex = REPO_ROOT / "firmware" / "build" / "i2c_target.hex"
-    results: List[Dict[str, Any]] = []
-    with _twoboard_lane_link(port_a, port_b, baud, target_hex) as (ser_a, features):
-        for label, req, exp_data, exp_status in suite:
-            t0 = time.monotonic()
-            img = fpga_txn.build_lanelink_i2c_image(req)
-            crc = runner.compute_pm_crc(img.words)
-            cap = fpga_txn._lanelink_capture_cycles(req)
-            runner.check_program_capacity(len(img.words), features)
-            cnt_a, scrc_a = C.decode_stage_prog(_xfer(ser_a, C.encode_stage_prog(img.words), 6))
-            if (cnt_a, scrc_a) != (len(img.words), crc):
-                raise RuntimeError(f"[{label}] Board A stage CRC mismatch")
-            st_a, hcrc_a, rle_cnt = C.decode_exec(
-                _xfer(
-                    ser_a,
-                    C.encode_exec(crc, cap, serial_load=True, check_crc=True, run_capture=True, hold_reset_after=False),
-                    7,
-                )
-            )
-            if hcrc_a != crc or not (st_a & 0x03):
-                raise RuntimeError(f"[{label}] Board A exec failed: status=0x{st_a:02x}")
-            if st_a & 0x04:
-                raise RuntimeError(f"[{label}] Board A RLE trace overflowed 2,048 records")
-            records = fpga_txn._read_trace_paged(ser_a, rle_cnt)
-            if save_traces is not None:
-                save_traces.mkdir(parents=True, exist_ok=True)
-                trace_doc = {
-                    "schema": "icepi-zero-twoboard-i2c-lanelink-trace/1",
-                    "is_silicon": False,
-                    "label": label,
-                    "protocol": "i2c",
-                    "request": img.request,
-                    "expect_read_bytes": req.read,
-                    "image_words": len(img.words),
-                    "image_sha256": img.sha256,
-                    "hw_crc": f"0x{hcrc_a:04x}",
-                    "status": f"0x{st_a:02x}",
-                    "rle": [[r.run_cycles, r.uio_oe, r.uio_out, r.uo_out] for r in records],
-                }
-                (save_traces / f"{label}.json").write_text(
-                    json.dumps(trace_doc, separators=(",", ":")) + "\n", encoding="utf-8"
-                )
-            reply = fpga_txn.extract_lanelink_strobed_reply(records)
-            decoded = fpga_txn.decode_host_txn_outcome("i2c", req.read, reply)
-            wf = fpga_txn.grade_lanelink_i2c_waveform(records)
-            verify_lanelink_i2c_wire_vs_strobes(label, req, decoded, wf)
-
-            got_status = int(decoded["status"], 16)
-            if got_status != exp_status:
-                raise AssertionError(f"[{label}] status 0x{got_status:02x} != expected 0x{exp_status:02x}: {decoded}")
-            if exp_data is not None:
-                got_bytes = [int(x, 16) for x in decoded["data_hex"]]
-                if got_bytes != exp_data:
-                    raise AssertionError(f"[{label}] data {got_bytes} != expected {exp_data}")
-
-            results.append(
-                {
-                    "label": label,
-                    "protocol": "i2c",
-                    "mode": "twoboard_lanelink_jumpers",
-                    "pin_mapping": "lane_link_w2_w3 (SCL=uio[6], SDA=uio[7] over Pin 24<->Pin 3 jumpers; nibble-strobe uio[4]+uo_out[3:0])",
-                    "board_b_target_hex": "firmware/build/i2c_target.hex",
-                    "request": img.request,
-                    "image_words": len(img.words),
-                    "image_sha256": img.sha256,
-                    "pm_crc": f"0x{hcrc_a:04x}",
-                    "rle_records": len(records),
-                    "decoded": decoded,
-                    "waveform_grade": wf,
-                    "elapsed_s": round(time.monotonic() - t0, 3),
-                }
-            )
-    return results
+    rows = fpga_txn.run_twoboard_lanelink_hardware(port_a, port_b, suite, baud=baud, save_traces=save_traces)
+    for row in rows:
+        row["protocol"] = "i2c"
+    return rows
 
 
 def regrade_twoboard_traces(trace_dir: Path, protocol: str = "all") -> List[Dict[str, Any]]:
@@ -1180,15 +979,7 @@ def regrade_twoboard_traces(trace_dir: Path, protocol: str = "all") -> List[Dict
         for label, req, exp_data, exp_status in fpga_txn.DEFAULT_TWOBOARD_SUITE:
             doc = json.loads((trace_dir / f"{label}.json").read_text(encoding="utf-8"))
             records = [runner.RleRecord(*row) for row in doc["rle"]]
-            reply = fpga_txn.extract_lanelink_strobed_reply(records)
-            decoded = fpga_txn.decode_host_txn_outcome("i2c", req.read, reply)
-            wf = fpga_txn.grade_lanelink_i2c_waveform(records)
-            verify_lanelink_i2c_wire_vs_strobes(label, req, decoded, wf)
-            got_status = int(decoded["status"], 16)
-            if got_status != exp_status:
-                raise AssertionError(f"[{label}] status 0x{got_status:02x} != expected 0x{exp_status:02x}")
-            if exp_data is not None and [int(x, 16) for x in decoded["data_hex"]] != exp_data:
-                raise AssertionError(f"[{label}] data mismatch: {decoded['data_hex']} != {exp_data}")
+            decoded, wf = fpga_txn._grade_lanelink_i2c(label, req, records, exp_data, exp_status)
             rows.append(
                 {
                     "label": label,

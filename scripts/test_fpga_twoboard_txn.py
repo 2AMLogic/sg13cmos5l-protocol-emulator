@@ -22,9 +22,11 @@ from __future__ import annotations
 
 import io
 import json
+import operator
 import sys
 import tempfile
 import unittest
+from functools import reduce
 from pathlib import Path
 from typing import List
 from unittest import mock
@@ -258,6 +260,7 @@ class RunFpgaTwoboardTxnUnitTest(unittest.TestCase):
 
 class ReleaseLaneLinkTest(unittest.TestCase):
     runners = (tw_txn.run_twoboard_i2c_lanelink_hardware, tw_txn.run_twoboard_swd_lanelink_hardware)
+    i2c_clis = ((fpga_txn.main, []), (tw_txn.main, ["--protocol", "i2c"]))
     release = [runner.HostBridgeCodec.encode_soft_reset(True), bytes([0xA5, tw_txn.CMD_SET_LINK, 0]),
                runner.HostBridgeCodec.encode_set_bench(0)]
 
@@ -265,6 +268,9 @@ class ReleaseLaneLinkTest(unittest.TestCase):
         def __init__(self):
             self.commands = []
             self.fail_release = False
+            self.exec_status = 0x03
+            self.stage_count_delta = 0
+            self.record_count = 0
 
         def __enter__(self):
             return self
@@ -284,12 +290,111 @@ class ReleaseLaneLinkTest(unittest.TestCase):
             if cmd[1] == runner.CMD_PING:
                 return header + b"ICP2" + bytes([1, runner.PING_CAP_1024_WORD_BANKS])
             if cmd[1] == runner.CMD_STAGE_PROG:
-                return header + cmd[2:4] + runner.compute_bytes_crc16(cmd[4:]).to_bytes(2, "big")
+                count = int.from_bytes(cmd[2:4], "big") + self.stage_count_delta
+                return header + count.to_bytes(2, "big") + runner.compute_bytes_crc16(cmd[4:]).to_bytes(2, "big")
             if cmd[1] == runner.CMD_EXEC:
-                return header + bytes([3]) + cmd[3:5] + bytes(2)
+                return header + bytes([self.exec_status]) + cmd[3:5] + self.record_count.to_bytes(2, "big")
             if self.fail_release and cmd == bytes([0xA5, tw_txn.CMD_SET_LINK, 0]):
                 raise OSError("link release failed")
             return header + cmd[2:3]
+
+    def test_i2c_clis_release_started_target_when_host_port_cannot_open(self):
+        for cli, options in self.i2c_clis:
+            target = self.Port()
+
+            def open_port(port, **kwargs):
+                if port == "a":
+                    raise OSError("board A offline")
+                return target
+
+            with self.subTest(cli=cli.__module__), mock.patch.object(runner, "open_serial_port", open_port):
+                with self.assertRaisesRegex(OSError, "board A offline"):
+                    cli(["--port-a", "a", "--port-b", "b", *options])
+                self.assertEqual(target.commands[-4][1], runner.CMD_EXEC)
+                self.assertEqual(target.commands[-3:], self.release)
+
+    def test_i2c_clis_reject_bad_stage_and_exec_on_either_board(self):
+        failures = (
+            ("stage_count_delta", 1, "STAGE_PROG"),
+            ("exec_status", 0x01, "did not enter RUN"),
+            ("exec_status", 0x02, "CRC check failed"),
+            ("exec_status", 0x0B, "did not enter RUN"),
+        )
+        for cli, options in self.i2c_clis:
+            for invalid_port in ("a", "b"):
+                for attr, value, error in failures:
+                    boards = {port: self.Port() for port in ("a", "b")}
+                    setattr(boards[invalid_port], attr, value)
+                    with self.subTest(cli=cli.__module__, board=invalid_port, attr=attr, value=value):
+                        with mock.patch.object(runner, "open_serial_port", side_effect=lambda port, **_: boards[port]) as opened:
+                            with self.assertRaisesRegex(RuntimeError, f"Board {invalid_port.upper()}.*{error}"):
+                                cli(["--port-a", "a", "--port-b", "b", *options])
+                        self.assertEqual(opened.call_count, 1 if invalid_port == "b" else 2)
+                        self.assertEqual(boards[invalid_port].commands[-3:], self.release)
+
+    def test_wrong_i2c_address_rejected_by_both_clis_and_simulator(self):
+        suite = fpga_txn.DEFAULT_TWOBOARD_SUITE
+        raw = [json.loads((COMMITTED_TRACE_DIR / f"{label}.json").read_text())["rle"]
+               for label, *_ in suite]
+        wrong_address = _flip_one_i2c_wire_bit(suite[-1][0], raw[-1])
+        captures = [[runner.RleRecord(*row) for row in trace] for trace in [*raw[:-1], wrong_address]]
+
+        for cli, options in self.i2c_clis:
+            with self.subTest(cli=cli.__module__), mock.patch.object(
+                runner, "open_serial_port", side_effect=[self.Port(), self.Port()],
+            ), mock.patch.object(fpga_txn, "_read_trace_paged", side_effect=captures):
+                with self.assertRaisesRegex(AssertionError, "wire I2C address 0x50 != request 0x51"):
+                    cli(["--port-a", "a", "--port-b", "b", *options])
+
+        with mock.patch.object(runner, "_run_twoboard_iverilog_script", side_effect=self._sim_replies(wrong_address)):
+            with self.assertRaisesRegex(AssertionError, "wire I2C address 0x50 != request 0x51"):
+                fpga_txn.run_twoboard_lanelink_sim(suite[-1:])
+
+    def test_sim_rejects_bad_target_reply_before_grading_the_nack(self):
+        suite = fpga_txn.DEFAULT_TWOBOARD_SUITE[-1:]
+        label = suite[0][0]
+        raw = json.loads((COMMITTED_TRACE_DIR / f"{label}.json").read_text())["rle"]
+        for attr, value, error in (
+            ("stage_count_delta", 1, "STAGE_PROG"),
+            ("exec_status", 0x01, "did not enter RUN"),
+            ("exec_status", 0x02, "CRC check failed"),
+            ("exec_status", 0x0B, "did not enter RUN"),
+        ):
+            with self.subTest(attr=attr, value=value), mock.patch.object(
+                runner, "_run_twoboard_iverilog_script", side_effect=self._sim_replies(raw, **{attr: value}),
+            ):
+                with self.assertRaisesRegex(RuntimeError, f"Board B.*{error}"):
+                    fpga_txn.run_twoboard_lanelink_sim(suite)
+
+    def _sim_replies(self, trace, **target_fault):
+        codec = runner.HostBridgeCodec
+        ports = {"A": self.Port(), "B": self.Port()}
+        ports["A"].record_count = len(trace)
+        for attr, value in target_fault.items():
+            setattr(ports["B"], attr, value)
+        replies = {board: bytearray() for board in ports}
+
+        def simulate(lines):
+            commands = {board: bytearray() for board in ports}
+            for line in lines:
+                op, _, arg = line.partition(" ")
+                if op in commands:
+                    commands[op].append(int(arg, 16))
+                elif op in ("a", "b"):
+                    board = op.upper()
+                    ports[board].write(commands[board])
+                    commands[board].clear()
+                    replies[board].extend(ports[board].read(int(arg)))
+                elif op == "X":
+                    self.assertEqual(commands["A"], codec.encode_read_trace(0, 2048))
+                    payload = len(trace).to_bytes(2, "big") + b"".join(
+                        cycles.to_bytes(2, "big") + bytes((oe, out, uo)) for cycles, oe, out, uo in trace
+                    )
+                    replies["A"].extend(b"\x5a\xb0" + payload + bytes([reduce(operator.xor, payload)]))
+                    commands["A"].clear()
+            return tuple(runner._ByteCursor(bytes(replies[board]), f"Board {board}") for board in ports)
+
+        return simulate
 
     def test_release_started_target_when_host_port_cannot_open(self):
         for run in self.runners:

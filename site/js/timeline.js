@@ -64,7 +64,6 @@ function makeEpisode(index, from, to, markerEvent, start, end, events) {
     tReply: null,
     times: { rejection: null, acceptance: null, conversation: null },
     roundTrips: { ok: 0, failed: 0 },
-    scores: [],
     events,
   };
   if (marker === null) return episode;
@@ -101,7 +100,6 @@ function makeEpisode(index, from, to, markerEvent, start, end, events) {
       episode.roundTrips[ok ? "ok" : "failed"] += 1;
       if (applicable.conversation && ok && episode.tReply === null) episode.tReply = event.t;
     }
-    if (event.kind === "score") episode.scores.push(event);
   }
   const first = episode.tFirstEdge;
   for (const measure of MEASURES) {
@@ -252,12 +250,6 @@ export function buildTimeline(log, { durationNs = 0, live = false } = {}) {
       lanes[dir].push({ times: edges.map((event) => event.t), levels: edges.map((event) => event.level), idle });
     }
   }
-  const protocols = [...new Set(events.flatMap((event) => [
-    event.protocol,
-    event.program,
-    event.slot !== undefined ? event.truthProtocol : event.from,
-    event.slot !== undefined ? event.truthProtocol : event.to,
-  ]).filter(Boolean))];
   const pairs = [];
   for (const episode of episodes) {
     if (
@@ -277,7 +269,6 @@ export function buildTimeline(log, { durationNs = 0, live = false } = {}) {
     stateTimes: states.map((step) => step.t),
     lanes,
     duration: end,
-    protocols,
     pairs,
     hasScores: events.some((event) => event.kind === "score"),
     scoreEvents: events.filter((event) => event.kind === "score"),
