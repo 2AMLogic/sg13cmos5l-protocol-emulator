@@ -311,10 +311,12 @@ Yes. S.6 adds a second shared buffer and moves the passive artwork into the uppe
 - For comparison, OpenROAD PSM estimated 12.3 mV worst VPWR drop and 15.0 mV worst VGND rise on the five-memory S.5 layout at the typical corner with default switching (verification/records/librelane-pdn-bridge/records/20261228-203200-222e0d4.md).
 
 3) Timing and routing in src/config.json
-- CLOCK_PERIOD targets 16.6667 ns (60 MHz). The default clock_hz in info.yaml stays at 50 MHz. GRT_RESIZER_HOLD_SLACK_MARGIN is 0.08 ns.
-- PNR_SDC_FILE selects src/pnr.sdc. It loads LibreLane's base.sdc and removes the delay buffers in front of the SRAM clock during clock-tree synthesis. Timing analysis sees the resulting clock tree with the base constraints.
+- CLOCK_PERIOD targets 16.6667 ns (60 MHz). The default clock_hz in info.yaml stays at 50 MHz. GRT_RESIZER_HOLD_SLACK_MARGIN is 0.16 ns.
+- PNR_SDC_FILE selects src/pnr.sdc. It loads LibreLane's base.sdc and moves the existing delay chain from the SRAM clock tree to the register clock tree during synthesis. This gives the SRAM outputs more time to reach the registers. Timing analysis sees the resulting clock tree with the base constraints.
 - GRT_ADJUSTMENT is 0.15, freeing tracks that the global router would otherwise reserve.
-- PL_RESIZER_SETUP_SLACK_MARGIN is 7.8 ns. RUN_POST_GRT_RESIZER_TIMING (1) uses GRT_RESIZER_SETUP_SLACK_MARGIN of 7.2 ns. RUN_POST_GRT_DESIGN_REPAIR (1) uses GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH of 220 um. SYNTH_BUFFER_CELL selects sg13cmos5l_buf_2/A/X and EXTRA_EXCLUDED_CELLS excludes sg13cmos5l_buf_1 to protect SRAM input slew.
+- SYNTH_STRATEGY is AREA 2 to reduce congestion around six SRAMs. DRT_ANTENNA_REPAIR_ITERS allows up to nine rounds of antenna repair.
+- LAYERS_RC estimates 0.000195 pF/um and 0.000515 kohm/um for Metal2 through Metal4 during slow-corner optimization. SET_RC_VERBOSE logs the estimates. Final timing uses extracted parasitics at all three corners.
+- PL_RESIZER_SETUP_SLACK_MARGIN is 2 ns. RUN_POST_GRT_RESIZER_TIMING (1) uses GRT_RESIZER_SETUP_SLACK_MARGIN of 1 ns with GRT_RESIZER_SETUP_REPAIR_TNS_PCT at 100. RUN_POST_GRT_DESIGN_REPAIR (1) uses GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH of 260 um. SYNTH_BUFFER_CELL selects sg13cmos5l_buf_2/A/X and EXTRA_EXCLUDED_CELLS excludes sg13cmos5l_buf_1 to protect SRAM input slew.
 
 4) Physical checks in src/config.json
 - RUN_MAGIC_DRC and ERROR_ON_MAGIC_DRC are both 0 because Magic lacks the SG13CMOS5L rules. The hosted Tiny Tapeout precheck uses the foundry KLayout deck. The five-memory S.5 layout 222e0d44c passed precheck with zero layout-versus-schematic errors (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000).
