@@ -21,11 +21,13 @@
 _ctx = globals()["ctx"]
 _PlaceStrength = globals()["PlaceStrength"]
 
+sites = {}
 east_bels = []
 west_sites = {}
 for bel in _ctx.getBels():
-    if "DP16KD" in str(_ctx.getBelType(bel)):
+    if str(_ctx.getBelType(bel)) == "DP16KD":
         loc = _ctx.getBelLocation(bel)
+        sites[loc.x, loc.y] = bel
         if loc.x >= 46:
             east_bels.append((loc.x, loc.y, loc.z, bel))
         else:
@@ -55,11 +57,10 @@ ordered_dut_keys = (
 dut_memories = {}
 
 wrap_idx = 0
-for kv in sorted(_ctx.cells, key=lambda item: str(item.first)):
+memories = [kv for kv in _ctx.cells if str(kv.second.type) == "DP16KD"]
+for kv in sorted(memories, key=lambda item: str(item.first)):
     cname = str(kv.first)
     cell = kv.second
-    if "DP16KD" not in str(cell.type):
-        continue
     if "u_spi_flash_bram" in cname or "u_host_bridge" in cname:
         if wrap_idx >= len(east_bels):
             raise RuntimeError(

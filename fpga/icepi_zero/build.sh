@@ -54,14 +54,22 @@ echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 with isolated wrapper A
 echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz, East-wing wrapper + West-wing local EBR floorplan)"
 PNR_OK=0
 # seed:timing weight. 59:120 closes the DR 0039 6-SRAM (24-EBR) build at >50.7 MHz with the pinned OSS CAD Suite.
-for PNR_TRY in 59:120 13:120 83:120 17:120 4:120 102:90 104:90 23:120; do
+PNR_TRIES="59:120 13:120 83:120 17:120 4:120 102:90 104:90 23:120"
+# The same tool release places the design differently on Linux. 4:120 closes there.
+if [[ "$(uname)" == Linux ]]; then
+  PNR_TRIES="4:120 ${PNR_TRIES}"
+fi
+CRITICALITY_EXPONENT=4
+for PNR_TRY in ${PNR_TRIES}; do
   PNR_SEED="${PNR_TRY%%:*}"
+  TIMING_WEIGHT="${PNR_TRY##*:}"
   if "${NEXTPNR}" \
     --25k \
     --package CABGA256 \
     --speed 6 \
     --seed "${PNR_SEED}" \
-    --placer-heap-timingweight "${PNR_TRY##*:}" \
+    --placer-heap-timingweight "${TIMING_WEIGHT}" \
+    --placer-heap-critexp "${CRITICALITY_EXPONENT}" \
     --pre-place pre_place.py \
     --json build/icepi_zero.json \
     --lpf icepi_zero.lpf \
@@ -93,9 +101,11 @@ YOSYS_VER="${YOSYS_VER%%$'\n'*}"
 NEXTPNR_VER="$("${NEXTPNR}" --version 2>&1)"
 NEXTPNR_VER="${NEXTPNR_VER##*$'\n'}"
 
-python3 - "${SCRIPT_DIR}" "${REPO_ROOT}" "${YOSYS_VER}" "${NEXTPNR_VER}" <<'PY'
+python3 - "${SCRIPT_DIR}" "${REPO_ROOT}" "${YOSYS_VER}" "${NEXTPNR_VER}" \
+  "${PNR_SEED}" "${TIMING_WEIGHT}" "${CRITICALITY_EXPONENT}" <<'PY'
 import hashlib
 import json
+import platform
 import sys
 from pathlib import Path
 
@@ -122,16 +132,16 @@ if latch_count != 0:
     raise SystemExit(f"FAIL: inferred {latch_count} latch(es): {latch_cells}")
 
 fmax_map = nextpnr_rep.get("fmax", {})
-if not fmax_map:
-    raise SystemExit("FAIL: nextpnr_report.json contains no fmax entries")
+if len(fmax_map) != 1:
+    raise SystemExit(f"FAIL: expected one clock, got {list(fmax_map)}")
 
 clk_key, clk_info = next(iter(fmax_map.items()))
-achieved_fmax = round(float(clk_info["achieved"]), 3)
-target_fmax = round(float(clk_info["constraint"]), 3)
+achieved_fmax = float(clk_info["achieved"])
+target_fmax = float(clk_info["constraint"])
 
-if achieved_fmax < 50.0:
+if "clk_50mhz" not in clk_key or target_fmax != 50.0 or not achieved_fmax >= 50.0:
     raise SystemExit(
-        f"FAIL: achieved clk_50mhz fmax {achieved_fmax:.3f} MHz is below 50.0 MHz target"
+        f"FAIL: unexpected clock or missed 50 MHz target: {clk_key} {clk_info}"
     )
 
 util_raw = nextpnr_rep.get("utilization", {})
@@ -167,7 +177,7 @@ metrics = {
         "site": "M1",
         "net": clk_key,
         "target_mhz": target_fmax,
-        "fmax_mhz": achieved_fmax,
+        "fmax_mhz": round(achieved_fmax, 3),
         "slack_ns": round(1000.0 / target_fmax - 1000.0 / achieved_fmax, 3),
         "meets_50mhz": achieved_fmax >= 50.0,
     },
@@ -190,6 +200,14 @@ metrics = {
         "compressed": True,
         "size_bytes": len(bit_bytes),
         "sha256": bit_sha256,
+    },
+    "placement": {
+        "host": f"{platform.system()} {platform.machine()}",
+        "seed": int(sys.argv[5]),
+        "timing_weight": int(sys.argv[6]),
+        "criticality_exponent": int(sys.argv[7]),
+        "script_sha256": hashlib.sha256((script_dir / "build.sh").read_bytes()).hexdigest(),
+        "floorplan_sha256": hashlib.sha256((script_dir / "pre_place.py").read_bytes()).hexdigest(),
     },
     "toolchain": {
         "yosys": yosys_ver,

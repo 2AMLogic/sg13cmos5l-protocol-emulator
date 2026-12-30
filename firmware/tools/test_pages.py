@@ -58,6 +58,43 @@ def test_named_numbers_and_data_words():
     fails([("a", "x: LDI R0, at(a.x, 1)\n")], "write page")
 
 
+def test_global_constant_cannot_shadow_a_page_label():
+    main = ("main", "JMP done\nLDI R0, 99\ndone: OUT UO_OUT, R0\nHALT\n")
+    assert pages.link([main])[0][0] == 0xC002
+    other = ("other", ".equ done 1\nHALT\n")
+    for pair in ([main, other], [other, main]):
+        fails(pair, "main: label 'done' is also a global constant")
+
+
+def test_cli_prints_each_pages_timing_warnings():
+    import contextlib
+    import io
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        first, second, out = (Path(tmp) / n for n in ("a.asm", "b.asm", "out.hex"))
+        first.write_text("IN R0, UI_IN\nLDI R1, 1\nAND R0, R1\nx: BZ x\n")
+        second.write_text("; page two\nIN R0, UI_IN\nLDI R1, 1\nAND R0, R1\ny: BNZ y\n")
+        for extra in ([], ["--check"]):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                assert pages.main([str(out), str(first), str(second), *extra]) == 0
+            assert f"warning: {first}: line 4: BZ" in err.getvalue()
+            assert f"warning: {second}: line 5: BNZ" in err.getvalue()
+
+
+def test_global_constant_cannot_retarget_a_control_register():
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        first, second, out = (Path(tmp) / n for n in ("a.asm", "b.asm", "out.hex"))
+        first.write_text("WCTL RUN, R0\n")
+        for name in ("RUN", "run"):
+            second.write_text(f".equ {name} 2\nHALT\n")
+            for extra in ([], ["--check"]):
+                assert pages.main([str(out), str(first), str(second), *extra]) == 1
+            assert not out.exists()
+        fails([("a", ".equ Buf_Rhi 2\n")], "control register name")
+
+
 def test_comments_are_left_alone():
     assert pages.link([("a", "HALT ; see page(zz)\n")])[0] == [0xF000]
 

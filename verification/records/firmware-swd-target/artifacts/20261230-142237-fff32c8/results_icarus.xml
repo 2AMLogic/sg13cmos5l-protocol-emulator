@@ -1,0 +1,10 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_target_image_fresh_and_pin_clean" classname="test_firmware_swd_target" file="&lt;repo&gt;/verification/test_firmware_swd_target.py" lineno="198" time="0.012711763381958008" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_target_dpidr_write_posted_readback_and_multi_address" classname="test_firmware_swd_target" file="&lt;repo&gt;/verification/test_firmware_swd_target.py" lineno="224" time="24.16585874557495" sim_time_ns="4114841.0" ratio_time="170274.9752583684" />
+    <testcase name="test_target_wait_and_retry_write_and_readback" classname="test_firmware_swd_target" file="&lt;repo&gt;/verification/test_firmware_swd_target.py" lineno="279" time="9.88332200050354" sim_time_ns="1746501.0000000005" ratio_time="176711.93955949415" />
+    <testcase name="test_target_fault_sticky_error_bad_parity_and_abort_recovery" classname="test_firmware_swd_target" file="&lt;repo&gt;/verification/test_firmware_swd_target.py" lineno="314" time="25.97572660446167" sim_time_ns="4180481.000000001" ratio_time="160937.98120287995" />
+    <testcase name="test_target_negative_controls_must_fail" classname="test_firmware_swd_target" file="&lt;repo&gt;/verification/test_firmware_swd_target.py" lineno="386" time="45.994340658187866" sim_time_ns="8458921.0" ratio_time="183912.21352347295" />
+  </testsuite>
+</testsuites>

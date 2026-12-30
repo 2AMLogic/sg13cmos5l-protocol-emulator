@@ -21,6 +21,7 @@ WS2812, which uses no other lane, is played.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 import random
 import statistics
@@ -39,6 +40,7 @@ IMAGES = ("classifier_listen", "edge_capture", "classifier_measure", "classifier
 MUTE = (bytes([0xA5, F.CMD_MARKER, F.LANES | F.MUTE | F.HOLD_RESET]), 4)
 SILENCE_S = 0.030
 UNKNOWN = 7
+NO_EDGE = "no edge"
 
 
 def b_setup(raw=False):
@@ -56,11 +58,13 @@ def a_setup(raw=False):
 
 def setup_b(port, raw=False):
     link = F.Link(port)
-    rsp = link.all(b_setup(raw))
-    status, crc, _ = C.decode_exec(rsp[-1])
-    want = int.from_bytes(b_setup()[-1][0][3:5], "big")
-    if crc != want:
-        raise RuntimeError(f"Board B loaded CRC 0x{crc:04x}, wanted 0x{want:04x} (status 0x{status:02x})")
+    ping, *commands = b_setup(raw)
+    link.xfer(*ping)
+    for cmd, _ in commands:
+        F.check_stage_capacity(cmd, link.features)
+    rsp = link.all(commands)
+    crc = int.from_bytes(commands[-1][0][3:5], "big")
+    C.check_exec_started(rsp[-1], board="B", expected_crc=crc)
     print(json.dumps({"board_b": "running", "pm_crc": f"0x{crc:04x}"}))
 
 
@@ -108,13 +112,20 @@ def answer(raw):
     if not ev or not ev[0][1] & 8:
         raise RuntimeError("log does not start with the marker")
     first = next((t for t, f, _ in ev if f & 4), None)
-    names, prev = [], ev[0][2] & 7
+    initial = ev[0][2] & 7
+    if first is None:
+        return NO_EDGE, None, initial, []
+    names, prev = [], initial
     for t, _, s in ev:
         if s & 7 != prev:
             prev = s & 7
-            names.append((None if first is None else t - F.LINK_NS - first, prev))
+            # Peer status arrives one link delay after the decision. A
+            # pre-edge name still held at the edge is not a fresh answer.
+            elapsed = t - F.LINK_NS - first
+            if elapsed >= 0 and prev != 0:
+                names.append((elapsed, prev))
     name, ns = (names[0][1], names[0][0]) if names else (0, None)
-    return "unknown" if name == UNKNOWN else F.NAMES.get(name, "?"), ns, ev[0][2] & 7, [n for _, n in names[1:]]
+    return "unknown" if name == UNKNOWN else F.NAMES.get(name, "?"), ns, initial, [n for _, n in names[1:]]
 
 
 def rows(paths, *, allow_legacy_payload=False):
@@ -139,25 +150,33 @@ def rows(paths, *, allow_legacy_payload=False):
 
 
 def report(paths, var, *, allow_legacy_payload=False):
-    q = {}
+    q, counts = {}, {}
     for r, a in rows(paths, allow_legacy_payload=allow_legacy_payload):
-        q.setdefault(r["cell"], []).append((r, a))
+        cell = r["cell"]
+        q.setdefault(cell, []).append((r, a))
+        name = a[0]
+        if name == cell.split(":")[0]:
+            outcome = "named"
+        elif name in (NO_EDGE, "unknown", None):
+            outcome = name or "no answer"
+        else:
+            outcome = "wrong"
+        counts.setdefault(cell, Counter())[outcome] += 1
     everything = [x for v in q.values() for x in v]
-    kind = lambda r: r["cell"].split(":")[0]  # noqa: E731
-    right = [a for r, a in everything if a[0] == kind(r)]
-    wrong = [a for r, a in everything if a[0] not in (None, "unknown", kind(r))]
-    out = [f"Signals {len(everything)}, named {len(right)}, wrong name {len(wrong)}, unknown {sum(a[0] == 'unknown' for _, a in everything)}, "
-           f"no answer {sum(a[0] is None for _, a in everything)}; a name still held at the start {sum(a[2] != 0 for _, a in everything)}, "
+    total = sum(counts.values(), Counter())
+    out = [f"Signals {len(everything)}, named {total['named']}, wrong name {total['wrong']}, unknown {total['unknown']}, "
+           f"no answer {total['no answer']}, no edge {total[NO_EDGE]}; a name still held at the start {sum(a[2] != 0 for _, a in everything)}, "
            f"a second answer {sum(bool(a[3]) for _, a in everything)}, link errors {sum(r['link_errors'] for r, _ in everything)}", "",
-           "| Protocol | Bit time, % of nominal | kbit/s | Signals | Named | Wrong | Unknown | No answer | Time to name, us: median / worst |",
-           "|---|---:|---:|---:|---:|---:|---:|---:|---|"]
+           "| Protocol | Bit time, % of nominal | kbit/s | Signals | Named | Wrong | Unknown | No answer | No edge | Time to name, us: median / worst |",
+           "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
     for cell, d in sorted(var.v.items(), key=lambda t: (list(T.NOMINAL).index(t[1]["kind"]), t[1]["scale"])):
         if cell not in q:
             continue
         a = [x for _, x in q[cell]]
+        c = counts[cell]
         ns = [x[1] / 1000 for x in a if x[0] == d["kind"]]
         out.append(f"| {d['kind']} | {100 * d['real_scale']:.2f} | {50e3 / d['bit_cycles']:.1f} | {len(a)} | {len(ns)} | "
-                   f"{sum(x[0] not in (None, 'unknown', d['kind']) for x in a)} | {sum(x[0] == 'unknown' for x in a)} | {sum(x[0] is None for x in a)} | "
+                   f"{c['wrong']} | {c['unknown']} | {c['no answer']} | {c[NO_EDGE]} | "
                    + (f"{statistics.median(ns):.0f} / {max(ns):.0f} |" if ns else "- |"))
     legacy = sum("log_reply" not in r for r, _ in everything)
     if legacy:
@@ -174,7 +193,7 @@ def run_sim(var, cells, ms, raw=False):
         for cmd, n in cmds:
             lines.extend(f"{board.upper()} {x:02x}" for x in cmd)
             lines.append(f"{board} {n}")
-            take[board].append(n)
+            take[board].append((cmd, n))
 
     send("a", a_setup(raw))
     send("b", b_setup(raw))
@@ -187,14 +206,26 @@ def run_sim(var, cells, ms, raw=False):
         lines.append(f"D {int(ms * 50_000)}")
         lines.extend(f"A {x:02x}" for x in C.encode_read_trace(0, 2048))
         lines.append("X")
-        take["a"].append(None)
-    cur, _ = R._run_twoboard_iverilog_script(lines)
-    for n in take["a"]:
+        take["a"].append((None, None))
+    cur, board_b = R._run_twoboard_iverilog_script(lines)
+    _, _, features = C.decode_ping(board_b.take(8))
+    for cmd, n in take["b"][1:]:
+        F.check_stage_capacity(cmd, features)
+        rsp = board_b.take(n)
+        F.check_reply(cmd, rsp, n)
+        if cmd[1] == R.CMD_EXEC:
+            C.check_exec_started(rsp, board="B", expected_crc=int.from_bytes(cmd[3:5], "big"))
+    board_b.assert_done()
+    for cmd, n in take["a"]:
         if n is None:
             head = cur.take(4)
             yield answer(head + cur.take(5 * int.from_bytes(head[2:4], "big") + 1))
         else:
-            cur.take(n)
+            rsp = cur.take(n)
+            F.check_reply(cmd, rsp, n)
+            if cmd[1] == R.CMD_EXEC:
+                C.check_exec_started(rsp, board="A", expected_crc=int.from_bytes(cmd[3:5], "big"))
+    cur.assert_done()
 
 
 def main():

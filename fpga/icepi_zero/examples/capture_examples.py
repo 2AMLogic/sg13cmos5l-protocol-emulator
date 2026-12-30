@@ -56,8 +56,12 @@ def exchange(ser, tx, n):
     return result
 
 
-def take(ser, words, payload, first, last):
+def take(ser, words, payload, first, last, *, features=None):
     multi = isinstance(words, dict)
+    largest = max(map(len, words.values())) if multi else len(words)
+    if features is None and largest > 256:
+        _, _, features = C.decode_ping(exchange(ser, C.encode_ping(), 8))
+    hw.check_program_capacity(largest, features or 0)
     expected = hw.compute_multibank_pm_crc(words) if multi else hw.compute_pm_crc(words)
     if payload:
         reply = exchange(ser, C.encode_stage_flash(0, payload), 6)
@@ -196,7 +200,7 @@ def capture(port, fixture, bitstream, target, names, unit):
                 print("CAPTURE", name, flush=True)
                 for first, last in windows(name, case):
                     payload = stimulus(case, first) if fixture == "replay" else None
-                    packets.append(take(ser, words, payload, first, last))
+                    packets.append(take(ser, words, payload, first, last, features=info[2]))
                 result = dict(image=digest(words), cycles=case.cycles, windows=packets)
                 report["cases"][name] = result
                 try:

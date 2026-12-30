@@ -25,7 +25,7 @@ Orchestrates the full machine-checked 8-layer formal verification spine across:
        when pre-PnR baseline has fewer SRAM macros) across 47 pad & SRAM macro assertions.
   6. Independent Second-Engine Unbounded Model Checking (`#529` / PR `#579`):
      - `rIC3` IC3 + `ABC pdr` full-top `no_data_dependent_latency` and 16,385-edge
-       (`1 + 256*16`) `serial_load_latency` shift-in proofs.
+       (`1 + 1024*16`) `serial_load_latency` shift-in proofs.
   7. Negative-Control Synthetic Mutant-Kill Matrix (`--inject-fault` + 28/28 built-in sweep):
      - Verifies 100% kill rate across 28 synthetic hardware, firmware-table, Lean-proof, multi-engine, and gate-level faults.
 """

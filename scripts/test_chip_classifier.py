@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """The two board tools beside `follow_demo.py`: timing sweep and on-chip classifier."""
+import io
 import json
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -47,6 +49,19 @@ class GaplessTest(unittest.TestCase):
             G.check(words, 433)
 
 
+class SimExecTest(unittest.TestCase):
+    def test_a_sender_that_never_entered_run_is_not_scored(self):
+        exec_a = bytes([0, K.R.CMD_EXEC, 0, 0x72, 0x61])
+        cur = K.R._ByteCursor(bytes(4) + bytes.fromhex("5aa00872610001"), "Board A")  # CRC mismatch
+        board_b = K.R._ByteCursor(bytes(8), "Board B")
+        var = Mock(start=Mock(return_value=([], [(exec_a, 7)])))
+        with patch.object(K.R, "_run_twoboard_iverilog_script", return_value=(cur, board_b)), \
+                patch.object(K, "a_setup", return_value=[]), patch.object(K, "b_setup", return_value=[]), \
+                patch.object(K.C, "decode_ping", return_value=(0, 0, 0)), patch.object(K.F, "values"), \
+                patch.object(K.F, "check_reply"), self.assertRaisesRegex(RuntimeError, "Board A EXEC"):
+            list(K.run_sim(var, ["spi:1.0"], 1))
+
+
 class AnswerTest(unittest.TestCase):
     def test_time_runs_from_the_first_edge(self):
         got = K.answer(reply([record(1000, 8, 0), record(5000, 4, 0), record(80000, 0, 6)]))
@@ -64,8 +79,18 @@ class AnswerTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             K.answer(reply([]))
 
+    def test_held_and_in_transit_names_are_not_fresh_answers(self):
+        # The second status arrived after the edge, but the peer set it before
+        # the edge. Neither that status nor the held SPI name can win.
+        events = [record(0, 8, 0), record(10000, 0, 6), record(50000, 4, 6),
+                  record(50200, 0, 2), record(90000, 0, 4)]
+        self.assertEqual(K.answer(reply(events[:-1])), (None, None, 0, []))
+        self.assertEqual(K.answer(reply(events)), ("can", 40000 - F.LINK_NS, 0, []))
+
     def test_report_counts_every_signal(self):
-        logs = [[record(0, 8, 0), record(20, 4, 0), record(90000, 0, s)] for s in (6, 6, 4, 7)] + [[record(0, 8, 0)]]
+        logs = [[record(0, 8, 0), record(20, 4, 0), record(90000, 0, s)] for s in (6, 6, 4, 7)]
+        logs += [[record(0, 8, 0), record(10000, 0, 6), record(50000, 4, 6)],
+                 [record(0, 8, 0), record(10000, 0, 6)]]
         rows = [{"type": "header"}] + [{"type": "signal", "n": i, "cell": "spi:1.0", "link_errors": 1, "log_reply": reply(x).hex()}
                                        for i, x in enumerate(logs)]
         with tempfile.TemporaryDirectory() as tmp:
@@ -73,9 +98,9 @@ class AnswerTest(unittest.TestCase):
             run.write_text("\n".join(map(json.dumps, rows)))
             var.write_text(json.dumps({"spi:1.0": dict(kind="spi", scale=1.0, real_scale=1.0, bit_cycles=318, words=[0])}))
             text = K.report([run], T.Variants(var))
-        self.assertIn("Signals 5, named 2, wrong name 1, unknown 1, no answer 1;", text)
-        self.assertIn("link errors 5", text)
-        self.assertIn("| spi | 100.00 | 157.2 | 5 | 2 | 1 | 1 | 1 | 89 / 89 |", text)
+        self.assertIn("Signals 6, named 2, wrong name 1, unknown 1, no answer 1, no edge 1;", text)
+        self.assertIn("link errors 6", text)
+        self.assertIn("| spi | 100.00 | 157.2 | 6 | 2 | 1 | 1 | 1 | 1 | 89 / 89 |", text)
 
     def test_capture_validates_the_last_retry_before_archiving(self):
         good = reply([record(0, 8, 0), record(20, 4, 0), record(90000, 0, 2)])
@@ -127,10 +152,64 @@ class AnswerTest(unittest.TestCase):
             self.assertIn("Signals 1, named 1, wrong name 0", text)
             self.assertIn("1 signals lack the original wire checksum", text)
 
+    def test_raw_setup_requires_mode_confirmation_on_each_board(self):
+        for board, raw_flags in (("A", 0x07), ("B", 0x0b)):
+            with self.subTest(board=board), tempfile.TemporaryDirectory() as tmp, patch.object(K.R, "open_serial_port") as port:
+                ser = port.return_value.__enter__.return_value
+
+                def legacy_read(size):
+                    cmd = ser.write.call_args.args[0]
+                    if cmd[1] == K.R.CMD_PING:
+                        return b"\x5a\x81ICP2\x03\x60"
+                    if cmd[1] == F.CMD_SET_LINK:
+                        return b"\x5a\x86\x03"
+                    return bytes([0x5a, cmd[1] | 0x80]) + bytes(size - 2)
+
+                ser.read.side_effect = legacy_read
+                capture = Path(tmp) / "capture.jsonl"
+                with self.assertRaisesRegex(RuntimeError, f"requested 0x{raw_flags:02x}, bridge applied 0x03"):
+                    if board == "A":
+                        K.run_a("mock", None, [], 1, 0, capture, {}, raw=True)
+                    else:
+                        K.setup_b("mock", raw=True)
+                self.assertFalse(capture.exists())
+                self.assertEqual(ser.write.call_args.args[0], bytes([0xa5, F.CMD_SET_LINK, raw_flags]))
+
     def test_board_b_gets_all_four_programs(self):
         cmds = K.b_setup()
         self.assertEqual(len(cmds), 5 + 4 + 1)
         self.assertNotEqual(K.b_setup(raw=True)[2], cmds[2])
+
+    def test_board_b_checks_capacity_before_reset_and_run_before_ready(self):
+        for features, status in ((0x20, 3), (0x60, 1), (0x60, 2), (0x60, 3)):
+            with self.subTest(features=features, status=status), patch.object(K.R, "open_serial_port") as port:
+                ser = port.return_value.__enter__.return_value
+
+                def read(size):
+                    cmd = ser.write.call_args.args[0]
+                    if cmd[1] == K.R.CMD_PING:
+                        return b"\x5a\x81ICP2" + bytes([3, features])
+                    if cmd[1] == F.CMD_SET_LINK:
+                        return bytes([0x5a, 0x86, cmd[2]])
+                    if cmd[1] == K.R.CMD_EXEC:
+                        return bytes([0x5a, 0xa0, status]) + cmd[3:5] + bytes(2)
+                    return bytes([0x5a, cmd[1] | 0x80]) + bytes(size - 2)
+
+                ser.read.side_effect = read
+                with redirect_stdout(io.StringIO()) as output:
+                    if features == 0x20:
+                        with self.assertRaisesRegex(ValueError, "256-word bank"):
+                            K.setup_b("mock")
+                        ser.write.assert_called_once_with(K.C.encode_ping())
+                    elif status != 3:
+                        message = "did not enter RUN" if status == 1 else "CRC check failed"
+                        with self.assertRaisesRegex(RuntimeError, message):
+                            K.setup_b("mock")
+                    else:
+                        K.setup_b("mock")
+                        self.assertEqual(json.loads(output.getvalue())["board_b"], "running")
+                        continue
+                    self.assertEqual(output.getvalue(), "")
 
 
 if __name__ == "__main__":

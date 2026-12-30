@@ -1199,11 +1199,13 @@ def _exec_one_paged_on_open_serial(
     hex_path: Path,
     capture_cycles: int,
     *,
+    features: int,
     page_records: int = 256,
 ) -> runner.ExecResult:
     C = runner.HostBridgeCodec
     words = runner.parse_hex_words(hex_path)
     exp_crc = runner.compute_pm_crc(words)
+    runner.check_program_capacity(len(words), features)
     ser.write(C.encode_stage_prog(words))
     cnt, scrc = C.decode_stage_prog(ser.read(6))
     if (cnt, scrc) != (len(words), exp_crc):
@@ -1257,7 +1259,7 @@ def run_paged_on_serial_hardware(
         ser.reset_input_buffer()
         ser.reset_output_buffer()
         ser.write(C.encode_ping())
-        C.decode_ping(ser.read(8))
+        _, _, features = C.decode_ping(ser.read(8))
         if hold_reset_before:
             ser.write(C.encode_soft_reset(True))
             C.decode_soft_reset(ser.read(3))
@@ -1265,7 +1267,7 @@ def run_paged_on_serial_hardware(
         C.decode_set_bench(ser.read(3))
         ser.write(C.encode_set_cfg(0x00, run_ui, host_mask))
         C.decode_set_cfg(ser.read(5))
-        return _exec_one_paged_on_open_serial(ser, hex_path, capture_cycles, page_records=page_records)
+        return _exec_one_paged_on_open_serial(ser, hex_path, capture_cycles, features=features, page_records=page_records)
 
 
 def _write_family_trace_json(
@@ -1344,7 +1346,7 @@ def run_suite_hardware(
         ser.reset_input_buffer()
         ser.reset_output_buffer()
         ser.write(C.encode_ping())
-        C.decode_ping(ser.read(8))
+        _, _, features = C.decode_ping(ser.read(8))
         ser.write(C.encode_set_bench(0x00))
         C.decode_set_bench(ser.read(3))
         ser.write(C.encode_set_cfg(0x00, 0x03, 0xFF))
@@ -1355,7 +1357,7 @@ def run_suite_hardware(
             hex_path = REPO_ROOT / spec.hex_rel
             hex_sha_full = hashlib.sha256(hex_path.read_bytes()).hexdigest()
             t0 = time.monotonic()
-            exec_res = _exec_one_paged_on_open_serial(ser, hex_path, spec.capture_cycles)
+            exec_res = _exec_one_paged_on_open_serial(ser, hex_path, spec.capture_cycles, features=features)
             if save_traces is not None:
                 _write_family_trace_json(save_traces, fam, spec, hex_sha_full, exec_res)
             graded = grade_family_rle(fam, exec_res)

@@ -12,7 +12,9 @@ which become plain `LDI`s:
     LDI R0, at(name.label)  address of `label` in page `name`
 
 `.equ NAME value` in any page names a number for all of them; `NAME` or
-`NAME+3` may then stand where a number does.
+`NAME+3` may then stand where a number does. Labels in any page must have
+names distinct from these global constants, and a constant may not be named
+like a control register (`RUN`, `run`, ...).
 
 A page is named by its file, without `.asm`. The image is the pages in the
 order given; every page but the last is filled to 256 words with HALT.
@@ -45,6 +47,8 @@ def _constants(pages):
             if m:
                 if m[1] in equ:
                     raise asm.AsmError(line_no, f"{name}: {m[1]!r} is defined twice")
+                if m[1].upper() in asm.CTL_REGS:  # substitution would retarget WCTL/RCTL
+                    raise asm.AsmError(line_no, f"{name}: {m[1]!r} is a control register name")
                 try:
                     equ[m[1]] = int(m[2], 0)
                 except ValueError:
@@ -57,7 +61,13 @@ def _constants(pages):
 
 def _substitute(text, page, names, labels, equ):
     """Replace page(), at() and .equ names outside comments. `labels` None means first pass."""
-    named = re.compile(r"\b(" + "|".join(map(re.escape, equ)) + r")\b(?:\+(\d+))?(?!\s*:)") if equ else None
+    named = re.compile(r"\b(" + "|".join(map(re.escape, equ)) + r")\b(?:\+(\d+))?(\s*:)?") if equ else None
+
+    def constant(m, line_no):
+        name, offset, colon = m.groups()
+        if colon:
+            raise asm.AsmError(line_no, f"{page}: label {name!r} is also a global constant")
+        return str(equ[name] + int(offset or 0))
 
     def value(m, line_no):
         kind, name, label, data = m.groups()
@@ -78,7 +88,7 @@ def _substitute(text, page, names, labels, equ):
         code, sep, comment = line.partition(";")
         code = REF.sub(lambda m: value(m, line_no), code)
         if named:
-            code = named.sub(lambda m: str(equ[m[1]] + int(m[2] or 0)), code)
+            code = named.sub(lambda m: constant(m, line_no), code)
         out.append(code + sep + comment)
     return "\n".join(out) + "\n"
 
@@ -116,6 +126,10 @@ def main(argv):
         print(f"error: {e}", file=sys.stderr)
         return 1
     text = "".join(f"{w:04X}\n" for w in words)
+    # Advisory: some of these branches are intentional handshakes.
+    for source, p in zip(sources, programs.values()):
+        for warning in p.warnings:
+            print(f"warning: {source}: {warning}", file=sys.stderr)
     if check:
         if not out.exists() or out.read_text() != text:
             print(f"{out}: does not match its sources", file=sys.stderr)

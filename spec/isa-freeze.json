@@ -336,6 +336,26 @@
       "summary": "DR 0037 models the program pages, the shared buffer and the cycle counter; unchanged results for programs that do not use them; row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
     },
     {
+      "path": "spec/decision-records/0001-isa.md",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "818ef8c44db135e3e52bbb9fa4671be4e53bb240e4e02f0cc12bfdb7b93aeadb",
+      "sha256_after": "eae6617cef49c9ed5db4c7cff297f33849112cc2788532f24f395758d558543e",
+      "dr": 37,
+      "summary": "DR 0037 supersedes in part 'Program memory sizing and loading': 1,024 words per engine in four pages of 256 (was 256), and a serial load saturates after 1,024 words; dated note added, existing text preserved; row 13 programs stay in page 0"
+    },
+    {
+      "path": "spec/decision-records/0005-program-memory-implementation.md",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "9e7c570dcbe1a7e4262b96dc1d3fc6add2f03425d0e8f3ac17bfdc3d5687d603",
+      "sha256_after": "76fc7ff91482864dc9515042e935b7510807e351c74964bd76539496ac3d3225",
+      "dr": 37,
+      "summary": "DR 0037 supersedes in part decisions 1 and 3: the macro is RM_IHPSG13_1P_1024x16_c2_bm_bist and the program size 1,024 x 16 (was 256 x 16); dated note added, existing text preserved; row 13 programs stay in page 0"
+    },
+    {
       "path": "rtl/protocol_extension.v",
       "op": "modify",
       "kind": "isa-change",

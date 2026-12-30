@@ -31,7 +31,7 @@
         "role": "testbench",
         "path": "firmware/tools/pages.py",
         "passed": true,
-        "content_hash": "sha256:8f139dd64064c2bd89c4f2a2e8298c1058ff66141293952155ce6f4b04b395c4"
+        "content_hash": "sha256:f508b660c2806d5daee28be8ccbbf051934e8df1c311ebc42e354438ae93a57e"
       },
       {
         "check": "present",
@@ -59,7 +59,7 @@
         "role": "testbench",
         "path": "firmware/tools/test_pages.py",
         "passed": true,
-        "content_hash": "sha256:346b3d95e5ed0de610ef6e5bdd59a694a2218d05006658560e87267c414fc046"
+        "content_hash": "sha256:859e6d6b1e85f5584e8b0a913ded25aeb64f68f7921f86c26be0b4ce256234af"
       },
       {
         "check": "present",
@@ -255,7 +255,7 @@
         "role": "testbench",
         "path": "fpga/icepi_zero/chip_classifier.py",
         "passed": true,
-        "content_hash": "sha256:79d1cf186012247d4d0fe6d4021a985d7763c2515899bde9776644d02428970a"
+        "content_hash": "sha256:89168d9d0b52b4a0da6e8bb71344b22fe584e5ba916c075a05074e329f1f7a60"
       },
       {
         "check": "present",
@@ -374,7 +374,7 @@
         "role": "testbench",
         "path": "fpga/icepi_zero/examples/capture_examples.py",
         "passed": true,
-        "content_hash": "sha256:8fa007f1a75dfbe1f3ef4bec55dc9f93540edab11e6ddf1b7e2592d0de742bce"
+        "content_hash": "sha256:ebecc6323fe1668a7b32cfd488c454e4b271c518d637b934eb858dd6ba72073a"
       },
       {
         "check": "present",
@@ -437,7 +437,7 @@
         "role": "testbench",
         "path": "fpga/icepi_zero/follow_demo.py",
         "passed": true,
-        "content_hash": "sha256:9ef24fc913170473b1a7d20ad2f66753bd52cb5a1995c454bcc4726fff41ae8f"
+        "content_hash": "sha256:b13ac623052ce6f114ec3000e6b6c35a6ccaa4745adb3289cb36eb3040d4dbb2"
       },
       {
         "check": "present",
@@ -451,21 +451,21 @@
         "role": "testbench",
         "path": "fpga/icepi_zero/grade_all_16_protocols.py",
         "passed": true,
-        "content_hash": "sha256:ee11afba0f5921133e335266bb49043e10623f946ced5c63488662cfa0295534"
+        "content_hash": "sha256:cd3d330534dd46fc839ee89de2aec7370abd6fd3e08f675af7c2eac19e38ce57"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "fpga/icepi_zero/run_fpga_host_txn.py",
         "passed": true,
-        "content_hash": "sha256:5a23c1e72a1a209b8ac0815287e88594d694c85b856d95bf698ae1e7119e33fd"
+        "content_hash": "sha256:ccbf416226a8a3b522147b2ed7606794b3757e13d8ea527d24a4fb945092c864"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "fpga/icepi_zero/run_fpga_twoboard_txn.py",
         "passed": true,
-        "content_hash": "sha256:8d22173eff83867f87710d15a4db98125f054db82f95353e2d36d2178b008045"
+        "content_hash": "sha256:7212dc3cd0d6082aa0177d2e282b8e55d0d8b21ac094b2ca5f2155ec453b50d0"
       },
       {
         "check": "present",
@@ -570,7 +570,7 @@
         "role": "testbench",
         "path": "scripts/test_chip_classifier.py",
         "passed": true,
-        "content_hash": "sha256:f6546a3a284e4e8d221e559f2a1acaa7f8035f0704570d0a1cc3998e09119c45"
+        "content_hash": "sha256:8a1a7fa924fcb70406b2b6c86c8d4345f190a0628ae96cf3c2f077ee7ac2a207"
       },
       {
         "check": "present",
@@ -591,7 +591,7 @@
         "role": "testbench",
         "path": "scripts/test_follow_demo.py",
         "passed": true,
-        "content_hash": "sha256:dad25ad3163000608397c7104fef0b2be76a0ad0172d03f83db176e73aa6146e"
+        "content_hash": "sha256:527096897c5d3284d317cb229a13da32c43e1b7ed8090c8e8341f9d7dec64ed8"
       },
       {
         "check": "present",
@@ -5577,9 +5577,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); the four-hour ceiling covers the longer classifier and NEC receiver suites on a shared machine. It is a limit on the local run, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.14",
-    "klt_git_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
-    "klt_reinstall_spec": "klayout-tools==0.10.14",
+    "klt_version": "0.10.15",
+    "klt_git_commit": "1b91a1d15f443eec46f0f42506c2b3ff4dcd9fcf",
+    "klt_reinstall_spec": "klayout-tools==0.10.15",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
