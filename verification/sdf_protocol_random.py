@@ -24,6 +24,7 @@ cost more simulated cycles than the slice); the gate-level run executes them.
 
 import copy
 import json
+import os
 from pathlib import Path
 
 import cocotb
@@ -68,6 +69,8 @@ REPORT = _align.install(
     spi_check_burst=True,
 )
 TESTS = _align.register(bench, globals())
+# The grader refuses a report or verdict file captured in any other run.
+REPORT.doc["run"] = os.environ.get("PE_RUN_ID")
 
 
 @cocotb.test()
@@ -80,6 +83,7 @@ async def test_zzz_report_executed_slice(dut):
         path = Path(bench._ARTIFACT_DIR) / "verdicts.json"
         doc = json.loads(path.read_text(encoding="utf-8"))
         doc["cases_per_protocol"] = graded_counts(doc["verdicts"])
+        doc["run"] = os.environ.get("PE_RUN_ID")
         path.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
 if _align.ALIGNMENT is not None:

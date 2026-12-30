@@ -26,6 +26,15 @@ SDF_SHA256 = {
     "nom_fast_1p32V_m40C": "c25f16e8cfe6126a2984b7a3fce21a9a7498259509bce89c3affb1aa472211d3",
 }
 CONFIGS = ("gate", *SDF_SHA256)
+# The design under test: the frozen netlist on gates, and under SDF the copy
+# with escaped dotted instance names joined (rsa.prepare_sim_netlist).
+NETLIST_SHA256 = {
+    "gate": "49f333b305d3345c903000c84d627b6e1cc2d7d3b801c7d67822abb9d8c27bdf",
+    "sdf": "9ec1459fc7311c67a18e212dd6b953ad3243d41269c1ad32372d25fd5a34f9c1",
+}
+MODULES = {"spi_burst": "sdf_protocol_spi_burst", "random": "sdf_protocol_random"}
+PROTOCOLS = {"spi_burst": "spi_burst", "random": "random_regression"}
+SEEDS = {"spi_burst": 1, "random": slc.SEED}
 PERIOD_PS = 20000
 # The bench's own bounds (test_firmware_spi_burst.py).
 BURST_BYTES, NEED_CYCLES, MAX_GAP_CYCLES = 3, 2, 2
@@ -93,6 +102,21 @@ def _grade_run(run, config, bench):
         elif status.get(name) != want:
             reasons.append(f"{name}: {sorted(status.get(name, {'missing'}))}, expected {sorted(want)}")
 
+    environment = env.get("environment") or {}
+    netlist = NETLIST_SHA256["gate" if config == "gate" else "sdf"]
+    sources = environment.get("sources") or [{}]
+    if sources[0].get("sha256") != f"sha256:{netlist}":
+        reasons.append(f"compiled netlist is not the frozen {config} netlist: {sources[0].get('path')!r}")
+    if env.get("testbench") != MODULES[bench]:
+        reasons.append(f"testbench {env.get('testbench')!r}, expected {MODULES[bench]}")
+    if environment.get("random_seed") != SEEDS[bench]:
+        reasons.append(f"simulator seed {environment.get('random_seed')!r}, expected {SEEDS[bench]}")
+    # The report lies beside the envelope: check it was captured by this run.
+    # The zero-delay random run has no measurements and writes none.
+    if (bench == "spi_burst" or config != "gate") and (
+            rep.get("run"), rep.get("protocol")) != (row["run"], PROTOCOLS[bench]):
+        reasons.append(f"protocol report is from run {rep.get('run')!r}, protocol {rep.get('protocol')!r}")
+
     if bench == "spi_burst":
         grade = (rep.get("measurements") or {}).get("burst3_pin_grade") or {}
         row["burst3_pin_grade"] = {}
@@ -113,6 +137,11 @@ def _grade_run(run, config, bench):
         verdicts = doc.get("verdicts") or []
         row["cases_per_family"] = slc.graded_counts(verdicts)
         reasons += slc.slice_problems(verdicts)
+        if doc.get("run") != row["run"]:
+            reasons.append(f"verdicts are from run {doc.get('run')!r}")
+        if doc.get("seed") != slc.SEED:
+            reasons.append(f"recorded seed {doc.get('seed')!r}, expected {slc.SEED}")
+        reasons += slc.coverage_problems(_load(f"{run}/random/coverage.json"))
         if doc.get("cases_per_protocol") != row["cases_per_family"]:
             reasons.append(f"cases_per_protocol {doc.get('cases_per_protocol')} is not the graded counts")
         controls = doc.get("negative_controls") or []

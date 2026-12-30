@@ -83,10 +83,14 @@ def envelope(bench, config):
         {"name": n, "status": "skipped" if n in skips else "passed"}
         for n in grader.TESTS[bench]
     ]}
+    netlist = grader.NETLIST_SHA256["gate" if config == "gate" else "sdf"]
+    env["testbench"] = grader.MODULES[bench]
+    env["environment"] = {"random_seed": grader.SEEDS[bench],
+                          "sources": [{"path": "dut.v", "sha256": f"sha256:{netlist}"}]}
     if config != "gate":
         digest = grader.SDF_SHA256[config]
-        env["environment"] = {"sdf": {"annotated": True, "file": {
-            "path": f"sdf/{config}.normalized.sdf", "sha256": f"sha256:{digest}"}}}
+        env["environment"]["sdf"] = {"annotated": True, "file": {
+            "path": f"sdf/{config}.normalized.sdf", "sha256": f"sha256:{digest}"}}
         env["provenance"] = {"sdf_sha256": digest}
     return env
 
@@ -101,11 +105,22 @@ def test_evidence(out, verdicts):
     programs = {"committed": committed, "zero_setup": mutant}
 
     def burst_grade(programs):
-        write_doc(report, {"measurements": {"burst3_pin_grade": programs}})
+        write_doc(report, {"run": "gate-spi_burst", "protocol": "spi_burst",
+                           "measurements": {"burst3_pin_grade": programs}})
         return grader.grade_run(run, "gate", "spi_burst")
 
     write_doc(klt, envelope("spi_burst", "gate"))
     assert burst_grade(programs)["pass"]
+    # A genuine RTL run compiles other sources; a report from another run.
+    rtl = envelope("spi_burst", "gate")
+    rtl["environment"]["sources"] = [{"path": "src/tt_um.v", "sha256": "sha256:" + "0" * 64}]
+    write_doc(klt, rtl)
+    assert not burst_grade(programs)["pass"]
+    write_doc(klt, envelope("spi_burst", "gate"))
+    for label in ("nom_slow_1p08V_125C-spi_burst", None):
+        write_doc(report, {"run": label, "protocol": "spi_burst",
+                           "measurements": {"burst3_pin_grade": programs}})
+        assert not grader.grade_run(run, "gate", "spi_burst")["pass"], label
     for program in programs:
         for corrupt in ("absent", "short", "index", "unordered", "interval", "minimum"):
             bad = copy.deepcopy(programs)
@@ -127,18 +142,32 @@ def test_evidence(out, verdicts):
     controls = [{"name": name, "model_verdict": "FAIL"} for name in slc.GATE_CONTROL_NAMES]
     assert len(controls) == len(set(slc.GATE_CONTROL_NAMES)) == 25
     (run / "random").mkdir()
-    doc = {"cases_per_protocol": slc.SLICE, "verdicts": verdicts, "negative_controls": controls}
+    doc = {"run": "gate-random", "seed": slc.SEED, "cases_per_protocol": slc.SLICE,
+           "verdicts": verdicts, "negative_controls": controls}
+    coverage_file = run / "random/coverage.json"
+    write_doc(coverage_file, slc.coverage(slc.selected_cases()))
     verdict_file = run / "random/verdicts.json"
     write_doc(verdict_file, doc)
     write_doc(klt, envelope("random", "gate"))
     assert grader.grade_run(run, "gate", "random")["pass"]
+    for change in ({"seed": slc.SEED + 1}, {"run": "nom_fast_1p32V_m40C-random"}):
+        write_doc(verdict_file, {**doc, **change})
+        assert not grader.grade_run(run, "gate", "random")["pass"], change
+    write_doc(verdict_file, doc)
+    coverage_file.unlink()
+    assert not grader.grade_run(run, "gate", "random")["pass"]
+    write_doc(coverage_file, slc.coverage(slc.selected_cases()[1:]))
+    assert not grader.grade_run(run, "gate", "random")["pass"]
+    write_doc(coverage_file, slc.coverage(slc.selected_cases()))
     for bad_controls in (controls[:1], controls[:-1] + controls[:1], controls + controls[:1]):
         write_doc(verdict_file, {**doc, "negative_controls": bad_controls})
         assert not grader.grade_run(run, "gate", "random")["pass"]
 
-    write_doc(verdict_file, {**doc, "negative_controls": []})
-    write_doc(report, {"pin_events": {"uio_oe": {"max_delay_ps": 100}}, "contract_violation_count": 0})
     fast = "nom_fast_1p32V_m40C"
+    sdf_report = {"run": f"{fast}-random", "protocol": "random_regression",
+                  "pin_events": {"uio_oe": {"max_delay_ps": 100}}, "contract_violation_count": 0}
+    write_doc(verdict_file, {**doc, "run": f"{fast}-random", "negative_controls": []})
+    write_doc(report, sdf_report)
     write_doc(klt, envelope("random", fast))
     assert grader.grade_run(run, fast, "random")["pass"]
     for corner in grader.SDF_SHA256:
@@ -147,6 +176,10 @@ def test_evidence(out, verdicts):
     bad = envelope("random", fast)
     bad["environment"]["sdf"]["file"]["sha256"] = "sha256:" + "0" * 64
     write_doc(klt, bad)
+    assert not grader.grade_run(run, fast, "random")["pass"]
+    # The slow run's report beside the fast run's envelope.
+    write_doc(klt, envelope("random", fast))
+    write_doc(report, {**sdf_report, "run": "nom_slow_1p08V_125C-random"})
     assert not grader.grade_run(run, fast, "random")["pass"]
 
 

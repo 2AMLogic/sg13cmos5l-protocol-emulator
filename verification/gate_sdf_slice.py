@@ -3,7 +3,7 @@
 
 from collections import Counter
 
-from firmware_templates import I2C_GRADES, SPI_HALF_PERIODS
+from firmware_templates import I2C_GRADES, SPI_HALF_PERIODS, coverage, generate
 
 SLICE = {"uart": 4, "spi": 4, "i2c": 2, "i2c_rd": 1, "uart_rx": 2}
 SDF_SKIPPED_TESTS = (
@@ -11,6 +11,20 @@ SDF_SKIPPED_TESTS = (
     "test_i2c_rd_negative_controls",
     "test_uart_rx_negative_controls",
 )
+
+
+# test_random_regression.RECORDED_SEED (that module needs cocotb to import).
+SEED = 20261009
+
+
+def selected_cases():
+    return [case for family, count in SLICE.items() for case in generate(SEED, family, count)]
+
+
+def coverage_problems(recorded):
+    """The recorded cover bins must be those of the selected cases."""
+    return [] if recorded == coverage(selected_cases()) else [
+        "coverage.json is missing or is not the coverage of the selected cases"]
 
 
 # Inventory of the three mutated-template tests in test_random_regression.py.

@@ -17,6 +17,8 @@ so routed pin skew that shortens or lengthens one fails the test. Launch-edge
 cycle counts are reported beside them.
 """
 
+import os
+
 import cocotb
 from cocotb.clock import Clock
 from cocotb.simtime import get_sim_time
@@ -41,6 +43,8 @@ REPORT = _align.install(
     spi_check_burst=True,
 )
 TESTS = _align.register(bench, globals())
+# The grader refuses a report captured in any other run.
+REPORT.doc["run"] = os.environ.get("PE_RUN_ID")
 
 
 async def _capture_board(dut, period_ps, events):
