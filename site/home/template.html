@@ -87,21 +87,22 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <div><h2>Can it name the signal?</h2>
 <p>One board played UART, CAN, I²C and SPI. A second board running S.6 had to name each signal. UART got harder when we removed the pauses between bytes.</p>
 @@SCORES@@
-<p><a href="@@V@@fpga-chip-classifier/records/20261229-221710-551b4ae.md">See the results by signal and rate</a></p></div>
+<p class="dim">These archived classifier logs kept each answer but omitted its USB checksum. We can recount the names. We cannot recheck transmission errors.</p>
+<p><a href="@@V@@fpga-chip-classifier/records/@@RECOUNT@@.md">See the results by signal and rate</a></p></div>
 </div></section>
 
 <section><div class="two"><div><h2>A word travels between two boards</h2>
 <p>One Icepi Zero wrote <code>0xCAFEBABE</code> to the other board’s shared memory and read it back. A 156.25 kHz SWD probe program sent the signals through a three-wire serial link. Both boards ran S.6 with 1,024 program words per engine.</p>
-<p><a href="@@V@@fpga-twoboard-host-txn/records/20261229-220623-551b4ae.md">See the four I²C and eight SWD tests</a></p></div>
+<p><a href="@@V@@fpga-twoboard-host-txn/records/@@RECOUNT@@.md">See the four I²C and eight SWD tests</a></p></div>
 <div><h2>What reached the pins</h2><p>On a single board, all 16 internal traces passed their checks, including one partial capture. A separate logic analyzer recorded eight of those signals at 100 million samples per second. It caught all 32 bits of the infrared command when the internal trace memory filled after 30.</p>
-<p><a href="@@V@@fpga-16-protocol-saleae/records/20261230-035245-f1c5ad0.md">Inspect the board and analyzer traces</a></p></div></div></section>
+<p><a href="@@V@@fpga-16-protocol-saleae/records/@@RECOUNT@@.md">Inspect the board and analyzer traces</a></p></div></div></section>
 
 <section class="up" id="results"><h2>S.6 recognized all @@N@@ protocol switches</h2>
 <div class="wide"><p>Two Icepi Zero boards ran the archived S.6 build at 50 MHz. Board A chose at random among UART, CAN, I²C, SPI and WS2812. Board B had no advance notice. It had to identify the signal from the edges arriving over a three-wire link.</p>
 <p>Each dot shows the time from the first edge to a correct name. The fastest three protocols took less than a millisecond at the median. UART and CAN took about ten.</p></div>
 <div id="plot"><svg id="svg" role="img" aria-label="Time to identify each switch, in milliseconds. The table below summarizes the distribution for each protocol."></svg><div id="tip"></div></div>
 <details><summary>Show the times as a table</summary><div style="overflow-x:auto"><table><thead><tr><th>Protocol<th>Switches<th>Median, ms<th>95th percentile, ms<th>Worst, ms</thead><tbody>@@TBL@@</tbody></table></div></details>
-<div class="wide"><p class="dim">FPGA tests on 29–30 December 2026 UTC, using our own senders at fixed rates. <a href="@@V@@fpga-follow-demo/records/@@FD@@.md">Test record</a> · <a href="@@V@@fpga-follow-demo/artifacts/@@FD@@/report.md">Results by transition</a> · <a href="@@V@@fpga-follow-demo/artifacts/@@FD@@/logs.tar.gz">Raw board logs</a></p></div></section>
+<div class="wide"><p class="dim">FPGA tests on 29–30 December 2026 UTC, using our own senders at fixed rates. <a href="@@V@@fpga-follow-demo/records/@@RECOUNT@@.md">Test record</a> · <a href="@@V@@fpga-follow-demo/artifacts/@@RECOUNT@@/follow.md">Results by transition</a> · <a href="@@V@@fpga-follow-demo/artifacts/@@FD@@/logs.tar.gz">Raw board logs</a></p></div></section>
 
 <section><h2>How fast can the receiver switch?</h2><div class="grid">
 <div><b>@@WORST@@ ms</b>was the longest wait for a correct name, measured from the first edge.</div>
@@ -115,7 +116,8 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <details><summary>Which signals did we test?</summary>
 <p>These runs used framed traffic. The bridge has since changed how it handles raw input. We have yet to test that change on the boards.</p>
 <p>The senders used fixed rates. The link stretched the short WS2812 pulse from 400 ns to about 480 ns. These runs included no noise or silence. On the same pair of boards, the <a href="@@V@@fpga-follow-demo/records/@@EARLIER@@.md">earlier S.5 design</a> also recognized every switch with these programs.</p>
-<p>In a <a href="@@V@@fpga-can-handshake/records/@@CR@@.md">separate S.6 CAN test</a>, the second board acknowledged all @@CAN_ROUNDS@@ copies of one frame. With that board held in reset, the sender saw no acknowledgment in all @@CAN_ROUNDS@@ controls. The boards used jumpers at 125 kbit/s without CAN transceivers.</p>
+<p>When can a wrong name matter? In a separate <a href="@@B@@verification/test_firmware_end_to_end.py">simulation of the flash boot program</a>, one noise pattern looked like CAN. The program enabled the W1 output. Keep the pins isolated when testing unknown signals.</p>
+<p>In a <a href="@@V@@fpga-can-handshake/records/@@RECOUNT@@.md">separate S.6 CAN test</a>, the second board acknowledged all @@CAN_ROUNDS@@ copies of one frame. With that board held in reset, the sender saw no acknowledgment in all @@CAN_ROUNDS@@ controls. The boards used jumpers at 125 kbit/s without CAN transceivers.</p>
 </details></div></section>
 
 <section id="timing-sweep"><h2>When does it mistake a lamp for a CAN bus?</h2>
@@ -125,7 +127,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 </div><div>
 <div style="overflow-x:auto"><table aria-label="S.6 switches at varied speeds"><thead><tr><th>Signal<th>Switches<th>Right<th>Wrong<th>Unnamed</thead><tbody>@@SPEED_TABLE@@</tbody></table></div>
 <p class="dim">The receiver already held the right name in 23 more intervals. We excluded those from the switch count. The link logged 171 errors and one damaged status sample.</p>
-<p><a href="@@V@@fpga-timing-tolerance/records/@@TOLERANCE@@.md">See all 87 settings and reply timing</a></p></div>
+<p><a href="@@V@@fpga-timing-tolerance/records/@@RECOUNT@@.md">See all 87 settings and reply timing</a></p></div>
 </div></section>
 
 <section class="up" id="replay"><div class="two">
@@ -135,7 +137,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <p>In a separate <a href="@@V@@firmware-classifier-replay-uart/records/20261229-232117-04528d4.md">S.6 simulation of 800 UART messages</a>, the firmware recovered 431 in full. It flagged 239 as lost and missed the UART identification on 130. Every payload byte it returned matched the input.</p></div>
 <div><h3>@@BEFORE@@ changes before identification</h3>
 <p>In five tests on each S.5 board, the chip returned all @@CHANGES@@ changes in order, including those @@BEFORE@@ early ones. We checked the first message for UART, CAN, I²C, SPI and WS2812. Very short pulses can escape sampling. A guard stops long bursts before the buffer wraps.</p>
-<p><a href="@@B@@docs/classifier-flowchart.md">Decision rules and limits</a> · <a href="@@V@@fpga-program-library/records/20261229-231710-22157b7.md">S.5 board captures and S.6 simulation</a></p></div>
+<p><a href="@@B@@docs/classifier-flowchart.md">Decision rules and limits</a> · <a href="@@V@@fpga-program-library/records/@@RECOUNT@@.md">S.5 board captures and S.6 simulation</a></p></div>
 </div></section>
 
 <section id="product"><div class="hero"><div>

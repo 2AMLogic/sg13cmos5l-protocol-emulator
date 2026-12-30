@@ -146,9 +146,9 @@ The routed S.5 count also includes cells added during physical design.
   [earlier bridge](docs/submission/verification.md#s6-candidate).
   On two boards S.6 named
   6,000 of 6,000 switches across five signals
-  ([record](verification/records/fpga-follow-demo/records/20261230-022220-551b4ae.md)). The link logged 244 errors.
+  ([record](verification/records/fpga-follow-demo/records/20261230-052554-aad06c2.md)). The link logged 244 errors.
   Two boards each passed all 150 cases of the example library at 50 MHz
-  ([record](verification/records/fpga-program-library/records/20261229-231710-22157b7.md)).
+  ([record](verification/records/fpga-program-library/records/20261230-052554-aad06c2.md)).
 - **Three I²C programs have too little timing margin on slow buses.** Data still
   decodes correctly, but `i2c_std`, `i2c_std_sr` and `i2c_fast_sr` can miss I²C
   minimum times when the lines rise slowly

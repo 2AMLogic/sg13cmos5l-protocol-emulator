@@ -45,6 +45,9 @@ import follow_demo  # noqa: E402
 from bundle import check as check_recognition  # noqa: E402
 from autoscan import report  # noqa: E402
 
+# Evidence links point at the current regrades. Read switch events, CAN
+# traces and sweep data from the original hash-checked acquisition records.
+RECOUNT = "20261230-052554-aad06c2"
 FOLLOW = "20261230-022220-551b4ae"
 EARLIER = "20261229-043000-ba2e5e0"
 CAN = "20261230-040700-608dbbe"
@@ -257,7 +260,7 @@ def page(measured, records) -> str:
         **switching_results(),
         **can_handshake(),
         "REPO": REPO, "WB": WORKBENCH, "REL": f"{REPO}/releases/latest", "B": f"{REPO}/blob/main/",
-        "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "EARLIER": EARLIER, "CR": CAN, "TR": TRACK,
+        "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "EARLIER": EARLIER, "RECOUNT": RECOUNT, "TR": TRACK,
         "VIEW": "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=" + quote(PAGES + "tinytapeout.oas", safe=""),
     }
     percussion = performance.load()
@@ -273,7 +276,6 @@ def page(measured, records) -> str:
     fill["BEFORE"] = str(sum(t <= r["tick"] for r in traces for t, _, _ in r["records"][1:]))
     fill.update(entry())
     fill["SPEED_TABLE"] = speed_table()
-    fill["TOLERANCE"] = TOLERANCE
     fill["PULSEPAIRS"] = recorder_preview()
     fill["SCORES"] = recognition_scores()
     home = Path(__file__).parent
@@ -367,10 +369,18 @@ def recorder_preview() -> str:
 
 def recognition_scores() -> str:
     """Show all trials, including unknowns and transport errors."""
-    directory = RECORDS / "fpga-chip-classifier/artifacts/20261229-221710-551b4ae"
+    root = RECORDS / "fpga-chip-classifier"
+    directory = root / "artifacts" / RECOUNT
+    record = (root / "records" / f"{RECOUNT}.md").read_text(encoding="utf-8")
+    meta = json.JSONDecoder().raw_decode(record.split("<!-- record-meta", 1)[1].lstrip())[0]
+    hashes = {item["path"]: item["content_hash"] for item in meta["provenance"]["inputs"]}
     cards = []
     for run, title in (("framed", "Framed signals"), ("gapless", "UART without pauses")):
-        text = (directory / f"{run}-report.md").read_text(encoding="utf-8")
+        path = directory / f"{run}-report.md"
+        raw = path.read_bytes()
+        if hashes.get(path.relative_to(ROOT).as_posix()) != "sha256:" + hashlib.sha256(raw).hexdigest():
+            raise ValueError(f"classifier report changed: {run}")
+        text = raw.decode("utf-8")
         counts = find(r"^Signals (\d+), named (\d+), wrong name (\d+), unknown (\d+), no answer (\d+);.*link errors (\d+)$", text)
         total, good, wrong, unknown, missing, errors = map(int, counts)
         if good + wrong + unknown != total or not total or missing:
