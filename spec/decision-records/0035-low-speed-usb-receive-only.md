@@ -253,7 +253,7 @@ and [DR 0030 pin map](0030-emulator-pin-map-and-flash-layout.md).
 The firmware roster and catalog list the four bank images beside their bench.
 The roster checker reassembles each image, checks its hex and cycle listing,
 and matches the pins against DR 0010. The updated roster also reproduces
-all 1,000 classifier answers and commit times in the [roster-v4 replay](../../verification/records/firmware-classify-rules/records/20261230-092300-c72a122.md).
+all 1,000 classifier answers and commit times in the [roster-v4 replay](../../verification/records/firmware-classify-rules/records/20261230-164942-86ee47d.md).
 
 USB stays excluded from the two-board demo. A TX-to-RX run between two cores and ratification of the receive
 amendment are still needed for that demo. The follow-on device shares the
