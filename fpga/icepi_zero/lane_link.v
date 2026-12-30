@@ -103,7 +103,7 @@ module lane_link #(
   reg [2:0]  rx_bit;
   reg [1:0]  rx_sub;
   reg [4:0]  rx_quiet;
-  reg        rx_busy, rx_resync;
+  reg        rx_busy, rx_resync, rx_was_raw;
   reg [1:0]  rx_seen;             // the two samples before this one
   reg [5:0]  rx_sh;
   reg [11:0] rx_age;
@@ -112,6 +112,7 @@ module lane_link #(
   always @(posedge clk) begin
     rx_error <= 1'b0;
     rx_seen  <= {rx_seen[0], rx_wire};
+    rx_was_raw <= rst_n && enable && raw_rx;
     if (!rst_n || !enable || raw_rx) begin
       rx_bit    <= 3'd0;
       rx_sub    <= 2'd0;
@@ -125,6 +126,12 @@ module lane_link #(
       rx_status <= 4'h0;
       rx_up     <= 1'b0;
     end else begin
+      // The raw lane value is no longer a framed reading. Wait at idle
+      // for a new valid frame after leaving raw receive.
+      if (rx_was_raw) begin
+        rx_lanes  <= 4'hf;
+        rx_status <= 4'h0;
+      end
       if (&rx_age) begin
         rx_lanes  <= 4'hf;
         rx_status <= 4'h0;
@@ -135,12 +142,6 @@ module lane_link #(
       if (rx_resync) begin
         // Wait for a whole frame time of idle before trusting a start bit.
         rx_busy  <= 1'b0;
-        // Raw mode may have left lane 2 low. Once it ends, only a fresh
-        // framed reading may change the idle lanes.
-        if (!rx_up) begin
-          rx_lanes  <= 4'hf;
-          rx_status <= 4'h0;
-        end
         rx_quiet <= rx_wire ? rx_quiet + 5'd1 : 5'd0;
         if (rx_wire && rx_quiet == LAST) begin
           rx_resync <= 1'b0;
