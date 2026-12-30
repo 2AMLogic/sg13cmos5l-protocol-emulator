@@ -709,7 +709,7 @@ On Icepi Zero boards at 50 MHz, [16 internal traces and eight external
 captures](../verification/records/fpga-16-protocol-saleae/records/20261230-181604-af8fb6a.md)
 passed their checks. For NEC infrared the internal buffer held 30 data bits.
 The Saleae captured all 32.
-Two boards also passed [four I²C and eight SWD cases](../verification/records/fpga-twoboard-host-txn/records/20261230-181604-af8fb6a.md).
+Two boards also passed [four I²C and eight SWD cases](../verification/records/fpga-twoboard-host-txn/records/20261230-185919-e1219dd.md).
 Both endpoints used this design. The linked record regrades those archived traces;
 no board was run again for it.
 

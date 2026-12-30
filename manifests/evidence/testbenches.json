@@ -241,7 +241,7 @@
         "role": "testbench",
         "path": "formal/verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:57d1ab3e0249c0a17ca7ee3c1cc64a9822110f56b728b5b69be6903613e9cdb5"
+        "content_hash": "sha256:402437a8c74c9ad6269fa168e0760ef8241753ca21fee8911c0e4b8dff40f6f8"
       },
       {
         "check": "present",
@@ -451,7 +451,7 @@
         "role": "testbench",
         "path": "fpga/icepi_zero/run_fpga_twoboard_txn.py",
         "passed": true,
-        "content_hash": "sha256:7212dc3cd0d6082aa0177d2e282b8e55d0d8b21ac094b2ca5f2155ec453b50d0"
+        "content_hash": "sha256:deb9d209f973c347e21188334d1105e03394b5944615ccd1de77b6189218ea5d"
       },
       {
         "check": "present",
@@ -577,7 +577,7 @@
         "role": "testbench",
         "path": "scripts/test_fpga_twoboard_txn.py",
         "passed": true,
-        "content_hash": "sha256:a2e27e8b8695e98d15e3f61cffb11bffbece2dfc1cd3d2ad742aacd8e0a7b6fb"
+        "content_hash": "sha256:fb2287fb4e2125b0f733421879399f31959164e416e93966d57258be1255c831"
       },
       {
         "check": "present",
@@ -626,7 +626,7 @@
         "role": "testbench",
         "path": "scripts/test_verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:83f994b380938bfa257701cf82b816c1c36a4559aebc3b30e3f3735d92835546"
+        "content_hash": "sha256:20837e2a36042247a729f56c5ae7f1d77438e286c88217e85b380c0b0f03b469"
       },
       {
         "check": "present",
@@ -5605,9 +5605,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.14",
-    "klt_git_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
-    "klt_reinstall_spec": "klayout-tools==0.10.14",
+    "klt_version": "0.10.15",
+    "klt_git_commit": "1b91a1d15f443eec46f0f42506c2b3ff4dcd9fcf",
+    "klt_reinstall_spec": "klayout-tools==0.10.15",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
