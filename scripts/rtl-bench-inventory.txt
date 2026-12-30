@@ -9,20 +9,20 @@
 # name an existing request file. Order of `include` lines is run order, sorted
 # longest-first (LPT) so parallel runs avoid late straggler tails.
 
+include firmware-nec-ir-rx
 include classifier-contest
+include firmware-classify-learned
 include firmware-classify-rules
 include firmware-classify-roster
+include firmware-dali
 include firmware-end-to-end
 include firmware-protocol-switch
-include firmware-nec-ir-rx
 include firmware-dmx512-rx
 include boot-uart
 include firmware-nec-ir
-include firmware-dali
 include firmware-onewire-device
 include firmware-onewire
 include boot-spi
-include firmware-classify-learned
 include firmware-supervisor
 include firmware-swd-target
 include firmware-host-txn

@@ -2,6 +2,10 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# DR 0039 adds the second buffer, recorders and timer. The cold start
+# runs both RTL requests below. The two-board evidence also has an offline
+# check that rebuilds the firmware and regrades the captured pin changes.
+#
 # Refreshed 2026-12-28 for the memory expansion (DR 0037: 1,024-word program
 # memories, a shared 1,024-word buffer and a cycle counter; final layout gds run
 # 52359005000 at 222e0d44c). Twelve experiment lines are added at the end of this
@@ -342,6 +346,24 @@
 file  layout/toolchain.json
 file  scripts/setup-env.sh
 file  scripts/run-rtl-benches.sh
+file  fpga/icepi_zero/check_s6_record.py
+file  fpga/icepi_zero/examples/s6_buffer_loopback.asm
+file  scripts/check_capture_sync.py
+file  scripts/rtl-bench-inventory.txt
+file  verification/request-capture-watch-model.json
+file  verification/request-s6-dr0039.json
+file  verification/s6_firmware_replay.py
+file  verification/test_capture_watch_model.py
+file  verification/test_s6_dr0039_extensions.py
+file  verification/test_s6_pins.py
+file  verification/tb_s6_buffer_reset.v
+# Routed cold-boot checks, including the first launch edge after reset.
+file  flow/post_layout_end_to_end.py
+file  flow/run-post-layout-sdf-end-to-end.sh
+file  flow/test_post_layout_end_to_end.py
+file  verification/sdf_alignment.py
+file  verification/sdf_protocol_end_to_end.py
+file  verification/test_end_to_end_pins.py
 file  .github/workflows/ci.yml
 file  .github/workflows/gds.yaml
 
@@ -586,3 +608,5 @@ experiment  fpga-timing-tolerance  fpga/icepi_zero/timing_sweep.py, two Icepi Ze
 experiment  fpga-16-protocol-saleae  fpga/icepi_zero/run_fpga_host_txn.py + fpga/icepi_zero/grade_all_16_protocols.py; self-test scripts/test_fpga_turnkey_suites.py; `python3 fpga/icepi_zero/grade_all_16_protocols.py --regrade-traces <traces>`
 experiment  fpga-twoboard-host-txn  fpga/icepi_zero/run_fpga_twoboard_txn.py; self-test scripts/test_fpga_twoboard_txn.py; `python3 fpga/icepi_zero/run_fpga_twoboard_txn.py --regrade-traces <traces> --protocol all --out <report>`
 experiment  fpga-program-library  fpga/icepi_zero/examples/{flow_cases,capture_examples,recognize,bundle}.py; self-tests test_flow_cases.py and test_recognition.py; `python3 fpga/icepi_zero/examples/test_flow_cases.py; python3 fpga/icepi_zero/examples/test_recognition.py (offline); fpga/icepi_zero/examples/README.md for the boards`
+experiment  s6-dr0039  The standalone verification/tb_s6_buffer_reset.v contains the Icarus commands for checking all addresses before the first write and after another reset. verification/test_s6_dr0039_extensions.py + verification/s6_firmware_replay.py + verification/test_capture_watch_model.py. Run `python3 scripts/check_capture_sync.py`, `klt functional-verification verification/request-s6-dr0039.json --format json` and `klt functional-verification verification/request-capture-watch-model.json --format json`. Pin loopback and last reply in verification/test_s6_pins.py are also checked by flow/run_lockstep_gate_level.py.
+experiment  fpga-s6-recorders  fpga/icepi_zero/examples/s6_buffer_loopback.asm on two Icepi Zero boards at 50 MHz. Offline regrade with `python3 fpga/icepi_zero/check_s6_record.py`. For a new capture on each prepared board use `python3 verification/records/fpga-s6-recorders/artifacts/20261229-203805-c346d95/run_board.py --board <label> --port <port> --out <new-file> --repeat 20`.
