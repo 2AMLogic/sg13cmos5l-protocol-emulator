@@ -15,6 +15,7 @@ import json
 import sys
 import tarfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -80,25 +81,30 @@ class GradeAll16ProtocolsUnitTest(unittest.TestCase):
             for fam in grade16.SPEC_BY_FAMILY:
                 doc = json.loads((rle_dir / f"{fam}.json").read_text(encoding="utf-8"))
                 recs = [runner.RleRecord(int(a), int(b), int(c), int(d)) for a, b, c, d in doc["rle"]]
-                exp_crc = int(doc["expected_crc"], 16)
-                hw_crc = int(doc["hw_crc"], 16)
-                status = int(doc["status"], 16)
+                good_exec = runner.ExecResult(
+                    program_name=Path(doc["hex_path"]).name,
+                    word_count=int(doc["word_count"]),
+                    expected_crc=int(doc["expected_crc"], 16),
+                    staged_crc=int(doc["expected_crc"], 16),
+                    hw_crc=int(doc["hw_crc"], 16),
+                    status=int(doc["status"], 16),
+                    rle_records=recs,
+                    loaded_banks=(0,),
+                )
+                for bad_exec in (
+                    replace(good_exec, hw_crc=good_exec.hw_crc ^ 1),
+                    replace(good_exec, status=good_exec.status & ~1),
+                ):
+                    with self.subTest(family=fam, hw_crc=bad_exec.hw_crc, status=bad_exec.status):
+                        with self.assertRaisesRegex(AssertionError, "PM_CRC"):
+                            grade16.grade_family_rle(fam, bad_exec)
 
                 mid = max(1, (len(recs) // 2) - 1)
                 cut_two = recs[:mid] + recs[mid + 2 :]
                 half_tr = recs[: max(1, len(recs) // 2)]
 
                 for mut_name, mut_recs in (("cut_two_middle", cut_two), ("truncate_half", half_tr)):
-                    mut_exec = runner.ExecResult(
-                        program_name=Path(doc["hex_path"]).name,
-                        word_count=int(doc["word_count"]),
-                        expected_crc=exp_crc,
-                        staged_crc=exp_crc,
-                        hw_crc=hw_crc,
-                        status=status,
-                        rle_records=mut_recs,
-                        loaded_banks=(0,),
-                    )
+                    mut_exec = replace(good_exec, rle_records=mut_recs)
                     with self.assertRaises(
                         (AssertionError, ValueError, IndexError),
                         msg=f"[{fam}] grader failed to reject {mut_name} ({len(mut_recs)}/{len(recs)} records)",
@@ -163,6 +169,17 @@ class GradeAll16ProtocolsUnitTest(unittest.TestCase):
             with self.assertRaises(AssertionError, msg="I2S failed to reject flipped SD audio bit"):
                 grade16.grade_family_rle("i2s", mut_i2s)
 
+            # A supplied but empty export must leave the valid internal trace verdict intact.
+            empty_root = tdir / "empty_saleae"
+            for fam in ("spi", "usb_ls"):
+                with self.subTest(family=fam):
+                    (empty_root / fam).mkdir(parents=True)
+                    row, = grade16.regrade_suite_traces(rle_dir, [fam], saleae_root=empty_root)
+                    self.assertTrue(row["pass"])
+                    self.assertIsNone(row["saleae"]["saleae_pass"])
+                    self.assertEqual(row["saleae"]["channels"], [])
+                    self.assertEqual(row["saleae"]["missing_channels"], list(grade16.SPEC_BY_FAMILY[fam].saleae_channels))
+
     def test_all_8_archived_saleae_captures_pass_and_reject_cross_family(self) -> None:
         import tempfile
 
@@ -184,6 +201,12 @@ class GradeAll16ProtocolsUnitTest(unittest.TestCase):
             with tarfile.open(sal_tar, "r:gz") as tf:
                 tf.extractall(tdir)
             sal_root = tdir / "saleae"
+            # A wired channel from a real capture still earns no protocol verdict
+            # when the suite has no external decoder for the requested family.
+            observed = grade16.grade_saleae_export("swd", sal_root / "uart")
+            self.assertIsNone(observed["saleae_pass"])
+            self.assertEqual(observed["channels"], [0])
+            self.assertEqual(observed["missing_channels"], [])
             for fam in wired:
                 out = grade16.grade_saleae_export(fam, sal_root / fam)
                 self.assertTrue(out["saleae_pass"])

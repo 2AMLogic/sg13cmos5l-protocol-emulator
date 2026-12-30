@@ -409,7 +409,7 @@
         "role": "testbench",
         "path": "fpga/icepi_zero/grade_all_16_protocols.py",
         "passed": true,
-        "content_hash": "sha256:0273c8fba7b5c195e194d0e2389f548840db0345e0fb9532858430d170bd58fd"
+        "content_hash": "sha256:ee11afba0f5921133e335266bb49043e10623f946ced5c63488662cfa0295534"
       },
       {
         "check": "present",
@@ -535,7 +535,7 @@
         "role": "testbench",
         "path": "scripts/test_fpga_turnkey_suites.py",
         "passed": true,
-        "content_hash": "sha256:89601dcbe1d9ef76dd1944ec7469bc5076afeac6a899a673c8d9e220c0a69837"
+        "content_hash": "sha256:5dcc56c64cd87bdd16d5ab06643d82a512f87bee40d7ac3a475a34a0e5ea8cb1"
       },
       {
         "check": "present",

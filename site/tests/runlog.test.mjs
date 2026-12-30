@@ -123,3 +123,10 @@ test("the unified 2am-protocol-run-log sample parses with provenance, lanes and 
   assert.ok(log.events.some((event) => event.kind === "one_way_decode"));
   assert.throws(() => parseRunLog(`${UNIFIED_SAMPLE}\n\n${UNIFIED_SAMPLE.split("\n")[1]}`), LogError);
 });
+
+test("an engine load may report a whole four-page image and no more", () => {
+  const loaded = (count) => UNIFIED_SAMPLE.replace('"word_count":96', `"word_count":${count}`);
+  assert.notEqual(loaded(1024), UNIFIED_SAMPLE);
+  assert.doesNotThrow(() => parseRunLog(loaded(1024)));
+  assert.throws(() => parseRunLog(loaded(1025)), /word_count must be 1\.\.1024/);
+});
