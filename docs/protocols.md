@@ -95,9 +95,11 @@ addressable program memory (DR 0012), so a buffer costs words.
 With Low-Speed USB 1.1 TX and the IEEE 1149.1 JTAG controller (#859) landed
 alongside the five pre-catalog protocols and all nine shortlist protocols below,
 **16 distinct serial protocols** are built and verified as firmware on the
-frozen DR 0017 ISA. Low-Speed USB RX stays deferred per DR
-[`0015`](../spec/decision-records/0015-stretch-protocols-with-neutral-primitives.md)
-(P4 edge-locked sampler not admitted).
+frozen DR 0017 ISA. The four-engine low-speed USB device enumerates on a
+resolved digital pair with the normal bank loader. The receive and device
+profiles are proposed extensions to the ratified TX scope of DR 0015.
+[Receive-only profile](../spec/decision-records/0035-low-speed-usb-receive-only.md)
+· [Endpoint-zero profile and measurements](../spec/decision-records/0039-low-speed-usb-endpoint-zero.md)
 
 ## Catalog
 
