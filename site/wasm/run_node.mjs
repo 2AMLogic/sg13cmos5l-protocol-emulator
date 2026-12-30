@@ -16,9 +16,6 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 
-// Emscripten hands a 64-bit result over as a signed BigInt; the words are unsigned.
-const fmt = (v) => BigInt.asUintN(64, v).toString(16).padStart(16, "0");
-
 function hexBytes(path) {
   return Uint8Array.from(readFileSync(path, "utf8").trim().split(/\s+/).map((h) => parseInt(h, 16)));
 }
@@ -41,17 +38,14 @@ export async function runStimulus(Module, stimulus, flashA, flashB, onCycle) {
     Module._sim_flash_write(board, 0, bytes.length, ptr);
     Module._free(ptr);
   }
-  const out = [];
   for (let i = 0; i < stimulus.length; i++) {
     Module._sim_input(stimulus[i] >>> 0);
     const pins = Module._sim_step();
     const obB = Module._sim_ob_b();
     const obA = Module._sim_ob_a();
-    out.push(fmt(pins) + " " + fmt(obB));
-    if (onCycle) onCycle(i, pins, obA, obB);
+    onCycle(i, pins, obA, obB);
   }
   Module._sim_destroy();
-  return out;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -62,7 +56,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   const Module = await loadChip(chipJs);
   const t0 = performance.now();
-  const lines = await runStimulus(Module, hexWords(stimulusPath), hexBytes(flashAPath), hexBytes(flashBPath));
+  // Emscripten hands a 64-bit result over as a signed BigInt; the trace words are unsigned.
+  const fmt = (v) => BigInt.asUintN(64, v).toString(16).padStart(16, "0");
+  const lines = [];
+  await runStimulus(Module, hexWords(stimulusPath), hexBytes(flashAPath), hexBytes(flashBPath),
+    (_cycle, pins, _obA, obB) => lines.push(fmt(pins) + " " + fmt(obB)));
   const dt = performance.now() - t0;
   writeFileSync(outPath, lines.join("\n") + "\n");
   const simSeconds = lines.length * 20e-9;   // 20 ns clock (50 MHz)
