@@ -31,7 +31,7 @@
         "role": "testbench",
         "path": "firmware/tools/pages.py",
         "passed": true,
-        "content_hash": "sha256:548d1dba7d86a426425a24b9b9986dfae4fe77a412cc69799bdc17bf243a8693"
+        "content_hash": "sha256:8ed1672480a77f59088040af0b50761e0f8ee04bbfd5fb2409fcd81d46b23ca1"
       },
       {
         "check": "present",
@@ -59,7 +59,7 @@
         "role": "testbench",
         "path": "firmware/tools/test_pages.py",
         "passed": true,
-        "content_hash": "sha256:e8dd92fe0d02f8790493fc814e42d644e1b37ae6c147b453f67b0c14e39e17f1"
+        "content_hash": "sha256:8f853872644d8fe21f529732d430abbc3c65f69ac6c2d0db52d5e57c2d331a4e"
       },
       {
         "check": "present",
@@ -227,7 +227,7 @@
         "role": "testbench",
         "path": "fpga/icepi_zero/chip_classifier.py",
         "passed": true,
-        "content_hash": "sha256:fe954feb25b245e7bd107b08e826a776b5e4b2c9e1e590db1699b98e897b4168"
+        "content_hash": "sha256:89168d9d0b52b4a0da6e8bb71344b22fe584e5ba916c075a05074e329f1f7a60"
       },
       {
         "check": "present",
@@ -521,7 +521,7 @@
         "role": "testbench",
         "path": "scripts/test_chip_classifier.py",
         "passed": true,
-        "content_hash": "sha256:5c91abb346179f32ebd3e21a5678c4b2469db5e2133eff1b35280257d4f76d34"
+        "content_hash": "sha256:8a1a7fa924fcb70406b2b6c86c8d4345f190a0628ae96cf3c2f077ee7ac2a207"
       },
       {
         "check": "present",

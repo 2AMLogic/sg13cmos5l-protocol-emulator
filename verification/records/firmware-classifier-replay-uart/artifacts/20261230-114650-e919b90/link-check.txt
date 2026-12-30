@@ -1,0 +1,13 @@
+error: line 1: b: 'RUN' is a control register name
+error: line 1: b: 'RUN' is a control register name
+error: line 1: b: 'run' is a control register name
+error: line 1: b: 'run' is a control register name
+pass test_a_program_visits_four_pages_and_returns
+pass test_a_single_page_is_what_the_assembler_makes
+pass test_mistakes_are_refused
+pass test_named_numbers_and_data_words
+pass test_global_constant_cannot_shadow_a_page_label
+pass test_global_constant_cannot_retarget_a_control_register
+pass test_comments_are_left_alone
+firmware/build/classifier_replay.hex: handoff 255, uart_scan 256, uart_solve 210, uart_stream 253 words; image 1021
+8fabd45f1b16b04fcb12eafaf538202b52ee4442dc528f674ead8308c81d8681  firmware/build/classifier_replay.hex
