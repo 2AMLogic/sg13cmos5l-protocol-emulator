@@ -24,9 +24,9 @@
     "tools": [],
     "cocotb_version": "2.1.0",
     "results_xml": {
-      "path": null,
-      "scope": "external",
-      "sha256": "sha256:ce08e2a3790d5a1ab8aebdad52d598cd9a7a930a72d3698d6379a009872d92df"
+      "path": "verification/records/classifier-contest/artifacts/20261230-182432-7b0a818/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:1d6eba4d309225a815fc06b6efc90b1750328d79f530ece856417b17ca577712"
     },
     "test_log": {
       "path": null,
