@@ -135,6 +135,12 @@ module lane_link #(
       if (rx_resync) begin
         // Wait for a whole frame time of idle before trusting a start bit.
         rx_busy  <= 1'b0;
+        // Raw mode may have left lane 2 low. Once it ends, only a fresh
+        // framed reading may change the idle lanes.
+        if (!rx_up) begin
+          rx_lanes  <= 4'hf;
+          rx_status <= 4'h0;
+        end
         rx_quiet <= rx_wire ? rx_quiet + 5'd1 : 5'd0;
         if (rx_wire && rx_quiet == LAST) begin
           rx_resync <= 1'b0;

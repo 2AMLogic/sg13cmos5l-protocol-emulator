@@ -85,6 +85,16 @@ module tb_lane_link;
     for (i = 0; i < 8; i = i + 1) raw_bit(i % 2 == 0); // 0x55, LSB first
     raw_bit(1);
 
+    // Leaving raw mode while the wire is low must release the former raw
+    // lane value, even before a full framed idle interval has elapsed.
+    raw_bit(0);
+    raw_rx = 0;
+    @(posedge cb); #1;
+    if (up || lb !== 4'hf || sb !== 0 || err)
+      $fatal(1, "A raw low level survived the return to framed receive");
+    @(negedge cb); raw_rx = 1;
+    raw_bit(1);
+
     // Framed mode must resync from scratch, even after a long raw idle.
     raw_rx = 0;
     manual_frame(8'b00_1010_1_1);
