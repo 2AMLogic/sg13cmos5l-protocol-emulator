@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 599/599 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 605/605 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 599,
-    "passed_count": 599,
+    "check_count": 605,
+    "passed_count": 605,
     "checks": [
       {
         "check": "present",
@@ -165,6 +165,13 @@
         "path": "flow/test_sdc_constraints.py",
         "passed": true,
         "content_hash": "sha256:9f18f0736efd6b30b2a84b48e3a823bdbffc8acf7fcf616abd9302f7069672d8"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "flow/usb_ls_rx_netlist.py",
+        "passed": true,
+        "content_hash": "sha256:82532cadfd8b6ed5b325773e875fa6ab0192c488de11b23c18e00697d41a313a"
       },
       {
         "check": "present",
@@ -451,7 +458,7 @@
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/test_usb_ls_rx.py",
         "passed": true,
-        "content_hash": "sha256:2d0a6306bd5e617c088ec454b18830d5e131d0ba61ad1d5d1d11439b35802779"
+        "content_hash": "sha256:3a626e3d28f65646a082e7ed0ed6ca587756f729ff53fa6e15040b092067dbf5"
       },
       {
         "check": "present",
@@ -2087,6 +2094,20 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/usb_ls_rx_envelope.py",
+        "passed": true,
+        "content_hash": "sha256:31209ff04eaf672da21b65fe21b6534ae829bb8829e0ecc7720ebb2c5f685de2"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/usb_ls_rx_pins.py",
+        "passed": true,
+        "content_hash": "sha256:5c2f790f3371cd7a8e02e66bcee2fdd58c349832d8e63a1e253373953fd9e415"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/vendor/gf180-eth-10-100/README.md",
         "passed": true,
         "content_hash": "sha256:53352dd10f641c55169dbf63b94282bb22608f0bb65d55712be1c2ef671efc98"
@@ -2260,6 +2281,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "flow/test_sdc_constraints.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "flow/usb_ls_rx_netlist.py",
         "declared": 0,
         "passed": true
       },
@@ -4184,6 +4212,20 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/usb_ls_rx_envelope.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/usb_ls_rx_pins.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/vendor/gf180-eth-10-100/README.md",
         "declared": 0,
         "passed": true
@@ -4230,7 +4272,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:ca7f93631dbd74da466c48b1c174567c06b262194ac369d605c694b9c9bcdc15"
+      "content_hash": "sha256:0681d868ad2b4b5b50105dc0e32ee0716fd01294edef7e57e46605e65e2412d6"
     }
   }
 }
