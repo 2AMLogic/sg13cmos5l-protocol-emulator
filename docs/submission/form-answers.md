@@ -180,7 +180,7 @@ Tell us what you tested, under what conditions and what's still untested."*
 
 <!-- form-answer:Q14:begin -->
 ```text
-Two Icepi Zero boards running our design took opposite roles. A 1,009-word SWD target uses all four program pages and the shared buffer. Its peer wrote 0xCAFEBABE and read it back. All eight SWD and four I²C cases passed over a three-wire link, including WAIT, FAULT and clock stretching (verification/records/fpga-twoboard-host-txn/records/20261229-003818-10fbb5c.md). On one board, 16 internal protocol traces at 50 MHz and eight external captures at 100 MS/s passed their checks (verification/records/fpga-16-protocol-saleae/records/20261230-013052-9dd6d9f.md). Third-party target interoperability and fabricated silicon remain untested.
+Two Icepi Zero boards running our design took opposite roles. A 1,009-word SWD target uses all four program pages and the shared buffer. Its peer wrote 0xCAFEBABE and read it back. All eight SWD and four I²C cases passed over a three-wire link, including WAIT, FAULT and clock stretching (verification/records/fpga-twoboard-host-txn/records/20261230-044840-cb5aa1b.md). On one board, 16 internal protocol traces at 50 MHz and eight external captures at 100 MS/s passed their checks (verification/records/fpga-16-protocol-saleae/records/20261230-044840-cb5aa1b.md). Third-party target interoperability and fabricated silicon remain untested.
 ```
 <!-- form-answer:Q14:end -->
 

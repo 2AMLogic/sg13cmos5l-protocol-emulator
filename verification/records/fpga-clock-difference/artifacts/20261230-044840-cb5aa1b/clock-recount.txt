@@ -1,0 +1,3 @@
+pair2_1.json: -0.072 ppm; resolution 0.0088 ppm
+pair2_2.json: -0.074 ppm; resolution 0.009 ppm
+pair2_3.json: -0.074 ppm; resolution 0.0085 ppm

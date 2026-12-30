@@ -1,0 +1,6 @@
+$ python3 scripts/test_follow_demo.py LinkTest.test_link_across_clock_offsets
+.
+----------------------------------------------------------------------
+Ran 1 test in 73.332s
+
+OK

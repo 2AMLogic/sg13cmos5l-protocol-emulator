@@ -1,0 +1,27 @@
+Yosys 0.67+post (git sha1 b8e7da6f40ae8f552c116bf6c359b07c6533e159, Release, GNU /usr/bin/c++ 13.3.0)
+Archived source SHA-256: b880c4e7f302ea49bc747b01873c09a8c7606e70e5fb9c368d346480adc85b60
+Corrected source SHA-256: f04a864b5467ba51f3603c2c35e12301c8e9240fe18c186302d0029b837e4cd6
+framed
+10. Executing EQUIV_INDUCT pass.
+Found 42 unproven $equiv cells in module equiv:
+  Proving existence of base case for step 1. (12421 clauses over 4742 variables)
+  Proving induction step 1. (28059 clauses over 10539 variables)
+  Proof for induction step holds. Entire workset of 42 cells proven!
+Proved 42 previously unproven $equiv cells.
+
+11. Executing EQUIV_STATUS pass.
+Found 106 $equiv cells in equiv:
+  Of those cells 106 are proven and 0 are unproven.
+  Equivalence successfully proven!
+raw
+10. Executing EQUIV_INDUCT pass.
+Found 32 unproven $equiv cells in module equiv:
+  Proving existence of base case for step 1. (4180 clauses over 1637 variables)
+  Proving induction step 1. (9995 clauses over 3803 variables)
+  Proof for induction step holds. Entire workset of 32 cells proven!
+Proved 32 previously unproven $equiv cells.
+
+11. Executing EQUIV_STATUS pass.
+Found 69 $equiv cells in equiv:
+  Of those cells 69 are proven and 0 are unproven.
+  Equivalence successfully proven!
