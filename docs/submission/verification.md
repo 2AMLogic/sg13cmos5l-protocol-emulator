@@ -489,12 +489,17 @@ header of `flow/run-post-layout-sdf.sh`:
   The receiver model decoded the `usb_ls_tx` firmware's SETUP and DATA0
   packets at all three SDF corners. The four-engine low-speed USB receiver
   passed all 12 [S.6 RTL cases](../../verification/records/firmware-usb-ls-rx/records/20261230-215252-dde9668.md)
-  and all 20 host-model tests. The [S.5 routed receiver](../../verification/records/firmware-usb-ls-rx/records/20261230-182256-be9d350.md)
-  passed all 12 gate tests and the timing runs at three SDF corners.
-  The hosted S.6 layout still needs the same checks.
-  It receives only, from a modelled host: USB replies and enumeration are
-  not built, and the amendment of DR 0015 that would admit it is still
-  Proposed (DR 0035). 10BASE-T remains deferred under DR 0015.
+  and all 20 host-model tests. On the
+  [routed S.6 netlist](../../verification/records/firmware-usb-ls-rx/records/20261230-182256-be9d350.md)
+  it passed all 12 gate tests and the timing runs at three SDF corners.
+  A separate four-engine demo answers a modelled host on endpoint 0, from
+  reset through enumeration
+  ([DR 0040](../../spec/decision-records/0040-low-speed-usb-endpoint-zero.md)).
+  It passed in [RTL and zero-delay gates](../../verification/records/firmware-usb-ls-device/records/20261230-183521-6fbd604.md)
+  and, in Icarus with SDF delays, a [shorter transfer replay at three corners](../../verification/records/usb-ls-device-routed-enumeration/records/20261230-183521-6fbd604.md).
+  A second simulator, CVC, did not agree at any corner in the full-length
+  run. The cause is not known. USB has not run on the FPGA boards or on an
+  electrical bus. Both USB records, DR 0035 and DR 0040, are still Proposed. 10BASE-T remains deferred under DR 0015.
 - Ratification binds targets, not results: rows 1-12 and DRs 0001-0004 are
   Ratified (PR #242, DR 0009). Against those targets, rows 1, 3, 4, 6, 7,
   10, 11 and 12 are still graded unmet, row 8 partially realized, row 9 on

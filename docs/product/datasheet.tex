@@ -526,7 +526,7 @@ The sender changed protocols every 0.75 to 1.25 s. The receiver timed recognitio
 \section{Known limitations}\label{sec:limits}
 \begin{itemize}
 \item \textbf{I²C on slow buses.} \texttt{i2c\_std}, \texttt{i2c\_std\_sr} and \texttt{i2c\_fast\_sr} can miss minimum times when the lines rise slowly. Use the programs named in the pull-up section.
-\item \textbf{Low-speed USB.} \texttt{usb\_ls\_tx} sends packets, separate receive tests cover packet decoding, and a four-engine endpoint-0 demo answers control transfers across reset and enumeration; it is not a general USB device controller.
+\item \textbf{Low-speed USB.} \texttt{usb\_ls\_tx} sends packets, separate receive tests cover packet decoding, and a four-engine endpoint-0 demo answers control transfers across reset and enumeration in simulation. It is not a general USB device controller and has not run on a USB bus.
 \item \textbf{Ethernet is transmit only.} It needs a 60 MHz clock and leaves out link pulses.
 \item \textbf{Pads and carrier.} The timing in Tables~5 and~6 stops at the design boundary inside the pads. It leaves out the shuttle's pin multiplexer, the 3.3~V I/O pads and the board, so do not budget board-level timing margins from Table~5 alone.
 \end{itemize}

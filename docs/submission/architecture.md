@@ -1,6 +1,6 @@
 # Architecture and instruction set
 
-Updated 29 December 2026 for the S.6 candidate. This is submission
+Updated 30 December 2026 for S.6. This is submission
 [deliverable D2](../../docs/submission/README.md). The design keeps the 16-opcode core frozen by
 [DR 0017](../../spec/decision-records/0017-submission-isa-freeze.md) and the
 four-engine allocation of [DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md).
@@ -8,7 +8,7 @@ four-engine allocation of [DR 0027](../../spec/decision-records/0027-multi-engin
 describes the ratified S.5 memory expansion.
 [DR 0039](../../spec/decision-records/0039-second-buffer-pin-change-capture-and-watch-timer.md)
 proposes a second shared buffer, pin-change capture and a reply timer for S.6.
-The timing and board results for S.5 apply to that revision only. See
+The timing and board results below are for S.6. See
 [the verification report](verification.md) for the evidence by revision
 and [the decision history](../../docs/submission/ai-use.md) for the scope of ratification.
 

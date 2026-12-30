@@ -694,9 +694,9 @@ join the bus is on the pins above and needs a bus-row variant (DR 0030,
 section 6). Nothing of this has been simulated; what exists is the map, the
 checker's `emulator-map` result and the flash layout's tool.
 
-## S.5 physical layout
+## Physical layout
 
-The timing and power results below cover the five-memory S.5 design.
+The timing and power results below cover the six-memory S.6 design.
 
 The [Tiny Tapeout run for `3df15dc0b`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817)
 passed GDS generation, hosted precheck and the gate-level test. The

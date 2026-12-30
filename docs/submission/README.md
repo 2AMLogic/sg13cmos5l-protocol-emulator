@@ -21,18 +21,18 @@ at `3df15dc0b` passed GDS generation, hosted precheck and gate-level testing
 across all six `1024x16` SRAMs and the compact corner owl. Choose the `main`
 revision for Q10 and its matching `main` build for Q21 together.
 
-## S.5 submission baseline
+## Where to start
 
 Start with [the contest answers](form-answers.md), [the architecture](architecture.md)
 and [current verification results](verification.md). Each of the four engines
-can run a 1,024-word program. A fifth SRAM lets two engines exchange data.
+can run a 1,024-word program. Two more SRAMs let the engines exchange data
+and record pin changes.
 The [product PDFs](../product/) explain how to write and load a program.
 The [project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/) shows the results, the program library and the die.
 
-[Run 52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000)
-built the [two-layer owl and wordmark](../../art/README.md) on layout `222e0d44c`.
-The default clock is 50 MHz. The same layout closes in post-route timing
-at 60 MHz. This is the fallback design while the S.6 checks run.
+The earlier S.5 release has five SRAMs and no pin recorders. Its layout is from
+[run 52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000)
+at `222e0d44c`. It is the fallback if S.6 is not the submitted revision.
 
 ## What the organizers require
 

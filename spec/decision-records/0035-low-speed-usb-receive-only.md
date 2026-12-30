@@ -264,7 +264,7 @@ line reader and enumerates on a resolved pair. [DR 0040](0040-low-speed-usb-endp
 |---|---|---|
 | RTL | Full suite, including engine ownership, mailbox overrun and shortest EOP/idle checks | [12/12 passed](../../verification/records/firmware-usb-ls-rx/records/20261230-215252-dde9668.md) |
 | Zero-delay routed gates | Full suite with external byte, verdict and enable grading. Two injected faults exercise E1 timing and the status output enable. | [Gate results](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/gates/results.json) |
-| Routed SDF | One load and eight waveform captures per corner on the four-engine LibreLane netlist from gds run 52359005000 (the 1,024-word layout) | [Typical](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/typ/results.json), [slow](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/slow/results.json), [fast](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/fast/results.json) |
+| Routed SDF | One load and eight waveform captures per corner on the four-engine LibreLane netlist from gds run 52719069817 (the six-memory S.6 layout) | [Typical](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/typ/results.json), [slow](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/slow/results.json), [fast](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/fast/results.json) |
 
 Of the twelve RTL and zero-delay tests, ten exercise the DUT, one reassembles
 the banks, and one grades the host waveforms with the independent receiver.
@@ -275,8 +275,8 @@ edge exercise rejection and recovery. The receiver accepts one dribble bit
 after five ones and the 670 ns EOP with one bit of idle. The SE0-filter,
 EOP-return, SE1, trailing-transition and PID-table tests run on RTL and
 zero-delay gates. Each corner sampled 73,491 receive clocks. The latest data transitions were
-2.19 ns (typical), 3.44 ns (slow) and 1.48 ns (fast) after the clock edge, and
-the latest status or strobe transition was at 3.57 ns (slow). Every one
+2.17 ns (typical), 3.41 ns (slow) and 1.43 ns (fast) after the clock edge, and
+the latest status or strobe transition was at 4.87 ns (slow). Every one
 preceded the output deadline, 16 ns into the 20 ns clock. The enable monitor recorded zero transitions during all 24 captures. The record includes the SDF digests and model revisions. [Routed receive record](../../verification/records/firmware-usb-ls-rx/records/20261230-182256-be9d350.md).
 
 The envelope in §4 excludes the paired-edge case. Icarus applies partial SDF
