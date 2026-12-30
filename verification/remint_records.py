@@ -918,6 +918,21 @@ def report_result(report: dict, digest: str) -> str:
     return "; ".join(parts) + "."
 
 
+def saved_report(record: Path) -> Path:
+    """The report a baseline record links, resolved as signoff-report.sh does:
+    several records can share one rendered report."""
+    links, in_links = [], False
+    for line in record.read_text(encoding="utf-8").splitlines():
+        if line.startswith("- **"):
+            in_links = line.startswith("- **Links**:")
+        if in_links:
+            links.append(line)
+    found = re.search(r"artifacts/([0-9]{8}-[0-9]{6}-[0-9a-f]{7,40})/(?:signoff-report\.json|`)",
+                      "\n".join(links))
+    return (record.parent.parent / "artifacts" / (found[1] if found else record.stem)
+            / BASELINE_ARTIFACTS[0])
+
+
 def report_movement(leaves: list, report: dict) -> str:
     """The refresh disclosure rule (manifests/README.md, issue #403): graded
     moves, then `scripts/signoff_movement_diff.py` output (full checklist
@@ -928,7 +943,7 @@ def report_movement(leaves: list, report: dict) -> str:
 
     sections = []
     for path, _ in sorted(leaves):
-        saved = path.parent.parent / "artifacts" / path.stem / BASELINE_ARTIFACTS[0]
+        saved = saved_report(path)
         if not saved.is_file():
             lines = ["no saved report; movement cannot be compared"]
         else:

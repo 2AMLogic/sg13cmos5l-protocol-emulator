@@ -1186,8 +1186,12 @@ def refresh_movement_cases(failures: list) -> None:
     new = dict(BASE_REPORT, source_doc_content_hash=new_hash)
     klt_text = BASE_KLT.replace(_heredoc(BASE_REPORT), _heredoc(new))
     with fixture_repo(build_baseline, klt=klt_text) as repo:
-        saved = baseline_artifacts(repo, LEAF_IDS[0])
+        shared = "20251231-000000-abc1234"  # the leaf links another record's report
+        saved = baseline_artifacts(repo, shared)
         saved.mkdir(parents=True)
+        leaf = T.record_path(repo, "signoff-baseline", LEAF_IDS[0])
+        with leaf.open("a", encoding="utf-8") as f:
+            f.write(f"\n- **Links**: [Signoff report](../artifacts/{shared}/signoff-report.json).\n")
         (saved / "signoff-report.json").write_text(json.dumps(old), encoding="utf-8")
         T._commit(repo, "save the predecessor's report")
         code, out = tool(repo, "--refresh-baseline", "--klt", str(repo / "klt-stub"))
