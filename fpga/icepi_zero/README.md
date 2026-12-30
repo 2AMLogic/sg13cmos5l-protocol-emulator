@@ -40,6 +40,10 @@ Results from two boards are on the [project site](https://2amlogic.github.io/sg1
      The runner checks the `ICP2` PING version before staging. Version 2 accepts
      up to 4,096 bytes. For larger images, reflash with `--flash` to load the
      version 3 bridge with 16 KiB of BRAM.
+
+     For serial program loads, bit 6 (`0x40`) of the PING status advertises
+     1,024 words per engine bank. With this bit clear the host limits each
+     bank to 256 words, including on version 3 bridges with 16 KiB of flash.
 - **1:1 50 MHz ASIC Clock:** The Icepi Zero's onboard `50.000 MHz` oscillator
   (`clk_50mhz`, CABGA256 ball `M1`) drives `tt_um_2amlogic_protocol_emulator.clk`
   directly (`20.0 ns` period, zero PLL jitter or time-base scaling).

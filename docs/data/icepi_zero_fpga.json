@@ -75,7 +75,7 @@
     "path": "fpga/icepi_zero/build/icepi_zero.bit",
     "compressed": true,
     "size_bytes": 297152,
-    "sha256": "e9539e14633deeb8a4c6a3d7ee3b71424962385e7317c271b53460efe49c72ae"
+    "sha256": "2f6a490ac3c288bc3c0bc1501f27ad2df309c7fab38648d5f59fa390b9f83ef6"
   },
   "placement": {
     "host": "Linux x86_64",

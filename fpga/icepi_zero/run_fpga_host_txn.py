@@ -689,7 +689,7 @@ def run_stock_jobs_hardware(
         ser.reset_input_buffer()
         ser.reset_output_buffer()
         ser.write(C.encode_ping())
-        C.decode_ping(ser.read(8))
+        _, _, features = C.decode_ping(ser.read(8))
         # An earlier bench may have left the lane link and its event log on.
         ser.write(C.encode_soft_reset(True))
         C.decode_soft_reset(ser.read(3))
@@ -709,6 +709,7 @@ def run_stock_jobs_hardware(
                 host_txn.SWD_READ_SLOTS if req.op == "read" else 0
             )
             t0 = time.monotonic()
+            runner.check_program_capacity(len(words), features)
             ser.write(C.encode_stage_prog(words))
             cnt, scrc = C.decode_stage_prog(ser.read(6))
             if (cnt, scrc) != (len(words), exp_crc):
@@ -879,7 +880,8 @@ def run_twoboard_lanelink_hardware(
     # Configure Board B with unmodified `firmware/build/i2c_target.hex`
     with runner.open_serial_port(port=port_b, baud=baud, timeout=5.0) as ser_b:
         ser_b.reset_input_buffer()
-        C.decode_ping(_xfer(ser_b, C.encode_ping(), 8))
+        _, _, features = C.decode_ping(_xfer(ser_b, C.encode_ping(), 8))
+        runner.check_program_capacity(len(target_words), features)
         C.decode_soft_reset(_xfer(ser_b, C.encode_soft_reset(True), 3))
         _xfer(ser_b, bytes([0xA5, CMD_SET_LINK, 0x01]), 3)
         C.decode_set_bench(_xfer(ser_b, C.encode_set_bench(LANES_DIRECT), 3))
@@ -899,7 +901,7 @@ def run_twoboard_lanelink_hardware(
     results: List[Dict[str, Any]] = []
     with runner.open_serial_port(port=port_a, baud=baud, timeout=5.0) as ser_a:
         ser_a.reset_input_buffer()
-        C.decode_ping(_xfer(ser_a, C.encode_ping(), 8))
+        _, _, features = C.decode_ping(_xfer(ser_a, C.encode_ping(), 8))
         C.decode_soft_reset(_xfer(ser_a, C.encode_soft_reset(True), 3))
         _xfer(ser_a, bytes([0xA5, CMD_SET_LINK, 0x01]), 3)
         C.decode_set_bench(_xfer(ser_a, C.encode_set_bench(LANES_DIRECT), 3))
@@ -910,6 +912,7 @@ def run_twoboard_lanelink_hardware(
             img = build_lanelink_i2c_image(req)
             crc = runner.compute_pm_crc(img.words)
             cap = _lanelink_capture_cycles(req)
+            runner.check_program_capacity(len(img.words), features)
             cnt_a, scrc_a = C.decode_stage_prog(_xfer(ser_a, C.encode_stage_prog(img.words), 6))
             if (cnt_a, scrc_a) != (len(img.words), crc):
                 raise RuntimeError(f"[{label}] Board A stage CRC mismatch")

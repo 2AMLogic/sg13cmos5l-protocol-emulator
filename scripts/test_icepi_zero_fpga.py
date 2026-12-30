@@ -390,6 +390,7 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                               capture_cycles=runner.DEFAULT_CAPTURE_CYCLES["uart_tx"] + 16),
             ])
         self.assertTrue(res["all_passed"], res)
+        self.assertTrue(res["ping_status"] & runner.PING_CAP_1024_WORD_BANKS)
 
     def test_lpf_peer_can_and_uart_rx_pullups(self) -> None:
         lpf_text = (FPGA_DIR / "icepi_zero.lpf").read_text(encoding="utf-8")
@@ -773,6 +774,29 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                 cmd = runner.build_openfpgaloader_cmd("/usr/bin/openFPGALoader", bit)
             self.assertEqual(cmd, ["/usr/bin/openFPGALoader", "-c", "ft231X", "--pins=7:3:5:6", str(bit)])
             self.assertIn("exited with status 1", err_buf.getvalue())
+
+    def test_program_staging_respects_ping_bank_capacity(self) -> None:
+        for features, size in ((0x20, 256), (0x20, 257), (0x20, 1024), (0x60, 256), (0x60, 1024)):
+            with self.subTest(features=features, size=size), tempfile.TemporaryDirectory() as tmp:
+                image = Path(tmp) / "program.hex"
+                image.write_text("a501\n" * size)
+                crc = runner.compute_pm_crc([0xa501] * size).to_bytes(2, "big")
+                with mock.patch.object(runner, "open_serial_port") as port:
+                    bridge = port.return_value.__enter__.return_value
+                    bridge.read.side_effect = [
+                        b"\x5a\x81ICP2" + bytes([3, features]), bytes.fromhex("5a820000ff"),
+                        bytes.fromhex("5a8300"), bytes.fromhex("5a9103") + size.to_bytes(2, "big") + crc,
+                        bytes.fromhex("5aa003") + crc + bytes(2), bytes.fromhex("5ab00000"), bytes(1),
+                    ]
+                    if features == 0x20 and size > 256:
+                        with self.assertRaisesRegex(ValueError, "256-word bank"):
+                            runner.run_on_serial_hardware("mock", 1_000_000, {3: image}, 0)
+                        bridge.write.assert_called_once_with(runner.HostBridgeCodec.encode_ping())
+                    else:
+                        result = runner.run_on_serial_hardware("mock", 1_000_000, {3: image}, 0)
+                        self.assertEqual(result.word_count, size)
+                        self.assertIn(mock.call(runner.HostBridgeCodec.encode_stage_bank(
+                            3, [0xa501] * size, clear_others=True)), bridge.write.call_args_list)
 
     def test_large_flash_requires_confirmed_capacity_before_writes(self) -> None:
         with mock.patch.object(runner, "open_serial_port") as port:
