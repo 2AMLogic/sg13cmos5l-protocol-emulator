@@ -28,9 +28,11 @@ that date is the fallback and does not depend on this record.
    stays 8 bits and `rtl/protocol_core.v` does not change. A program changes page
    only through `RUN`: it writes the page to `PM_PAGE[5:4]`, then the address to
    `RUN`. Branches stay inside a page.
-2. **A fifth 1,024 x 16 memory is a buffer the engines share.** One engine writes
+2. **A fifth 1,024 x 16 memory gives the engines a shared 2 KB buffer.** One engine writes
    it and one reads it. Engine 0 chooses both, and they may be the same engine.
-3. **A free-running 16-bit cycle counter** can be read by every engine.
+3. **A free-running 16-bit cycle counter** can be read by every engine. At
+   50 MHz it wraps every 1.31072 ms. Firmware can count wraps for longer
+   intervals, as the UART replay program does.
 
 None of the three knows about a protocol, so this stays inside the rule that
 protocols are firmware.
@@ -131,7 +133,7 @@ at `222e0d44c`), and the evidence was made again on it:
 | Does the formal proof hold? | [Formal spine](../../verification/records/formal-spine/records/20261229-000100-222e0d4.md) |
 | Does it run on hardware? | [FPGA program library](../../verification/records/fpga-program-library/records/20261230-074322-b58a864.md). FPGA, not silicon |
 | Was the new memory worth it? | [Classifier exam](../../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md): 92.33 % named, 0.31 % wrong on the original mixture |
-| Does the buffer keep what arrives while the program decides? | [UART replay](../../verification/records/firmware-classifier-replay-uart/records/20261229-041100-31527ec.md): of 800 undamaged signals 431 came back complete from the first byte, none with a wrong byte |
+| What can the 2 KB buffer retain with one engine recording incoming edges? | [UART replay](../../verification/records/firmware-classifier-replay-uart/records/20261229-041100-31527ec.md): of 800 undamaged signals 431 came back complete from the first byte, none with a wrong byte |
 
 The classifier uses the pages, the buffer and the cycle counter
 together. It misses fast UART sent without pauses more often: 82.9 % named.

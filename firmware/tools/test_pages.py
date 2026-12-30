@@ -58,6 +58,14 @@ def test_named_numbers_and_data_words():
     fails([("a", "x: LDI R0, at(a.x, 1)\n")], "write page")
 
 
+def test_global_constant_cannot_shadow_a_page_label():
+    main = ("main", "JMP done\nLDI R0, 99\ndone: OUT UO_OUT, R0\nHALT\n")
+    assert pages.link([main])[0][0] == 0xC002
+    other = ("other", ".equ done 1\nHALT\n")
+    for pair in ([main, other], [other, main]):
+        fails(pair, "main: label 'done' is also a global constant")
+
+
 def test_comments_are_left_alone():
     assert pages.link([("a", "HALT ; see page(zz)\n")])[0] == [0xF000]
 

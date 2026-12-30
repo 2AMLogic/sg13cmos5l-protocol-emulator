@@ -897,7 +897,7 @@ module host_bridge #(
             trace_count <= 12'd0;
             rsp_buf[0]  <= SYNC_RSP;
             rsp_buf[1]  <= 8'h86;
-            rsp_buf[2]  <= {6'd0, rx_byte[1:0]};
+            rsp_buf[2]  <= {4'd0, rx_byte[3:0]};
             rsp_len     <= 4'd3;
             rsp_idx     <= 4'd0;
             state       <= ST_TX_BUF;

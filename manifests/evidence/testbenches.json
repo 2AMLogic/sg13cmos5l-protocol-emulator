@@ -31,7 +31,7 @@
         "role": "testbench",
         "path": "firmware/tools/pages.py",
         "passed": true,
-        "content_hash": "sha256:8f139dd64064c2bd89c4f2a2e8298c1058ff66141293952155ce6f4b04b395c4"
+        "content_hash": "sha256:548d1dba7d86a426425a24b9b9986dfae4fe77a412cc69799bdc17bf243a8693"
       },
       {
         "check": "present",
@@ -59,7 +59,7 @@
         "role": "testbench",
         "path": "firmware/tools/test_pages.py",
         "passed": true,
-        "content_hash": "sha256:346b3d95e5ed0de610ef6e5bdd59a694a2218d05006658560e87267c414fc046"
+        "content_hash": "sha256:e8dd92fe0d02f8790493fc814e42d644e1b37ae6c147b453f67b0c14e39e17f1"
       },
       {
         "check": "present",
@@ -220,14 +220,14 @@
         "role": "testbench",
         "path": "formal/verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:327b1870c941c2a1cdf7362dc2274e8a1ffffff61ecfac212dd5ebd14f509d60"
+        "content_hash": "sha256:636b40ee8099d6ffe6d5f6ec183f2c62e0a82ae91e5514ab19e738da697a4b03"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "fpga/icepi_zero/chip_classifier.py",
         "passed": true,
-        "content_hash": "sha256:83b14b79597b09193f17d9905dd713662eca00e5220663b7495f1134fc1b0843"
+        "content_hash": "sha256:fe954feb25b245e7bd107b08e826a776b5e4b2c9e1e590db1699b98e897b4168"
       },
       {
         "check": "present",
@@ -402,7 +402,7 @@
         "role": "testbench",
         "path": "fpga/icepi_zero/follow_demo.py",
         "passed": true,
-        "content_hash": "sha256:e5ebe6be195196a8ade2c7d93d9e6a0f845db4abcedd0a3a8c4e8506d24adb6c"
+        "content_hash": "sha256:b13ac623052ce6f114ec3000e6b6c35a6ccaa4745adb3289cb36eb3040d4dbb2"
       },
       {
         "check": "present",
@@ -521,7 +521,7 @@
         "role": "testbench",
         "path": "scripts/test_chip_classifier.py",
         "passed": true,
-        "content_hash": "sha256:930b3699f39539fa8cf00f1e11fcf22113e96dded38d23164647ad679c5eec9b"
+        "content_hash": "sha256:5c91abb346179f32ebd3e21a5678c4b2469db5e2133eff1b35280257d4f76d34"
       },
       {
         "check": "present",
@@ -542,7 +542,7 @@
         "role": "testbench",
         "path": "scripts/test_follow_demo.py",
         "passed": true,
-        "content_hash": "sha256:dad25ad3163000608397c7104fef0b2be76a0ad0172d03f83db176e73aa6146e"
+        "content_hash": "sha256:527096897c5d3284d317cb229a13da32c43e1b7ed8090c8e8341f9d7dec64ed8"
       },
       {
         "check": "present",

@@ -139,6 +139,29 @@ class AnswerTest(unittest.TestCase):
             self.assertIn("Signals 1, named 1, wrong name 0", text)
             self.assertIn("1 signals lack the original wire checksum", text)
 
+    def test_raw_setup_requires_mode_confirmation_on_each_board(self):
+        for board, raw_flags in (("A", 0x07), ("B", 0x0b)):
+            with self.subTest(board=board), tempfile.TemporaryDirectory() as tmp, patch.object(K.R, "open_serial_port") as port:
+                ser = port.return_value.__enter__.return_value
+
+                def legacy_read(size):
+                    cmd = ser.write.call_args.args[0]
+                    if cmd[1] == K.R.CMD_PING:
+                        return b"\x5a\x81ICP2\x03\x60"
+                    if cmd[1] == F.CMD_SET_LINK:
+                        return b"\x5a\x86\x03"
+                    return bytes([0x5a, cmd[1] | 0x80]) + bytes(size - 2)
+
+                ser.read.side_effect = legacy_read
+                capture = Path(tmp) / "capture.jsonl"
+                with self.assertRaisesRegex(RuntimeError, f"requested 0x{raw_flags:02x}, bridge applied 0x03"):
+                    if board == "A":
+                        K.run_a("mock", None, [], 1, 0, capture, {}, raw=True)
+                    else:
+                        K.setup_b("mock", raw=True)
+                self.assertFalse(capture.exists())
+                self.assertEqual(ser.write.call_args.args[0], bytes([0xa5, F.CMD_SET_LINK, raw_flags]))
+
     def test_board_b_gets_all_four_programs(self):
         cmds = K.b_setup()
         self.assertEqual(len(cmds), 5 + 4 + 1)
@@ -153,6 +176,8 @@ class AnswerTest(unittest.TestCase):
                     cmd = ser.write.call_args.args[0]
                     if cmd[1] == K.R.CMD_PING:
                         return b"\x5a\x81ICP2" + bytes([3, features])
+                    if cmd[1] == F.CMD_SET_LINK:
+                        return bytes([0x5a, 0x86, cmd[2]])
                     if cmd[1] == K.R.CMD_EXEC:
                         return bytes([0x5a, 0xa0, status]) + cmd[3:5] + bytes(2)
                     return bytes([0x5a, cmd[1] | 0x80]) + bytes(size - 2)

@@ -491,10 +491,11 @@ programs, and only listens. Board A is silent for 30 ms before each signal, so
 every signal is a fresh decision. The link's 480 ns frames would blur WS2812:
 with `--raw` on both sides the wire carries that one lane directly.
 
-The bridge applies all four `CMD_SET_LINK` bits but its acknowledgement repeats
-only the low two, so it reads `03` for the raw settings `07` and `0B` as well. The
-host learns that the command arrived, but cannot confirm raw mode from it. The
-archived raw runs rest on the setting that was sent, not on a readback.
+Each host checks the mode returned by `CMD_SET_LINK` before proceeding. Board A
+expects `07` for raw transmit and Board B expects `0B` for raw receive. Both
+expect `03` for framed operation. Older bridges return only the low two bits,
+so raw setup stops on those images. The archived raw runs recorded the request
+without a readback of the raw bits.
 
 Raw receive now holds the framed decoder in its resynchronization state and
 reports no frame errors. In the archived bitstream, ordinary raw transitions

@@ -254,6 +254,13 @@ def check_stage_capacity(cmd, features):
         runner.check_program_capacity(int.from_bytes(cmd[offset:offset + 2], "big"), features)
 
 
+def check_reply(cmd, rsp, n):
+    if len(rsp) != n or rsp[0] != 0x5A or rsp[1] != (cmd[1] | 0x80):
+        raise RuntimeError(f"command {cmd[:4].hex()}: reply {rsp[:8].hex() or 'none'}")
+    if cmd[1] == CMD_SET_LINK and rsp[2] != cmd[2]:
+        raise RuntimeError(f"SET_LINK requested 0x{cmd[2]:02x}, bridge applied 0x{rsp[2]:02x}")
+
+
 class Link:
     """Host-bridge transactions on a real port."""
 
@@ -284,8 +291,7 @@ class Link:
         check_stage_capacity(cmd, self.features)
         self.ser.write(cmd)
         rsp = self.ser.read(n)
-        if len(rsp) != n or rsp[0] != 0x5A or rsp[1] != (cmd[1] | 0x80):
-            raise RuntimeError(f"command {cmd[:4].hex()}: reply {rsp[:8].hex() or 'none'}")
+        check_reply(cmd, rsp, n)
         if cmd[1] == runner.CMD_PING:
             _, _, self.features = C.decode_ping(rsp)
         if cmd[1] == runner.CMD_STAGE_PROG:

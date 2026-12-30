@@ -193,11 +193,10 @@ def run_sim(var, cells, ms, raw=False):
         for cmd, n in cmds:
             lines.extend(f"{board.upper()} {x:02x}" for x in cmd)
             lines.append(f"{board} {n}")
-            take[board].append(n)
+            take[board].append((cmd, n))
 
     send("a", a_setup(raw))
-    board_b_commands = b_setup(raw)
-    send("b", board_b_commands)
+    send("b", b_setup(raw))
     lines.append("D 1000000")
     for i, cell in enumerate(cells):
         before, switch = var.start(cell, F.values(1, len(cells))[i])
@@ -207,21 +206,23 @@ def run_sim(var, cells, ms, raw=False):
         lines.append(f"D {int(ms * 50_000)}")
         lines.extend(f"A {x:02x}" for x in C.encode_read_trace(0, 2048))
         lines.append("X")
-        take["a"].append(None)
+        take["a"].append((None, None))
     cur, board_b = R._run_twoboard_iverilog_script(lines)
     _, _, features = C.decode_ping(board_b.take(8))
-    for cmd, n in board_b_commands[1:]:
+    for cmd, n in take["b"][1:]:
         F.check_stage_capacity(cmd, features)
         rsp = board_b.take(n)
+        F.check_reply(cmd, rsp, n)
         if cmd[1] == R.CMD_EXEC:
             C.check_exec_started(rsp, board="B", expected_crc=int.from_bytes(cmd[3:5], "big"))
     board_b.assert_done()
-    for n in take["a"]:
+    for cmd, n in take["a"]:
         if n is None:
             head = cur.take(4)
             yield answer(head + cur.take(5 * int.from_bytes(head[2:4], "big") + 1))
         else:
-            cur.take(n)
+            F.check_reply(cmd, cur.take(n), n)
+    cur.assert_done()
 
 
 def main():
