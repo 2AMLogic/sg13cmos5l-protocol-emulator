@@ -537,9 +537,9 @@ added four complementary verification layers:
    |---|---|---|
    | Board B follows Board A's random protocol switches, 1,024-word design | 30,601 of 30,601 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20261228-232500](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md) <!-- superseded-ok: the longer run, made before the CAN programs were corrected --> |
    | Same, earlier 256-word design | 20,000 of 20,000 named | same record |
-   | The same with the corrected CAN programs (#1074) | 6,000 of 6,000 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20261229-043000](../../verification/records/fpga-follow-demo/records/20261230-044840-cb5aa1b.md) |
-   | CAN 2.0A frames between two boards | 511 of 511 acknowledged (earlier 256-word design: 1,042 of 1,043 over two board pairs) | [fpga-can-handshake 20261230-015700](../../verification/records/fpga-can-handshake/records/20261230-044840-cb5aa1b.md) |
-   | Example protocol library at 50 MHz | all 150 cases pass on each of two boards | [fpga-program-library 20261229-160335](../../verification/records/fpga-program-library/records/20261230-044840-cb5aa1b.md) |
+   | The same with the corrected CAN programs (#1074) | 6,000 of 6,000 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20261230-044840](../../verification/records/fpga-follow-demo/records/20261230-044840-cb5aa1b.md) |
+   | CAN 2.0A frames between two boards | 511 of 511 acknowledged (earlier 256-word design: 1,042 of 1,043 over two board pairs) | [fpga-can-handshake 20261230-044840](../../verification/records/fpga-can-handshake/records/20261230-044840-cb5aa1b.md) |
+   | Example protocol library at 50 MHz | all 150 cases pass on each of two boards | [fpga-program-library 20261230-044840](../../verification/records/fpga-program-library/records/20261230-044840-cb5aa1b.md) |
    | One board tracks held-out signals, 1,040 segments, 256-word design | 0 wrong names on known protocols; 21 of 140 changes to UART missed | [fpga-protocol-tracking 20261228-234600](../../verification/records/fpga-protocol-tracking/records/20261228-234600-af2423f.md) |
 
    In the two-board demo the link between the boards stretches pulses shorter
