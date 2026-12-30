@@ -404,6 +404,16 @@
       "sha256_after": "ab0c4e054ddf400210ffc39394c9f44d55127c1d3367c48000ead993e9ef333c",
       "dr": 39,
       "summary": "DR 0039 models Buffer 2 (`BUF2_*`, `MSG_COUNT`), 24-bit `CYC_TOP`, dual pin-change capture (`CAP_*`, `CAP2_*`), and `WATCH_*` in `Extension`; unchanged results for programs that do not use 0x2A..0x3B"
+    },
+    {
+      "path": "firmware/tools/asm.py",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "a971e5eed7e9ddb5ac33aa3a280885ecfa61e619852494ace346b0742837177a",
+      "sha256_after": "388f7ab78a05de3b12d61888ffda46639a13d67e6c557439d05c1d8e3382d955",
+      "dr": 39,
+      "summary": "The data-dependent-latency lint follows registers and flags along every path, including RUN between linked pages, and treats all state the engines share (DR 0027, DR 0037, DR 0039) as pin-derived; it only adds warnings, and every existing program assembles to identical words"
     }
   ],
   "row13_excluded_protocols": {

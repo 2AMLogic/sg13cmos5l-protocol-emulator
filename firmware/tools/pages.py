@@ -106,6 +106,9 @@ def link(pages):
 
     programs = assemble(None)
     programs = assemble({n: p.labels for n, p in programs.items()})
+    for p in programs.values():  # lint the pages as one program: registers and flags survive RUN
+        p.warnings.clear()
+    asm.lint_data_dependent_branches(list(programs.values()))
     words = []
     for i, n in enumerate(names):
         w = programs[n].words

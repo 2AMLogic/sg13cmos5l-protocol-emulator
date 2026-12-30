@@ -470,11 +470,11 @@ filler until the loader answers `0x15` (zero filler does not work: a message
 followed by its own CRC and then zeros still has CRC 0, so the loader reads it
 as a valid longer image). Auto-baud was not attempted.
 
-The assembler reports data-dependent-branch warnings for this program (13),
+The assembler reports data-dependent-branch warnings for this program (21),
 all intended: the two strap branches, the warm start's zero-signature and CRC
 verdicts, and in
 the UART load the start-edge poll, the phase dispatch, the handlers and the
-verdicts (the count-complement check of issue #211 is the thirteenth). None paces a pin: the samples and the transmitted bits are paced by
+verdicts, including the count-complement check of issue #211. None paces a pin: the samples and the transmitted bits are paced by
 `WAIT` literals and a counter that never holds pin data.
 
 Zero signatures are refused (DR 0013 Finding F1, closed by issue #168): 256
@@ -934,10 +934,10 @@ limits are the DS18B20 datasheet's "1-Wire standard speed" table (Maxim
 The 60 us-class delays inside the write engine are unrolled `WAIT 255`
 (its phase register `R2` must survive); the reset and slot tails are
 `WAIT 246` loops at 250 cycles an iteration. The assembler's
-data-dependent-latency lint warns on nine branches; four are pin-data
+data-dependent-latency lint warns on ten branches; four are pin-data
 handshakes or data-neutral CRC skips (presence detect, conversion poll,
-two CRC feedback branches) and five branch on the `PM_ADDR` bit counter,
-whose pin taint is an artifact of the lint's linear scan forgetting
+two CRC feedback branches), five branch on the `PM_ADDR` bit counter and one
+on the byte to write, which came from `PM_ADDR` and whose pin taint is an artifact of the lint forgetting
 control state at labels -- the program's header documents each, and the
 bench asserts the exact list. Determinism claims exclude the presence
 detect, the conversion poll and the CRC feedback skips (1 cycle either
@@ -1142,7 +1142,7 @@ shifts its byte to zero; here the same register must still hold the
 level for the `+ 5`, so the program stashes it across the slot in
 `PM_ADDR` (`WCTL`/`RCTL`) — the storage trick DR 0013's boot loader uses
 with `UIO_DIR`. This is why the assembler reports **exactly two lint
-warnings** (the half-loop `BNZ` after the reload): the linear taint scan
+warnings** (the half-loop `BNZ` after the reload): the lint
 cannot see through a branch-target label, while the program executes no
 `IN` at all, so no pin-derived data exists to taint anything. The bench
 asserts that warning count.
@@ -1472,17 +1472,17 @@ R1 holds the SWCLK-high/SWDIO-high image 0x0C, which doubles as the
 push-pull `UIO_DIR` mask; R2 counts (and receives the count words from the
 table); R3 is the per-bit image / table-byte / decrement scratch.
 
-**Lint.** The assembler's data-dependent-latency lint reports **nine**
+**Lint.** The assembler's data-dependent-latency lint reports **ten**
 branches. Three (`BZ ackerr` after the first ACK bit, `BNZ ackbad` after each
 of the other two) read the target's ACK from the pin — the documented
-handshake case. Six branch on a table byte or on a loop count read from the
+handshake case. Seven branch on a table byte or on a loop count read from the
 table (`BNZ tail`, `BNZ txn` after a control word, `BZ ret` for a write,
-`BNZ txq`, the loop-count `SUB`s of `txq`, `ackl` and `rx`): the
+`BNZ txq`, the loop-count `SUB`s of `txq`, `ackl`, `rx` and `erl`): the
 data is the program's own constant table, so the schedule is fixed at
 assemble time, the same reading as the NEC IR program's.
 
 Assemble: `python3 firmware/tools/asm.py firmware/asm/swd_probe.asm`
-(**256 words**, 261 fall-through cycles, 9 warnings as above); freshness:
+(**256 words**, 261 fall-through cycles, 10 warnings as above); freshness:
 `python3 firmware/tools/check_firmware.py`.
 
 **Wiring a target (direct, same rail).** The chip's I/O is 3.3 V on the
@@ -2028,8 +2028,17 @@ does on each access.
 | `BOOT_STATUS`, `HW_ID` | never: a load-time status bit and a build-time constant. |
 | `CRC_CFG`, `CRC_POLY`, `CRC_STATE`, `CRC_NEXT` (DR 0015 P1) | any `WCTL` of a tainted register to a `CRC_*` index has happened. One taint covers the whole unit, and it stays (the CRC accumulates, and one clean byte does not clean the other three). |
 | `LINE_CFG`, `LINE_OUT`, `LINE_STUF` (DR 0015 P2) | the last `WCTL LINE_CFG` wrote a tainted register, or a tainted `WCTL LINE_PUT` came after it. |
+| `PM_PAGE` | as `UIO_DIR`. |
+| `CYC_LO`, `CYC_HI`, `CYC_TOP` | never: time, not data. |
+| all other indices from `0x1A` up (DR 0027, DR 0037, DR 0039) | always. The engines share this state. Another engine or a pin can change it, and the hardware ignores a write by an engine that does not own it, so the last local write proves nothing. |
 
-The scan is linear, so stored control state is known only along
+The lint follows registers and flags along every path: fall-through,
+branches, loops and `RUN`, including `RUN` between the pages of a linked
+image. A branch warns if any path brings pin data to it. If the target of a
+`RUN` is not a constant, the lint assumes it can reach the start and every
+label of a page.
+
+Stored control state is known only along
 straight-line code from reset, where every control register and the CRC
 are cleared. Where control can arrive from somewhere else the stored
 state is **unknown and reads as tainted** until the program rewrites it
