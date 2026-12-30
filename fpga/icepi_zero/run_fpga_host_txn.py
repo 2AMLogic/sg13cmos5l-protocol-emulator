@@ -404,8 +404,25 @@ def decode_host_txn_outcome(protocol: str, expect_data: int, reply: bytes) -> Di
         }
 
 
-def grade_stock_waveform(protocol: str, records: Sequence[runner.RleRecord]) -> Dict[str, Any]:
-    """Independently grade captured `uio[2:3]` waveform against `verification/reference_models/`."""
+def _i2c_host_byte_count(request: Optional[str]) -> int:
+    """Bytes after the address that the DUT itself drives: the writes, then `addr+R`."""
+    if request is None:
+        return 0
+    fields = dict(part.split("=", 1) for part in request.split()[1:])
+    written = fields.get("write", "")
+    n_written = 0 if written in ("", "-") else len(bytes.fromhex(written))
+    return n_written + (1 if int(fields["read"], 0) else 0)
+
+
+def grade_stock_waveform(
+    protocol: str, records: Sequence[runner.RleRecord], request: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Independently grade captured `uio[2:3]` waveform against `verification/reference_models/`.
+
+    The stock capture records the DUT's drive and enable only, so a released
+    line reads high even when a peer pulls it low. Peer-driven I2C fields
+    (ACKs, read bytes, clock stretching) are reported as unobserved (`None`).
+    """
     total_cyc = sum(r.run_cycles for r in records)
     if protocol == "i2c":
         pins = runner.reconstruct_captured_pins(records)
@@ -415,9 +432,10 @@ def grade_stock_waveform(protocol: str, records: Sequence[runner.RleRecord]) -> 
         return {
             "reference_model": "reference_models.i2c (fast_mode=True)",
             "address": f"0x{rep.address:02x}",
-            "data_bytes": [f"0x{b:02x}" for b in rep.data_bytes],
-            "acks": list(rep.acks),
-            "stretched_clocks": rep.stretched_clocks,
+            "data_bytes": [f"0x{b:02x}" for b in rep.data_bytes[:_i2c_host_byte_count(request)]],
+            "acks": None,
+            "stretched_clocks": None,
+            "unobserved": "peer ACKs, read bytes and clock stretching (capture holds DUT drive only)",
             "violations": 0,
         }
 
@@ -479,6 +497,7 @@ def grade_lanelink_i2c_waveform(records: Sequence[runner.RleRecord]) -> Dict[str
     return {
         "reference_model": "reference_models.i2c (fast_mode=False, two-board wired-AND)",
         "address": f"0x{rep.address:02x}",
+        "read_bit": rep.read_bit,
         "data_bytes": [f"0x{b:02x}" for b in rep.data_bytes],
         "acks": list(rep.acks),
         "stretched_clocks": rep.stretched_clocks,
@@ -496,6 +515,8 @@ def _verify_lanelink_i2c_wire_vs_strobes(
     wire_addr = int(wf["address"], 16)
     if wire_addr != req.address:
         raise AssertionError(f"[{label}] wire I2C address 0x{wire_addr:02x} != request 0x{req.address:02x}")
+    if wf["read_bit"] != 0:
+        raise AssertionError(f"[{label}] first I2C address byte is a read; every request starts with a write")
     status = int(decoded["status"], 16)
     if status == 0x01:
         if wf["acks"] != [False] or wf["data_bytes"] != []:
@@ -517,6 +538,9 @@ def _verify_lanelink_i2c_wire_vs_strobes(
         raise AssertionError(f"[{label}] wire I2C ACKs {wf['acks']} != expected {exp_acks}")
 
 
+STRETCH_REQUIRED_CASES = frozenset({"i2c_clock_stretch_513cyc"})
+
+
 def _grade_lanelink_i2c(
     label: str, req: host_txn.I2cRequest, records: Sequence[runner.RleRecord],
     exp_data: Optional[List[int]], exp_status: int,
@@ -525,6 +549,8 @@ def _grade_lanelink_i2c(
     decoded = decode_host_txn_outcome("i2c", req.read, reply)
     waveform = grade_lanelink_i2c_waveform(records)
     _verify_lanelink_i2c_wire_vs_strobes(label, req, decoded, waveform)
+    if label in STRETCH_REQUIRED_CASES and waveform["stretched_clocks"] < 1:
+        raise AssertionError(f"[{label}] no stretched SCL clock observed on the wire")
     got_status = int(decoded["status"], 16)
     if got_status != exp_status:
         raise AssertionError(f"[{label}] status 0x{got_status:02x} != expected 0x{exp_status:02x}: {decoded}")
@@ -619,9 +645,7 @@ def run_stock_jobs_sim(jobs: Sequence[Tuple[str, Any]], *, exact_uart: bool = Fa
         cnt, scrc = C.decode_stage_prog(cur.take(6))
         if (cnt, scrc) != (len(img.words), crc):
             raise AssertionError(f"[{label}] stage mismatch")
-        status, hw_crc, rle_cnt = C.decode_exec(cur.take(7))
-        if hw_crc != crc or not (status & 0x03):
-            raise AssertionError(f"[{label}] exec failed status=0x{status:02x}")
+        _, hw_crc, rle_cnt = _check_capture_exec(cur.take(7), board=f"single [{label}]", crc=crc)
         hdr = cur.take(4)
         eff = (hdr[2] << 8) | hdr[3]
         if eff != rle_cnt:
@@ -629,7 +653,7 @@ def run_stock_jobs_sim(jobs: Sequence[Tuple[str, Any]], *, exact_uart: bool = Fa
         records = C.decode_read_trace(hdr + cur.take(5 * eff + 1))
         reply = extract_stock_strobed_reply(records)
         decoded = decode_host_txn_outcome(img.protocol, expect_data, reply)
-        wf = grade_stock_waveform(img.protocol, records)
+        wf = grade_stock_waveform(img.protocol, records, img.request)
         results.append(
             {
                 "label": label,
@@ -705,7 +729,7 @@ def regrade_stock_traces(trace_dir: Path, labels: Optional[Sequence[str]] = None
         records = [runner.RleRecord(int(a), int(b), int(c), int(d)) for a, b, c, d in doc["rle"]]
         reply = extract_stock_strobed_reply(records)
         decoded = decode_host_txn_outcome(doc["protocol"], int(doc["expect_data"]), reply)
-        wf = grade_stock_waveform(doc["protocol"], records)
+        wf = grade_stock_waveform(doc["protocol"], records, doc["request"])
         results.append(
             {
                 "label": doc["label"],
@@ -765,15 +789,13 @@ def run_stock_jobs_hardware(
             if (cnt, scrc) != (len(words), exp_crc):
                 raise RuntimeError(f"[{label}] STAGE_PROG mismatch: {(cnt, scrc)} != {(len(words), exp_crc)}")
             ser.write(C.encode_exec(exp_crc, cap, serial_load=True, check_crc=True, run_capture=True))
-            status, hw_crc, rle_cnt = C.decode_exec(ser.read(7))
-            if hw_crc != exp_crc or not (status & 0x03):
-                raise RuntimeError(f"[{label}] EXEC failed: status=0x{status:02x} hw_crc=0x{hw_crc:04x}")
+            status, hw_crc, rle_cnt = _check_capture_exec(ser.read(7), board=f"single [{label}]", crc=exp_crc)
             records = _read_trace_paged(ser, rle_cnt, page_records=page_records)
             if save_traces is not None:
                 _write_stock_trace_json(save_traces, label, img, expect_data, hw_crc, status, records)
             reply = extract_stock_strobed_reply(records)
             decoded = decode_host_txn_outcome(img.protocol, expect_data, reply)
-            wf = grade_stock_waveform(img.protocol, records)
+            wf = grade_stock_waveform(img.protocol, records, img.request)
             results.append(
                 {
                     "label": label,
@@ -802,7 +824,7 @@ DEFAULT_TWOBOARD_SUITE: Tuple[Tuple[str, host_txn.I2cRequest, Optional[List[int]
 )
 
 
-def _check_lanelink_exec(rsp: bytes, *, board: str, crc: int) -> Tuple[int, int, int]:
+def _check_capture_exec(rsp: bytes, *, board: str, crc: int) -> Tuple[int, int, int]:
     C = runner.HostBridgeCodec
     C.check_exec_started(rsp, board=board, expected_crc=crc)
     status, hw_crc, count = C.decode_exec(rsp)
@@ -874,13 +896,13 @@ def _run_lanelink_program(
     C = runner.HostBridgeCodec
     runner.check_program_capacity(len(words), features)
     C.check_stage_prog(_xfer(ser, C.encode_stage_prog(words), 6), board=board, words=words)
-    return _check_lanelink_exec(_xfer(ser, C.encode_exec(crc, capture_cycles), 7), board=board, crc=crc)
+    return _check_capture_exec(_xfer(ser, C.encode_exec(crc, capture_cycles), 7), board=board, crc=crc)
 
 
 @contextmanager
 def _twoboard_lane_link(
     port_a: str, port_b: str, baud: int, target_hex: Path
-) -> Iterator[Tuple[Any, int]]:
+) -> Iterator[Tuple[Any, int, int]]:
     """Keep the target and host links owned until the transaction suite finishes."""
     target_words = runner.parse_hex_words(target_hex)
     target_crc = runner.compute_pm_crc(target_words)
@@ -888,7 +910,7 @@ def _twoboard_lane_link(
         _run_lanelink_program(ser_b, features, target_words, target_crc, 0, board="B")
         with _lane_link_board(port_a, baud) as host:
             time.sleep(0.02)
-            yield host
+            yield (*host, len(target_words))
 
 
 def run_twoboard_lanelink_sim(
@@ -940,14 +962,14 @@ def run_twoboard_lanelink_sim(
 
     _check_lanelink_sim_setup(cur_b)
     C.check_stage_prog(cur_b.take(6), board="B", words=target_words)
-    _check_lanelink_exec(cur_b.take(7), board="B", crc=target_crc)
+    _check_capture_exec(cur_b.take(7), board="B", crc=target_crc)
     cur_b.assert_done()
     _check_lanelink_sim_setup(cur_a)
 
     results: List[Dict[str, Any]] = []
     for label, req, img, crc, exp_data, exp_status in built:
         C.check_stage_prog(cur_a.take(6), board=f"A [{label}]", words=img.words)
-        _, hw_crc, rle_cnt = _check_lanelink_exec(cur_a.take(7), board=f"A [{label}]", crc=crc)
+        _, hw_crc, rle_cnt = _check_capture_exec(cur_a.take(7), board=f"A [{label}]", crc=crc)
         hdr = cur_a.take(4)
         eff = (hdr[2] << 8) | hdr[3]
         if eff != rle_cnt:
@@ -986,7 +1008,7 @@ def run_twoboard_lanelink_hardware(
     """Execute live two-board `host_txn` I2C round-trips across two physical jumper-linked Icepi Zero boards."""
     target_hex = REPO_ROOT / "firmware" / "build" / "i2c_target.hex"
     results: List[Dict[str, Any]] = []
-    with _twoboard_lane_link(port_a, port_b, baud, target_hex) as (ser_a, features):
+    with _twoboard_lane_link(port_a, port_b, baud, target_hex) as (ser_a, features, _):
         for label, req, exp_data, exp_status in suite:
             t0 = time.monotonic()
             img = build_lanelink_i2c_image(req)
