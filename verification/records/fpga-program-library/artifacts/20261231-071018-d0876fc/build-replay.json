@@ -1,0 +1,31 @@
+{
+  "compared_revisions": [
+    "d104658cf48196d97395e827de8bb5a6a06a33b6",
+    "d0876fce6d9f3772b9c6b8c6cf9befc839f6e809"
+  ],
+  "oss_cad_suite": "20261009",
+  "suite_sha256": "20b7bd2d24e187aa87bbb3a0b70369a6aa352dac2048033eb2e68439a477ca0d",
+  "same_directory_hashes": {
+    "host_bridge.v": "ce8b628d9cde6714a070fab6cd2f2a120b84ec6a0702b1c6166380f2a431b1dd",
+    "build_metrics.json": "4334103bba317b360fe671f682ea62fed8cbffe6ab87f6c50733580c523c6c10",
+    "build/icepi_zero.bit": "cf80cac4ebcd2f99b4c6826c604c75bc45c675b05bd57dedcb56c99088740b13",
+    "build/icepi_zero.config": "eae9f57adc0c7d7f2e3614acc807d9b6448f37364d148b700c818bf029423811",
+    "build/icepi_zero.json": "813165b86636f9fc75ae76ae4755a54ec7bde3383e18be4eaac55f0cdaff7986",
+    "build/nextpnr_report.json": "ae7acc8b616bf562f440665d4235a6cf5db4e7edde1010d2f0c6f445ac5bd36b",
+    "build/yosys_stat.json": "c5f4def7146cf16365f6bfcd2c2f7b44e67c36fc598d5a3d5b4740fb9a7ced4e"
+  },
+  "original_result": "verification/records/fpga-can-handshake/artifacts/20261230-181604-af8fb6a/build-after.sha256",
+  "matching_archived_hashes": [
+    "build/icepi_zero.bit",
+    "build/icepi_zero.config",
+    "build/yosys_stat.json",
+    "build_metrics.json",
+    "host_bridge.v"
+  ],
+  "different_archived_hashes": [
+    "build/icepi_zero.json",
+    "build/nextpnr_report.json"
+  ],
+  "tests": 39,
+  "control_failed_at_depth": 1024
+}

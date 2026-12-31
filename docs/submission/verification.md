@@ -539,7 +539,7 @@ added four complementary verification layers:
    | Same, earlier 256-word design | 20,000 of 20,000 named | same record |
    | The same with the corrected CAN programs (#1074) | 6,000 of 6,000 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20261230-181604](../../verification/records/fpga-follow-demo/records/20261230-181604-af8fb6a.md) |
    | CAN 2.0A frames between two boards | 511 of 511 acknowledged (earlier 256-word design: 1,042 of 1,043 over two board pairs) | [fpga-can-handshake 20261230-222051](../../verification/records/fpga-can-handshake/records/20261230-222051-3c92e2d.md) |
-   | Example protocol library at 50 MHz | all 150 cases pass on each of two boards | [fpga-program-library 20261230-181604](../../verification/records/fpga-program-library/records/20261230-181604-af8fb6a.md) |
+   | Example protocol library at 50 MHz | all 150 cases pass on each of two boards | [fpga-program-library 20261231-071018](../../verification/records/fpga-program-library/records/20261231-071018-d0876fc.md) |
    | One board tracks held-out signals, 1,040 segments, 256-word design | 0 wrong names on known protocols; 21 of 140 changes to UART missed | [fpga-protocol-tracking 20261228-234600](../../verification/records/fpga-protocol-tracking/records/20261228-234600-af2423f.md) |
 
    In the two-board demo the link between the boards stretches pulses shorter

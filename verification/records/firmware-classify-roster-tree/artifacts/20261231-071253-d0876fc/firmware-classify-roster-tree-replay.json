@@ -1,0 +1,18 @@
+[
+  {
+    "request": "verification/request-firmware-classify-roster-tree.json",
+    "request_base_directory": "verification",
+    "engine": "verilator",
+    "shard": "0/1",
+    "rows_matching": 1000,
+    "archived_rows": "verification/records/firmware-classify-roster-tree/artifacts/20261230-004500-f5b1dc8/rtl-results.jsonl"
+  },
+  {
+    "request": "verification/records/firmware-classify-roster-tree/artifacts/20261230-004500-f5b1dc8/request-icarus.json",
+    "request_base_directory": "verification",
+    "engine": "icarus",
+    "shard": "3/100",
+    "rows_matching": 10,
+    "archived_rows": "verification/records/firmware-classify-roster-tree/artifacts/20261230-004500-f5b1dc8/rtl-results-icarus-03of100.jsonl"
+  }
+]
