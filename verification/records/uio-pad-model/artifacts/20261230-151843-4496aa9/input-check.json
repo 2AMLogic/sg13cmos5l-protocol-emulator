@@ -1,0 +1,25 @@
+{
+  "predecessor": "verification/records/uio-pad-model/records/20261228-104620-5e6693b.md",
+  "sha256": "sha256:1eb90904c4214117c2bd330788a3e7493e9b93a5ce106472e6f4b338208d7664",
+  "matching_input_pins": 21,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/uio-pad-model/artifacts/20261228-104620-5e6693b/klt-functional-verification-firmware-i2c-sr.json",
+      "sha256": "sha256:2e2dc9614250078e307bb5968eadc435a4cdad423906c7a89329be46bc134c67",
+      "tests": 5
+    },
+    {
+      "file": "verification/records/uio-pad-model/artifacts/20261228-104620-5e6693b/klt-functional-verification-firmware-i2c.json",
+      "sha256": "sha256:70741c206c774f376f505f7ea11d0bf7b56230e105e432e9f3f0185b3dbf58b1",
+      "tests": 4
+    },
+    {
+      "file": "verification/records/uio-pad-model/artifacts/20261228-104620-5e6693b/klt-functional-verification-uio-pads.json",
+      "sha256": "sha256:c0cad58dd57f28bb4b02a0495776ea1337a4cc8741bc8831d7ffbe65c242c0b0",
+      "tests": 5
+    }
+  ]
+}

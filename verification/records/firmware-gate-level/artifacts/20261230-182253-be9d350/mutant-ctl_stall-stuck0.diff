@@ -1,0 +1,20 @@
+--- <repo>/verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350/tt_um_2amlogic_protocol_emulator.v	2026-12-30 05:17:51
++++ <repo>/flow/firmware-gate-level/mutant-ctl_stall-stuck0.v	2026-12-30 09:18:26
+@@ -119525,7 +119525,7 @@
+     .X(net4741));
+  sg13cmos5l_dlygate4sd3_1 hold4743 (.A(\u_ext.wnext[2] ),
+     .X(net4742));
+- sg13cmos5l_dlygate4sd3_1 hold4744 (.A(\u_core.ctl_stall ),
++ sg13cmos5l_dlygate4sd3_1 hold4744 (.A(1'b0),
+     .X(net4743));
+  sg13cmos5l_dlygate4sd3_1 hold4745 (.A(\eng0_pm_crc[3] ),
+     .X(net4744));
+@@ -120395,7 +120395,7 @@
+     .X(net7463));
+  sg13cmos5l_dlygate4sd3_1 hold7465 (.A(_04542_),
+     .X(net7464));
+- sg13cmos5l_dlygate4sd3_1 hold7466 (.A(\u_core.ctl_stall ),
++ sg13cmos5l_dlygate4sd3_1 hold7466 (.A(1'b0),
+     .X(net7465));
+  sg13cmos5l_dlygate4sd3_1 hold7467 (.A(\uio_mask_1[2] ),
+     .X(net7466));

@@ -123,7 +123,7 @@ PRE_RESET_CYCLES = 8        # the arbitrary state runs this long before reset
 WINDOW_TAIL = 64            # edges observed after the boot program stops
 DOCUMENTED_RESET_VALUE = 0  # rtl/*.v: every register resets to 0
 PINS = ("uo_out", "uio_out", "uio_oe")
-SRAM_CELL = "RM_IHPSG13_1P_256x16_c2_bm_bist"
+SRAM_CELL = "RM_IHPSG13_1P_1024x16_c2_bm_bist"
 SRAM_CORE = "i_SRAM_1P_behavioral_bm_bist"
 
 # The recorded seeds (>= 8, issue #131). Never edit one: add a new one.
@@ -193,7 +193,9 @@ class Handles:
         self.index = {name: i for i, name in enumerate(self.names)}
         srams = [c for c in up if type(c).__name__ == "HierarchyObject"
                  and getattr(c, "_def_name", None) == SRAM_CELL]
-        assert len(srams) in (1, 4), f"expected 1 or 4 {SRAM_CELL} instances, found {len(srams)}"
+        assert len(srams) in (1, 4, 5, 6), (
+            f"expected 1, 4, 5 or 6 {SRAM_CELL} instances, found {len(srams)}"
+        )
         primary = next((c for c in srams if c._name.strip(" \\").startswith("u_prog_mem.")), srams[0])
         ports = {c._name: c for c in primary}
         self.a_ren = ports["A_REN"]
@@ -217,9 +219,10 @@ class Handles:
         """The flop vector as a string, one character per flop (0/1/x/z)."""
         return "".join(str(q.value).lower() for _d, q, _rb in self.flops)
 
-    def read_memory(self):
+    def read_memory(self, upper=False):
+        """Page 0, which the boot ROM works on, or the three pages above it."""
         words = []
-        for i in range(boot.PM_WORDS):
+        for i in range(boot.PM_WORDS, len(self.memory)) if upper else range(boot.PM_WORDS):
             v = self.memory[i].value
             words.append(int(v) if v.is_resolvable else None)
         return words
@@ -275,12 +278,16 @@ async def power_up(dut, h, flops, memory, label):
     else:
         want = "".join("0" if rb_low[i] else str(flops[i]) for i in range(len(h.flops)))
     assert got == want, f"{label}: the forced power-up state did not take ({got} vs {want})"
-    for i in range(boot.PM_WORDS):
-        h.memory[i].value = LogicArray("x" * 16) if memory == "x" else memory[i]
+    # The image is page 0; the other three pages (DR 0037) get a variant of it.
+    def word(i, flip=0):
+        return (memory[i % boot.PM_WORDS] ^ (0x1111 * (i // boot.PM_WORDS)) ^ flip) & 0xFFFF
+
+    for i in range(len(h.memory)):
+        h.memory[i].value = LogicArray("x" * 16) if memory == "x" else word(i)
     h.dr_r.value = LogicArray("x" * 16) if memory == "x" else (~memory[0]) & 0xFFFF
     for _sname, _sren, smem, sdr in h.secondary_srams:
-        for i in range(boot.PM_WORDS):
-            smem[i].value = LogicArray("x" * 16) if memory == "x" else ((memory[i] ^ 0x5A5A) & 0xFFFF)
+        for i in range(len(smem)):
+            smem[i].value = LogicArray("x" * 16) if memory == "x" else word(i, 0x5A5A)
         sdr.value = LogicArray("x" * 16) if memory == "x" else (~memory[0]) & 0xFFFF
     await ClockCycles(dut.clk, PRE_RESET_CYCLES)
 
@@ -364,7 +371,7 @@ async def reset_and_observe(dut, h, straps, label):
     for e in range(RESET_CYCLES):
         await RisingEdge(dut.clk)
         await sample(dut, h, f"{label}, reset edge {e + 1}", in_reset=True)
-    image = h.read_memory()
+    image, upper = h.read_memory(), h.read_memory(upper=True)
     if straps == boot.STRAP_SPI:
         # Strap 01 runs the SPI-flash boot (issue #140). uio_in is held at 0
         # here, test_boot_spi.py's "no Pmod, MISO low": the model reads an
@@ -431,6 +438,7 @@ async def reset_and_observe(dut, h, straps, label):
         f"memory as data {model.pm_reads} time(s), so {reads - model.pm_reads} read(s) were fetches"
     )
     after = h.read_memory()
+    assert h.read_memory(upper=True) == upper, f"{label}: [row14-c] the boot ROM changed program memory above page 0"
     if straps == boot.STRAP_SPI:
         assert after == image_after, (
             f"{label}: [row14-c] program memory is not what the SPI-flash boot wrote "
@@ -469,9 +477,10 @@ async def test_netlist_state_elements(dut):
     assert not wrong, f"flops whose cell resets them to other than the documented value: {wrong}"
     assert sorted(m["cell"] for m in macros) in (
         [SRAM_CELL],
-        sorted([SRAM_CELL] * 4 + ["tt_2am_owl_emblem"]),
+        sorted([SRAM_CELL] * 5 + ["tt_2am_owl_emblem"]),
+        sorted([SRAM_CELL] * 6 + ["tt_2am_owl_emblem"]),
     ), macros
-    assert len(h.memory) == boot.PM_WORDS
+    assert len(h.memory) == 4 * boot.PM_WORDS
     _RESULTS["netlist"] = {"path": NETLIST, "flops": len(flops),
                            "macros": [m["element"] for m in macros],
                            "flop_order": h.names}

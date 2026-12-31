@@ -1114,9 +1114,9 @@ def render_markdown(summary: dict[str, Any], record_id: str) -> str:
         f"`{ds['total_traces']:,}` traces (`{ds['known_traces']:,}` known across `uart`, `can`, `i2c`, `spi`, `ws2812` at `200` each + "
         f"`{ds['unknown_traces']:,}` `\"unknown\"` across noise, idle, stuck, DALI, and 1-Wire), "
         f"frozen SHA-256 `{ds['sha256']}`",
-        f"- **Execution venue**: Both finalists executed as committed firmware images on `{ex['dut']}` "
-        f"(4-engine frozen DR 0017 / DR 0027 RTL under Icarus Verilog + cocotb at `20 ns` / `50 MHz` nominal clock target; "
-        f"`{ex['passive_bus_pins']}` passive-listening `uio_oe[7:4] == 0` violations: `{ex['passive_bus_violations']}`).",
+        f"- **Execution venue**: Both finalists executed as committed firmware images on `{ex['dut']}`. "
+        "Icarus Verilog and cocotb simulated four engines at `20 ns` per clock (`50 MHz`). "
+        f"The monitor saw `{ex['passive_bus_violations']}` violations of `uio_oe[7:4] == 0` on `{ex['passive_bus_pins']}`.",
         f"- **Contest outcome**: **{dec['winner_label'] or 'neither finalist'}** (`{dec['outcome']}`). {dec['explanation']}",
         "",
         "## 1. Head-to-Head Contest Summary Table",
@@ -1139,7 +1139,9 @@ def render_markdown(summary: dict[str, Any], record_id: str) -> str:
         f"| **Unconditioned time to recognition (own correct known) — median / 95th (bit times)** | {_fmt_bt(f_rules['recognition_times']['all_known_unconditioned']['median_bit_times'])} / {_fmt_bt(f_rules['recognition_times']['all_known_unconditioned']['p95_bit_times'])} | {_fmt_bt(f_learned['recognition_times']['all_known_unconditioned']['median_bit_times'])} / {_fmt_bt(f_learned['recognition_times']['all_known_unconditioned']['p95_bit_times'])} | n/a | {_fmt_bt(b_bw['all_known_unconditioned']['median_bit_times'])} / {_fmt_bt(b_bw['all_known_unconditioned']['p95_bit_times'])} |",
         f"| **Highest bit rate handled on RTL** | {f_rules['highest_bit_rate_display']} | {f_learned['highest_bit_rate_display']} | — | — |",
         "",
-        "*\\*Clock-rate note (`CLAUDE.md`, two flows / one record of truth): primary bit-rate limits are stated in core clock cycles per bit. Wall-clock rates marked `@ 50 MHz*` use the `50 MHz` (`20.0 ns/cycle`) nominal target clock of `spec/target-spec.md` row 4 (unconfirmed pre-silicon; closed post-route at `20.0 ns` across all 3 macro-characterized corners in both the Tiny Tapeout LibreLane `3.1.0rc1` OpenSTA sign-off flow and `klt sta` post-route DEF/SPEF sweep [`sta-corner-sweep 20261212-021630-420f513`](../../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md), and closed at `52.98 MHz` on the Lattice ECP5 FPGA twin).* ",
+        "*Rates marked `@ 50 MHz*` assume a 20 ns clock in RTL simulation. "
+        "The [verification report](verification.md) describes hardware measurements and layout timing separately. "
+        "Silicon frequency remains unmeasured.*",
         "",
         "## 2. Cumulative Accuracy vs Time Since First Edge",
         "",

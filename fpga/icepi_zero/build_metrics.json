@@ -7,48 +7,48 @@
   "speed_grade": 6,
   "top_module": "icepi_zero_top",
   "dut_module": "tt_um_2amlogic_protocol_emulator",
-  "architecture": "DR 0027 4-engine concurrent protocol emulator (4 x 256x16 SRAM)",
+  "architecture": "DR 0027 + DR 0037 + DR 0039 4-engine concurrent protocol emulator (6 x 1024x16 SRAM)",
   "engine_count": 4,
   "clock": {
     "port": "clk_50mhz",
     "site": "M1",
     "net": "$glbnet$clk_50mhz$TRELLIS_IO_IN",
     "target_mhz": 50.0,
-    "fmax_mhz": 50.266,
-    "slack_ns": 0.106,
+    "fmax_mhz": 50.546,
+    "slack_ns": 0.216,
     "meets_50mhz": true
   },
   "summary": {
-    "lut4": 9349,
-    "trellis_comb": 9351,
-    "trellis_ff": 2350,
-    "dp16kd_ebr": 19,
+    "lut4": 12710,
+    "trellis_comb": 12712,
+    "trellis_ff": 2970,
+    "dp16kd_ebr": 24,
     "trellis_io": 38,
     "latch_count": 0
   },
   "yosys_cells": {
-    "DP16KD": 19,
-    "L6MUX21": 917,
-    "LUT4": 9349,
-    "PFUMX": 2463,
-    "TRELLIS_FF": 2350,
+    "DP16KD": 24,
+    "L6MUX21": 1131,
+    "LUT4": 12710,
+    "PFUMX": 3221,
+    "TRELLIS_FF": 2970,
     "TRELLIS_IO": 8
   },
   "nextpnr_utilization": {
     "TRELLIS_COMB": {
-      "used": 9351,
+      "used": 12712,
       "available": 24288,
-      "utilization_pct": 38.5
+      "utilization_pct": 52.34
     },
     "TRELLIS_FF": {
-      "used": 2350,
+      "used": 2970,
       "available": 24288,
-      "utilization_pct": 9.68
+      "utilization_pct": 12.23
     },
     "DP16KD": {
-      "used": 19,
+      "used": 24,
       "available": 56,
-      "utilization_pct": 33.93
+      "utilization_pct": 42.86
     },
     "TRELLIS_IO": {
       "used": 38,
@@ -74,8 +74,16 @@
   "bitstream": {
     "path": "fpga/icepi_zero/build/icepi_zero.bit",
     "compressed": true,
-    "size_bytes": 275684,
-    "sha256": "49fac97c25b4399de95240e445796624602a4800a9e8fb01d857d86db7cecc5b"
+    "size_bytes": 340064,
+    "sha256": "58905641efd45bb1ef44d329cc4dec31a4fcabaa05a8bb6f61d1b6676e40a408"
+  },
+  "placement": {
+    "host": "Darwin arm64",
+    "seed": 83,
+    "timing_weight": 120,
+    "criticality_exponent": 4,
+    "script_sha256": "44d0da946d7b92ebb5f2efd0d15e5aea3099d62571da5a90f8322ec9ee9d5499",
+    "floorplan_sha256": "94c60065b3833d55dad65bfa88f826c50feae956a8bbaa5d62f6d6217b71d2f0"
   },
   "toolchain": {
     "yosys": "Yosys 0.69+272 (git sha1 230fb23f8, Release, Clang /usr/local/osxcross/target/bin/aarch64-apple-darwin25.5-clang++ 21.1.8)",

@@ -44,7 +44,8 @@ RTL = [
     "rtl/protocol_program_memory.v",
     "rtl/protocol_boot_rom.v",
     "rtl/protocol_engine_shim.v",
-    "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+    "rtl/protocol_extension.v",
+    "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
     "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
 ]
 

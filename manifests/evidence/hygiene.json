@@ -17,14 +17,14 @@
         "role": "hygiene",
         "path": ".github/workflows/ci.yml",
         "passed": true,
-        "content_hash": "sha256:3910805543c5c17cd747a0b450d5ed409e3260789af6e4ececb63eb4dec1153d"
+        "content_hash": "sha256:2d64ef76f7620b7c2684215a02a0e7f28fbb5207d3ab784b18e067a042914fcc"
       },
       {
         "check": "present",
         "role": "hygiene",
         "path": ".github/workflows/fpga.yaml",
         "passed": true,
-        "content_hash": "sha256:43442d9e7f5c930a9ada39e48d7d89c89862c035f1d10aa92b447861278c54d0"
+        "content_hash": "sha256:0b753a7523974f5a3ffb231c8af85bcb664c41a2e39284d029008e4ede532ec9"
       },
       {
         "check": "present",
@@ -52,7 +52,7 @@
         "role": "hygiene",
         "path": "README.md",
         "passed": true,
-        "content_hash": "sha256:18ec71552cc7abd91e52eeb7ae8b4e784db222b0bf28934b1e6a95d4c8cd7328"
+        "content_hash": "sha256:1b9c06ecda9f03551beefeb51e349bbf53ab1a7406bd6a204ee558e25e1224cc"
       },
       {
         "check": "present",
@@ -66,7 +66,7 @@
         "role": "hygiene",
         "path": "manifests/evidence/design-sources.txt",
         "passed": true,
-        "content_hash": "sha256:5ac415710156fe1c86bef9bfdb79164be63c15e6bddbf00291fa365753aca8df"
+        "content_hash": "sha256:ba7a51829ad509bd4a4dcd6b277538103c212ea675a51162102e19e064271754"
       },
       {
         "check": "present",
@@ -80,7 +80,7 @@
         "role": "hygiene",
         "path": "manifests/evidence/testbenches.txt",
         "passed": true,
-        "content_hash": "sha256:bca290fe29f38c25b90cffd49112e180891e549a40a7c81071fdcb301f53e0f9"
+        "content_hash": "sha256:072de1979e14f2353f11daa1a9ee05c619e27dd545d2535a003f2b5c929a741e"
       },
       {
         "check": "present",

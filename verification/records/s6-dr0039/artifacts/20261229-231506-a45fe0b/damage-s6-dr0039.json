@@ -1,0 +1,65 @@
+[
+ {
+  "mutant": "unchanged_s6",
+  "bench": "request-s6-dr0039",
+  "status": "pass",
+  "failing_tests": []
+ },
+ {
+  "mutant": "unchanged_capture_watch_model",
+  "bench": "request-capture-watch-model",
+  "status": "pass",
+  "failing_tests": []
+ },
+ {
+  "mutant": "buf2_writer_swapped",
+  "bench": "request-s6-dr0039",
+  "status": "fail",
+  "failing_tests": [
+   "test_01_buf2_msg_count_and_24bit_cyc_lockstep"
+  ]
+ },
+ {
+  "mutant": "msg_count_not_incremented",
+  "bench": "request-s6-dr0039",
+  "status": "fail",
+  "failing_tests": [
+   "test_01_buf2_msg_count_and_24bit_cyc_lockstep",
+   "test_03_message_history_archive_firmware",
+   "test_04_closed_loop_auto_adaptation_firmware",
+   "test_06_firmware_replay"
+  ]
+ },
+ {
+  "mutant": "cap_stop_drops_word1",
+  "bench": "request-capture-watch-model",
+  "status": "fail",
+  "failing_tests": [
+   "stopping_leaves_whole_records"
+  ]
+ },
+ {
+  "mutant": "cap_unmasked_prev_frozen",
+  "bench": "request-capture-watch-model",
+  "status": "fail",
+  "failing_tests": [
+   "capture_ignores_changes_made_while_masked"
+  ]
+ },
+ {
+  "mutant": "watch_base_static",
+  "bench": "request-capture-watch-model",
+  "status": "fail",
+  "failing_tests": [
+   "watch_ignores_changes_made_while_masked"
+  ]
+ },
+ {
+  "mutant": "watch_contend_no_stability_filter",
+  "bench": "request-capture-watch-model",
+  "status": "fail",
+  "failing_tests": [
+   "contend_ignores_our_own_delayed_output"
+  ]
+ }
+]

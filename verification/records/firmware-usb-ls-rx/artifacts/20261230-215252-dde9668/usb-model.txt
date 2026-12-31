@@ -1,0 +1,26 @@
+test_sync_produces_kjkjkjkk_and_seeds_stuff_run (__main__.TestStuffingAndNrzi.test_sync_produces_kjkjkjkk_and_seeds_stuff_run) ... ok
+test_trailing_stuff_bit_required_when_packet_ends_with_six_ones (__main__.TestStuffingAndNrzi.test_trailing_stuff_bit_required_when_packet_ends_with_six_ones) ... ok
+test_clean_two_packet_transaction_at_33_cycles (__main__.TestUsbLsReceiver.test_clean_two_packet_transaction_at_33_cycles) ... ok
+test_host_crossover_grades_the_same_as_transitions_and_samples (__main__.TestUsbLsReceiver.test_host_crossover_grades_the_same_as_transitions_and_samples) ... ok
+test_receiving_device_edges_must_share_one_clock (__main__.TestUsbLsReceiver.test_receiving_device_edges_must_share_one_clock)
+Two SYNC edges two cells apart, pulled 130 ns towards each other: ... ok
+test_receiving_device_timing_includes_both_packet_endpoints (__main__.TestUsbLsReceiver.test_receiving_device_timing_includes_both_packet_endpoints) ... ok
+test_receiving_device_timing_includes_sample_resolution (__main__.TestUsbLsReceiver.test_receiving_device_timing_includes_sample_resolution) ... ok
+test_rejects_corrupted_pid_complement (__main__.TestUsbLsReceiver.test_rejects_corrupted_pid_complement) ... ok
+test_rejects_corrupted_sync (__main__.TestUsbLsReceiver.test_rejects_corrupted_sync) ... ok
+test_rejects_illegal_se1_glitch (__main__.TestUsbLsReceiver.test_rejects_illegal_se1_glitch) ... ok
+test_rejects_missing_pre_sync_idle_j (__main__.TestUsbLsReceiver.test_rejects_missing_pre_sync_idle_j) ... ok
+test_rejects_out_of_spec_bit_rates (__main__.TestUsbLsReceiver.test_rejects_out_of_spec_bit_rates) ... ok
+test_rejects_suppressed_bit_stuffing_on_0xff (__main__.TestUsbLsReceiver.test_rejects_suppressed_bit_stuffing_on_0xff) ... ok
+test_rejects_truncated_and_overlong_se0_eop (__main__.TestUsbLsReceiver.test_rejects_truncated_and_overlong_se0_eop) ... ok
+test_rejects_wrong_crc16 (__main__.TestUsbLsReceiver.test_rejects_wrong_crc16) ... ok
+test_rejects_wrong_crc5 (__main__.TestUsbLsReceiver.test_rejects_wrong_crc5) ... ok
+test_zero_length_data0_packet_decodes (__main__.TestUsbLsReceiver.test_zero_length_data0_packet_decodes) ... ok
+test_catalogue_check_values_and_residuals (__main__.TestUsbPolarityAndCrc.test_catalogue_check_values_and_residuals) ... ok
+test_low_speed_differential_polarity (__main__.TestUsbPolarityAndCrc.test_low_speed_differential_polarity) ... ok
+test_pid_complement (__main__.TestUsbPolarityAndCrc.test_pid_complement) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 0.488s
+
+OK

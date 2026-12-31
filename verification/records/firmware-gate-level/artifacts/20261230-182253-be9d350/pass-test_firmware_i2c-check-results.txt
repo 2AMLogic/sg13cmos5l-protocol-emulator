@@ -1,0 +1,3 @@
+  testsuite 'test_firmware_i2c': failures=0 errors=0 executed=4
+  total: failures=0 errors=0 executed=4
+PASS: <repo>/verification/records/firmware-gate-level/artifacts/20261230-182253-be9d350/pass-test_firmware_i2c-results.xml reports zero failures and zero errors

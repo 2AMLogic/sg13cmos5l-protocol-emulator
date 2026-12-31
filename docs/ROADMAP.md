@@ -35,8 +35,8 @@ Status as of **2026-12-12** (**Release `S.3` submission candidate**).
   Only pure-firmware baseline worksheet DR 0011 stays `Proposed`, explicitly
   deferred past `2027-01-18`. All seven judge deliverables (`D1`–`D7` in
   [`docs/submission/README.md`](submission/README.md)) are **Ready**.
-- **T1 Sign-Off Checklist (`klt signoff`, `klt 0.10.0`).** **5 of 11 met**
-  (items 1, 2, 7, 9, 10) and **1 `not_applicable`** (item 6, hash-bound across
+- **T1 Sign-Off Checklist (`klt signoff`, `klt 0.10.14`).** **6 of 11 met**
+  (items 1, 2, 5, 7, 9, 10) and **1 `not_applicable`** (item 6, hash-bound across
   all 14 ratified rows in `spec/statistical-claims-na.md`). Remaining `unmet`
   items reflect upstream `klt` grading/schema trackers (#365 foundry-macro
   sub-cell DRC exception, #329 post-route LVS contract audit, #350 ERC/PDN

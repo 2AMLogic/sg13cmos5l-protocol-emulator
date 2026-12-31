@@ -1,0 +1,51 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_committed_image_is_fresh" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="396" time="0.0016829967498779297" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_power_up_frame" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="419" time="29.061919927597046" sim_time_ns="3068380.0" ratio_time="105580.77400406993">
+      <failure error_type="AssertionError" error_msg="no device frame after power-up&#10;assert False" />
+    </testcase>
+    <testcase name="test_host_commands_are_acked_and_echoed" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="434" time="29.216174125671387" sim_time_ns="3068380.0000000005" ratio_time="105023.33354126288">
+      <failure error_type="AssertionError" error_msg="no power-up frame&#10;assert False" />
+    </testcase>
+    <testcase name="test_bad_frames_get_resend" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="454" time="29.029151916503906" sim_time_ns="3068379.000000001" ratio_time="105699.91878596837">
+      <failure error_type="ValueError" error_msg="Timer argument time must be positive" />
+    </testcase>
+    <testcase name="test_inhibit_mid_frame_abandons_and_resends" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="477" time="28.936973810195923" sim_time_ns="3068380.0" ratio_time="106036.6581566611">
+      <failure error_type="AssertionError" error_msg="no clock 1&#10;assert False" />
+    </testcase>
+    <testcase name="test_inhibited_bus_is_not_used" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="506" time="43.92092418670654" sim_time_ns="3468380.0" ratio_time="78968.73902871487">
+      <failure error_type="AssertionError" error_msg="no frame after the inhibit&#10;assert False" />
+    </testcase>
+    <testcase name="test_request_to_send_while_a_byte_is_pending" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="523" time="7.319698810577393" sim_time_ns="409040.0" ratio_time="55882.080750223395">
+      <failure error_type="AssertionError" error_msg="assert False" />
+    </testcase>
+    <testcase name="test_host_abort_then_recovery" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="538" time="28.273890018463135" sim_time_ns="3068380.0" ratio_time="108523.44682660635">
+      <failure error_type="AssertionError" error_msg="assert False" />
+    </testcase>
+    <testcase name="test_unused_pins_are_never_driven" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="558" time="27.083310842514038" sim_time_ns="3068380.0" ratio_time="113294.1248520993">
+      <failure error_type="AssertionError" error_msg="assert False" />
+    </testcase>
+    <testcase name="test_negative_no_inhibit_check" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="631" time="106.57389116287231" sim_time_ns="13708380.000000004" ratio_time="128627.93926750853" />
+    <testcase name="test_negative_short_hold_off" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="642" time="18.561429977416992" sim_time_ns="1568380.0" ratio_time="84496.72260748176" />
+    <testcase name="test_negative_no_ack" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="649" time="2.862213134765625" sim_time_ns="148740.0" ratio_time="51966.779899561785">
+      <failure error_type="RuntimeError" error_msg="dictionary changed size during iteration" />
+    </testcase>
+    <testcase name="test_negative_data_too_late" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="658" time="25.761038780212402" sim_time_ns="3568400.0" ratio_time="138519.25888722172">
+      <failure error_type="AssertionError" error_msg="[]&#10;assert 'data-setup' in []&#10; +  where [] = kinds(Result(frames=[Frame(direction='dev-&gt;host', t_start=37861959.012, bits=[], complete=False, aborted=False)], violations...], margins={'hold-off': 30360.0}, rts_response_ns=[], hold_off_ns=[80360.0], measured={'hold-off': (80360.0, 80360.0)}))" />
+    </testcase>
+    <testcase name="test_negative_data_too_soon_after_rise" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="667" time="25.551567792892456" sim_time_ns="3568380.0" ratio_time="139654.05289113402">
+      <failure error_type="AssertionError" error_msg="[]&#10;assert 'data-after-rise' in []&#10; +  where [] = kinds(Result(frames=[Frame(direction='dev-&gt;host', t_start=41430339.013, bits=[], complete=False, aborted=False)], violations...], margins={'hold-off': 30360.0}, rts_response_ns=[], hold_off_ns=[80360.0], measured={'hold-off': (80360.0, 80360.0)}))" />
+    </testcase>
+    <testcase name="test_negative_even_parity" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="677" time="25.484828233718872" sim_time_ns="3568060.0" ratio_time="140007.2218371523">
+      <failure error_type="AssertionError" error_msg="[]&#10;assert [] == ['parity']&#10; +  where [] = kinds(Result(frames=[Frame(direction='dev-&gt;host', t_start=44998399.014, bits=[], complete=False, aborted=False)], violations...], margins={'hold-off': 30360.0}, rts_response_ns=[], hold_off_ns=[80360.0], measured={'hold-off': (80360.0, 80360.0)}))" />
+    </testcase>
+    <testcase name="test_negative_push_pull_instead_of_open_drain" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="686" time="92.69813203811646" sim_time_ns="13708380.0" ratio_time="147881.94431321727" />
+    <testcase name="test_negative_parity_not_checked" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="702" time="148.65220308303833" sim_time_ns="21188380.0" ratio_time="142536.6026238037">
+      <failure error_type="AssertionError" error_msg="mutant parity-not-checked: the design drove uio pins 0x08; a PS/2 device must drive exactly CLK|DATA = 0x0c&#10;assert 8 == 12&#10; +  where 8 = &lt;uio_pads.UioPads object at 0x10ab71810&gt;.oe_seen" />
+    </testcase>
+    <testcase name="test_negative_log_path_can_fail" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="722" time="25.793189764022827" sim_time_ns="3068380.0" ratio_time="118960.85858600844">
+      <failure error_type="AssertionError" error_msg="assert False" />
+    </testcase>
+  </testsuite>
+</testsuites>

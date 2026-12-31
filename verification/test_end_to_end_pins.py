@@ -50,6 +50,33 @@ async def close_transitions(dut):
     watcher.cancel()
 
 
+@cocotb.test()
+async def first_mode_edge(dut):
+    """Output changes on both sides of the end of power_up share edge 0."""
+    import sdf_protocol_end_to_end as wrapper
+
+    async def outputs():
+        from cocotb.triggers import RisingEdge
+
+        await RisingEdge(dut.rst_n)
+        await RisingEdge(dut.clk)
+        await Timer(3, unit="ns")
+        dut.uo_out.value = 1
+        await Timer(4488, unit="ps")
+        dut.uo_out.value = 3
+
+    wrapper.start_clock(dut)
+    board = wrapper.PinBoard(dut, b"0")
+    changes = cocotb.start_soon(outputs())
+    async with wrapper.bench.Running(board):
+        await changes
+        await Timer(1, unit="ps")
+        monitor = board.pin_monitor
+        assert monitor.last_edge_ps == round(board.t_edge0_ns * 1000)
+        assert monitor.stats["uo_out"] == (2, 0, 3000, 7488)
+        wrapper.finish_pin_monitor(board, monitor)
+
+
 if __name__ == "__main__":
     from cocotb_tools.check_results import get_results
     from cocotb_tools.runner import get_runner
@@ -58,7 +85,8 @@ if __name__ == "__main__":
         source = Path(tmp) / "pins.v"
         source.write_text("""`timescale 1ns/1ps
 module pins;
-    reg clk = 0;
+    reg clk = 0, rst_n = 0, ena = 0;
+    reg [7:0] ui_in = 0;
     reg [7:0] uio_out = 0, uio_oe = 0, uo_out = 0, uio_in = 0;
     initial begin
         #1 clk = 1;
@@ -79,4 +107,4 @@ endmodule
                              build_dir=tmp, extra_env={"PE_ALIGN_CLK_PERIOD_NS": "20",
                                                        "PE_ALIGN_DRIVE_OFFSET_NS": "4",
                                                        "PE_ALIGN_SAMPLE_OFFSET_NS": "16"})
-        assert get_results(result) == (1, 0)
+        assert get_results(result) == (2, 0)

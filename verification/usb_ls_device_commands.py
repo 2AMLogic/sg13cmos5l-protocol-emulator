@@ -65,18 +65,19 @@ class CommandHost:
         for i, (ui, uio, rst, ena) in enumerate(device.loadseq.generate_multibank_steps(banks)):
             other = ena << 9 | rst << 8 | uio
             self.emit(Command.LOAD, ui, other)
-            observe = 1 + i * 20000 + 4000  # 4 ns after the core edge, in ps
+            edge_ps = 1 + i * 20000
+            observe = edge_ps + device.LOAD_DRIVE_NS * 1000
             self.emit(Command.DELAY, observe - elapsed)
             elapsed = observe
             if i in checks:
                 bank, crc = checks[i]
                 self.emit(Command.LOAD, 128 | bank << 2, other)
-                self.delay(4)
+                self.delay(device.CRC_LOW_NS - device.LOAD_DRIVE_NS)
                 self.emit(Command.CHECK_UO, crc & 255)
                 self.emit(Command.LOAD, 130 | bank << 2, other)
-                self.delay(4)
+                self.delay(device.CRC_HIGH_NS - device.CRC_LOW_NS)
                 self.emit(Command.CHECK_UO, crc >> 8)
-                elapsed += 8000
+                elapsed = edge_ps + device.CRC_HIGH_NS * 1000
         self.emit(Command.ATTACH)
 
     async def send(self, packet, *, idle_bits=2):

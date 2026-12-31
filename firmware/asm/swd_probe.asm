@@ -99,12 +99,12 @@
 ; Only bits 2 and 3 of an image reach a pad: UIO_DIR enables exactly SWCLK
 ; and SWDIO.
 ;
-; Lint. The assembler's data-dependent-latency lint reports nine branches.
+; Lint. The assembler's data-dependent-latency lint reports ten branches.
 ; Three (BZ ackerr after the first ACK bit, and BNZ ackbad after each of ACK
 ; slots 1 and 2) read the target's ACK from the pin: the documented handshake
-; case. The other six branch on a table byte or on a loop count read from the
+; case. The other seven branch on a table byte or on a loop count read from the
 ; table (BNZ tail, BNZ txn after a control word, BZ ret for a write, and the
-; loop-count SUBs of txq, ackl and rx): the data is the program's own
+; loop-count SUBs of txq, ackl, rx, erl): the data is the program's own
 ; constant table, so the schedule is fixed at assemble time -- the NEC IR
 ; program's shape and the same documented reading of the lint.
 ;

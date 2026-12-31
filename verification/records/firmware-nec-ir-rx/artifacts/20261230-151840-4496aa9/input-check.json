@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/firmware-nec-ir-rx/records/20261228-104432-5e6693b.md",
+  "sha256": "sha256:77e32e29cae49fb720d8d9251c30705ec64a8814c0b3cff8477239c636c29799",
+  "matching_input_pins": 18,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/firmware-nec-ir-rx/artifacts/20261228-104432-5e6693b/klt-functional-verification.json",
+      "sha256": "sha256:4b8103a784637db9bcd722a9f07d0e3098a34dc2407c9d14aab5a9cee10950d1",
+      "tests": 8
+    }
+  ]
+}

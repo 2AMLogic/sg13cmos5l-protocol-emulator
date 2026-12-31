@@ -1,0 +1,14 @@
+{
+  "simulator": "Icarus 13.0",
+  "source_netlist": "sha256:344e5e74b0038778bf3cd12944813b9c39905bc6eaedd007ed064999a9075738",
+  "flags": [
+    "-g2012",
+    "-DFUNCTIONAL",
+    "-s",
+    "host_tile"
+  ],
+  "command_stream_sha256": "sha256:cd5687f1b6859a57fa6229e14ed19a2b79a98d6a3d1dbfd728228659969e5474",
+  "trace_sha256": "sha256:d14c32cc4c3a0e363cce1605c682df12db38335c5fe2fd0df9ebfbd9bb34f708",
+  "host_result": "PASS entire host stream 2845385597",
+  "simulated_ps": 2845385597
+}

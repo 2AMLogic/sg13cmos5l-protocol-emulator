@@ -466,13 +466,13 @@ async def test_committed_image_is_fresh(dut):
     program = asm.assemble_file(SRC)
     drift = asm.check_against(program, HEX.parent)
     assert not drift, f"committed firmware/build/ artifacts drifted: {drift}"
-    # The lint flags nine branches. Three read the target's ACK from the pin
+    # The lint flags ten branches. Three read the target's ACK from the pin
     # (the sanctioned handshake branches: BZ ackerr after the first ACK bit,
-    # BNZ ackbad after each of the other two). The other six branch on a table
+    # BNZ ackbad after each of the other two). The other seven branch on a table
     # byte or on a count that was read from the table (the program's own
     # constant data, the NEC IR program's shape): the BNZ tail / BNZ txn words,
     # BZ ret (a write has no target data), BNZ txq, and the SUB loop counters.
-    assert len(program.warnings) == 9, program.warnings
+    assert len(program.warnings) == 10, program.warnings
     assert sum("BZ branches on flags set by AND" in w for w in program.warnings) == 2
     assert len(program.words) <= 256
     assert len(program.words) == EXPECTED_WORDS, (

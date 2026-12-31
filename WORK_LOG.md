@@ -21,6 +21,40 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ## Entries
 
+### 2026-12-31
+
+- **Issue #1097** (closed): Bench bridge: raw link modes are acknowledged as framed mode
+- **PR #1089**: Memory expansion: 1,024-word programs, a shared buffer and DR 0037 (S.5)
+
+### 2026-12-30
+
+- **Issue #1105** (closed): Share pin-to-edge conversion between the RLE and board-twin run-log exporters
+- **PR #1115**: Share pin-to-edge conversion between the RLE and board-twin run-log exporters
+- **Issue #1023** (closed): Remove the duplicate 10BASE-T generator check from the lint manifest
+- **PR #1114**: Remove duplicate 10BASE-T generator check from lint
+- **Issue #1073** (closed): Share the score-table assembly tail between the plain and rule-enabled study renderers
+- **PR #1120**: Share the score-table assembly tail between the plain and rule-enabled study renderers
+- **Issue #1025** (closed): Reuse the demo timeline view while playback is paused
+- **PR #1112**: perf(site): reuse the playback view while paused
+- **Issue #1071** (closed): Share the classifier study full-image ISA execution loop
+- **PR #1119**: Share the classifier study full-image ISA execution loop
+- **Issue #1106** (closed): Stop building discarded trace lines in the WebAssembly tests
+- **PR #1118**: Format the WebAssembly cycle trace only in the Node CLI
+- **Issue #1103** (closed): Compare packed browser simulation samples directly
+- **PR #1117**: perf: compare packed simulation samples directly
+- **Issue #1024** (closed): Remove the demo run log’s unused board attribution helper
+- **PR #1109**: Remove unused board attribution from the demo run log
+- **Issue #1033** (closed): Remove unused protocol and score collections from the demo timeline
+- **PR #1110**: Remove unused protocol and score collections from the demo timeline
+- **Issue #1098** (closed): verification: run seeded constrained-random regression and 3-byte SPI Mode-0 burst on 8x4 3-corner SDF
+- **PR #1100**: verification: gate-level and 3-corner SDF evidence for SPI burst and random-regression slice (#1098)
+- **Issue #914** (closed): Low-Speed USB enumeration: reset, GET_DESCRIPTOR, SET_ADDRESS, SET_CONFIGURATION on the RTL top (DR 0031 Step 2b)
+- **PR #1107**: Enumerate USB low-speed endpoint zero on the shared pair
+- **Issue #899** (closed): [Epic #889] Phase 2: Stretch: run the real chip design in the browser
+- **PR #1096**: Run a visitor's own assembly program in the browser build (#899)
+- **Issue #913** (closed): Low-speed USB receive-only: pin roles, inventory and gate/SDF evidence (DR 0035 Step 2a remainder)
+- **PR #1087**: feat: verify four-engine low-speed USB receive on the routed netlist
+
 ### 2026-12-29
 
 - **PR #1095**: chore(loom): resync installed Loom to v0.20.203

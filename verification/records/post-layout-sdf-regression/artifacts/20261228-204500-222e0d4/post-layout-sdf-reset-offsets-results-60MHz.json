@@ -1,0 +1,757 @@
+[
+{
+  "corner": "nom_fast_1p32V_m40C",
+  "run_rc": 0,
+  "sdf_annotated": true,
+  "status": "pass",
+  "elapsed_s": 185,
+  "response": {
+    "schema_version": 4,
+    "engine": "icarus",
+    "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+    "testbench": "sdf_reset_release_offsets",
+    "status": "pass",
+    "test_count": 1,
+    "passed_count": 1,
+    "failed_count": 0,
+    "skipped_count": 0,
+    "tests": [
+      {
+        "name": "test_reset_release_offsets",
+        "status": "passed",
+        "sim_time_ns": 3403.197,
+        "real_time_s": 171.387
+      }
+    ],
+    "coverage": null,
+    "trace": null,
+    "environment": {
+      "engine": "icarus",
+      "engine_version": "13.0",
+      "tools": [],
+      "cocotb_version": "2.1.0",
+      "results_xml": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:603c869832c81a09f917aec5e1dd6f1a1cf1c19bea3b61f50fe26f06fb3088e5"
+      },
+      "test_log": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:39f7c88b84cba299f17ac7c97495fc51503d0c36f83c9111d4ffd315dcfde2b4"
+      },
+      "build_log": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:a5b37ad3e178b88d7678c752ead15aa283dee283ce61eb3827b66cb286f14e47"
+      },
+      "random_seed": 1,
+      "source_defines": [],
+      "env": {},
+      "parameters": {},
+      "plusargs": [],
+      "initial_state": null,
+      "sdf": {
+        "file": {
+          "path": null,
+          "scope": "external",
+          "sha256": "sha256:bafec7439da3706a4a5e528d23dcea0a00e952e822bcf6457f3814e11e7e1058"
+        },
+        "corner": "typ",
+        "entries": "all",
+        "annotated": true,
+        "partial": true,
+        "dropped": {
+          "iopath_cond_expression": {
+            "count": 19432,
+            "reason": "Icarus Verilog's SDF parser accepts only a bare signal or a simple equality as a conditional-path condition; an operator expression (e.g. '(COND ~CLK&~D&SETN (IOPATH ...))', OpenSTA's write_sdf shape for state-dependent arcs) is 'Invalid/malformed COND' and aborts the whole annotation. Those COND-wrapped IOPATH entries were removed before annotation and counted here, and 'arcs' names every affected cell arc. The cell's unconditional arcs are kept, but the state-dependent delay detail of the dropped arcs is NOT represented in this run. A dropped arc with no unconditional IOPATH on the same from/to in the same cell would run with no delay, so the run is refused before the build (issue #9513) and a refusal's 'count' and 'arcs' cover only those arcs. Simple 'COND D' / 'COND D==1'b1' and CONDELSE entries stay in the SDF, counted as 'iopath_cond_unsupported'",
+            "arcs": [
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "B1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "B1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a21oi_2",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "A1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "A2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "B2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "C1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "A1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "A2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "B2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_mux2_1",
+                "from": "S",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux2_2",
+                "from": "S",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux4_1",
+                "from": "S0",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux4_1",
+                "from": "S1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_o21ai_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xnor2_1",
+                "from": "A",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xnor2_1",
+                "from": "B",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xor2_1",
+                "from": "A",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_xor2_1",
+                "from": "B",
+                "to": "X"
+              }
+            ]
+          },
+          "iopath_cond_unsupported": {
+            "count": 412,
+            "reason": "Icarus Verilog applies no COND-wrapped IOPATH entry. A simple condition (e.g. '(COND D (IOPATH ...))' or '(COND D==1'b1 ...)') and CONDELSE parse, but the simulator discards the entry unannotated ('COND not supported.' / 'CONDELSE not supported.', printed only under 'vvp -sdf-warn', which this run passes). Those entries were left in the SDF and counted here, and 'arcs' names every affected cell arc. Each listed arc still carries the delay of the unconditional IOPATH on the same from/to in the same cell, because an arc with none is refused before the build (issue #9513); only the state-dependent delay detail of the conditional entries is not represented in this run",
+            "arcs": [
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "A1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "A2",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "A1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "A2",
+                "to": "X"
+              }
+            ]
+          },
+          "timingcheck": {
+            "count": 1346,
+            "reason": "Icarus Verilog implements SDF delay annotation (IOPATH/INTERCONNECT) but not SDF TIMINGCHECK -- every TIMINGCHECK section in the SDF is dropped, so $setup/$hold/$width checks run against the cell library's own placeholder timing, not the characterised limits in the SDF"
+          }
+        },
+        "timescale": "1ns",
+        "time_unit": "1ns"
+      },
+      "sources": [
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "59866928bf77aaf4aaa83fdf512dce23e46b2d2bf97b8ee1692d432ece701b51"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "05740072f7c133d01ebb10ad98b7d0ade16d4f440a068cdce5d3dbaa6c85468e"
+        }
+      ]
+    },
+    "provenance": {
+      "klt_version": "0.10.13",
+      "klt_git_commit": "1620922aec40d3d15ecb06207930397bdef69f07",
+      "klt_reinstall_spec": "klayout-tools==0.10.13",
+      "klayout_version": "0.30.14",
+      "pdk": null,
+      "deck": null,
+      "input": {
+        "role": "source",
+        "content_hash": "sha256:1db896b552df0f1bf2657ba5b6c616477925ed00b385be4292906ed563068294"
+      },
+      "request_sha256": "b2e6f75cf6902dab3b1fab403fc603bf3baf2af2d9a3b20a11b37df6344565cb",
+      "sdf_sha256": "bafec7439da3706a4a5e528d23dcea0a00e952e822bcf6457f3814e11e7e1058"
+    }
+  }
+},
+{
+  "corner": "nom_slow_1p08V_125C",
+  "run_rc": 0,
+  "sdf_annotated": true,
+  "status": "pass",
+  "elapsed_s": 201,
+  "response": {
+    "schema_version": 4,
+    "engine": "icarus",
+    "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+    "testbench": "sdf_reset_release_offsets",
+    "status": "pass",
+    "test_count": 1,
+    "passed_count": 1,
+    "failed_count": 0,
+    "skipped_count": 0,
+    "tests": [
+      {
+        "name": "test_reset_release_offsets",
+        "status": "passed",
+        "sim_time_ns": 3403.197,
+        "real_time_s": 185.615
+      }
+    ],
+    "coverage": null,
+    "trace": null,
+    "environment": {
+      "engine": "icarus",
+      "engine_version": "13.0",
+      "tools": [],
+      "cocotb_version": "2.1.0",
+      "results_xml": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:0140dba53f59193a41fca6148f38cb43d057032f73785a439a979f23d1456ca2"
+      },
+      "test_log": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:d6daa086acfe3938c32f7a92411b00bf20bb31f7b69adec0d4a901e9881beb08"
+      },
+      "build_log": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:a5b37ad3e178b88d7678c752ead15aa283dee283ce61eb3827b66cb286f14e47"
+      },
+      "random_seed": 1,
+      "source_defines": [],
+      "env": {},
+      "parameters": {},
+      "plusargs": [],
+      "initial_state": null,
+      "sdf": {
+        "file": {
+          "path": null,
+          "scope": "external",
+          "sha256": "sha256:684fb76a164db36a57f56f140f67f556bcefd3e98d1c2bb3b6ca08b9e0630d66"
+        },
+        "corner": "typ",
+        "entries": "all",
+        "annotated": true,
+        "partial": true,
+        "dropped": {
+          "iopath_cond_expression": {
+            "count": 19432,
+            "reason": "Icarus Verilog's SDF parser accepts only a bare signal or a simple equality as a conditional-path condition; an operator expression (e.g. '(COND ~CLK&~D&SETN (IOPATH ...))', OpenSTA's write_sdf shape for state-dependent arcs) is 'Invalid/malformed COND' and aborts the whole annotation. Those COND-wrapped IOPATH entries were removed before annotation and counted here, and 'arcs' names every affected cell arc. The cell's unconditional arcs are kept, but the state-dependent delay detail of the dropped arcs is NOT represented in this run. A dropped arc with no unconditional IOPATH on the same from/to in the same cell would run with no delay, so the run is refused before the build (issue #9513) and a refusal's 'count' and 'arcs' cover only those arcs. Simple 'COND D' / 'COND D==1'b1' and CONDELSE entries stay in the SDF, counted as 'iopath_cond_unsupported'",
+            "arcs": [
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "B1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "B1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a21oi_2",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "A1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "A2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "B2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "C1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "A1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "A2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "B2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_mux2_1",
+                "from": "S",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux2_2",
+                "from": "S",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux4_1",
+                "from": "S0",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux4_1",
+                "from": "S1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_o21ai_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xnor2_1",
+                "from": "A",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xnor2_1",
+                "from": "B",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xor2_1",
+                "from": "A",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_xor2_1",
+                "from": "B",
+                "to": "X"
+              }
+            ]
+          },
+          "iopath_cond_unsupported": {
+            "count": 412,
+            "reason": "Icarus Verilog applies no COND-wrapped IOPATH entry. A simple condition (e.g. '(COND D (IOPATH ...))' or '(COND D==1'b1 ...)') and CONDELSE parse, but the simulator discards the entry unannotated ('COND not supported.' / 'CONDELSE not supported.', printed only under 'vvp -sdf-warn', which this run passes). Those entries were left in the SDF and counted here, and 'arcs' names every affected cell arc. Each listed arc still carries the delay of the unconditional IOPATH on the same from/to in the same cell, because an arc with none is refused before the build (issue #9513); only the state-dependent delay detail of the conditional entries is not represented in this run",
+            "arcs": [
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "A1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "A2",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "A1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "A2",
+                "to": "X"
+              }
+            ]
+          },
+          "timingcheck": {
+            "count": 1346,
+            "reason": "Icarus Verilog implements SDF delay annotation (IOPATH/INTERCONNECT) but not SDF TIMINGCHECK -- every TIMINGCHECK section in the SDF is dropped, so $setup/$hold/$width checks run against the cell library's own placeholder timing, not the characterised limits in the SDF"
+          }
+        },
+        "timescale": "1ns",
+        "time_unit": "1ns"
+      },
+      "sources": [
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "59866928bf77aaf4aaa83fdf512dce23e46b2d2bf97b8ee1692d432ece701b51"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "05740072f7c133d01ebb10ad98b7d0ade16d4f440a068cdce5d3dbaa6c85468e"
+        }
+      ]
+    },
+    "provenance": {
+      "klt_version": "0.10.13",
+      "klt_git_commit": "1620922aec40d3d15ecb06207930397bdef69f07",
+      "klt_reinstall_spec": "klayout-tools==0.10.13",
+      "klayout_version": "0.30.14",
+      "pdk": null,
+      "deck": null,
+      "input": {
+        "role": "source",
+        "content_hash": "sha256:1db896b552df0f1bf2657ba5b6c616477925ed00b385be4292906ed563068294"
+      },
+      "request_sha256": "eacb010cc21f37c5171b2b4ec2e9a2f71bbe5602084cd360204c107ad5c61a70",
+      "sdf_sha256": "684fb76a164db36a57f56f140f67f556bcefd3e98d1c2bb3b6ca08b9e0630d66"
+    }
+  }
+},
+{
+  "corner": "nom_typ_1p20V_25C",
+  "run_rc": 0,
+  "sdf_annotated": true,
+  "status": "pass",
+  "elapsed_s": 251,
+  "response": {
+    "schema_version": 4,
+    "engine": "icarus",
+    "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+    "testbench": "sdf_reset_release_offsets",
+    "status": "pass",
+    "test_count": 1,
+    "passed_count": 1,
+    "failed_count": 0,
+    "skipped_count": 0,
+    "tests": [
+      {
+        "name": "test_reset_release_offsets",
+        "status": "passed",
+        "sim_time_ns": 3403.197,
+        "real_time_s": 234.705
+      }
+    ],
+    "coverage": null,
+    "trace": null,
+    "environment": {
+      "engine": "icarus",
+      "engine_version": "13.0",
+      "tools": [],
+      "cocotb_version": "2.1.0",
+      "results_xml": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:ef8d623c090e6aba66e9984da4924886ee74e774938809cee3f7fedffe813ac8"
+      },
+      "test_log": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:92da61b9a85e438609adfa4ec1d3733b43cd52ad46c5514431064aabbd4e138f"
+      },
+      "build_log": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:a5b37ad3e178b88d7678c752ead15aa283dee283ce61eb3827b66cb286f14e47"
+      },
+      "random_seed": 1,
+      "source_defines": [],
+      "env": {},
+      "parameters": {},
+      "plusargs": [],
+      "initial_state": null,
+      "sdf": {
+        "file": {
+          "path": null,
+          "scope": "external",
+          "sha256": "sha256:30612c91b59b5ee867d771716af29de3ea456fd74e366c9e61002506409f4820"
+        },
+        "corner": "typ",
+        "entries": "all",
+        "annotated": true,
+        "partial": true,
+        "dropped": {
+          "iopath_cond_expression": {
+            "count": 19432,
+            "reason": "Icarus Verilog's SDF parser accepts only a bare signal or a simple equality as a conditional-path condition; an operator expression (e.g. '(COND ~CLK&~D&SETN (IOPATH ...))', OpenSTA's write_sdf shape for state-dependent arcs) is 'Invalid/malformed COND' and aborts the whole annotation. Those COND-wrapped IOPATH entries were removed before annotation and counted here, and 'arcs' names every affected cell arc. The cell's unconditional arcs are kept, but the state-dependent delay detail of the dropped arcs is NOT represented in this run. A dropped arc with no unconditional IOPATH on the same from/to in the same cell would run with no delay, so the run is refused before the build (issue #9513) and a refusal's 'count' and 'arcs' cover only those arcs. Simple 'COND D' / 'COND D==1'b1' and CONDELSE entries stay in the SDF, counted as 'iopath_cond_unsupported'",
+            "arcs": [
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "B1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "B1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a21oi_2",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "A1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "A2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "B2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "C1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "A1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "A2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "B2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_mux2_1",
+                "from": "S",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux2_2",
+                "from": "S",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux4_1",
+                "from": "S0",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux4_1",
+                "from": "S1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_o21ai_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xnor2_1",
+                "from": "A",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xnor2_1",
+                "from": "B",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xor2_1",
+                "from": "A",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_xor2_1",
+                "from": "B",
+                "to": "X"
+              }
+            ]
+          },
+          "iopath_cond_unsupported": {
+            "count": 412,
+            "reason": "Icarus Verilog applies no COND-wrapped IOPATH entry. A simple condition (e.g. '(COND D (IOPATH ...))' or '(COND D==1'b1 ...)') and CONDELSE parse, but the simulator discards the entry unannotated ('COND not supported.' / 'CONDELSE not supported.', printed only under 'vvp -sdf-warn', which this run passes). Those entries were left in the SDF and counted here, and 'arcs' names every affected cell arc. Each listed arc still carries the delay of the unconditional IOPATH on the same from/to in the same cell, because an arc with none is refused before the build (issue #9513); only the state-dependent delay detail of the conditional entries is not represented in this run",
+            "arcs": [
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "A1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "A2",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "A1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "A2",
+                "to": "X"
+              }
+            ]
+          },
+          "timingcheck": {
+            "count": 1346,
+            "reason": "Icarus Verilog implements SDF delay annotation (IOPATH/INTERCONNECT) but not SDF TIMINGCHECK -- every TIMINGCHECK section in the SDF is dropped, so $setup/$hold/$width checks run against the cell library's own placeholder timing, not the characterised limits in the SDF"
+          }
+        },
+        "timescale": "1ns",
+        "time_unit": "1ns"
+      },
+      "sources": [
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "59866928bf77aaf4aaa83fdf512dce23e46b2d2bf97b8ee1692d432ece701b51"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "05740072f7c133d01ebb10ad98b7d0ade16d4f440a068cdce5d3dbaa6c85468e"
+        }
+      ]
+    },
+    "provenance": {
+      "klt_version": "0.10.13",
+      "klt_git_commit": "1620922aec40d3d15ecb06207930397bdef69f07",
+      "klt_reinstall_spec": "klayout-tools==0.10.13",
+      "klayout_version": "0.30.14",
+      "pdk": null,
+      "deck": null,
+      "input": {
+        "role": "source",
+        "content_hash": "sha256:1db896b552df0f1bf2657ba5b6c616477925ed00b385be4292906ed563068294"
+      },
+      "request_sha256": "9bec8477b97047654164e4af66eebfb1235794db79e2686611bc0e82211e3658",
+      "sdf_sha256": "30612c91b59b5ee867d771716af29de3ea456fd74e366c9e61002506409f4820"
+    }
+  }
+}]

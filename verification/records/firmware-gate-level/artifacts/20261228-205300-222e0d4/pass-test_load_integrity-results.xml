@@ -1,0 +1,14 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_readout_equals_crc_hqx_for_random_images" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="172" time="4.133641004562378" sim_time_ns="181072.0" ratio_time="43804.48127937269" />
+    <testcase name="test_readout_is_the_running_crc_and_only_moves_on_a_commit" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="198" time="0.09124183654785156" sim_time_ns="3903.0" ratio_time="42776.42962560361" />
+    <testcase name="test_byte_select_is_ui_in_1_alone_and_needs_no_clock" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="234" time="0.031948089599609375" sim_time_ns="1350.6000000000058" ratio_time="42274.82822686585" />
+    <testcase name="test_truncated_load_mismatches" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="263" time="0.9857327938079834" sim_time_ns="46652.0" ratio_time="47327.227310535854" />
+    <testcase name="test_dropped_clock_edge_mismatches" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="301" time="5.278353929519653" sim_time_ns="239522.0" ratio_time="45378.162055494686" />
+    <testcase name="test_doubled_clock_edge_mismatches" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="330" time="7.453157901763916" sim_time_ns="363572.0" ratio_time="48780.93350389833" />
+    <testcase name="test_load_protocol_unchanged_by_the_readout" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="433" time="0.19575095176696777" sim_time_ns="8401.0" ratio_time="42916.777283417716" />
+    <testcase name="test_no_readout_outside_the_load_phase" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="482" time="0.02953791618347168" sim_time_ns="1433.0" ratio_time="48513.916523395565" />
+    <testcase name="test_readout_holds_at_saturation" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="530" time="3.2071077823638916" sim_time_ns="164223.0" ratio_time="51205.94976666319" />
+  </testsuite>
+</testsuites>

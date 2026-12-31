@@ -32,6 +32,14 @@ PROGRAMS = [
 ]
 DP, DM = 0, 1
 PAIR = (1 << DP) | (1 << DM)
+
+# Sample the program CRC within the same 20 ns load cycle as its last
+# shift. The low byte is already selected. The S.6 slow corner needs
+# 7.222 ns for the CRC, 5.330 ns for the byte mux and 6.843 ns for setup
+# on the next shift. Share the sample times with the HDL command host.
+LOAD_DRIVE_NS = 4
+CRC_LOW_NS = 7.5
+CRC_HIGH_NS = 13
 BIT = usb.LS_BIT_PERIOD_NS
 # Independent expectations in USB byte order, including the interface descriptor.
 DEVICE = bytes.fromhex("12 01 00 02 00 00 00 08 09 12 01 00 00 01 00 00 00 01")
@@ -80,15 +88,15 @@ async def load(dut):
         dut.ui_in.value, dut.uio_in.value = ui, uio
         dut.rst_n.value, dut.ena.value = rst, ena
         await RisingEdge(dut.clk)
-        await delay(4)
+        await delay(LOAD_DRIVE_NS)
         if i in crc_at:
             bank, expected = crc_at[i]
             select = 0x80 | (bank << 2)
             dut.ui_in.value = select
-            await delay(4)
+            await delay(CRC_LOW_NS - LOAD_DRIVE_NS)
             low = int(dut.uo_out.value)
             dut.ui_in.value = select | 2
-            await delay(4)
+            await delay(CRC_HIGH_NS - CRC_LOW_NS)
             assert (int(dut.uo_out.value) << 8 | low) == expected, f"bank {bank} PM_CRC"
 
 

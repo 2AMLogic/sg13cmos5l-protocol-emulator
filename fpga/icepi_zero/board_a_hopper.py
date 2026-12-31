@@ -1482,7 +1482,7 @@ def run_twoboard_seeded_hop_simulation(
 
 
 @contextmanager
-def _open_hop_controller(port_a: str, port_b: str, baud: int) -> Iterator[Any]:
+def _open_hop_controller(port_a: str, port_b: str, baud: int, max_program_words: int) -> Iterator[Any]:
     """Verify both lane wrappers, set B's fixed mapping and guard A until close."""
     import run_icepi_zero as runner
 
@@ -1494,6 +1494,8 @@ def _open_hop_controller(port_a: str, port_b: str, baud: int) -> Iterator[Any]:
             port.reset_input_buffer()
             port.write(runner.HostBridgeCodec.encode_ping())
             _, version, status = runner.HostBridgeCodec.decode_ping(port.read(8))
+            if board == "A":
+                runner.check_program_capacity(max_program_words, status)
             if not status & runner.PING_CAP_ONEWAY_LANES:
                 raise RuntimeError(f"Board {board} ICP2 v{version} lacks the one-way lane capability")
 
@@ -1553,7 +1555,8 @@ def run_hardware_board_a_hopper(
         "noise": runner.parse_hex_words(SCRIPT_DIR / "firmware" / "board_a_noise.hex"),
     } if reload_mode == "host-bridge" else {}
 
-    with _open_hop_controller(port_a, port_b, baud) as ser:
+    max_words = max(map(len, images.values()), default=0)
+    with _open_hop_controller(port_a, port_b, baud, max_words) as ser:
         def send(command: bytes, count: int) -> bytes:
             ser.write(command)
             return ser.read(count)

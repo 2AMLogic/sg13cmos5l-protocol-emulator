@@ -1,0 +1,429 @@
+{
+  "status": "PASS",
+  "partial": false,
+  "quick_mode": false,
+  "skipped": [],
+  "total_elapsed_sec": 111.732,
+  "tools": {
+    "stdcell_source": "override",
+    "ric3_used": true
+  },
+  "lean": {
+    "theorem_count": 167,
+    "theorems_by_module": {
+      "lean.Layer1Isa": 16,
+      "lean.Layer2LatencyLoad": 17,
+      "lean.Layer3FetchAhead": 12,
+      "lean.Layer4Primitives": 17,
+      "lean.Layer5BootRom": 10,
+      "lean.Layer6CycleTable": 6,
+      "lean.Layer7OpenDrain": 9,
+      "lean.Layer8MultiEngine": 16,
+      "lean.Layer9Eth10btImage": 2,
+      "lean.Layer9FirmwareTiming": 26,
+      "lean.Layer9PassiveListen": 10,
+      "lean.Layer9Eth10btComplement": 20,
+      "SpineProofs": 6
+    },
+    "module_compile_sec": {
+      "lean.Layer1Isa": 1.071,
+      "lean.Layer9Eth10btImage": 1.471,
+      "lean.Layer7OpenDrain": 0.442,
+      "lean.Layer3FetchAhead": 2.687,
+      "lean.Layer4Primitives": 3.06,
+      "lean.Layer2LatencyLoad": 2.456,
+      "lean.Layer5BootRom": 3.91,
+      "lean.Layer6CycleTable": 0.442,
+      "lean.Layer8MultiEngine": 2.355,
+      "lean.Layer9FirmwareTiming": 6.405,
+      "lean.Layer9PassiveListen": 1.643,
+      "lean.Layer9Eth10btComplement": 5.731,
+      "SpineProofs": 0.738
+    },
+    "elapsed_sec": 23.979
+  },
+  "static_lean_audit": null,
+  "boot_rom": {
+    "shipped_words": 232,
+    "padded_words": 256,
+    "elapsed_sec": 0.005
+  },
+  "eth10bt_images": {
+    "ETH10BT_P": {
+      "shipped_words": 216,
+      "padded_words": 256
+    },
+    "ETH10BT_N": {
+      "shipped_words": 209,
+      "padded_words": 256
+    },
+    "CLASSIFY_RULES": {
+      "shipped_words": 236,
+      "padded_words": 256
+    },
+    "SUPERVISOR": {
+      "shipped_words": 188,
+      "padded_words": 256
+    },
+    "elapsed_sec": 0.001
+  },
+  "cycle_table": {
+    "words_verified": 65536,
+    "reports_verified": 56,
+    "report_instruction_rows": 9538,
+    "report_data_rows": 0,
+    "report_cycle_sections": 273,
+    "elapsed_sec": 0.099
+  },
+  "rtl_smt": {
+    "suites_verified": 7,
+    "total_checks": 50,
+    "suites": {
+      "core_isa_semantics": {
+        "checks": 13,
+        "check_names": [
+          "core_reset_clears_all_265_bits",
+          "core_run_entry_priming_plus1_cycle_exact",
+          "core_op_nop_ldi_mov_semantics",
+          "core_op_add_exact_zc_semantics",
+          "core_op_sub_borrow_exact_zc_semantics",
+          "core_op_and_or_xor_z_only_c_preserved",
+          "core_op_shf_c_only_z_preserved",
+          "core_op_in_out_pin_ports_exact",
+          "core_op_branches_zero_bubble_exact",
+          "core_op_halt_sets_and_absorbs_forever",
+          "core_wctl_rctl_and_unassigned_space_exact",
+          "core_rom_exit_monotonic_and_run_gated",
+          "core_all_65536_words_rtl_stall_matches_lean_isaWordCycles"
+        ],
+        "elapsed_sec": 0.624
+      },
+      "core_latency_miter": {
+        "checks": 4,
+        "check_names": [
+          "miter_executing_gate_data_independent",
+          "miter_next_timing_projection_bit_identical",
+          "miter_memory_strobes_and_stall_subkind_data_independent",
+          "miter_2step_inductive_trace_timing_identical"
+        ],
+        "elapsed_sec": 0.364
+      },
+      "program_memory_load": {
+        "checks": 8,
+        "check_names": [
+          "pm_reset_clears_all_loader_state",
+          "pm_load_run_mutex_and_single_port_rw_exclusion",
+          "pm_run_phase_sticky_monotonic_no_reprogram_race",
+          "pm_commit_on_16th_bit_exact",
+          "pm_mid_word_discard_on_mode_drop",
+          "pm_banked_unselected_holds_state_steady",
+          "pm_1024_word_saturation_never_wraps",
+          "pm_crc16_xmodem_hardware_matches_lean_and_self_residue_zero"
+        ],
+        "elapsed_sec": 0.036
+      },
+      "p1_p2_primitives": {
+        "checks": 6,
+        "check_names": [
+          "p1_crc_mask_matches_lean_for_all_widths_1_to_32",
+          "p1_rctl_state_and_next_clear_upper_bits",
+          "p1_crc_bit_single_step_matches_lean_p1Step",
+          "p1_crc_byte_launch_and_8stall_step_matches_lean_p1Step",
+          "p2_stuff_run_length_bound_and_stuf_flag_exact",
+          "p2_nrzi_encode_and_differential_line_out_exact"
+        ],
+        "elapsed_sec": 0.217
+      },
+      "boot_rom_safety": {
+        "checks": 5,
+        "check_names": [
+          "boot_rom_unique_wctl_run_at_0xA7",
+          "boot_rom_outside_image_and_spi_fail_halt",
+          "boot_rom_f8_complement_algebra_and_h_comp_words_exact",
+          "boot_rom_warm_and_spi_zero_sig_and_crc_guard_words_exact",
+          "core_fetch_rom_isolates_unverified_sram_pm_fetch"
+        ],
+        "elapsed_sec": 0.047
+      },
+      "top_uio_open_drain": {
+        "checks": 5,
+        "check_names": [
+          "top_uio_od_forces_uio_out_low",
+          "top_uio_open_drain_never_drives_high",
+          "top_uio_arbitrary_2state_skew_glitch_free",
+          "top_reset_all_uio_high_z_and_uo_zero",
+          "top_uo_out_run_phase_isolation_and_load_crc_mux"
+        ],
+        "elapsed_sec": 0.533
+      },
+      "multi_engine_dr0027": {
+        "checks": 9,
+        "check_names": [
+          "dr0027_reset_postconditions_and_shim_alignment",
+          "dr0027_all_4_shims_lockstep_executing_inductive",
+          "dr0027_shim_pm_data_hi_921D_safe_and_op_ldi_1cycle_exact",
+          "dr0027_disjoint_pin_masks_inductive_invariant",
+          "dr0027_default_reset_masks_single_core_equivalence",
+          "dr0027_4engine_crossbar_per_engine_mux_equiv_and_od_skew_glitch_free",
+          "dr0027_non_supervisor_write_isolation_and_eng0_sticky_enable",
+          "dr0027_mailbox_simultaneous_pop_and_incoming_write_preserves_new_byte",
+          "dr0027_inter_engine_timing_non_interference_2copy_miter"
+        ],
+        "elapsed_sec": 4.382
+      }
+    },
+    "elapsed_sec": 6.591
+  },
+  "gate_level_equiv": {
+    "gl_netlist": "verification/records/librelane-gds-signoff-check/artifacts/20261230-182120-be9d350/reference-asrouted.v",
+    "sram_macros_verified": 6,
+    "output_bits_verified": 582,
+    "address_controls_caught": [
+      "sram0_A_ADDR[9]",
+      "sram5_A_ADDR[9]"
+    ],
+    "assertions_proved": 69,
+    "assertions_total": 69,
+    "elapsed_sec": 95.23
+  },
+  "second_engine_529": {
+    "second_engine_ic3_pdr_sec": 7.417,
+    "serial_load_unbounded_pdr_ric3_sec": 10.058,
+    "serial_load_16385_edge_replay_sec": 1.195,
+    "assertions_proved": 27,
+    "ric3_used": true,
+    "elapsed_sec": 10.112
+  },
+  "mutants": {
+    "killed": 28,
+    "total": 28,
+    "skipped": [],
+    "elapsed_sec": 16.501,
+    "mutants": [
+      {
+        "name": "alu_sub_carry_flip",
+        "layer": "Layer 1",
+        "target": "rtl/protocol_core.v",
+        "killed": true,
+        "kill_reason": "SMT suite `core_isa_semantics` counterexample (`sat`) on checks: ['core_op_sub_borrow_exact_zc_semantics']",
+        "elapsed_sec": 0.61
+      },
+      {
+        "name": "shf_clobbers_flag_z",
+        "layer": "Layer 1",
+        "target": "rtl/protocol_core.v",
+        "killed": true,
+        "kill_reason": "SMT suite `core_isa_semantics` counterexample (`sat`) on checks: ['core_op_shf_c_only_z_preserved']",
+        "elapsed_sec": 0.835
+      },
+      {
+        "name": "wait_early_out_on_ui_in",
+        "layer": "Layer 2",
+        "target": "rtl/protocol_core.v",
+        "killed": true,
+        "kill_reason": "SMT suite `core_latency_miter` counterexample (`sat`) on checks: ['miter_next_timing_projection_bit_identical', 'miter_2step_inductive_trace_timing_identical']",
+        "elapsed_sec": 0.388
+      },
+      {
+        "name": "ctl_stall_data_stretch",
+        "layer": "Layer 2",
+        "target": "rtl/protocol_core.v",
+        "killed": true,
+        "kill_reason": "SMT suite `core_latency_miter` counterexample (`sat`) on checks: ['miter_next_timing_projection_bit_identical', 'miter_2step_inductive_trace_timing_identical']",
+        "elapsed_sec": 0.387
+      },
+      {
+        "name": "crc_byte_stall_7",
+        "layer": "Layer 2 / Layer 6",
+        "target": "rtl/protocol_core.v",
+        "killed": true,
+        "kill_reason": "SMT suite `core_isa_semantics` counterexample (`sat`) on checks: ['core_all_65536_words_rtl_stall_matches_lean_isaWordCycles']",
+        "elapsed_sec": 0.873
+      },
+      {
+        "name": "load_wrap_on_1024",
+        "layer": "Layer 2",
+        "target": "rtl/protocol_program_memory.v",
+        "killed": true,
+        "kill_reason": "SMT suite `program_memory_load` counterexample (`sat`) on checks: ['pm_commit_on_16th_bit_exact']",
+        "elapsed_sec": 0.081
+      },
+      {
+        "name": "load_mid_run_reentry",
+        "layer": "Layer 2",
+        "target": "rtl/protocol_program_memory.v",
+        "killed": true,
+        "kill_reason": "SMT suite `program_memory_load` counterexample (`sat`) on checks: ['pm_run_phase_sticky_monotonic_no_reprogram_race']",
+        "elapsed_sec": 0.088
+      },
+      {
+        "name": "fetch_ahead_missing_prime",
+        "layer": "Layer 3",
+        "target": "rtl/protocol_core.v",
+        "killed": true,
+        "kill_reason": "SMT suite `core_isa_semantics` counterexample (`sat`) on checks: ['core_run_entry_priming_plus1_cycle_exact']",
+        "elapsed_sec": 0.923
+      },
+      {
+        "name": "rom_fetch_leaks_pm_fetch",
+        "layer": "Layer 3 / Layer 5",
+        "target": "rtl/protocol_core.v",
+        "killed": true,
+        "kill_reason": "SMT suite `boot_rom_safety` counterexample (`sat`) on checks: ['core_fetch_rom_isolates_unverified_sram_pm_fetch']",
+        "elapsed_sec": 0.118
+      },
+      {
+        "name": "p1_crc_mask_off_by_one",
+        "layer": "Layer 4",
+        "target": "rtl/protocol_core.v",
+        "killed": true,
+        "kill_reason": "SMT suite `p1_p2_primitives` counterexample (`sat`) on checks: ['p1_crc_mask_matches_lean_for_all_widths_1_to_32', 'p1_crc_bit_single_step_matches_lean_p1Step', 'p1_crc_byte_launch_and_8stall_step_matches_lean_p1Step']",
+        "elapsed_sec": 0.175
+      },
+      {
+        "name": "p2_stuff_threshold_off_by_one",
+        "layer": "Layer 4",
+        "target": "rtl/protocol_core.v",
+        "killed": true,
+        "kill_reason": "SMT suite `p1_p2_primitives` counterexample (`sat`) on checks: ['p2_stuff_run_length_bound_and_stuf_flag_exact']",
+        "elapsed_sec": 0.293
+      },
+      {
+        "name": "p2_nrzi_toggle_on_one_in_usb",
+        "layer": "Layer 4",
+        "target": "rtl/protocol_core.v",
+        "killed": true,
+        "kill_reason": "SMT suite `p1_p2_primitives` counterexample (`sat`) on checks: ['p2_nrzi_encode_and_differential_line_out_exact']",
+        "elapsed_sec": 0.33
+      },
+      {
+        "name": "boot_rom_skip_comp_check",
+        "layer": "Layer 5",
+        "target": "rtl/protocol_boot_rom.v",
+        "killed": true,
+        "kill_reason": "SMT suite `boot_rom_safety` counterexample (`sat`) on checks: ['boot_rom_f8_complement_algebra_and_h_comp_words_exact']",
+        "elapsed_sec": 0.077
+      },
+      {
+        "name": "boot_rom_allow_zero_sig",
+        "layer": "Layer 5",
+        "target": "rtl/protocol_boot_rom.v",
+        "killed": true,
+        "kill_reason": "SMT suite `boot_rom_safety` counterexample (`sat`) on checks: ['boot_rom_warm_and_spi_zero_sig_and_crc_guard_words_exact']",
+        "elapsed_sec": 0.103
+      },
+      {
+        "name": "asm_cycle_table_drift",
+        "layer": "Layer 6",
+        "target": "firmware/tools/asm.py (cycle table)",
+        "killed": true,
+        "kill_reason": "Cycle-table mismatch at word 0xa004: Lean=2, asm.py=1, isa.py=2",
+        "elapsed_sec": 0.027
+      },
+      {
+        "name": "uio_od_drive_high_glitch",
+        "layer": "Layer 7",
+        "target": "src/tt_um_2amlogic_protocol_emulator.v",
+        "killed": true,
+        "kill_reason": "SMT suite `top_uio_open_drain` counterexample (`sat`) on checks: ['top_uio_od_forces_uio_out_low', 'top_uio_arbitrary_2state_skew_glitch_free']",
+        "elapsed_sec": 2.833
+      },
+      {
+        "name": "crossbar_skip_steal_clear",
+        "layer": "Layer 8 (DR 0027)",
+        "target": "src/tt_um_2amlogic_protocol_emulator.v",
+        "killed": true,
+        "kill_reason": "SMT suite `multi_engine_dr0027` counterexample (`sat`) on checks: ['dr0027_disjoint_pin_masks_inductive_invariant']",
+        "elapsed_sec": 5.664
+      },
+      {
+        "name": "shim_intercept_during_pm_stall",
+        "layer": "Layer 8 (DR 0027)",
+        "target": "rtl/protocol_engine_shim.v",
+        "killed": true,
+        "kill_reason": "SMT suite `multi_engine_dr0027` counterexample (`sat`) on checks: ['dr0027_all_4_shims_lockstep_executing_inductive', 'dr0027_shim_pm_data_hi_921D_safe_and_op_ldi_1cycle_exact']",
+        "elapsed_sec": 5.829
+      },
+      {
+        "name": "non_supervisor_eng_ctrl_write",
+        "layer": "Layer 8 (DR 0027)",
+        "target": "src/tt_um_2amlogic_protocol_emulator.v",
+        "killed": true,
+        "kill_reason": "SMT suite `multi_engine_dr0027` counterexample (`sat`) on checks: ['dr0027_non_supervisor_write_isolation_and_eng0_sticky_enable']",
+        "elapsed_sec": 7.562
+      },
+      {
+        "name": "mailbox_pop_clobbers_simultaneous_write",
+        "layer": "Layer 8 (DR 0027)",
+        "target": "src/tt_um_2amlogic_protocol_emulator.v",
+        "killed": true,
+        "kill_reason": "SMT suite `multi_engine_dr0027` counterexample (`sat`) on checks: ['dr0027_mailbox_simultaneous_pop_and_incoming_write_preserves_new_byte']",
+        "elapsed_sec": 5.352
+      },
+      {
+        "name": "eth_10bt_p_hex_word_drift",
+        "layer": "Layer 9 (Firmware)",
+        "target": "firmware/build/eth_10bt_p.hex",
+        "killed": true,
+        "kill_reason": "ETH10BT_P mismatch at PC=0x94: Lean=0x1055, hex=0x1005",
+        "elapsed_sec": 0.008
+      },
+      {
+        "name": "eth_10bt_n_hex_word_drift",
+        "layer": "Layer 9 (Firmware)",
+        "target": "firmware/build/eth_10bt_n.hex",
+        "killed": true,
+        "kill_reason": "ETH10BT_N mismatch at PC=0x00: Lean=0x1000, hex=0x1001",
+        "elapsed_sec": 0.006
+      },
+      {
+        "name": "eth_10bt_p_halfbit_off_by_one",
+        "layer": "Layer 9 (Firmware Timing)",
+        "target": "formal/lean/Layer9Eth10btImage.lean -> Layer9FirmwareTiming.lean -> Layer9Eth10btComplement.lean",
+        "killed": true,
+        "kill_reason": "Lean rejected Layer9FirmwareTiming.lean (td-plus-halfbit): Tactic `rfl` failed: The left-hand side",
+        "elapsed_sec": 3.384
+      },
+      {
+        "name": "eth_10bt_p_missing_midbit_transition",
+        "layer": "Layer 9 (Firmware Timing)",
+        "target": "formal/lean/Layer9Eth10btImage.lean -> Layer9FirmwareTiming.lean",
+        "killed": true,
+        "kill_reason": "Lean rejected Layer9FirmwareTiming.lean (td-plus-midbit): Type mismatch",
+        "elapsed_sec": 6.243
+      },
+      {
+        "name": "eth_10bt_n_polarity_flip",
+        "layer": "Layer 9 (TD+/TD- Opposition)",
+        "target": "formal/lean/Layer9Eth10btImage.lean -> Layer9Eth10btComplement.lean",
+        "killed": true,
+        "kill_reason": "Lean rejected Layer9Eth10btComplement.lean (td-minus-polarity): Type mismatch",
+        "elapsed_sec": 15.574
+      },
+      {
+        "name": "eth_10bt_align_wait_off_by_one",
+        "layer": "Layer 9 (TD+/TD- Phase Lock)",
+        "target": "formal/lean/Layer9Eth10btImage.lean -> Layer9Eth10btComplement.lean",
+        "killed": true,
+        "kill_reason": "Lean rejected Layer9FirmwareTiming.lean (engine-phase-lock): Type mismatch",
+        "elapsed_sec": 6.618
+      },
+      {
+        "name": "classifier_supervisor_grants_bus_pin",
+        "layer": "Layer 9 (Passive Listen Safety)",
+        "target": "formal/lean/Layer9Eth10btImage.lean -> Layer9PassiveListen.lean",
+        "killed": true,
+        "kill_reason": "Lean rejected Layer9PassiveListen.lean (classifier-listen-mask): Tactic `rfl` failed: No `[refl]` lemma registered for relation",
+        "elapsed_sec": 2.377
+      },
+      {
+        "name": "gl_netlist_bit_flip",
+        "layer": "Gate-Level Silicon",
+        "target": "reference-asrouted.v (post-route netlist)",
+        "killed": true,
+        "kill_reason": "Gate-level sequential equivalence failed (`dsec` counterexample found vs verification/records/librelane-gds-signoff-check/artifacts/20261230-182120-be9d350/reference-asrouted.v)",
+        "elapsed_sec": 5.658
+      }
+    ]
+  }
+}

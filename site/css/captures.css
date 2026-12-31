@@ -1,0 +1,71 @@
+:root{color-scheme:light;--ink:#142435;--dull:#4c6073;--line:#cdd6d7;--green:#00665f;--mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:#f5f6f2;color:var(--ink);font:16px/1.48 system-ui,sans-serif;margin:0}
+main,nav{max-width:1340px;padding:0 clamp(16px,4vw,56px);margin:auto}
+nav,nav strong,.title,.toolbar,.actions,header{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+nav{height:72px;border-bottom:1px solid var(--line);font-size:14px}
+nav strong{margin-right:auto;gap:10px;font-size:18px}
+nav svg{width:37px;color:var(--green)}
+a,summary{color:var(--green);font-weight:600;cursor:pointer;text-underline-offset:4px}
+header{justify-content:space-between;align-items:baseline;margin:34px 0 24px}
+h1,h2,p{margin:0}
+h1,h2{line-height:1.1;letter-spacing:-.045em}
+h1{font-size:clamp(35px,4.1vw,60px)}
+h2{font-size:clamp(26px,2.45vw,40px)}
+header p,article p,#matches{color:var(--dull)}
+.bench{display:grid;grid-template-columns:minmax(220px,25%) minmax(0,1fr);gap:clamp(20px,3vw,46px);padding-bottom:60px}
+article{min-width:0}
+aside,label{display:block}
+aside{min-width:0}
+label,#matches,#stats,#rate{font-size:13px;font-weight:600}
+input,button{font:inherit;color:inherit}
+input[type=search]{width:100%;border:1px solid #a5b6ba;border-radius:7px;padding:10px 12px;margin:7px 0}
+#matches{margin-bottom:8px;font-weight:500}
+#list{display:flex;flex-direction:column;overflow:auto;max-height:clamp(390px,61vh,775px);border-block:1px solid var(--line);scrollbar-width:thin}
+#list a{padding:10px 12px;border-bottom:1px solid var(--line);color:var(--ink);font-size:15px;text-decoration:none}
+#list a:hover{background:#dceae6}
+#list a[aria-current]{background:var(--green);color:white}
+#list small{display:block;font:12px/1.5 var(--mono);opacity:.91}
+.title{gap:12px}
+#rate{background:#d1eae3;color:#075e54;border-radius:5px;padding:4px 9px}
+article p{margin:10px 0 16px}
+.scope{border-radius:13px;background:#0c1c29;padding:14px 20px;color:#e2f2f9;box-shadow:0 5px 15px #0c1c2912;font:13px/1.45 var(--mono)}
+.toolbar{gap:8px;justify-content:space-between}
+button{cursor:pointer;background:transparent;border:1px solid currentColor;border-radius:6px;font-size:14px;padding:9px 12px;font-weight:600}
+.toolbar button{padding:5px 9px;min-width:33px;border-color:#617784;font-family:system-ui,sans-serif}
+button:hover{background:#589eaa29}
+button:disabled{opacity:.4;cursor:default}
+#plot{margin:12px 0;overflow:auto;max-height:400px}
+#plot svg{width:100%;display:block;cursor:crosshair}
+#cursor{accent-color:#ffba68;min-width:50px;flex:1}
+#step{min-width:7em;text-align:right}
+#readout{font-variant-numeric:tabular-nums;display:flex;justify-content:space-between;gap:5px 16px;flex-wrap:wrap;color:#ffcb84;margin-top:12px}
+#pins{font-size:14px}
+#stats{display:flex;flex-wrap:wrap;gap:6px 20px;border-top:1px solid var(--line);padding-top:14px;color:var(--green)}
+#method,details{font-size:14px}
+.actions{font-size:15px;gap:12px;margin:18px 0}
+.actions a{padding:9px 12px;background:var(--green);color:white;text-decoration:none;border-radius:6px}
+details{border-top:1px solid var(--line);padding:15px 0}
+#digest{font-family:var(--mono);overflow-wrap:anywhere;font-size:12px}
+:focus-visible{outline:3px solid #da7813;outline-offset:2px}
+#list a:focus-visible{outline-offset:-3px}
+@media(max-width:760px){
+  nav{gap:6px 12px;font-size:12px;height:auto;padding-block:14px}
+  nav strong{font-size:15px;gap:4px}
+  nav svg{width:26px}
+  header{margin:18px 0;gap:6px}
+  header p{font-size:14px}
+  .bench{display:block}
+  #list{flex-direction:row;max-height:100px;margin-bottom:18px}
+  #list a{flex:none;border-bottom:0;border-right:1px solid var(--line);font-size:14px;padding:7px 10px}
+  #matches{font-size:12px;margin:0 0 5px}
+  article p{font-size:15px;margin:8px 0 12px}
+  .scope{padding:11px;font-size:11px}
+  .toolbar button{min-width:30px;padding:6px 7px}
+  #step{min-width:0}
+  .actions{gap:10px}
+}
+
+.units{display:flex;align-items:center;gap:10px;color:var(--dull)}
+.units select{min-width:0;padding:7px;border-radius:6px;background:#fff;color:var(--ink);border:1px solid #a5b6ba;font:inherit}

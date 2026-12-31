@@ -253,18 +253,18 @@ and [DR 0030 pin map](0030-emulator-pin-map-and-flash-layout.md).
 The firmware roster and catalog list the four bank images beside their bench.
 The roster checker reassembles each image, checks its hex and cycle listing,
 and matches the pins against DR 0010. The updated roster also reproduces
-all 1,000 classifier answers and commit times in the [roster-v4 replay](../../verification/records/firmware-classify-rules/records/20261230-092300-c72a122.md).
+all 1,000 classifier answers and commit times in the [roster-v4 replay](../../verification/records/firmware-classify-rules/records/20261230-173543-0f05c4c.md).
 
 USB stays excluded from the two-board demo. A TX-to-RX run between two cores and ratification of the receive
 amendment are still needed for that demo. The follow-on device shares the
-line reader and enumerates on a resolved pair. [DR 0039](0039-low-speed-usb-endpoint-zero.md). [Firmware roster](../../firmware/roster.json) and
+line reader and enumerates on a resolved pair. [DR 0040](0040-low-speed-usb-endpoint-zero.md). [Firmware roster](../../firmware/roster.json) and
 [protocol catalog](../../firmware/protocol_catalog.json).
 
 | Leg | Coverage | Evidence |
 |---|---|---|
-| RTL | Full suite, including engine ownership, mailbox overrun and shortest EOP/idle checks | [12/12 passed](../../verification/records/firmware-usb-ls-rx/records/20261229-221950-081f96d.md) |
-| Zero-delay routed gates | Full suite with external byte, verdict and enable grading. Two injected faults exercise E1 timing and the status output enable. | [Gate results](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-222256-75edcfb/gates/results.json) |
-| Routed SDF | One load and eight waveform captures per corner on the four-engine LibreLane netlist from gds run 48902157729 | [Typical](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-222256-75edcfb/typ/results.json), [slow](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-222256-75edcfb/slow/results.json), [fast](../../verification/records/firmware-usb-ls-rx/artifacts/20261229-222256-75edcfb/fast/results.json) |
+| RTL | Full suite, including engine ownership, mailbox overrun and shortest EOP/idle checks | [12/12 passed](../../verification/records/firmware-usb-ls-rx/records/20261230-215252-dde9668.md) |
+| Zero-delay routed gates | Full suite with external byte, verdict and enable grading. Two injected faults exercise E1 timing and the status output enable. | [Gate results](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/gates/results.json) |
+| Routed SDF | One load and eight waveform captures per corner on the four-engine LibreLane netlist from gds run 52719069817 (the six-memory S.6 layout) | [Typical](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/typ/results.json), [slow](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/slow/results.json), [fast](../../verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/fast/results.json) |
 
 Of the twelve RTL and zero-delay tests, ten exercise the DUT, one reassembles
 the banks, and one grades the host waveforms with the independent receiver.
@@ -275,14 +275,14 @@ edge exercise rejection and recovery. The receiver accepts one dribble bit
 after five ones and the 670 ns EOP with one bit of idle. The SE0-filter,
 EOP-return, SE1, trailing-transition and PID-table tests run on RTL and
 zero-delay gates. Each corner sampled 73,491 receive clocks. The latest data transitions were
-1.76 ns (typical), 2.78 ns (slow) and 1.17 ns (fast) after the clock edge.
-Every measured data and status/strobe transition preceded the 3 ns observe
-point. The enable monitor recorded zero transitions during all 24 captures. The record includes the SDF digests and model revisions. [Routed receive record](../../verification/records/firmware-usb-ls-rx/records/20261229-222256-75edcfb.md).
+2.17 ns (typical), 3.41 ns (slow) and 1.43 ns (fast) after the clock edge, and
+the latest status or strobe transition was at 4.87 ns (slow). Every one
+preceded the output deadline, 16 ns into the 20 ns clock. The enable monitor recorded zero transitions during all 24 captures. The record includes the SDF digests and model revisions. [Routed receive record](../../verification/records/firmware-usb-ls-rx/records/20261230-182256-be9d350.md).
 
 The envelope in §4 excludes the paired-edge case. Icarus applies partial SDF
 annotation with conditional arcs dropped or unapplied and timing checks
-omitted. The SRAM uses a zero-delay functional model and the line uses ideal
-digital levels. Sections 5–6 describe the asynchronous input, pad and board
+omitted. The SRAM uses a functional model with the layout's clock-to-output delay on
+every bit, and the line uses ideal digital levels. Sections 5–6 describe the asynchronous input, pad and board
 clock limits. The RTL bench exercises the mailbox timing bounds in §3.
 A cycle-by-cycle comparison with the DR 0031 multi-engine model remains open.
 

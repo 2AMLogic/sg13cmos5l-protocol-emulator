@@ -1,0 +1,142 @@
+{
+ "seed": "chip-exam-5",
+ "listen": false,
+ "steady": false,
+ "repeated": false,
+ "signals_sha256": "1a5680226e0af377b911eb4c447ead200bb800b3443fcfea9c5f03869cb63a97",
+ "images_sha256": "f174f63d621582a20d0fcc2cec343177811cae72ed1ffb71cbea2c5c81416f9e",
+ "signals": 4200,
+ "of_the_five_protocols": 3000,
+ "named_correctly_pct": 92.33,
+ "named_correctly_ci95": [
+  91.33,
+  93.23
+ ],
+ "wrong_name_pct_of_all": 0.31,
+ "wrong_name_ci95": [
+  0.18,
+  0.53
+ ],
+ "time_to_name_us": {
+  "median": 157.4,
+  "p90": 1641.8
+ },
+ "time_to_name_bits": {
+  "median": 73.3,
+  "p90": 212.4
+ },
+ "wrong": [
+  [
+   "uart/26",
+   "uart",
+   "can"
+  ],
+  [
+   "can/284",
+   "can",
+   "uart"
+  ],
+  [
+   "can/448",
+   "can",
+   "uart"
+  ],
+  [
+   "can/546",
+   "can",
+   "uart"
+  ],
+  [
+   "i2c/221",
+   "i2c",
+   "spi"
+  ],
+  [
+   "i2c/301",
+   "i2c",
+   "spi"
+  ],
+  [
+   "spi/123",
+   "spi",
+   "i2c"
+  ],
+  [
+   "noise/110",
+   "unknown",
+   "can"
+  ],
+  [
+   "noise/156",
+   "unknown",
+   "spi"
+  ],
+  [
+   "noise/216",
+   "unknown",
+   "spi"
+  ],
+  [
+   "noise/226",
+   "unknown",
+   "uart"
+  ],
+  [
+   "noise/275",
+   "unknown",
+   "uart"
+  ],
+  [
+   "stuck/285",
+   "unknown",
+   "uart"
+  ]
+ ],
+ "protocols": {
+  "can": {
+   "signals": 600,
+   "named_correctly_pct": 84.2,
+   "wrong_names": 3,
+   "time_to_name_us": {
+    "median": 466.2,
+    "p90": 1942.4
+   }
+  },
+  "i2c": {
+   "signals": 600,
+   "named_correctly_pct": 99.2,
+   "wrong_names": 2,
+   "time_to_name_us": {
+    "median": 109.7,
+    "p90": 178.2
+   }
+  },
+  "spi": {
+   "signals": 600,
+   "named_correctly_pct": 95.8,
+   "wrong_names": 1,
+   "time_to_name_us": {
+    "median": 74.1,
+    "p90": 119.0
+   }
+  },
+  "uart": {
+   "signals": 600,
+   "named_correctly_pct": 83.3,
+   "wrong_names": 1,
+   "time_to_name_us": {
+    "median": 1229.4,
+    "p90": 10402.5
+   }
+  },
+  "ws2812": {
+   "signals": 600,
+   "named_correctly_pct": 99.2,
+   "wrong_names": 0,
+   "time_to_name_us": {
+    "median": 157.8,
+    "p90": 169.1
+   }
+  }
+ }
+}

@@ -108,7 +108,7 @@ TARGET_STAGE="place"
 RECIPE="flow/synthesize-protocol-emulator.json"
 TOP="tt_um_2amlogic_protocol_emulator"
 MACRO_INSTANCE="u_prog_mem/u_sram"
-SRAM_CELL="RM_IHPSG13_1P_256x16_c2_bm_bist"
+SRAM_CELL="RM_IHPSG13_1P_1024x16_c2_bm_bist"
 MACRO_INSET_UM="5.0"
 # Core margin 2.0 um -- the die-area runner's value (see its header).
 MACRO_X_UM="$(python3 -c "print(2.0 + ${MACRO_INSET_UM})")"
@@ -172,6 +172,9 @@ macro_lib = {
     "slow_1p08V_125C": "slow_1p08V_125C",
     "typ_1p20V_25C": "typ_1p20V_25C",
     "fast_1p32V_m40C": "fast_1p32V_m55C",
+    # klt also reads the cell library's 1.5 V corners, which the design does not
+    # use and the macro has no liberty for; this figure comes from the typical one.
+    "default": "typ_1p20V_25C",
 }
 
 # The PDN this request declares, mirroring src/pdn_cfg.tcl +
@@ -226,11 +229,15 @@ library = {
 
 def request(with_library):
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(scratch)))
+    # Two rows in the corner: this square, utilization-sized die is narrower
+    # than the 8x4 one, whose row of five (src/config.json) does not fit.
     sram_placements = [
         ("u_prog_mem/u_sram", 7.0, 7.0),
         ("u_eng1_pm/u_sram", 260.0, 7.0),
-        ("u_eng2_pm/u_sram", 7.0, 145.0),
-        ("u_eng3_pm/u_sram", 260.0, 145.0),
+        ("u_ext/u_sram", 513.0, 7.0),
+        ("u_eng2_pm/u_sram", 7.0, 361.0),
+        ("u_eng3_pm/u_sram", 260.0, 361.0),
+        ("u_ext/u_sram_b", 513.0, 361.0),
     ]
     macros_list = [
         {
@@ -257,7 +264,7 @@ def request(with_library):
                 "lib": {k: owl_lib for k in macro_lib},
                 "instance": "u_owl_art",
                 "x_um": 7.0,
-                "y_um": 285.0,
+                "y_um": 715.0,
                 "orientation": "R0",
             }
         )

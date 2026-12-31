@@ -19,7 +19,8 @@ Checks (offline, Python 3 standard library only):
      from the upstream `TinyTapeout/ttihp-verilog-template` (`cmos5l` branch)
      baseline is disclosed in Q28 or Q31, alongside `CLOCK_PERIOD`,
      `src/pdn_cfg.tcl`, and the pinned `TinyTapeout/tt-gds-action` SHA in
-     `.github/workflows/gds.yaml`.
+     `.github/workflows/gds.yaml`. Q28 also lists the configured SRAM
+     instances and reports the SRAM and power connection counts.
   5. Q29 discloses root `LICENSE` (Apache-2.0), `site/vendor/three/LICENSE`
      (MIT), and the `tt_2am_owl_emblem` license and trademark notice in
      `art/owl/NOTICE` (operator decision #992).
@@ -184,6 +185,28 @@ def deviating_config_keys(
         if k not in filtered:
             deviations.add(k)
     return sorted(deviations)
+
+
+def check_macro_disclosure(q28: str, config: dict) -> list[str]:
+    """Catch a packet that names the right keys but describes an older layout."""
+    errors: list[str] = []
+    instances = {
+        name
+        for cell, macro in config.get("MACROS", {}).items()
+        if cell.startswith("RM_IHPSG13_")
+        for name in macro.get("instances", {})
+    }
+    if not instances:
+        return ["Q28: no IHP SRAM instances found in src/config.json"]
+    if not re.search(rf"\b{len(instances)}\s+SRAM instances\b", q28):
+        errors.append(f"Q28: expected {len(instances)} SRAM instances from MACROS")
+    for name in sorted(instances):
+        if not re.search(rf"(?<![\w.]){re.escape(name)}\b", q28):
+            errors.append(f"Q28: missing SRAM instance {name}")
+    count = len(config.get("PDN_MACRO_CONNECTIONS", []))
+    if not re.search(rf"\bPDN_MACRO_CONNECTIONS\b[^\n\d]*{count}\s+entries\b", q28):
+        errors.append(f"Q28: expected {count} entries for PDN_MACRO_CONNECTIONS")
+    return errors
 
 
 def parse_answer_blocks(text: str) -> tuple[dict[str, str], list[str]]:
@@ -443,6 +466,7 @@ def check_submission_form(
 
     # 4. Dynamic src/config.json deviation disclosure in Q28 / Q31
     q28 = answers.get("Q28", "")
+    errors.extend(check_macro_disclosure(q28, cfg_data))
     q31 = answers.get("Q31", "")
     q28_q31 = f"{q28}\n{q31}"
     for key in deviating_config_keys(cfg_data, UPSTREAM_TT_CMOS5L_CONFIG):

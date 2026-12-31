@@ -1,0 +1,139 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "modbus_pair_top",
+  "testbench": "test_firmware_modbus_client",
+  "status": "pass",
+  "test_count": 6,
+  "passed_count": 6,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_committed_image_is_fresh",
+      "status": "passed",
+      "sim_time_ns": 41.0,
+      "real_time_s": 0.021
+    },
+    {
+      "name": "test_model_first_conversation_with_damaged_replies",
+      "status": "passed",
+      "sim_time_ns": 24865320.0,
+      "real_time_s": 155.669
+    },
+    {
+      "name": "test_start_mid_frame_waits_for_silence",
+      "status": "passed",
+      "sim_time_ns": 2148580.0,
+      "real_time_s": 12.764
+    },
+    {
+      "name": "test_two_chip_conversation_with_committed_server",
+      "status": "passed",
+      "sim_time_ns": 16241960.0,
+      "real_time_s": 189.328
+    },
+    {
+      "name": "test_negative_mutants_rejected",
+      "status": "passed",
+      "sim_time_ns": 18113480.0,
+      "real_time_s": 102.433
+    },
+    {
+      "name": "test_reset_mid_byte_releases_pins",
+      "status": "passed",
+      "sim_time_ns": 544161.0,
+      "real_time_s": 4.253
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:b5613690a35a45221c56dcf7d12a977ce61e40a79cbe97823fab26aabcf32c45"
+    },
+    "test_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:af27e7371baab6e1db6d13b0caebf0c0feecb8480b460f3954a712554f540418"
+    },
+    "build_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "verification/duts/modbus_pair_top.v",
+        "scope": "repo",
+        "sha256": "efe9326af0693985682a3ab394dd5be0742df1f0da5394485492f0870ca1ff25"
+      },
+      {
+        "path": "src/tt_um_2amlogic_protocol_emulator.v",
+        "scope": "repo",
+        "sha256": "d0f188c9f2bcef1fb278f3cfedd5f08ac057a149c0166c02d5659fe0a6dba923"
+      },
+      {
+        "path": "rtl/protocol_core.v",
+        "scope": "repo",
+        "sha256": "d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a"
+      },
+      {
+        "path": "rtl/protocol_boot_rom.v",
+        "scope": "repo",
+        "sha256": "329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe"
+      },
+      {
+        "path": "rtl/protocol_program_memory.v",
+        "scope": "repo",
+        "sha256": "094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd"
+      },
+      {
+        "path": "rtl/protocol_engine_shim.v",
+        "scope": "repo",
+        "sha256": "d1c470505c5688c16bd4b1999bb9c0e5430c3cb4da57f04ae46cf737b38dd5fd"
+      },
+      {
+        "path": "rtl/protocol_extension.v",
+        "scope": "repo",
+        "sha256": "6fef58f68c8dd9374dbc73fad962575327a9c0b30dfa46ec563a297b50966691"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
+        "scope": "repo",
+        "sha256": "c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        "scope": "repo",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.14",
+    "klt_git_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
+    "klt_reinstall_spec": "klayout-tools==0.10.14",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:307859b53c9e544c26ccc0fefbc077f9a397a9e43fbab7764758570a432d86fe"
+    },
+    "request_sha256": "07575bfe737baeb39b596f033ce2bd76bce9b5cec1bf3aa324823d1159ceadda"
+  }
+}
