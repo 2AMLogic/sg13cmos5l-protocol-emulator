@@ -1,0 +1,265 @@
+{
+  "mixture": {
+    "signals": 400,
+    "image_sha256": "20315b9408cd71fcc54854f2fb462bc98a0ed0e0e90b311ae39e561fe25ff448",
+    "signals_sha256": "656dfd4a61fafcd7174e25a9815d509325162f10310006739eb683fa5e824f73",
+    "answers_jsonl_sha256": "a1953a0424d8f2bc0b7235525d1c2d11a817d46c9f1690a53e8b14f3b27ffae7",
+    "wrong": 0,
+    "lost": 135,
+    "fully_recovered": 214
+  },
+  "steady": {
+    "signals": 400,
+    "image_sha256": "20315b9408cd71fcc54854f2fb462bc98a0ed0e0e90b311ae39e561fe25ff448",
+    "signals_sha256": "961b7747e7359f2097ef3ef2f89e2e78f18e167000a448b2e50b1d3cb7ebc973",
+    "answers_jsonl_sha256": "0b77bbc76b08823d37f1b2201925891a0fe5106d8189a470774ba39c59c5cc44",
+    "wrong": 0,
+    "lost": 104,
+    "fully_recovered": 217
+  },
+  "handoff": {
+    "preamble": [
+      60,
+      60,
+      60,
+      60,
+      62,
+      174
+    ],
+    "extra_byte": 149,
+    "baud": 460800,
+    "phases_swept": 256,
+    "dt_window_cycles_after_preamble": [
+      2414,
+      2496
+    ],
+    "window_width_cycles": 83,
+    "total_runs": 42496,
+    "probe_race_center_dt": 2454,
+    "counts": {
+      "live_total": 21248,
+      "live_exact_ok": 17216,
+      "live_lost_race_0x02": 4032,
+      "live_other_lost": 0,
+      "live_silent_wrong": 0,
+      "glitch_total": 21248,
+      "glitch_exact_ok": 13490,
+      "glitch_lost_race_0x02": 7758,
+      "glitch_other_lost": 0,
+      "glitch_silent_wrong": 0,
+      "uio_violations": 0
+    },
+    "failures": []
+  },
+  "selfcheck": {
+    "c3_ok_pass": 70,
+    "c3_ok_total": 70,
+    "c3_unsure_pass": 50,
+    "c3_unsure_total": 50,
+    "non_uart_pass": 12,
+    "non_uart_total": 12,
+    "neg_lap_ok": true,
+    "neg_stop_ok": true,
+    "neg_nonidle_ok": true,
+    "rollover_pass": 64,
+    "rollover_total": 64,
+    "ring_wrap_pass": 4,
+    "ring_wrap_total": 4,
+    "dmx_rejected": 0,
+    "dmx_total": 0,
+    "dev_uart_total": 200,
+    "dev_uart_recovered": 108,
+    "dev_uart_lost": 61,
+    "dev_uart_other_proto": 31,
+    "dev_uart_wrong_bytes": 0,
+    "uio_violations": 0,
+    "failures": [],
+    "grader_controls": {
+      "exact": {
+        "want": "exact",
+        "got": "exact",
+        "bytes": [
+          23,
+          60
+        ],
+        "status": [
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ]
+        ],
+        "half_byte": false,
+        "ok": true
+      },
+      "prefix_then_reason": {
+        "want": "lost",
+        "got": "lost",
+        "bytes": [
+          23,
+          3
+        ],
+        "status": [
+          [
+            2,
+            2
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "half_byte": false,
+        "ok": true
+      },
+      "wrong_byte_no_reason": {
+        "want": "wrong",
+        "got": "wrong",
+        "bytes": [
+          2
+        ],
+        "status": [
+          [
+            2,
+            2
+          ]
+        ],
+        "half_byte": false,
+        "ok": true
+      },
+      "wrong_prefix_then_reason": {
+        "want": "wrong",
+        "got": "wrong",
+        "bytes": [
+          255,
+          2
+        ],
+        "status": [
+          [
+            2,
+            2
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "half_byte": false,
+        "ok": true
+      },
+      "good_byte_no_reason": {
+        "want": "wrong",
+        "got": "wrong",
+        "bytes": [
+          23
+        ],
+        "status": [
+          [
+            2,
+            2
+          ]
+        ],
+        "half_byte": false,
+        "ok": true
+      },
+      "half_reason": {
+        "want": "wrong",
+        "got": "wrong",
+        "bytes": [
+          23
+        ],
+        "status": [
+          [
+            2,
+            2
+          ]
+        ],
+        "half_byte": true,
+        "ok": true
+      },
+      "two_reasons": {
+        "want": "wrong",
+        "got": "wrong",
+        "bytes": [
+          23,
+          3,
+          3
+        ],
+        "status": [
+          [
+            2,
+            2
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "half_byte": false,
+        "ok": true
+      },
+      "reason_split_over_two_statuses": {
+        "want": "wrong",
+        "got": "wrong",
+        "bytes": [
+          23,
+          3
+        ],
+        "status": [
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            1
+          ]
+        ],
+        "half_byte": false,
+        "ok": true
+      },
+      "unknown_reason": {
+        "want": "wrong",
+        "got": "wrong",
+        "bytes": [
+          23,
+          9
+        ],
+        "status": [
+          [
+            2,
+            2
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "half_byte": false,
+        "ok": true
+      },
+      "byte_under_another_verdict": {
+        "want": "wrong",
+        "got": "wrong",
+        "bytes": [
+          23
+        ],
+        "status": [
+          [
+            2,
+            2
+          ]
+        ],
+        "half_byte": false,
+        "ok": true
+      }
+    }
+  }
+}

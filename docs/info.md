@@ -256,7 +256,7 @@ The table pairs each top-level [assembly source](../firmware/asm) with its
 occupies 1,009 words across four pages. The
 [on-chip classifier](../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md)
 splits the work across three engines. The
-[UART replay](../verification/records/firmware-classifier-replay-uart/records/20261230-161633-85236c9.md)
+[UART replay](../verification/records/firmware-classifier-replay-uart/records/20261231-072330-d0876fc.md)
 adds the fourth: it reads a UART message back from the shared buffer, from the
 first byte, once the classifier has named the signal. Candidate
 protocols beyond the built set — every seed protocol ranked by sourced
