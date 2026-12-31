@@ -42,9 +42,9 @@
     "tools": [],
     "cocotb_version": "2.1.0",
     "results_xml": {
-      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "path": "verification/records/i2c-rise-time/artifacts/20261231-042737-df0aa6c/results_icarus.xml",
       "scope": "repo",
-      "sha256": "sha256:650fc189f0caae6e18c7139203133e07237f5a15628902c1eb861c7592fb32f8"
+      "sha256": "sha256:911dba8182315cf8baef60dd613ed3acfe4c26bbbbc4bb82c5abb218ac150136"
     },
     "test_log": {
       "path": "verification/.klt/functional-verification/test_icarus.log",

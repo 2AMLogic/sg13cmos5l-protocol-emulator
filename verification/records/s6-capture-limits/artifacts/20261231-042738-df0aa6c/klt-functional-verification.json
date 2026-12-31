@@ -54,9 +54,9 @@
     "tools": [],
     "cocotb_version": "2.1.0",
     "results_xml": {
-      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "path": "verification/records/s6-capture-limits/artifacts/20261231-042738-df0aa6c/results_icarus.xml",
       "scope": "repo",
-      "sha256": "sha256:c8fc146d1088c344d0074ab29afd341e9b21a2e69327fdef919513fa3860e9b2"
+      "sha256": "sha256:8d9dec803b918910610026f940063901da1190e2e7bc29bdd0b93c9c434758d1"
     },
     "test_log": {
       "path": "verification/.klt/functional-verification/test_icarus.log",
