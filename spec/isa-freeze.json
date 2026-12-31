@@ -356,6 +356,17 @@
       "summary": "DR 0037 supersedes in part decisions 1 and 3: the macro is RM_IHPSG13_1P_1024x16_c2_bm_bist and the program size 1,024 x 16 (was 256 x 16); dated note added, existing text preserved; row 13 programs stay in page 0"
     },
     {
+      "path": "firmware/tools/asm.py",
+      "op": "modify",
+      "kind": "conformance-fix",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "d1255306e0597b583a84117d687e2ae85cb9ef3807f13db139cd59817a3e6ee4",
+      "sha256_after": "4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20",
+      "dr": 37,
+      "ref": "#1089",
+      "summary": "DR 0037 timing diagnostics account for shared buffer ownership and pointer snapshots, and for register and Z provenance at linked RUN destinations. Instruction encodings, cycles and hardware are unchanged."
+    },
+    {
       "path": "rtl/protocol_extension.v",
       "op": "modify",
       "kind": "isa-change",
@@ -384,17 +395,6 @@
       "sha256_after": "c861fdbe954cbf694954185f4008a73515376ce3e896f9dd67b2c3822a029689",
       "dr": 39,
       "summary": "DR 0039 connects top-level `ui_in`, `uio_in`, `uio_out`, `uio_oe`, and `uio_od` to `u_ext` (`protocol_extension`); no existing register, pin mux, or latency changes"
-    },
-    {
-      "path": "firmware/tools/asm.py",
-      "op": "modify",
-      "kind": "conformance-fix",
-      "invalidates_row13_evidence": false,
-      "sha256_before": "d1255306e0597b583a84117d687e2ae85cb9ef3807f13db139cd59817a3e6ee4",
-      "sha256_after": "4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20",
-      "dr": 37,
-      "ref": "#1089",
-      "summary": "DR 0037 timing diagnostics account for shared buffer ownership and pointer snapshots, and for register and Z provenance at linked RUN destinations. Instruction encodings, cycles and hardware are unchanged."
     },
     {
       "path": "firmware/tools/asm.py",
