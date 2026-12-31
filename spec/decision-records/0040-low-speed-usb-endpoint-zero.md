@@ -7,8 +7,8 @@ number on the same day, and the RTL cites the
 [other one](0039-second-buffer-pin-change-capture-and-watch-timer.md). Evidence
 records written before the change still call this one DR 0039.
 
-The four-engine tile can enumerate as a low-speed device with an independent,
-directly connected digital host. Its external interface is endpoint zero, one
+In RTL simulation, a directly connected digital host enumerates the four-engine
+tile as a low-speed device. The two routed simulators disagree on S.6. Its external interface is endpoint zero, one
 configuration, one vendor-specific interface, and eight-byte maximum packets.
 The electrical interface and board clock are assumptions. This proposal extends
 the DR 0035 receive demonstration to replies on the same pair. Ratification of
@@ -330,3 +330,10 @@ comparison missed the reply to packet 2 at slow and typical and reported
 an unexpected reply to packet 21 at fast. Regrading the saved fast trace
 showed that packets 6 and 8 had already repeated the first descriptor
 chunk with valid CRCs. The routed record includes the traces and decoder.
+
+The [full-duration comparison](../../verification/records/usb-ls-device-full-comparison/records/20261231-041439-bdb84d6.md) uses the same host commands
+with both resets in both simulators. Icarus returned all 30 replies in order
+at each corner. After the host retried the first eight bytes, it received the
+next eight bytes and the final two bytes. CVC still failed at all three
+corners. The cause remains open. This endpoint-zero proposal stays separate
+from the recorder and timer decisions in DR 0039.

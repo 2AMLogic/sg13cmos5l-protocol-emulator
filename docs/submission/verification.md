@@ -497,8 +497,11 @@ header of `flow/run-post-layout-sdf.sh`:
   ([DR 0040](../../spec/decision-records/0040-low-speed-usb-endpoint-zero.md)).
   It passed in [RTL and zero-delay gates](../../verification/records/firmware-usb-ls-device/records/20261230-183521-6fbd604.md)
   and, in Icarus with SDF delays, a [shorter transfer replay at three corners](../../verification/records/usb-ls-device-routed-enumeration/records/20261230-183521-6fbd604.md).
-  A second simulator, CVC, did not agree at any corner in the full-length
-  run. The cause is not known. USB has not run on the FPGA boards or on an
+  With [the same full command stream](../../verification/records/usb-ls-device-full-comparison/records/20261231-041439-bdb84d6.md),
+  Icarus returned all 30 replies and the complete 18-byte device descriptor
+  at each corner. CVC missed packet 2 at slow and typical. At fast it repeated
+  the first descriptor chunk at packets 6 and 8, both with valid CRCs.
+  The cause is unknown. USB has not run on the FPGA boards or on an
   electrical bus. Both USB records, DR 0035 and DR 0040, are still Proposed. 10BASE-T remains deferred under DR 0015.
 - Ratification binds targets, not results: rows 1-12 and DRs 0001-0004 are
   Ratified (PR #242, DR 0009). Against those targets, rows 1, 3, 4, 6, 7,
