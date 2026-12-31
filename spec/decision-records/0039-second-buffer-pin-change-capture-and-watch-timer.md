@@ -1,6 +1,8 @@
 # 0039: Second Shared Buffer, Hardware Pin-Change Capture and Response-Window Timer
 
-Status: Proposed (S.6 candidate, RTL `746591ac9`)
+Status: **Ratified 2026-12-31** — two RATIFY-KEY reviews on PR #1128
+(`docs/ratification-gate.md`). It relaxes no ratified text and makes no
+target-spec row met.
 Date: 2026-12-29
 
 **Numbering note.** DR 0037 added four program pages per engine, the first
