@@ -3,12 +3,12 @@
 This roadmap is generated from the current GitHub label state.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-29T23:15:33Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T04:15:54Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-_None._
+- **#833**: docs(flow): drop retired klt pin text from two runners, with the coupled re-mints *(held: champion ratification hold)*
 
 ## Very Important
 
@@ -53,27 +53,28 @@ Issues currently being built (`loom:building`).
 - **#891**: [Epic #888] Phase 1: Two-step identification, so one small classifier does not have to know 15 protocols
 - **#895**: [Epic #888] Phase 2: DALI control gear and SWD target
 - **#898**: [Epic #889] Phase 1: The page around the scene: what it is, why it matters, the results
-- **#899**: [Epic #889] Phase 2: Stretch: run the real chip design in the browser
-- **#913**: Low-speed USB receive-only: pin roles, inventory and gate/SDF evidence (DR 0035 Step 2a remainder)
+- **#1041**: Remove unused classifier waveform and bytes forwarding methods from RecordedTrace
+- **#1056**: Stop retaining completed virtual-bus tasks in DiscreteEventSim
+- **#1068**: Skip the discarded analyzer parse in Board A hop rehearsals
 - **#1081**: Prevent recurrent stale signoff-baseline merges on main via merge.treeChecks and full multi-leaf signoff-baseline re-mint
-- **#1098**: verification: run seeded constrained-random regression and 3-byte SPI Mode-0 burst on 8x4 3-corner SDF
+- **#1104**: asm.py crashes on zero-padded decimal .word data
+- **#1108**: Use one lookup for Board B accepted-protocol codes
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#833**: docs(flow): drop retired klt pin text from two runners, with the coupled re-mints
-- **#1084**: Enforce one live signoff-baseline record, gate merges on the trial tree, one-command baseline refresh *(held)*
-- **#1087**: feat: verify four-engine low-speed USB receive on the routed netlist
 - **#1091**: Demo plays a recorded run; recognition section and derived figures on the home page *(held)*
-- **#1094**: Two-step classifier loaded from flash: better than one step, still fails the test (#891)
-- **#1096**: Run a visitor's own assembly program in the browser build (#899)
+- **#1111**: refactor: remove redundant RecordedTrace classifier methods *(held)*
+- **#1113**: perf: defer parsing saved Board A traces to truth generation *(held)*
+- **#1116**: Use one lookup for Board B accepted-protocol codes *(held)*
+- **#1123**: Stop retaining completed virtual-bus tasks in DiscreteEventSim *(held)*
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-_None._
+- **#833**: docs(flow): drop retired klt pin text from two runners, with the coupled re-mints — closes #813 *(held: champion ratification hold)*
 
 ## Proposed
 
@@ -92,26 +93,21 @@ Issues carrying `loom:curated`.
 - **#891**: [Epic #888] Phase 1: Two-step identification, so one small classifier does not have to know 15 protocols *(curated)*
 - **#895**: [Epic #888] Phase 2: DALI control gear and SWD target *(curated)*
 - **#898**: [Epic #889] Phase 1: The page around the scene: what it is, why it matters, the results *(curated)*
-- **#899**: [Epic #889] Phase 2: Stretch: run the real chip design in the browser *(curated)*
 - **#901**: [Epic #889] Phase 2: Live mode: the site follows the real boards *(curated)* *(held)*
-- **#913**: Low-speed USB receive-only: pin roles, inventory and gate/SDF evidence (DR 0035 Step 2a remainder) *(curated)*
 - **#922**: [Epic #909] Phase 3: Results, figures and tables from one script *(curated)* *(held)*
 - **#1081**: Prevent recurrent stale signoff-baseline merges on main via merge.treeChecks and full multi-leaf signoff-baseline re-mint *(curated)*
-- **#1097**: Bench bridge: raw link modes are acknowledged as framed mode *(curated)* *(held)*
-- **#1098**: verification: run seeded constrained-random regression and 3-byte SPI Mode-0 burst on 8x4 3-corner SDF *(curated)*
+- **#1104**: asm.py crashes on zero-padded decimal .word data *(curated)*
 
 ## Proposed (Architect / Hermit)
 
-- **#1023**: Remove the duplicate 10BASE-T generator check from the lint manifest *(hermit)* *(held)*
-- **#1024**: Remove the demo run log’s unused board attribution helper *(hermit)* *(held)*
-- **#1025**: Reuse the demo timeline view while playback is paused *(hermit)* *(held)*
-- **#1033**: Remove unused protocol and score collections from the demo timeline *(hermit)* *(held)*
-- **#1038**: Remove the SPI controller’s unused MISO history reader and timestamp *(hermit)* *(held)*
-- **#1041**: Remove unused classifier waveform and bytes forwarding methods from RecordedTrace *(hermit)* *(held)*
-- **#1056**: Stop retaining completed virtual-bus tasks in DiscreteEventSim *(hermit)* *(held)*
-- **#1068**: Skip the discarded analyzer parse in Board A hop rehearsals *(hermit)* *(held)*
-- **#1071**: Share the classifier study full-image ISA execution loop *(hermit)*
-- **#1073**: Share the score-table assembly tail between the plain and rule-enabled study renderers *(hermit)*
+- **#1101**: Remove unused browser simulation worker telemetry *(hermit)* *(held)*
+- **#1102**: Consolidate reactive bus oscillator scaling and retire the unused percentage constructor *(hermit)* *(held)*
+- **#1121**: Reuse the follow-demo simulation's recorded reply lengths *(hermit)*
+- **#1122**: Share waveform-to-pin scheduling across classifier RTL benches *(hermit)*
+- **#1124**: Remove unused lane-level snapshots from demo playback views *(hermit)*
+- **#1125**: Trim unused fields from decoded simulator observations *(hermit)*
+- **#1126**: Skip non-byte events when drawing demo byte sprites *(hermit)*
+- **#1127**: Copy LargeClassifierModel states with dataclasses.replace in the compression steps *(hermit)*
 
 ## Epics
 
@@ -125,15 +121,15 @@ Issues carrying `loom:curated`.
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 0 |
+| Operator merge-risk holds | 1 |
 | Very important | 1 |
 | Important | 11 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 9 |
+| In Progress (`loom:building`) | 11 |
 | Held, no other bucket | 10 |
-| PRs awaiting review | 6 |
-| Approved PRs awaiting merge | 0 |
-| Curated | 20 |
-| Architect / Hermit proposals | 10 |
+| PRs awaiting review | 5 |
+| Approved PRs awaiting merge | 1 |
+| Curated | 17 |
+| Architect / Hermit proposals | 8 |
 | Active epics | 5 |
 <!-- guide:plan-body:end -->
