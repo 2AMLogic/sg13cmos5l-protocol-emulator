@@ -101,6 +101,24 @@ CTL_SPECS: Dict[str, Tuple[int, bool, bool, int, int]] = {
     "BUF_LO": (0x27, True, True, 1, 1),
     "CYC_LO": (0x28, False, True, 1, 1),
     "CYC_HI": (0x29, False, True, 1, 1),
+    # DR 0039 second shared buffer, pin-change capture, and watch timer
+    "CAP_CFG": (0x2A, True, True, 1, 1),
+    "CAP_MASK": (0x2B, True, True, 1, 1),
+    "WATCH_CFG": (0x2C, True, True, 1, 1),
+    "WATCH_MASK": (0x2D, True, True, 1, 1),
+    "WATCH_LO": (0x2E, True, True, 1, 1),
+    "WATCH_HI": (0x2F, True, True, 1, 1),
+    "BUF2_CFG": (0x31, True, True, 1, 1),
+    "BUF2_WLO": (0x32, True, True, 1, 1),
+    "BUF2_WHI": (0x33, True, True, 1, 1),
+    "BUF2_RLO": (0x34, True, True, 1, 1),
+    "BUF2_RHI": (0x35, True, True, 1, 1),
+    "BUF2_HI": (0x36, True, True, 1, 1),
+    "BUF2_LO": (0x37, True, True, 1, 1),
+    "CYC_TOP": (0x38, False, True, 1, 1),
+    "MSG_COUNT": (0x39, True, True, 1, 1),
+    "CAP2_CFG": (0x3A, True, True, 1, 1),
+    "CAP2_MASK": (0x3B, True, True, 1, 1),
 }
 CTL_BY_INDEX: Dict[int, str] = {spec[0]: name for name, spec in CTL_SPECS.items()}
 

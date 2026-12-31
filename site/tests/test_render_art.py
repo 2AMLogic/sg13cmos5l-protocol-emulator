@@ -1,6 +1,7 @@
 """Input checks of the optical renderer. Needs the environment in site/home/README.md."""
 
 import hashlib
+import json
 import sys
 import tempfile
 import types
@@ -19,7 +20,7 @@ except ImportError as error:
 GROUPS = {
     # Opposite corners give the cell its full size and leave room for extra metal.
     "Metal3": {"gold": db.Region(db.Box(0, 0, 1000, 1000))
-               + db.Region(db.Box(art.W - 1000, art.H - 1000, art.W, art.H))},
+               + db.Region(db.Box(art.REFERENCE.width - 1000, art.REFERENCE.height - 1000, art.REFERENCE.width, art.REFERENCE.height))},
     "Metal2": {"field": db.Region(db.Box(2000, 0, 3000, 1000))},
 }
 
@@ -50,12 +51,36 @@ class RenderInputs(unittest.TestCase):
 
     def test_matching_layout_is_accepted(self):
         write_gds(self.gds)
-        art.visible_metal(self.gds, GROUPS, self.dir)
+        art.visible_metal(self.gds, GROUPS, self.dir, art.REFERENCE)
+
+    def test_reference_cannot_be_resized_to_impersonate_crest(self):
+        write_gds(self.gds)
+        with self.assertRaisesRegex(ValueError, "86400 x 83160"):
+            art.visible_metal(self.gds, GROUPS, self.dir, art.CREST)
+
+    def test_crest_lens_is_the_committed_gds(self):
+        with mock.patch.object(sys, "path", [str(build.ROOT / "art"), *sys.path]):
+            import gen_cmos5l_artwork as generator
+        owl = json.loads(generator.DEFAULT_OWL_JSON.read_text())
+        gds = build.ROOT / "art/tt_2am_owl_emblem.gds"
+        masks = art.visible_metal(gds, generator.artwork_groups(owl), self.dir, art.CREST)
+        self.assertEqual({plane.shape for plane in masks.values()}, {(924, 960)})
+        published = build.ROOT / "site/home/die-art/s6"
+        self.assertEqual((self.dir / "metal.svg").read_bytes(), (published / "metal.svg").read_bytes())
+        self.assertEqual((published / "layout.sha256").read_text().strip(), hashlib.sha256(gds.read_bytes()).hexdigest())
+
+    def test_builder_rejects_a_swapped_cell(self):
+        out = self.dir / "die-art"
+        (out / "s6").mkdir(parents=True)
+        for folder in (out, out / "s6"):
+            (folder / "layout.sha256").write_text(build.REFERENCE_ART)
+        with self.assertRaisesRegex(SystemExit, "s6/layout.sha256"):
+            build.art_status(self.dir)
 
     def test_metal_in_a_child_cell_is_checked(self):
         write_gds(self.gds, child_metal=True)
         with self.assertRaisesRegex(ValueError, "Metal3"):
-            art.visible_metal(self.gds, GROUPS, self.dir)
+            art.visible_metal(self.gds, GROUPS, self.dir, art.REFERENCE)
 
     def refresh(self, render):
         """Run main() on the scratch layout with a stand-in for the slow optics."""
@@ -64,7 +89,7 @@ class RenderInputs(unittest.TestCase):
         generator = types.SimpleNamespace(
             artwork_groups=lambda _: GROUPS, DEFAULT_OWL_JSON=owl, CELL_NAME="art", LINES={})
         with mock.patch.dict(sys.modules, {"gen_cmos5l_artwork": generator}), \
-                mock.patch.object(sys, "argv", ["render_art.py", "--art", str(self.dir)]), \
+                mock.patch.object(sys, "argv", ["render_art.py", "--reference", "--art", str(self.dir)]), \
                 mock.patch.object(sys, "path", list(sys.path)), \
                 mock.patch.object(art, "render", render):
             art.main()
@@ -75,14 +100,14 @@ class RenderInputs(unittest.TestCase):
 
     def publish_first_set(self):
         write_gds(self.gds)
-        self.refresh(lambda _areas, _lines, out: (out / "bright.webp").write_bytes(b"first"))
+        self.refresh(lambda _areas, _lines, out, _grid: (out / "bright.webp").write_bytes(b"first"))
         return self.published()
 
     def test_digest_is_of_the_rendered_bytes(self):
         write_gds(self.gds)
         rendered = self.gds.read_bytes()
 
-        def render(_areas, _lines, out):
+        def render(_areas, _lines, out, _grid):
             self.gds.write_bytes(b"replaced")
             (out / "bright.webp").write_bytes(b"first")
 
@@ -93,7 +118,7 @@ class RenderInputs(unittest.TestCase):
     def test_interrupted_render_changes_nothing(self):
         first = self.publish_first_set()
 
-        def render(_areas, _lines, out):
+        def render(_areas, _lines, out, _grid):
             (out / "bright.webp").write_bytes(b"second")
             raise KeyboardInterrupt
 
@@ -107,6 +132,8 @@ class RenderInputs(unittest.TestCase):
         home.mkdir()
         out = home / "die-art"
         out.mkdir()
+        (out / "s6").mkdir()
+        art.shutil.copyfile(build.ROOT / "site/home/die-art/s6/layout.sha256", out / "s6/layout.sha256")
         copy = art.shutil.copyfile
         copied = []
 
@@ -116,11 +143,12 @@ class RenderInputs(unittest.TestCase):
             copied.append(copy(source, target))
 
         with mock.patch.object(art, "OUTPUT", out):
-            self.refresh(lambda _areas, _lines, staged: (staged / "bright.webp").write_bytes(b"first"))
-            build.art_status(home)  # a complete set is accepted
+            self.refresh(lambda _areas, _lines, staged, _grid: (staged / "bright.webp").write_bytes(b"first"))
+            with mock.patch.object(build, "REFERENCE_ART", hashlib.sha256(self.gds.read_bytes()).hexdigest()):
+                build.art_status(home)  # a complete set is accepted
             with mock.patch.object(art.shutil, "copyfile", copy_once), \
                     self.assertRaises(KeyboardInterrupt):
-                self.refresh(lambda _areas, _lines, staged: (staged / "bright.webp").write_bytes(b"second"))
+                self.refresh(lambda _areas, _lines, staged, _grid: (staged / "bright.webp").write_bytes(b"second"))
         with self.assertRaisesRegex(SystemExit, "layout.sha256"):
             build.art_status(home)
 

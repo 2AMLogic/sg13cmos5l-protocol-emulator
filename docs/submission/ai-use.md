@@ -6,14 +6,15 @@ On 28 December 2026 we compared the published register table with the
 assembler and the independent instruction model. The
 [architecture check](../../scripts/check_architecture.py) exposed ten missing
 controls. One test also used `0x20` as an example of an unassigned address.
-That address now selects program pages. The [table](architecture.md) and
-the test now use `0x2A` as the first reserved address after the counter.
+That address now selects program pages. S.5 reserved `0x2A` after the
+counter. In [S.6](architecture.md) it selects the first recorder.
+The gap at `0x30` and addresses from `0x3C` remain reserved.
 
-A second example comes from the [FPGA trace audit](../../verification/records/fpga-16-protocol-saleae/records/20261230-200425-dbb215d88.md).
+A second example comes from the [FPGA trace audit](../../verification/records/fpga-16-protocol-saleae/records/20261230-213500-4f54cc5.md).
 Counting JTAG clock edges let a corrupted bit pass. The revised checker
 also reads the shifted bits and checks the timing. The team reran it on
 the same archived traces and rejected all 92 damaged or mismatched cases
-across the protocol suite. A [separate two-board decoder](../../verification/records/fpga-twoboard-host-txn/records/20261230-200425-dbb215d88.md)
+across the protocol suite. A [separate two-board decoder](../../verification/records/fpga-twoboard-host-txn/records/20261230-213000-4f54cc5.md)
 reconstructed transactions from the pins and rejected all 37 damaged
 examples. Both endpoints used our firmware. These results leave third-party
 interoperability open.
@@ -137,10 +138,10 @@ reports but is not a required check on `main`.
   That record supersedes the last failing one
   ([`704a3fb`](../../verification/records/post-layout-sdf-regression/records/20261010-083555-704a3fb.md) <!-- superseded-ok: history of the failed-then-fixed record chain -->),
   whose netlist it shares. That core regression used GDS run 38044212536
-  (netlist SHA-256 `027f17bd…`). The 1,024-word design ran UART TX,
-  UART RX, SPI and I²C on the final netlist from GDS run 52359005000 (`9f4a8933…`).
+  (netlist SHA-256 `027f17bd…`). The S.6 six-SRAM 1,024-word design ran UART TX,
+  UART RX, SPI and I²C on the final netlist from GDS run 52719069817 (`7603db69…`).
   All four protocols passed at all three corners. [Protocol regression
-  record](../../verification/records/post-layout-sdf-regression/records/20261230-151600-4496aa9.md).
+  record](../../verification/records/post-layout-sdf-regression/records/20261230-182244-be9d350.md).
 - **Independent references.** Protocol firmware is graded against separately
   written reference models
   ([record](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md)).
@@ -148,7 +149,7 @@ reports but is not a required check on `main`.
   simulator written from the decision records (PR #204,
   [record](../../verification/records/isa-lockstep/records/20261011-182004-080e6be.md) <!-- superseded-ok: the record live at the main this page reviews; re-minted for issue #271 when DR 0001 gained dated notes -->).
   The control space is checked with mutants
-  ([record](../../verification/records/control-space/records/20261230-151847-4496aa9.md)).
+  ([record](../../verification/records/control-space/records/20261230-154819-3a79f60.md)).
 - **Two flows, both named.** Every number is attributed either to the
   competition's LibreLane flow or to this program's klt flow, per
   [DR 0002](../../spec/decision-records/0002-flow-of-record.md).
@@ -216,7 +217,7 @@ design detail. Representative issues:
     single nominal-RC extracted SPEF with timing-endpoint-complete SDC
     boundary constraints. The current sweep closes setup and hold at 60 MHz
     at all three corners
-    ([record](../../verification/records/sta-corner-sweep/records/20261228-203300-222e0d4.md)).
+    ([record](../../verification/records/sta-corner-sweep/records/20261230-182113-be9d350.md)).
     The GDS still comes from LibreLane alone — the klt place-and-route leg
     stops at placement (#389) — and the earlier klt-vs-LibreLane hold
     disagreement is closed as a geometry-stage artifact (no CTS, no routing,
@@ -248,7 +249,7 @@ design detail. Representative issues:
   simulations now audit `sg13cmos5l_io` pad + Pmod pull-up waveforms
   ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md)), the
   cocotb protocol benches use the logical/RC-calibrated
-  [pad model](../../verification/records/uio-pad-model/records/20261230-151843-4496aa9.md),
+  [pad model](../../verification/records/uio-pad-model/records/20261230-155048-3a79f60.md),
   and Icarus SDF GLS simulates the four SRAM macros as zero-delay `FUNCTIONAL`
   models (relying on 3-corner post-route OpenSTA for SRAM timing arcs).
 - **Coordinated two-key dispatch.** Although all 14 target-spec rows and 23

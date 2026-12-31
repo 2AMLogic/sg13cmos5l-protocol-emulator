@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the SG13CMOS5L two-view owl and 2AM LOGIC wordmark.
+"""Generate the compact SG13CMOS5L two-view corner owl and 2AM LOGIC wordmark.
 
 Copyright (c) 2026 Two AM Logic, Inc. Licensed under Apache-2.0.
 See art/owl/NOTICE for artwork and trademark terms.
@@ -19,13 +19,18 @@ CELL_NAME = "tt_2am_owl_emblem"
 DBU_UM = 0.001
 GRID_DBU = 5  # 5 nm manufacturing grid
 
-# IHP SG13CMOS5L CoreSite = 0.48 x 3.78 um (480 x 3780 DBU)
+# IHP SG13CMOS5L CoreSite = 0.48 x 3.78 um (480 x 3780 DBU).
+# S.6 compact corner crest: 180 x 22 CoreSites = 86.400 x 83.160 um (7,185.02 um^2,
+# 90.6% smaller than the S.5 288 x 264.6 um macro so 6 x 1024x16 SRAMs fit in one row).
 SITE_W_DBU = 480
 SITE_H_DBU = 3780
-SITES_X = 600  # 600 * 0.48 um = 288.000 um
-SITES_Y = 70   #  70 * 3.78 um = 264.600 um
-WIDTH_DBU = SITES_X * SITE_W_DBU   # 288,000 DBU = 288.000 um
-HEIGHT_DBU = SITES_Y * SITE_H_DBU  # 264,600 DBU = 264.600 um
+SITES_X = 180  # 180 * 0.48 um = 86.400 um
+SITES_Y = 22   #  22 * 3.78 um = 83.160 um
+WIDTH_DBU = SITES_X * SITE_W_DBU   # 86,400 DBU = 86.400 um
+HEIGHT_DBU = SITES_Y * SITE_H_DBU  # 83,160 DBU = 83.160 um
+
+ORIG_WIDTH_DBU = 288000
+ORIG_HEIGHT_DBU = 264600
 
 # Allowed SG13CMOS5L GDS layers (all in `valid_layers_ihp_sg13cmos5l`)
 LAYER_METAL2_DRAWING = (10, 0)
@@ -65,48 +70,122 @@ def resolve_pdk_lyp(explicit_lyp: Path | None = None) -> Path | None:
     return None
 
 
-# Pitch and width in nm. The field uses half duty to suppress its second order.
+# Pitch and width in nm. Preserves the physical diffraction wavelengths (cyan 2.1 um,
+# gold 2.5 um, ember 2.8 um, teal 4.2 um, bronze 5.0 um) and >= 1.0 um line/space DRC.
 LINES = {
     "cyan": (2100, 1100),
     "gold": (2500, 1300),
     "ember": (2800, 1400),
     "teal": (4200, 1700),
-    "bronze": (5000, 2100),
-    "field": (4200, 2100),
+    "bronze": (5000, 2000),
+    "field": (4200, 2400),
 }
 GAP = 1000
-INSET = 2300
+INSET = 2100
+MIN_LEN = 1200
+FIELD_START_X = 2100
+FIELD_START_Y = 2500
+
+
+def _clip_spans(
+    spans: list[tuple[int, int]],
+    blocked: list[tuple[int, int]],
+    lo_lim: int,
+    hi_lim: int,
+) -> list[tuple[int, int]]:
+    out: list[tuple[int, int]] = []
+    merged_blk: list[tuple[int, int]] = []
+    for b0, b1 in sorted(blocked):
+        if merged_blk and b0 <= merged_blk[-1][1]:
+            merged_blk[-1] = (merged_blk[-1][0], max(merged_blk[-1][1], b1))
+        else:
+            merged_blk.append((b0, b1))
+    for s0, s1 in spans:
+        cur = max(s0, lo_lim)
+        end = min(s1, hi_lim)
+        if end - cur < MIN_LEN:
+            continue
+        for b0, b1 in merged_blk:
+            if b1 <= cur:
+                continue
+            if b0 >= end:
+                break
+            if b0 > cur and b0 - cur >= MIN_LEN:
+                out.append((cur, b0))
+            cur = max(cur, b1)
+        if end - cur >= MIN_LEN:
+            out.append((cur, end))
+    return out
 
 
 def owl_lines(owl: dict) -> dict[str, db.Region]:
-    """Each stroke is [track number, start, stop] in the local 100 nm grid."""
+    """Resample the owl track spans onto the compact crest at true optical pitches."""
     if owl["format"] != "owl-track-spans-v1" or owl["grid_nm"] != 100:
         raise ValueError("Unknown owl track format")
-    groups = {}
-    for ink in ("cyan", "gold", "ember", "teal", "bronze"):
+    placed: list[tuple[int, int, int, int]] = []
+    groups: dict[str, db.Region] = {}
+    for ink in ("ember", "gold", "cyan", "bronze", "teal"):
         pitch, width = LINES[ink]
-        groups[ink] = db.Region()
+        pad_orig = pitch // 2
+        raw_boxes: list[tuple[float, float, int, int]] = []
         for track, start, stop in owl[ink]:
-            x = track * pitch
-            groups[ink].insert(db.Box(x, 100 * start, x + width, 100 * stop))
+            xo0 = (track * pitch - pad_orig) * WIDTH_DBU / ORIG_WIDTH_DBU
+            xo1 = (track * pitch + width + pad_orig) * WIDTH_DBU / ORIG_WIDTH_DBU
+            yo0 = 100 * round((100 * start * HEIGHT_DBU / ORIG_HEIGHT_DBU) / 100)
+            yo1 = 100 * round((100 * stop * HEIGHT_DBU / ORIG_HEIGHT_DBU) / 100)
+            raw_boxes.append((xo0, xo1, yo0, yo1))
+        reg = db.Region()
+        first_u = ((INSET + pitch - 1) // pitch) * pitch
+        for u in range(first_u, WIDTH_DBU - INSET - width + 1, pitch):
+            cand = [(yo0, yo1) for xo0, xo1, yo0, yo1 in raw_boxes if xo0 <= u + width / 2 <= xo1]
+            if not cand:
+                continue
+            merged_cand: list[tuple[int, int]] = []
+            for c0, c1 in sorted(cand):
+                if merged_cand and c0 - merged_cand[-1][1] < GAP:
+                    merged_cand[-1] = (merged_cand[-1][0], max(merged_cand[-1][1], c1))
+                else:
+                    merged_cand.append((c0, c1))
+            blk = [
+                (b1 - GAP, b3 + GAP)
+                for b0, b1, b2, b3 in placed
+                if b0 - GAP < u + width and b2 + GAP > u
+            ]
+            for y0, y1 in _clip_spans(merged_cand, blk, INSET, 100 * ((HEIGHT_DBU - INSET) // 100)):
+                reg.insert(db.Box(u, y0, u + width, y1))
+                placed.append((u, y0, u + width, y1))
+        groups[ink] = reg
     return groups
 
 
 def wordmark_lines() -> dict[str, db.Region]:
-    """Sample the block lettering at the centres of the horizontal tracks."""
-    groups = {}
-    # Both rows span 260 um. Wide spacing keeps the M and G open.
-    for ink, text, y0, gap in (("gold", "2AM", 143000, 16000), ("cyan", "LOGIC", 16000, 10000)):
+    """Sample the block lettering at the centres of the horizontal diffraction tracks."""
+    groups: dict[str, db.Region] = {}
+    span_w = WIDTH_DBU - 2 * 4200
+    specs = (
+        ("gold", "2AM", 0.54, 0.86, 4000),
+        ("cyan", "LOGIC", 0.14, 0.46, 2400),
+    )
+    for ink, text, y_frac_lo, y_frac_hi, gap_nm in specs:
         pitch, width = LINES[ink]
-        letter = (260000 - gap * (len(text) - 1)) // len(text)
+        letter = ((span_w - gap_nm * (len(text) - 1)) // len(text) // 100) * 100
+        total_w = len(text) * letter + (len(text) - 1) * gap_nm
+        x_start = ((WIDTH_DBU - total_w) // 200) * 100
+        y_base = 100 * round((HEIGHT_DBU * y_frac_lo) / 100)
+        y_unit = (HEIGHT_DBU * (y_frac_hi - y_frac_lo)) / 8.0
+        first_y = ((INSET + pitch - 1) // pitch) * pitch
         strokes = db.Region()
         for i, char in enumerate(text):
-            x0 = 14000 + i * (letter + gap)
+            x0 = x_start + i * (letter + gap_nm)
             for left, bottom, right, top in GLYPH_STROKES[char]:
                 x1 = x0 + 100 * round(left * letter / 600)
                 x2 = x0 + 100 * round(right * letter / 600)
-                lo, hi = y0 + bottom * 13200, y0 + top * 13200
-                for y in range(0, HEIGHT_DBU, pitch):
+                if x2 - x1 < MIN_LEN:
+                    mid = ((x1 + x2) // 200) * 100
+                    x1, x2 = mid - 600, mid + 600
+                lo = y_base + bottom * y_unit
+                hi = y_base + top * y_unit
+                for y in range(first_y, HEIGHT_DBU - INSET - width + 1, pitch):
                     if lo <= y + width // 2 < hi:
                         strokes.insert(db.Box(x1, y, x2, y + width))
         groups[ink] = strokes.merged()
@@ -114,26 +193,24 @@ def wordmark_lines() -> dict[str, db.Region]:
 
 
 def add_field(groups: dict[str, db.Region], vertical: bool) -> None:
-    """Fill unoccupied tracks, reserving a 1 um gap around the picture."""
+    """Fill unoccupied tracks symmetrically, reserving a >= 1 um gap around strokes."""
     pitch, width = LINES["field"]
     across, along = (WIDTH_DBU, HEIGHT_DBU) if vertical else (HEIGHT_DBU, WIDTH_DBU)
+    f_start = FIELD_START_X if vertical else FIELD_START_Y
     boxes = [poly.bbox() for region in groups.values() for poly in region.each()]
     fill = db.Region()
-    for u in range(pitch, across - INSET - width + 1, pitch):
-        blocked = []
+    for u in range(f_start, across - INSET - width + 1, pitch):
+        blocked: list[tuple[int, int]] = []
         for b in boxes:
             x1, y1, x2, y2 = b.left, b.bottom, b.right, b.top
             if not vertical:
                 x1, y1, x2, y2 = y1, x1, y2, x2
             if x1 - GAP < u + width and x2 + GAP > u:
                 blocked.append((y1 - GAP, y2 + GAP))
-        cursor = INSET
-        end = along - INSET
-        for start, stop in sorted(blocked) + [(end, end)]:
-            if start - cursor >= GAP:
-                box = db.Box(u, cursor, u + width, start) if vertical else db.Box(cursor, u, start, u + width)
-                fill.insert(box)
-            cursor = max(cursor, stop)
+        hi_snap = 100 * ((along - INSET) // 100)
+        for start, stop in _clip_spans([(INSET, hi_snap)], blocked, INSET, hi_snap):
+            box = db.Box(u, start, u + width, stop) if vertical else db.Box(start, u, stop, u + width)
+            fill.insert(box)
     groups["field"] = fill
 
 
@@ -149,7 +226,6 @@ def build_artwork_regions(owl: dict) -> tuple[db.Region, db.Region]:
     m2 = sum(planes["Metal2"].values(), db.Region()).merged()
     m3 = sum(planes["Metal3"].values(), db.Region()).merged()
     return m2, m3
-
 
 
 def format_lef() -> str:
@@ -231,7 +307,7 @@ def generate_all(
             lv.load_layer_props(str(resolved_lyp))
         lv.max_hier()
         lv.zoom_fit()
-        lv.save_image(str(preview_path), 1440, 1323)
+        lv.save_image(str(preview_path), 1440, 1386)
 
     macro_area_um2 = (WIDTH_DBU * DBU_UM) * (HEIGHT_DBU * DBU_UM)
     m2_area_um2 = m2_all.area() * (DBU_UM ** 2)

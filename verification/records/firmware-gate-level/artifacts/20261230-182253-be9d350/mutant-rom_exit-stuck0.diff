@@ -1,0 +1,65 @@
+--- <repo>/verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350/tt_um_2amlogic_protocol_emulator.v	2026-12-30 05:17:51
++++ <repo>/flow/firmware-gate-level/mutant-rom_exit-stuck0.v	2026-12-30 09:18:26
+@@ -69503,7 +69503,7 @@
+     .A1(net3824),
+     .S(_07816_),
+     .X(_01671_));
+- sg13cmos5l_or3_1 _14979_ (.A(\u_core.rom_exit ),
++ sg13cmos5l_or3_1 _14979_ (.A(1'b0),
+     .B(serial_loaded),
+     .C(\raw_rom_word_0[2] ),
+     .X(_07817_));
+@@ -69515,7 +69515,7 @@
+     .Y(_07819_),
+     .A1(\raw_instr_word_0[2] ),
+     .A2(net1346));
+- sg13cmos5l_or3_1 _14982_ (.A(\u_core.rom_exit ),
++ sg13cmos5l_or3_1 _14982_ (.A(1'b0),
+     .B(serial_loaded),
+     .C(\raw_rom_word_0[3] ),
+     .X(_07820_));
+@@ -69527,7 +69527,7 @@
+     .Y(_07822_),
+     .A1(\raw_instr_word_0[3] ),
+     .A2(net1346));
+- sg13cmos5l_or3_1 _14985_ (.A(\u_core.rom_exit ),
++ sg13cmos5l_or3_1 _14985_ (.A(1'b0),
+     .B(serial_loaded),
+     .C(net6284),
+     .X(_07823_));
+@@ -69541,7 +69541,7 @@
+     .Y(_07825_),
+     .A1(net6878),
+     .A2(net1348));
+- sg13cmos5l_or3_1 _14989_ (.A(\u_core.rom_exit ),
++ sg13cmos5l_or3_1 _14989_ (.A(1'b0),
+     .B(serial_loaded),
+     .C(\raw_rom_word_0[0] ),
+     .X(_07826_));
+@@ -75344,7 +75344,7 @@
+     .C(_09163_),
+     .A(net4373),
+     .Y(_09164_));
+- sg13cmos5l_nor2_1 _16542_ (.A(\u_core.rom_exit ),
++ sg13cmos5l_nor2_1 _16542_ (.A(1'b0),
+     .B(serial_loaded),
+     .Y(_06405_));
+  sg13cmos5l_o21ai_1 _16543_ (.B1(_09164_),
+@@ -75385,7 +75385,7 @@
+     .Y(_09172_));
+  sg13cmos5l_or2_1 _16553_ (.X(_06406_),
+     .B(serial_loaded),
+-    .A(\u_core.rom_exit ));
++    .A(1'b0));
+  sg13cmos5l_or4_1 _16554_ (.A(net1583),
+     .B(_07500_),
+     .C(net548),
+@@ -118355,7 +118355,7 @@
+     .X(net4131));
+  sg13cmos5l_dlygate4sd3_1 hold4133 (.A(\u_core.crc_wm1[0] ),
+     .X(net4132));
+- sg13cmos5l_dlygate4sd3_1 hold4134 (.A(\u_core.rom_exit ),
++ sg13cmos5l_dlygate4sd3_1 hold4134 (.A(1'b0),
+     .X(net4133));
+  sg13cmos5l_dlygate4sd3_1 hold4135 (.A(_01480_),
+     .X(net4134));

@@ -95,17 +95,21 @@ test("the die-art viewer has local images across the full tilt range", () => {
   const attribute = key => Math.round(Number(tilt.match(new RegExp(key + '="([0-9.]+)"'))?.[1]) * 10);
   const [min, max, step] = ["min", "max", "step"].map(attribute);
   assert.deepEqual([min, max, step], [120, 150, 1]);
-  const images = ["bright", "bright-covered"];
+  const images = ["bright", "bright-covered", "s6/bright"];
   for (const mode of ["owl", "wordmark"]) {
     assert.ok(section.includes('data-mode="' + mode + '"'));
-    for (let angle = min; angle <= max; angle += step) images.push(mode + "-" + angle);
+    for (let angle = min; angle <= max; angle += step) {
+      images.push(mode + "-" + angle, "s6/" + mode + "-" + angle);
+    }
   }
   for (const name of images) {
     const bytes = readFileSync(resolve(SITE, "home/die-art", name + ".webp"));
     assert.equal(bytes.toString("ascii", 8, 12), "WEBP", name);
     assert.equal(bytes.readUInt32LE(4) + 8, bytes.length, name);
   }
-  assert.match(section, /loading="lazy"[^>]*src="die-art\/owl-135.webp"/);
+  assert.match(section, /loading="lazy"[^>]*src="die-art\/s6\/owl-135\.webp"/);
+  assert.match(section, /data-layout="s6" aria-pressed="true"/);
+  assert.match(section, /data-layout="s5" aria-pressed="false"/);
   assert.doesNotMatch(read("home/die-art/art.js"), /["'](?:https?:)?\/\//);
   for (const [_, url] of read("home/die-art/art.css").matchAll(/url\("([^"]+)"\)/g)) {
     assert.ok(isLocal(url) && existsSync(resolve(SITE, "home/die-art", url)), url);

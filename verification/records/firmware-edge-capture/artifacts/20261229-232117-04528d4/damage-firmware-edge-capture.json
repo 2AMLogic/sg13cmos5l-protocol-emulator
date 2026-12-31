@@ -1,0 +1,38 @@
+[
+ {
+  "mutant": "unchanged_capture",
+  "bench": "firmware-edge-capture",
+  "status": "pass",
+  "failing_tests": []
+ },
+ {
+  "mutant": "counter_runs_slow",
+  "bench": "firmware-edge-capture",
+  "status": "fail",
+  "failing_tests": [
+   "test_records_match_the_pins_exactly",
+   "test_no_edge_is_lost_at_the_stated_rate",
+   "test_gap_longer_than_the_counter"
+  ]
+ },
+ {
+  "mutant": "capture_time_bytes_swapped",
+  "bench": "firmware-edge-capture",
+  "status": "fail",
+  "failing_tests": [
+   "test_records_match_the_pins_exactly",
+   "test_no_edge_is_lost_at_the_stated_rate",
+   "test_gap_longer_than_the_counter"
+  ]
+ },
+ {
+  "mutant": "capture_stores_change_only",
+  "bench": "firmware-edge-capture",
+  "status": "fail",
+  "failing_tests": [
+   "test_records_match_the_pins_exactly",
+   "test_no_edge_is_lost_at_the_stated_rate",
+   "test_gap_longer_than_the_counter"
+  ]
+ }
+]

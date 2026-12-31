@@ -96,11 +96,12 @@ SUPERVISOR_HEX = REPO_ROOT / "firmware" / "build" / "supervisor.hex"
 SUPERVISOR_CYCLES = REPO_ROOT / "firmware" / "build" / "supervisor.cycles.txt"
 FLASH_LAYOUT_JSON = REPO_ROOT / "firmware" / "flash_layout.json"
 
-# Expected assembler data-dependent-branch warnings on supervisor.asm:
-# the two CRC verdict branches (zero-CRC guard and 16-bit CRC match) consume
-# MISO-sampled word 256 to decide whether the loaded image may run (never
-# pacing a protocol pin), matching boot_rom.asm's SPI verdict warnings.
-EXPECTED_SUPERVISOR_WARNINGS = 7
+# Expected assembler data-dependent-branch warnings on supervisor.asm, listed
+# in its header: 5 on mailbox polling, command decoding and SPI address bits,
+# 1 on the PM_ADDR counter wrap, 2 on the engine selected in ENG_CTRL, and 2 on
+# the CRC verdict that decides whether the loaded image may run. None paces a
+# protocol pin.
+EXPECTED_SUPERVISOR_WARNINGS = 10
 
 
 def start_clock(dut) -> None:
@@ -352,7 +353,7 @@ async def test_static_budget_and_committed_layout(dut):
         f"supervisor is {len(committed_words)} words; at most {mkflash.BODY_WORDS} fit in SPI-boot slot 0"
     )
     assert len(prog.warnings) == EXPECTED_SUPERVISOR_WARNINGS, (
-        f"expected {EXPECTED_SUPERVISOR_WARNINGS} CRC-verdict lint warnings, got {len(prog.warnings)}: {prog.warnings}"
+        f"expected {EXPECTED_SUPERVISOR_WARNINGS} documented lint warnings, got {len(prog.warnings)}: {prog.warnings}"
     )
 
     cyc_text = SUPERVISOR_CYCLES.read_text(encoding="utf-8")

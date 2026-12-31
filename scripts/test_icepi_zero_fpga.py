@@ -11,8 +11,8 @@ Checks:
      `tt_2am_owl_emblem` no-op shim.
   3. Committed `fpga/icepi_zero/build_metrics.json` and `docs/data/icepi_zero_fpga.json`
      resource & timing gates on the DR 0027 4-engine top (`LFE5U-25F-6BG256C`,
-     `latch_count == 0`, `dp16kd_ebr == 23` covering all 4 engine SRAMs + shared buffer + boot ROM +
-     host-bridge staging & RLE trace EBRs + 8 16 KiB SPI flash responder EBRs,
+     `latch_count == 0`, `dp16kd_ebr == 24` covering 4 engine SRAMs, 2 shared
+     buffers, boot ROM, host-bridge staging and RLE trace, and 16 KiB SPI flash,
      `fmax_mhz >= 50.0`).
   4. `HostBridgeCodec` binary framing (including DR 0027 `CMD_STAGE_BANK`), folded
      multi-bank CRC-16/XMODEM parity, XOR checksum tamper rejection, and 24-bit RLE
@@ -20,7 +20,8 @@ Checks:
   5. Full end-to-end `iverilog` `--sim-loopback` execution over real 8N1 serial
      `usb_rx`/`usb_tx` wires (`uart_tx`, `spi_mode0`, `i2c_fast`, `usb_ls`,
      concurrent 2-engine `Engine 0 + Engine 1` banked `ui_in[3:2]` bidirectional
-     loopback + mailbox round-trip, and negative-control `PM_CRC` mismatch abort).
+     loopback + mailbox round-trip, DR 0039 dual-buffer pad capture, and
+     negative controls for `PM_CRC` mismatch and swapped timestamp data).
 """
 
 from __future__ import annotations
@@ -225,8 +226,8 @@ class IcepiZeroFpgaTests(unittest.TestCase):
 
         summary = metrics["summary"]
         self.assertEqual(summary["latch_count"], 0)
-        # 4 engine SRAMs + 1 shared buffer + 1 boot ROM + 4 staging BRAMs + 5 RLE trace BRAMs + 8 16 KiB flash BRAMs
-        self.assertEqual(summary["dp16kd_ebr"], 23)
+        # 4 engine SRAMs + 2 shared buffers (DR 0039) + 1 boot ROM + 4 staging BRAMs + 5 RLE trace BRAMs + 8 16 KiB flash BRAMs
+        self.assertEqual(summary["dp16kd_ebr"], 24)
         self.assertTrue((FPGA_DIR / "pre_place.py").exists(), "missing East-wing EBR floorplan pre_place.py")
         self.assertGreater(summary["lut4"], 3000)
         self.assertGreater(summary["trellis_ff"], 1000)
@@ -369,6 +370,37 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                 self.assertTrue(item["aborted_before_run"])
             else:
                 self.assertTrue(item["grade"]["pass"])
+
+    def test_iverilog_s6_buffer_loopback(self) -> None:
+        """Stage the DR 0039 pad fixture via UART and grade both SRAMs from RLE."""
+        if ALLOW_NO_IVERILOG and not (shutil.which("iverilog") or Path("/opt/homebrew/bin/iverilog").exists()):
+            self.skipTest("iverilog not installed in this tool-light environment")
+        import asm
+
+        source = (FPGA_DIR / "examples" / "s6_buffer_loopback.asm").read_text(encoding="utf-8")
+        protocol = "s6_buffer_loopback"
+        with tempfile.TemporaryDirectory(prefix="icepi_s6_") as tmp:
+            path = Path(tmp) / f"{protocol}.hex"
+
+            def run_fixture(text):
+                path.write_text(asm.render_hex(asm.assemble_text(text)), encoding="ascii")
+                job = runner.SimJob(label=protocol, protocol=protocol, hex_path=path,
+                                    capture_cycles=runner.DEFAULT_CAPTURE_CYCLES[protocol])
+                return runner.run_iverilog_loopback([job])["results"][0]
+
+            result = run_fixture(source)
+            self.assertEqual(result["captured_cycles"], 4097)  # initial sample + 4096 clocks
+            grade = result["grade"]
+            self.assertEqual(grade["counts"], [3, 3])
+            self.assertEqual(grade["snapshots"], [[0xEF, 0xAF], [0xAF, 0xBF], [0xAF, 0xAF]])
+            self.assertEqual(grade["b_minus_a_cycles"], [8, -16, 0])
+
+            # Stage a valid-CRC image that substitutes A's timestamp for B's.
+            # The waveform and counts still match, so only the timing check fails.
+            bad = source.replace("OUT  UO_OUT, R3", "OUT  UO_OUT, R1")
+            self.assertNotEqual(bad, source)
+            with self.assertRaisesRegex(AssertionError, "S.6 A/B timestamps"):
+                run_fixture(bad)
 
     def test_iverilog_loads_and_runs_four_page_images(self) -> None:
         """1,024 words per bank stage, load and check, and page 3 of bank 0 runs (DR 0037)."""

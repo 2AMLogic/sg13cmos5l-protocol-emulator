@@ -6,13 +6,13 @@ MACRO tt_2am_owl_emblem
   CLASS BLOCK ;
   ORIGIN 0.000 0.000 ;
   FOREIGN tt_2am_owl_emblem 0.000 0.000 ;
-  SIZE 288.000 BY 264.600 ;
+  SIZE 86.400 BY 83.160 ;
   SYMMETRY X Y ;
   OBS
     LAYER Metal2 ;
-      RECT 0.000 0.000 288.000 264.600 ;
+      RECT 0.000 0.000 86.400 83.160 ;
     LAYER Metal3 ;
-      RECT 0.000 0.000 288.000 264.600 ;
+      RECT 0.000 0.000 86.400 83.160 ;
   END
 END tt_2am_owl_emblem
 END LIBRARY

@@ -1,0 +1,211 @@
+{
+  "c3_ok_pass": 70,
+  "c3_ok_total": 70,
+  "c3_unsure_pass": 50,
+  "c3_unsure_total": 50,
+  "non_uart_pass": 12,
+  "non_uart_total": 12,
+  "neg_lap_ok": true,
+  "neg_stop_ok": true,
+  "neg_nonidle_ok": true,
+  "rollover_pass": 64,
+  "rollover_total": 64,
+  "ring_wrap_pass": 4,
+  "ring_wrap_total": 4,
+  "dmx_rejected": 0,
+  "dmx_total": 0,
+  "dev_uart_total": 200,
+  "dev_uart_recovered": 108,
+  "dev_uart_lost": 61,
+  "dev_uart_other_proto": 31,
+  "dev_uart_wrong_bytes": 0,
+  "uio_violations": 0,
+  "failures": [],
+  "grader_controls": {
+    "exact": {
+      "want": "exact",
+      "got": "exact",
+      "bytes": [
+        23,
+        60
+      ],
+      "status": [
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "half_byte": false,
+      "ok": true
+    },
+    "prefix_then_reason": {
+      "want": "lost",
+      "got": "lost",
+      "bytes": [
+        23,
+        3
+      ],
+      "status": [
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "half_byte": false,
+      "ok": true
+    },
+    "wrong_byte_no_reason": {
+      "want": "wrong",
+      "got": "wrong",
+      "bytes": [
+        2
+      ],
+      "status": [
+        [
+          2,
+          2
+        ]
+      ],
+      "half_byte": false,
+      "ok": true
+    },
+    "wrong_prefix_then_reason": {
+      "want": "wrong",
+      "got": "wrong",
+      "bytes": [
+        255,
+        2
+      ],
+      "status": [
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "half_byte": false,
+      "ok": true
+    },
+    "good_byte_no_reason": {
+      "want": "wrong",
+      "got": "wrong",
+      "bytes": [
+        23
+      ],
+      "status": [
+        [
+          2,
+          2
+        ]
+      ],
+      "half_byte": false,
+      "ok": true
+    },
+    "half_reason": {
+      "want": "wrong",
+      "got": "wrong",
+      "bytes": [
+        23
+      ],
+      "status": [
+        [
+          2,
+          2
+        ]
+      ],
+      "half_byte": true,
+      "ok": true
+    },
+    "two_reasons": {
+      "want": "wrong",
+      "got": "wrong",
+      "bytes": [
+        23,
+        3,
+        3
+      ],
+      "status": [
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "half_byte": false,
+      "ok": true
+    },
+    "reason_split_over_two_statuses": {
+      "want": "wrong",
+      "got": "wrong",
+      "bytes": [
+        23,
+        3
+      ],
+      "status": [
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "half_byte": false,
+      "ok": true
+    },
+    "unknown_reason": {
+      "want": "wrong",
+      "got": "wrong",
+      "bytes": [
+        23,
+        9
+      ],
+      "status": [
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "half_byte": false,
+      "ok": true
+    },
+    "byte_under_another_verdict": {
+      "want": "wrong",
+      "got": "wrong",
+      "bytes": [
+        23
+      ],
+      "status": [
+        [
+          2,
+          2
+        ]
+      ],
+      "half_byte": false,
+      "ok": true
+    }
+  }
+}

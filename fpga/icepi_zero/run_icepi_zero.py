@@ -144,6 +144,7 @@ DEFAULT_CAPTURE_CYCLES: Dict[str, int] = {
     "usb_ls": 5200,
     "can_2a": 36000,
     "multi_engine_loopback": 3500,
+    "s6_buffer_loopback": 4096,
 }
 
 
@@ -542,6 +543,46 @@ def uo_byte_at_cycle(pins: Dict[str, CapturedPin], cycle: int) -> int:
 # ===========================================================================
 
 
+def _grade_s6_buffer_loopback(result: ExecResult, pins: Dict[str, CapturedPin]) -> Dict[str, object]:
+    """Check DR 0039 SRAM readback against the wrapper's independent drive trace."""
+    # The fixture uses open drain on two otherwise unconnected, pulled-up pads.
+    # Derive falling edges from the bridge. Rising pad delays are not measured.
+    if any(r.uio_oe & ~0x50 or r.uio_oe & r.uio_out for r in result.rle_records):
+        raise AssertionError("S.6 expected only low drives on UIO[4] and UIO[6]")
+    a, b = (pins[f"uio{bit}"].transition_cycles for bit in (4, 6))
+    if result.rle_records[0].uio_oe or len(a) != 6 or len(b) != 6 or a[1::2] != b[1::2]:
+        raise AssertionError(f"S.6 expected three pulses with common releases, got {a}, {b}")
+    falls = list(zip(a[::2], b[::2]))
+    skew = [tb - ta for ta, tb in falls]
+    if skew != [8, -16, 0]:
+        raise AssertionError(f"S.6 incorrect B minus A drive intervals {skew}")
+    for pair, released in zip(falls, [0] + a[1::2]):
+        if min(pair) - released < 1024:
+            raise AssertionError("S.6 pull-up recovery shorter than 1024 clocks")
+
+    # The first UO transition starts the readback. Sample by clock because
+    # adjacent identical bytes collapse to a single RLE record.
+    start = min((t for bit in range(8) for t in pins[f"uo{bit}"].transition_cycles), default=0)
+    if start <= a[-1] or start + 45 >= result.total_captured_cycles:
+        raise AssertionError("S.6 missing or truncated SRAM readback")
+    data = [uo_byte_at_cycle(pins, start + i) for i in range(46)]
+    if data[:3] != [0xA6, 3, 3] or data[-1] != 0x5A:
+        raise AssertionError(f"S.6 bad marker, record counts or end byte {data[:3]}, {data[-1]}")
+    snapshots = [data[i:i + 4:2] for i in (12, 24, 36)]
+    timestamps = [data[i + 1:i + 4:2] for i in (12, 24, 36)]
+    if snapshots != [[0xEF, 0xAF], [0xAF, 0xBF], [0xAF, 0xAF]]:
+        raise AssertionError(f"S.6 invalid A/B pin snapshots {snapshots}")
+
+    # Both buffers share one clock. Remove the common load and synchronizer
+    # offset, then check all six timestamps modulo 256, including the wrap.
+    offset = timestamps[0][0] - falls[0][0]
+    expected = [[(t + offset) & 0xFF for t in pair] for pair in falls]
+    if timestamps != expected:
+        raise AssertionError(f"S.6 A/B timestamps {timestamps} differ from drive timing {expected}")
+    return {"protocol": "s6_buffer_loopback", "pass": True, "counts": data[1:3],
+            "snapshots": snapshots, "timestamps": timestamps, "b_minus_a_cycles": skew}
+
+
 def grade_trace(
     protocol: str,
     exec_res: ExecResult,
@@ -560,6 +601,9 @@ def grade_trace(
         raise AssertionError(f"[{protocol}] RLE trace buffer overflowed")
 
     pins = reconstruct_captured_pins(exec_res.rle_records)
+
+    if protocol == "s6_buffer_loopback":
+        return _grade_s6_buffer_loopback(exec_res, pins)
 
     if protocol in ("uart_tx", "uart_115200", "uart_9600"):
         baud = {"uart_tx": 1_000_000, "uart_115200": 115_200, "uart_9600": 9_600}[protocol]

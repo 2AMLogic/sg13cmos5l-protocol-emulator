@@ -44,6 +44,12 @@ const CTL_REGS = new Map(Object.entries({
   BUF_CFG: [0x21, true, true], BUF_WLO: [0x22, true, true], BUF_WHI: [0x23, true, true],
   BUF_RLO: [0x24, true, true], BUF_RHI: [0x25, true, true], BUF_HI: [0x26, true, true],
   BUF_LO: [0x27, true, true], CYC_LO: [0x28, false, true], CYC_HI: [0x29, false, true],
+  CAP_CFG: [0x2A, true, true], CAP_MASK: [0x2B, true, true], WATCH_CFG: [0x2C, true, true],
+  WATCH_MASK: [0x2D, true, true], WATCH_LO: [0x2E, true, true], WATCH_HI: [0x2F, true, true],
+  BUF2_CFG: [0x31, true, true], BUF2_WLO: [0x32, true, true], BUF2_WHI: [0x33, true, true],
+  BUF2_RLO: [0x34, true, true], BUF2_RHI: [0x35, true, true], BUF2_HI: [0x36, true, true],
+  BUF2_LO: [0x37, true, true], CYC_TOP: [0x38, false, true], MSG_COUNT: [0x39, true, true],
+  CAP2_CFG: [0x3A, true, true], CAP2_MASK: [0x3B, true, true],
 }));
 const CTL_BY_INDEX = new Map([...CTL_REGS].map(([name, [k]]) => [k, name]));
 

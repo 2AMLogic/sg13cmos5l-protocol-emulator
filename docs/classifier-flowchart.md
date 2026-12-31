@@ -201,8 +201,8 @@ of truth"):
    used by the cocotb classifier benches).
 2. **Tiny Tapeout LibreLane post-route OpenSTA (`gds.yaml` flow)**: closes the
    shipped 8×4 layout at `60 MHz` (`16.67 ns/cycle`) over nominal SPEF
-   (`+0.0955 ns` worst setup slack with 4 ns I/O delays,
-   `librelane-corner-timing` record `20261228-203000-222e0d4`).
+   (`+0.5404 ns` worst setup slack at 60 MHz, `+3.8737 ns` with 4 ns I/O delays at 50 MHz,
+   `librelane-corner-timing` record `20261230-182110-be9d350`).
 3. **Icepi Zero Lattice ECP5 FPGA synthesis/place-and-route flow**: closes at
    `52.98 MHz` (`18.88 ns/cycle`, `fpga/icepi_zero/README.md`).
 

@@ -1,0 +1,438 @@
+{
+  "schema": "pe.spi_burst_s6_netlist/1",
+  "gds_run_id": 52719069817,
+  "frozen_artifacts": "verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350",
+  "alignment": {
+    "clock_period_ns": 20.0,
+    "drive_offset_ns": 6.0,
+    "sample_offset_ns": 16.0
+  },
+  "prepare": {
+    "netlist": {
+      "source": "verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350/tt_um_2amlogic_protocol_emulator.v",
+      "source_sha256": "sha256:7603db69a73324b3b388c68fd612097fef73f4ead11caa556ddfed531d49254b",
+      "sim_sha256": "sha256:8542c3ddfbefd2215972bd103ee2c865a39f274ae204d717a406f1e3ad016262",
+      "physical_only_cells_pruned": 37011,
+      "instance_renames": 700
+    },
+    "flow": "LibreLane (Tiny Tapeout gds workflow, run 52719069817) netlist; Icarus via klt",
+    "cell_models": {
+      "sg13cmos5l_stdcell.v": "sha256:b0adbc84c8f78feb01c3d8d9d55e9818ee6502347d336f3a1f846e6a5d64e0a2",
+      "sg13cmos5l_udp.v": "sha256:5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+    },
+    "sram_models": {
+      "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v": "sha256:c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11",
+      "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v": "sha256:9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a",
+      "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v": "sha256:e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+    },
+    "sdc": {
+      "source": "verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350/tt_um_2amlogic_protocol_emulator.sdc",
+      "sha256": "sha256:e9b9f8e45449a5f7697a1fd49fdcb8b5c4f133d46780dacee61e0d853241c536"
+    },
+    "alignment": {
+      "clock_period_ns": 20.0,
+      "drive_offset_ns": 6.0,
+      "sample_offset_ns": 16.0
+    },
+    "sdf": {
+      "nom_typ_1p20V_25C": {
+        "source": "verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350/nom_typ_1p20V_25C.sdf",
+        "source_sha256": "sha256:85bb53d6682a8348e4bdfa69b33f5b67a64e02629a7363b040fb552582b4f0e6",
+        "normalized_sha256": "sha256:7616bc36937b6719ee90b9fcb7d55791e4e59c3b0ba7fc9401fa7c9ef42f4c25",
+        "header_triplets_typ_filled": 3,
+        "zero_delay_interconnects_dropped": 11896,
+        "antenna_diode_interconnects_dropped": 40,
+        "antenna_diode_cell_blocks_dropped": 0,
+        "macro_cell_blocks_dropped": 6,
+        "renamed_instances_in_sdf": 287,
+        "sram_output_paths": 96
+      },
+      "nom_slow_1p08V_125C": {
+        "source": "verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350/nom_slow_1p08V_125C.sdf",
+        "source_sha256": "sha256:b5a233e79aba6bcb6ffdaaec2ea5322ffbbbc4f58a2cc1973ac948344ed01eae",
+        "normalized_sha256": "sha256:cc62e71920277ebed653a91e1ebe3ae8f79208af613cedf22dc9f44d040cc983",
+        "header_triplets_typ_filled": 3,
+        "zero_delay_interconnects_dropped": 12295,
+        "antenna_diode_interconnects_dropped": 40,
+        "antenna_diode_cell_blocks_dropped": 0,
+        "macro_cell_blocks_dropped": 6,
+        "renamed_instances_in_sdf": 287,
+        "sram_output_paths": 96
+      },
+      "nom_fast_1p32V_m40C": {
+        "source": "verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350/nom_fast_1p32V_m40C.sdf",
+        "source_sha256": "sha256:ea24317fa244773a7392047848c75e4f41c4b1b8305c47134e68c76249d1ac1f",
+        "normalized_sha256": "sha256:5524c64ddb8f9cb75e80c8ecfb13eb2461099e552f494ec3de584d8f0af0b3a5",
+        "header_triplets_typ_filled": 3,
+        "zero_delay_interconnects_dropped": 11450,
+        "antenna_diode_interconnects_dropped": 40,
+        "antenna_diode_cell_blocks_dropped": 0,
+        "macro_cell_blocks_dropped": 6,
+        "renamed_instances_in_sdf": 286,
+        "sram_output_paths": 96
+      }
+    }
+  },
+  "runs": {
+    "gate": {
+      "rc": 0,
+      "status": "pass",
+      "passed_count": 5,
+      "test_count": 5,
+      "sdf_annotated": null,
+      "pin_events": {
+        "uo_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_oe": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        }
+      },
+      "contract_violation_count": 0,
+      "committed": {
+        "cs_windows": 1,
+        "sampling_edges": 24,
+        "min_setup_ps": 40000,
+        "min_hold_ps": 40000,
+        "min_setup_cycles": 2.0,
+        "min_hold_cycles": 2.0,
+        "boundary_gaps": [
+          {
+            "after_byte": 1,
+            "gap_ps": 40000,
+            "gap_cycles": 2.0
+          },
+          {
+            "after_byte": 2,
+            "gap_ps": 40000,
+            "gap_cycles": 2.0
+          }
+        ]
+      },
+      "zero_setup": {
+        "cs_windows": 1,
+        "sampling_edges": 24,
+        "min_setup_ps": 0,
+        "min_hold_ps": 40000,
+        "min_setup_cycles": 0.0,
+        "min_hold_cycles": 2.0,
+        "boundary_gaps": [
+          {
+            "after_byte": 1,
+            "gap_ps": 40000,
+            "gap_cycles": 2.0
+          },
+          {
+            "after_byte": 2,
+            "gap_ps": 40000,
+            "gap_cycles": 2.0
+          }
+        ]
+      },
+      "tests": {
+        "test_burst3_image_is_fresh": {
+          "status": "passed",
+          "err": null
+        },
+        "test_mode0_three_byte_burst_under_one_cs": {
+          "status": "passed",
+          "err": null
+        },
+        "test_zero_setup_program_is_rejected_negative_control": {
+          "status": "passed",
+          "err": null
+        },
+        "test_mosi_timing_grade_on_model_waveforms": {
+          "status": "passed",
+          "err": null
+        },
+        "test_burst3_time_resolved_pin_grade": {
+          "status": "passed",
+          "err": null
+        }
+      }
+    },
+    "nom_typ_1p20V_25C": {
+      "rc": 3,
+      "status": "fail",
+      "passed_count": 4,
+      "test_count": 5,
+      "sdf_annotated": true,
+      "pin_events": {
+        "uo_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_out": {
+          "count": 284,
+          "zero_delay": 0,
+          "min_delay_ps": 2235,
+          "max_delay_ps": 2627
+        },
+        "uio_oe": {
+          "count": 12,
+          "zero_delay": 0,
+          "min_delay_ps": 2456,
+          "max_delay_ps": 2609
+        }
+      },
+      "contract_violation_count": 0,
+      "committed": {
+        "cs_windows": 1,
+        "sampling_edges": 24,
+        "min_setup_ps": 39734,
+        "min_hold_ps": 40246,
+        "min_setup_cycles": 2.0,
+        "min_hold_cycles": 2.0,
+        "boundary_gaps": [
+          {
+            "after_byte": 1,
+            "gap_ps": 40050,
+            "gap_cycles": 2.0
+          },
+          {
+            "after_byte": 2,
+            "gap_ps": 40050,
+            "gap_cycles": 2.0
+          }
+        ]
+      },
+      "zero_setup": {
+        "cs_windows": 1,
+        "sampling_edges": 24,
+        "min_setup_ps": 39754,
+        "min_hold_ps": 266,
+        "min_setup_cycles": 2.0,
+        "min_hold_cycles": 0.0,
+        "boundary_gaps": [
+          {
+            "after_byte": 1,
+            "gap_ps": 40050,
+            "gap_cycles": 2.0
+          },
+          {
+            "after_byte": 2,
+            "gap_ps": 40050,
+            "gap_cycles": 2.0
+          }
+        ]
+      },
+      "tests": {
+        "test_burst3_image_is_fresh": {
+          "status": "passed",
+          "err": null
+        },
+        "test_mode0_three_byte_burst_under_one_cs": {
+          "status": "passed",
+          "err": null
+        },
+        "test_zero_setup_program_is_rejected_negative_control": {
+          "status": "passed",
+          "err": null
+        },
+        "test_mosi_timing_grade_on_model_waveforms": {
+          "status": "passed",
+          "err": null
+        },
+        "test_burst3_time_resolved_pin_grade": {
+          "status": "failed",
+          "err": "pin-timing bounds broken: ['MOSI setup 39734 ps < 40000 ps', 'gap after byte 1 40050 ps > 40000 ps', 'gap after byte 2 40050 ps > 40000 ps']\nassert not ['MOSI setup 39734 ps < 40000 ps', 'gap after byte 1 40050 ps > 40000 ps', 'gap after byte 2 40050 ps > 40000 ps']"
+        }
+      }
+    },
+    "nom_slow_1p08V_125C": {
+      "rc": 3,
+      "status": "fail",
+      "passed_count": 4,
+      "test_count": 5,
+      "sdf_annotated": true,
+      "pin_events": {
+        "uo_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_out": {
+          "count": 284,
+          "zero_delay": 0,
+          "min_delay_ps": 3508,
+          "max_delay_ps": 4128
+        },
+        "uio_oe": {
+          "count": 12,
+          "zero_delay": 0,
+          "min_delay_ps": 3840,
+          "max_delay_ps": 4102
+        }
+      },
+      "contract_violation_count": 0,
+      "committed": {
+        "cs_windows": 1,
+        "sampling_edges": 24,
+        "min_setup_ps": 39575,
+        "min_hold_ps": 40385,
+        "min_setup_cycles": 2.0,
+        "min_hold_cycles": 2.0,
+        "boundary_gaps": [
+          {
+            "after_byte": 1,
+            "gap_ps": 40081,
+            "gap_cycles": 2.0
+          },
+          {
+            "after_byte": 2,
+            "gap_ps": 40081,
+            "gap_cycles": 2.0
+          }
+        ]
+      },
+      "zero_setup": {
+        "cs_windows": 1,
+        "sampling_edges": 24,
+        "min_setup_ps": 39615,
+        "min_hold_ps": 425,
+        "min_setup_cycles": 2.0,
+        "min_hold_cycles": 0.0,
+        "boundary_gaps": [
+          {
+            "after_byte": 1,
+            "gap_ps": 40081,
+            "gap_cycles": 2.0
+          },
+          {
+            "after_byte": 2,
+            "gap_ps": 40081,
+            "gap_cycles": 2.0
+          }
+        ]
+      },
+      "tests": {
+        "test_burst3_image_is_fresh": {
+          "status": "passed",
+          "err": null
+        },
+        "test_mode0_three_byte_burst_under_one_cs": {
+          "status": "passed",
+          "err": null
+        },
+        "test_zero_setup_program_is_rejected_negative_control": {
+          "status": "passed",
+          "err": null
+        },
+        "test_mosi_timing_grade_on_model_waveforms": {
+          "status": "passed",
+          "err": null
+        },
+        "test_burst3_time_resolved_pin_grade": {
+          "status": "failed",
+          "err": "pin-timing bounds broken: ['MOSI setup 39575 ps < 40000 ps', 'gap after byte 1 40081 ps > 40000 ps', 'gap after byte 2 40081 ps > 40000 ps']\nassert not ['MOSI setup 39575 ps < 40000 ps', 'gap after byte 1 40081 ps > 40000 ps', 'gap after byte 2 40081 ps > 40000 ps']"
+        }
+      }
+    },
+    "nom_fast_1p32V_m40C": {
+      "rc": 3,
+      "status": "fail",
+      "passed_count": 4,
+      "test_count": 5,
+      "sdf_annotated": true,
+      "pin_events": {
+        "uo_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_out": {
+          "count": 284,
+          "zero_delay": 0,
+          "min_delay_ps": 1500,
+          "max_delay_ps": 1750
+        },
+        "uio_oe": {
+          "count": 12,
+          "zero_delay": 0,
+          "min_delay_ps": 1632,
+          "max_delay_ps": 1720
+        }
+      },
+      "contract_violation_count": 0,
+      "committed": {
+        "cs_windows": 1,
+        "sampling_edges": 24,
+        "min_setup_ps": 39814,
+        "min_hold_ps": 40156,
+        "min_setup_cycles": 2.0,
+        "min_hold_cycles": 2.0,
+        "boundary_gaps": [
+          {
+            "after_byte": 1,
+            "gap_ps": 40040,
+            "gap_cycles": 2.0
+          },
+          {
+            "after_byte": 2,
+            "gap_ps": 40040,
+            "gap_cycles": 2.0
+          }
+        ]
+      },
+      "zero_setup": {
+        "cs_windows": 1,
+        "sampling_edges": 24,
+        "min_setup_ps": 39844,
+        "min_hold_ps": 186,
+        "min_setup_cycles": 2.0,
+        "min_hold_cycles": 0.0,
+        "boundary_gaps": [
+          {
+            "after_byte": 1,
+            "gap_ps": 40040,
+            "gap_cycles": 2.0
+          },
+          {
+            "after_byte": 2,
+            "gap_ps": 40040,
+            "gap_cycles": 2.0
+          }
+        ]
+      },
+      "tests": {
+        "test_burst3_image_is_fresh": {
+          "status": "passed",
+          "err": null
+        },
+        "test_mode0_three_byte_burst_under_one_cs": {
+          "status": "passed",
+          "err": null
+        },
+        "test_zero_setup_program_is_rejected_negative_control": {
+          "status": "passed",
+          "err": null
+        },
+        "test_mosi_timing_grade_on_model_waveforms": {
+          "status": "passed",
+          "err": null
+        },
+        "test_burst3_time_resolved_pin_grade": {
+          "status": "failed",
+          "err": "pin-timing bounds broken: ['MOSI setup 39814 ps < 40000 ps', 'gap after byte 1 40040 ps > 40000 ps', 'gap after byte 2 40040 ps > 40000 ps']\nassert not ['MOSI setup 39814 ps < 40000 ps', 'gap after byte 1 40040 ps > 40000 ps', 'gap after byte 2 40040 ps > 40000 ps']"
+        }
+      }
+    }
+  }
+}

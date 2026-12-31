@@ -1,0 +1,41 @@
+cycle-accounting report (DR 0003 firmware toolchain)
+program: s6_dual_channel_a
+source: firmware/examples/s6/s6_dual_channel_a.asm
+WORDS 35
+TOTAL-CYCLES 35
+WARNING line 41: BZ branches on flags set by SUB over IN-sampled (pin-derived) data -- a data-dependent-latency hazard if this loop produces protocol timing (DR 0001 'Timing model'; legitimate for protocol handshakes, e.g. an I2C ACK wait)
+ADDR 0x00 WORD 0x1021 LDI R0, 0x21 cycles=1
+ADDR 0x01 WORD 0xA01A WCTL ENG_CTRL, R0 cycles=1
+ADDR 0x02 WORD 0x10F0 LDI R0, 0xf0 cycles=1
+ADDR 0x03 WORD 0xA01B WCTL PIN_UO_MASK, R0 cycles=1
+ADDR 0x04 WORD 0x1000 LDI R0, 0x00 cycles=1
+ADDR 0x05 WORD 0xA021 WCTL BUF_CFG, R0 cycles=1
+ADDR 0x06 WORD 0x1020 LDI R0, 0x20 cycles=1
+ADDR 0x07 WORD 0xA031 WCTL BUF2_CFG, R0 cycles=1
+ADDR 0x08 WORD 0x1010 LDI R0, 0x10 cycles=1
+ADDR 0x09 WORD 0xA02B WCTL CAP_MASK, R0 cycles=1
+ADDR 0x0A WORD 0x1040 LDI R0, 0x40 cycles=1
+ADDR 0x0B WORD 0xA03B WCTL CAP2_MASK, R0 cycles=1
+ADDR 0x0C WORD 0x1002 LDI R0, 0x02 cycles=1
+ADDR 0x0D WORD 0xA02A WCTL CAP_CFG, R0 cycles=1
+ADDR 0x0E WORD 0xA03A WCTL CAP2_CFG, R0 cycles=1
+ADDR 0x0F WORD 0x1005 LDI R0, 0x05 cycles=1
+ADDR 0x10 WORD 0xA01A WCTL ENG_CTRL, R0 cycles=1
+ADDR 0x11 WORD 0x1C00 LDI R3, 0x00 cycles=1
+ADDR 0x12 WORD 0x9222 RCTL R0, BUF_WLO cycles=1
+ADDR 0x13 WORD 0x9624 RCTL R1, BUF_RLO cycles=1
+ADDR 0x14 WORD 0x4100 SUB R0, R1 cycles=1
+ADDR 0x15 WORD 0xD012 BZ poll_a cycles=1
+ADDR 0x16 WORD 0x0000 NOP cycles=1
+ADDR 0x17 WORD 0x0000 NOP cycles=1
+ADDR 0x18 WORD 0x0000 NOP cycles=1
+ADDR 0x19 WORD 0x9226 RCTL R0, BUF_HI cycles=1
+ADDR 0x1A WORD 0x9627 RCTL R1, BUF_LO cycles=1
+ADDR 0x1B WORD 0x1801 LDI R2, 0x01 cycles=1
+ADDR 0x1C WORD 0x3E00 ADD R3, R2 cycles=1
+ADDR 0x1D WORD 0xAE00 OUT UO_OUT, R3 cycles=1
+ADDR 0x1E WORD 0x1806 LDI R2, 0x06 cycles=1
+ADDR 0x1F WORD 0x2300 MOV R0, R3 cycles=1
+ADDR 0x20 WORD 0x4200 SUB R0, R2 cycles=1
+ADDR 0x21 WORD 0xE012 BNZ poll_a cycles=1
+ADDR 0x22 WORD 0xF000 HALT cycles=1

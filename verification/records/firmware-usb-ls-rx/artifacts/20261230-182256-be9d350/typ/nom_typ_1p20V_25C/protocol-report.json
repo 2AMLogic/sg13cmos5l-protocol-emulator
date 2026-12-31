@@ -1,0 +1,36 @@
+{
+  "schema": "pe.sdf_protocol_report/1",
+  "protocol": "usb_ls_rx",
+  "bench_module": "_usb_ls_rx_impl",
+  "alignment_ps": {
+    "clock_period": 20000,
+    "drive_offset": 4000,
+    "sample_offset": 16000,
+    "observe_offset": 16000
+  },
+  "captures": 8,
+  "captured_cycles": 73491,
+  "pin_events": {
+    "uo_out": {
+      "count": 928,
+      "zero_delay": 0,
+      "min_delay_ps": 1961,
+      "max_delay_ps": 2171
+    },
+    "uio_out": {
+      "count": 354,
+      "zero_delay": 0,
+      "min_delay_ps": 2378,
+      "max_delay_ps": 3087
+    },
+    "uio_oe": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    }
+  },
+  "contract_violation_count": 0,
+  "contract_violations": [],
+  "timing_controls": {}
+}

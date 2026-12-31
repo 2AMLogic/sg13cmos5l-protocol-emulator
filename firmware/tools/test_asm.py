@@ -339,6 +339,14 @@ DR0012_MAP = {  # name: (k, W cycles or None, R cycles or None) -- DR 0012 secti
     "PM_PAGE": (0x20, 1, 1), "BUF_CFG": (0x21, 1, 1), "BUF_WLO": (0x22, 1, 1), "BUF_WHI": (0x23, 1, 1),
     "BUF_RLO": (0x24, 1, 1), "BUF_RHI": (0x25, 1, 1), "BUF_HI": (0x26, 1, 1), "BUF_LO": (0x27, 1, 1),
     "CYC_LO": (0x28, None, 1), "CYC_HI": (0x29, None, 1),
+    # DR 0039 second shared buffer, pin-change capture, watch timer
+    "CAP_CFG": (0x2A, 1, 1), "CAP_MASK": (0x2B, 1, 1),
+    "WATCH_CFG": (0x2C, 1, 1), "WATCH_MASK": (0x2D, 1, 1),
+    "WATCH_LO": (0x2E, 1, 1), "WATCH_HI": (0x2F, 1, 1),
+    "BUF2_CFG": (0x31, 1, 1), "BUF2_WLO": (0x32, 1, 1), "BUF2_WHI": (0x33, 1, 1),
+    "BUF2_RLO": (0x34, 1, 1), "BUF2_RHI": (0x35, 1, 1), "BUF2_HI": (0x36, 1, 1), "BUF2_LO": (0x37, 1, 1),
+    "CYC_TOP": (0x38, None, 1), "MSG_COUNT": (0x39, 1, 1),
+    "CAP2_CFG": (0x3A, 1, 1), "CAP2_MASK": (0x3B, 1, 1),
 }
 
 def test_wctl_encoding():
@@ -382,8 +390,8 @@ def test_ctl_cycle_costs_follow_dr0012_table():
     assert p.total_cycles == 8
 
 def test_ctl_reserved_indices_are_errors_without_flag():
-    expect_error("WCTL 0x2A, R0", "reserved", "w_res")
-    expect_error("RCTL R0, 0x2F", "reserved", "r_res")
+    expect_error("WCTL 0x30, R0", "reserved", "w_res")
+    expect_error("RCTL R0, 0x3F", "reserved", "r_res")
     expect_error("WCTL 0x0A, R0", "reserved", "w_res2")
     expect_error("RCTL R0, 255", "reserved", "r_res3")
     expect_error("WCTL BOOT_STATUS, R0", "read-only", "w_ro")
@@ -399,7 +407,7 @@ def test_ctl_reserved_indices_are_errors_without_flag():
 def test_ctl_allow_reserved_assembles_them_as_one_cycle():
     def w(src):
         return asm.assemble_text(src, allow_reserved=True).instructions[0]
-    assert (w("WCTL 0x2A, R1").word, w("WCTL 0x2A, R1").cycles) == (0xA42A, 1)
+    assert (w("WCTL 0x30, R1").word, w("WCTL 0x30, R1").cycles) == (0xA430, 1)
     assert (w("RCTL R1, 0xFF").word, w("RCTL R1, 0xFF").cycles) == (0x96FF, 1)
     assert (w("WCTL HW_ID, R0").word, w("WCTL HW_ID, R0").cycles) == (0xA009, 1)
     assert (w("RCTL R0, RUN").word, w("RCTL R0, RUN").cycles) == (0x9205, 1)
@@ -520,7 +528,7 @@ def test_ctl_lint_status_and_constant_reads_stay_clean():
         assert warns(dirty + tail) == 0, f"{reg} is not stored program data"
         assert warns(dirty + tail + "WCTL RUN, R2\n") == 0
     # Write-only RUN and unassigned indices read a constant 0x00.
-    for reg in ("RUN", "0x2A"):
+    for reg in ("RUN", "0x30"):
         p = asm.assemble_text(dirty + f"RCTL R1, {reg}\n" + BRANCH_ON_R1,
                               allow_reserved=True)
         assert p.warnings == []
@@ -542,20 +550,38 @@ def test_ctl_lint_buffer_reads_are_pin_data_and_time_is_not():
     # DR 0037: another engine may have filled the buffer from a pin.
     for reg in ("BUF_HI", "BUF_LO", "BUF_WLO", "BUF_WHI"):
         assert warns(f"RCTL R1, {reg}\n" + BRANCH_ON_R1) == 1, reg
-    for reg in ("CYC_LO", "CYC_HI"):
+    for reg in ("CYC_LO", "CYC_HI", "CYC_TOP"):
         assert warns("IN R0, UI_IN\nWCTL BUF_LO, R0\n" + f"RCTL R1, {reg}\n" + BRANCH_ON_R1) == 0, reg
 
-def test_ctl_lint_shared_buffer_writes_do_not_clear_read_taint():
-    # The high byte is the snapshot taken by the low-byte read.
-    snapshot = ("IN R0, UI_IN\nWCTL BUF_RHI, R0\nRCTL R1, BUF_RLO\n"
-                "LDI R0, 0\nWCTL BUF_RHI, R0\nRCTL R1, BUF_RHI\n")
-    assert warns(snapshot + BRANCH_ON_R1) == 1
-    # Handing the reader to engine 1 makes engine 0's second write ineffective.
-    reader = ("IN R0, UI_IN\nWCTL BUF_RLO, R0\nLDI R0, 0x10\nWCTL BUF_CFG, R0\n"
-              "LDI R0, 0\nWCTL BUF_RLO, R0\nRCTL R1, BUF_RLO\n")
-    assert warns(reader + BRANCH_ON_R1) == 1
-    # Only engine 0 writes BUF_CFG. A secondary can observe its pin-derived value.
+def test_ctl_lint_shared_state_is_not_the_last_local_write():
+    # The reviewer's three programs on PR #1089. BUF_RHI returns a snapshot.
+    assert warns("IN R0, UI_IN\nWCTL BUF_RHI, R0\nRCTL R1, BUF_RLO\n"
+                 "LDI R0, 0\nWCTL BUF_RHI, R0\nRCTL R1, BUF_RHI\n" + BRANCH_ON_R1) == 1
+    # A pointer write by an engine that is not the reader is ignored.
+    assert warns("IN R0, UI_IN\nWCTL BUF_RLO, R0\nLDI R0, 0x10\nWCTL BUF_CFG, R0\n"
+                 "LDI R0, 0\nWCTL BUF_RLO, R0\nRCTL R1, BUF_RLO\n" + BRANCH_ON_R1) == 1
+    # Only engine 0 can write BUF_CFG. The others read back its value.
     assert warns("LDI R0, 0\nWCTL BUF_CFG, R0\nRCTL R1, BUF_CFG\n" + BRANCH_ON_R1) == 1
+    # Every register of DR 0027, DR 0037 and DR 0039 except time and PM_PAGE.
+    for reg, (k, _, readable, *_) in asm.CTL_REGS.items():
+        if k >= 0x1A and readable:
+            want = 0 if reg in ("PM_PAGE", "CYC_LO", "CYC_HI", "CYC_TOP") else 1
+            src = f"LDI R0, 0\nWCTL {reg}, R0\nRCTL R1, {reg}\n" + BRANCH_ON_R1
+            assert len(asm.assemble_text(src, allow_reserved=True).warnings) == want, reg
+
+def test_lint_follows_every_path():
+    mask = "LDI R2, 1\nAND R1, R2\nBZ end\nend: HALT\n"
+    # Pin data carried around a loop to a branch above the IN.
+    assert warns("LDI R1, 0\nLDI R2, 1\ntop: AND R1, R2\nBZ end\nIN R1, UI_IN\nJMP top\nend: HALT\n") == 1
+    # One clean path does not hide a pin-derived one.
+    assert warns("IN R1, UI_IN\nLDI R3, 1\nSUB R3, R2\nBZ skip\nLDI R1, 0\nskip: " + mask) == 1
+    assert warns("IN R1, UI_IN\nJMP on\nLDI R1, 0\non: " + mask) == 1
+    # A constant loop stays clean when the pin was read before the LDI.
+    assert warns("IN R1, UI_IN\nLDI R1, 5\nLDI R2, 1\ntop: SUB R1, R2\nBNZ top\nHALT\n") == 0
+    # RUN: to a constant address, and to one the assembler cannot know.
+    run = "IN R1, UI_IN\nLDI R3, {to}\n{more}WCTL RUN, R3\nLDI R1, 0\nHALT\nx: " + mask
+    assert warns(run.format(to=5, more="")) == 1
+    assert warns(run.format(to=5, more="ADD R3, R0\n")) == 1
 
 def test_crc_byte_counts_nine_cycles_in_a_section():
     p = one(".cyclesec s\nWCTL CRC_BYTE, R0\nWCTL CRC_BIT, R0\nRCTL R1, CRC_NEXT\n.endcyclesec\n")
@@ -571,11 +597,11 @@ def test_cli_allow_reserved_flag():
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "r.asm"
-        src.write_text("WCTL 0x2A, R0\nHALT\n", encoding="utf-8")
+        src.write_text("WCTL 0x30, R0\nHALT\n", encoding="utf-8")
         assert asm.main([str(src), "--out-dir", tmp]) == 1
         assert not (Path(tmp) / "r.hex").exists()
         assert asm.main([str(src), "--out-dir", tmp, "--allow-reserved"]) == 0
-        assert (Path(tmp) / "r.hex").read_text() == "A02A\nF000\n"
+        assert (Path(tmp) / "r.hex").read_text() == "A030\nF000\n"
 
 
 def test_label_errors():
@@ -670,7 +696,7 @@ ALL_TESTS = [
     test_ctl_reserved_indices_are_errors_without_flag,
     test_ctl_allow_reserved_assembles_them_as_one_cycle,
     test_ctl_lint_buffer_reads_are_pin_data_and_time_is_not,
-    test_ctl_lint_shared_buffer_writes_do_not_clear_read_taint,
+    test_ctl_lint_shared_state_is_not_the_last_local_write, test_lint_follows_every_path,
     test_ctl_lint_rctl_is_not_pin_data,
     test_ctl_lint_taint_survives_wctl_rctl_roundtrip,
     test_ctl_lint_constant_write_readback_is_clean,
@@ -692,6 +718,8 @@ def main() -> int:
     # The demo-program tests need the committed tree; run everything from
     # the repo layout this file lives in, per the convention of
     # verification/test_check_records.py (self-managed, exit-code contract).
+    missing = {n for n in globals() if n.startswith("test_")} - {fn.__name__ for fn in ALL_TESTS}
+    assert not missing, f"not in ALL_TESTS: {sorted(missing)}"
     for fn in ALL_TESTS:
         check(fn.__name__, fn)
     if FAILURES:

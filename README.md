@@ -20,11 +20,11 @@ is part of the entry.
 | **[Datasheet](docs/product/datasheet.pdf)** · [programming guide](docs/product/programming-guide.pdf) · [product brief](docs/product/product-brief.pdf) | The chip as a part, the 2AMPE4 |
 
 <p align="center">
-  <img src="docs/product/img/die.jpg" alt="Routed die with four program memories, the shared buffer between them and the owl at the lower right" width="88%" />
+  <img src="docs/product/img/die.jpg" alt="S.6 routed die with four program memories, two shared buffers between them and the owl at the upper right" width="88%" />
 </p>
 <p align="center">
-  <img src="site/home/die-art/owl-135.webp" alt="Color owl on a black background" width="38%" /><br />
-  <sub>The owl at the lower right of the die, as our optical model predicts it under light from one side. <a href="https://2amlogic.github.io/sg13cmos5l-protocol-emulator/#die-art">Turn the light on the site</a>.</sub>
+  <img src="site/home/die-art/s6/owl-135.webp" alt="Color owl on a black background" width="38%" /><br />
+  <sub>The compact owl at the upper right of the S.6 die, as our optical model predicts it under light from one side. <a href="https://2amlogic.github.io/sg13cmos5l-protocol-emulator/#die-art">Turn the light on the site</a>.</sub>
 </p>
 
 ## What is worth a look
@@ -75,7 +75,7 @@ Simulation tests finite frames and concrete pin traces.
 |---|---|
 | Lean 4 theorems (operational model + Layer 9 firmware proofs, zero `sorry`, zero custom axioms) | `167` |
 | Unbounded RTL checks (`Yosys` + `Z3` SMT, plus `ABC pdr` SVA assertions) | `50` SMT + `27` PDR |
-| Equivalence against the committed 8×4 routed gate-level netlist (`5` SRAMs) | `58 of 58` port bundles (`489` bits) |
+| Equivalence against the committed 8×4 routed gate-level netlist (`6` SRAMs) | `69 of 69` port bundles (`582` bits) |
 | Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 56` `.cycles.txt` reports, incl. boot ROM) |
 | Planted hardware, firmware-proof, table and gate-level bugs caught | `28 of 28` |
 
@@ -108,39 +108,54 @@ cross-checks).
 
 ## The chip
 
+The [S.6 design](docs/submission/verification.md#s6-design) gives
+each of two shared buffers its own pin-change recorder. A program can
+inspect one stream while another engine reads the second. The [four
+examples](firmware/examples/s6/README.md) include concurrent recording,
+an archive with playback and a probe that tries SPI, I²C and UART.
+The [recorder traces](verification/records/fpga-s6-recorders/records/20261230-182504-eaca8b6.md)
+show all 40 runs on two Icepi Zero boards and both deliberately incorrect
+programs. [Build the site](site/home/README.md#hardware-demos) to replay
+the timestamps offline.
+
 | | |
 |---|---|
-| Engines | 4, each with 4 registers, 16 opcodes and 1,024 × 16 bits of program memory |
-| Shared buffer | 1,024 × 16 bits |
-| Size | 8×4 tiles, 1,724 × 711 µm, 20,301 logic cells and 5 memories |
-| Clock | 50 MHz, met at all three corners after routing. Worst setup slack is +3.4 ns with 4 ns input and output delays, and worst hold slack +0.12 ns. The layout also meets 60 MHz |
-| Tiny Tapeout checks | `gds`, `precheck`, `gl_test` and `viewer` pass ([`gds` workflow](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/workflows/gds.yaml)); the committed GDS is from run [52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000) |
+| Engines | 4, each with 4 registers, 16 opcodes and 1,024 × 16 bits of program memory (four 256-word pages; page-local branches) |
+| S.6 shared memory | Two 1,024 × 16-bit buffers (one Engine 0-selected writer and reader each). Six SRAMs total, 12 KiB including program memory |
+| S.6 timing controls | 24-bit cycle count (`1.31072 ms` 16-bit / `335.54 ms` 24-bit wrap at 50 MHz), two pin-change recorders and one prescaled reply timer |
+| S.6 Icepi Zero build | 50.546 MHz routed maximum at a 50 MHz constraint, 24 block RAMs ([build metrics](fpga/icepi_zero/build_metrics.json)) |
+| S.6 layout | 8×4 tiles, 1,724 × 711 µm, 21,801 logic cells, 6 memories and the compact corner owl (66.5 % core utilization) |
+| S.6 clock | 50 MHz, met at all three corners after routing. Worst setup slack is +3.87 ns with 4 ns input and output delays, and worst hold slack +0.15 ns. The layout is signed off at 60 MHz (+0.54 ns setup) |
+| S.6 Tiny Tapeout checks | `gds`, `precheck` and `gl_test` passed ([`gds` workflow](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/workflows/gds.yaml)); the committed GDS is from run [52719069817](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817) |
 
-Timing, the chip's size and the 20,301 logic cells are from the Tiny Tapeout
+The S.6 timing, chip size and 21,801 logic cells are from the Tiny Tapeout
 LibreLane flow, measured after routing
-([record](verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md)).
+([record](verification/records/librelane-corner-timing/records/20261230-182110-be9d350.md)).
 Our own `klt` flow cross-checks the timing
-([record](verification/records/sta-corner-sweep/records/20261228-203300-222e0d4.md))
-and counts 11,055 instances when it synthesizes the same design, before
-placement
-([record](verification/records/synthesis-baseline/records/20261228-205600-222e0d4.md)).
-The two counts measure different stages, so they are not expected to be equal.
+([record](verification/records/sta-corner-sweep/records/20261230-182113-be9d350.md))
+and compares [the two designs before placement](verification/records/synthesis-baseline/records/20261230-044556-f5d0cdc.md).
+At a 20 ns clock target, synthesis counted 11,055 instances for S.5 and
+13,574 for S.6. The S.6 total includes 13,567 standard cells, six SRAMs and
+the owl. Only the standard cells contribute to the 204,988.53 um^2 synthesis area.
+The routed S.6 count also includes cells added during physical design.
 
 ## Limits
 
 - **There is no silicon yet.** The results here are simulation, formal proof,
-  static analysis and runs on FPGA boards. On the archived board bitstream the design named
-  6,000 of 6,000 protocol switches
-  ([record](verification/records/fpga-follow-demo/records/20261230-102548-af2eca3.md)) and two
-  boards each passed all 150 cases of the example library at 50 MHz
-  ([record](verification/records/fpga-program-library/records/20261230-102548-af2eca3.md)).
+  static analysis and runs on FPGA boards.
+  On two boards S.6 named
+  6,000 of 6,000 switches across five signals
+  ([record](verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md)). The link logged 329 errors.
+  With the S.5 design, two boards each passed all 150 cases of the example
+  library at 50 MHz
+  ([record](verification/records/fpga-program-library/records/20261230-182504-eaca8b6.md)).
 - **Three I²C programs have too little timing margin on slow buses.** Data still
   decodes correctly, but `i2c_std`, `i2c_std_sr` and `i2c_fast_sr` can miss I²C
   minimum times when the lines rise slowly
   ([#821](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)).
   On a slow bus use `i2c_std_sr_poll.asm`, `i2c_fast_sr_poll.asm` or
   `i2c_fast.asm` instead. There is no polling version of plain `i2c_std`.
-- **USB is transmit-only.** It sends packets; it is not a USB device.
+- **Low-speed USB scope.** `usb_ls_tx` transmits packets, `usb_ls_rx_*` decodes packets (DR 0035), and the four-engine `usb_ls_ep0_*` demo answers control transfers on endpoint 0 across reset and enumeration (DR 0040), in simulation only. It has not run on a board or a real USB bus. It is not a full-function USB peripheral.
 - No independent human engineer has reviewed the design.
 
 ## Protocols

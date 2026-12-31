@@ -538,7 +538,10 @@ async def test_reserved_indices_and_remaining_noops(dut):
     checks.append((marker, 0x5A, "marker before the reserved writes"))
 
     p.ldi(1, 0xFF)
-    reserved_w = [BOOT_STATUS, HW_ID, 0x0A, 0x0F, 0x2A, 0x2F, 0x40, 0x7F, 0x80, 0xFF]
+    # DR 0039 fills 0x2A..0x2F. Probe every remaining gap below the
+    # extension limit, its upper boundary and high-bit aliases.
+    unassigned = (*range(0x0A, 0x10), 0x30, *range(0x3C, 0x41), 0x7F, 0x80, 0xFF)
+    reserved_w = (BOOT_STATUS, HW_ID, 0x28, 0x29, 0x38, *unassigned)
     last_w = None
     for k in reserved_w:
         last_w = p.wctl(k, 1)
@@ -552,7 +555,7 @@ async def test_reserved_indices_and_remaining_noops(dut):
     checks.append((p.show(BOOT_STATUS), 0x01, "BOOT_STATUS unchanged by a write"))
     checks.append((p.show(HW_ID), HW_ID_VALUE, "HW_ID unchanged by a write"))
 
-    for k in (RUN, 0x0A, 0x0F, 0x2A, 0x2F, 0x40, 0x7F, 0x80, 0xFF):
+    for k in (RUN, *unassigned):
         checks.append((p.show(k, poison=0x77), 0x00, f"read of reserved index {k:#04x}"))
 
     # IN from port 11 (reserved no-op): the destination keeps its value.

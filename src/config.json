@@ -63,7 +63,7 @@
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
   "//": "2026-12-28 (DR 0037): from the template's 0.05; at 0.05 a 60 MHz trial ended 16 ps short on hold.",
-  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.08,
+  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.16,
 
   "//": "------------------------------------------------------------------",
   "//": "Timing and slew repair that reaches the slow corner (issue #246). LOCAL DEVIATION from the template.",
@@ -137,17 +137,38 @@
   "//": "2026-12-28 (DR 0037), 60 MHz: replaces the 4.5 / 3.5 ns setup margins and the unchanged-CLOCK_PERIOD",
   "//": "note above. Every critical path starts at a memory output. At 16.6667 ns those margins ended at",
   "//": "-1.95 ns (slow corner, post-route). 7.8 / 7.2 with PNR_SDC_FILE ended at +0.10 ns setup and",
-  "//": "+0.12 ns hold with no routing errors, on one machine in this flow's container. src/pnr.sdc is",
-  "//": "LibreLane's own base.sdc plus the removal of the delay buffers clock-tree synthesis puts in front",
-  "//": "of the memories' clock. The final timing check does not use that file, only the resulting layout.",
-  "//": "The result moves by up to 1 ns for small setting changes, so any edit here needs a new run.",
+  "//": "+0.12 ns hold on the five-memory design, with the delay chain removed from the SRAM clock.",
+  "//": "",
+  "//": "DR 0039 adds the sixth SRAM. GDS run 52607228657 timed out in detailed routing. AREA 2",
+  "//": "reduces mapped logic area from about 255,000 to 212,000 um^2. Allow 260 um between",
+  "//": "wire repairs to limit repeaters and allow up to nine rounds of antenna repair.",
+  "//": "Two local six-memory routes extracted 276.65 pF over 1.418 m and 276.11 pF over",
+  "//": "1.414 m. Use their approximate average load per um for slow-corner optimization on",
+  "//": "Metal2 through Metal4. Resistance is 0.103 ohm/square at 0.2 um width, in kohm/um.",
+  "//": "Log these estimates, target every failing endpoint, and allow 2 ns after CTS and",
+  "//": "1 ns after global routing for setup repair plus 0.16 ns for fast-corner hold.",
+  "//": "The longest paths start in SRAM and end at a register. Move the existing CTS delay",
+  "//": "chain to the register tree so the memory gets the early edge. No clock exception.",
+  "//": "Final STA reads pnr.sdc with the CTS hook inactive. It uses base.sdc, the propagated",
+  "//": "tree, 5% derating and the actual OpenRCX SPEF. Recheck all corners after any edit.",
+  "SYNTH_STRATEGY": "AREA 2",
+  "DRT_ANTENNA_REPAIR_ITERS": 9,
+  "GRT_RESIZER_SETUP_REPAIR_TNS_PCT": 100,
+  "SET_RC_VERBOSE": true,
+  "LAYERS_RC": {
+    "nom_slow_1p08V_125C": {
+      "Metal2": {"cap": 0.000195, "res": 0.000515},
+      "Metal3": {"cap": 0.000195, "res": 0.000515},
+      "Metal4": {"cap": 0.000195, "res": 0.000515}
+    }
+  },
   "PNR_SDC_FILE": "dir::pnr.sdc",
   "GRT_ADJUSTMENT": 0.15,
-  "PL_RESIZER_SETUP_SLACK_MARGIN": 7.8,
+  "PL_RESIZER_SETUP_SLACK_MARGIN": 2.0,
   "RUN_POST_GRT_RESIZER_TIMING": 1,
-  "GRT_RESIZER_SETUP_SLACK_MARGIN": 7.2,
+  "GRT_RESIZER_SETUP_SLACK_MARGIN": 1.0,
   "RUN_POST_GRT_DESIGN_REPAIR": 1,
-  "GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH": 220,
+  "GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH": 260,
   "SYNTH_BUFFER_CELL": "sg13cmos5l_buf_2/A/X",
   "EXTRA_EXCLUDED_CELLS": [
     "sg13cmos5l_buf_1"
@@ -241,15 +262,19 @@
           "orientation": "FS"
         },
         "u_eng2_pm.u_sram": {
-          "location": [911.72, 37.8],
+          "location": [1170.24, 37.8],
           "orientation": "FS"
         },
         "u_eng3_pm.u_sram": {
-          "location": [1170.24, 37.8],
+          "location": [1440.0, 37.8],
           "orientation": "FS"
         },
         "u_ext.u_sram": {
           "location": [653.2, 37.8],
+          "orientation": "FS"
+        },
+        "u_ext.u_sram_b": {
+          "location": [911.72, 37.8],
           "orientation": "FS"
         }
       },
@@ -282,7 +307,7 @@
       },
       "instances": {
         "u_owl_art": {
-          "location": [1416.0, 45.36],
+          "location": [1612.8, 604.8],
           "orientation": "N"
         }
       }
@@ -309,7 +334,9 @@
     "u_eng3_pm.u_sram VPWR VGND VDD! VSS!",
     "u_eng3_pm.u_sram VPWR VGND VDDARRAY! VSS!",
     "u_ext.u_sram VPWR VGND VDD! VSS!",
-    "u_ext.u_sram VPWR VGND VDDARRAY! VSS!"
+    "u_ext.u_sram VPWR VGND VDDARRAY! VSS!",
+    "u_ext.u_sram_b VPWR VGND VDD! VSS!",
+    "u_ext.u_sram_b VPWR VGND VDDARRAY! VSS!"
   ],
 
   "//": "------------------------------------------------------------------",

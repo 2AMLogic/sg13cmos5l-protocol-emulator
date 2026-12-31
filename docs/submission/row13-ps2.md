@@ -47,8 +47,8 @@ amendments since (seven as of `main` @ `a9ac6940`, 2026-10-11, each with
 | Bench | [`verification/test_firmware_ps2.py`](../../verification/test_firmware_ps2.py) |
 | Pad model | [`verification/uio_pads.py`](../../verification/uio_pads.py): pull-ups on both lines, the other six `uio` pins tied low; the bench requires no contention and the design only ever driving CLK and DATA low |
 | Pin roles | `ps2` phase in [DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md): CLK `uio[2]`, DATA `uio[3]`, the standard I2C Pmod row with its pull-ups |
-| RTL evidence | [`firmware-ps2` 20261230-151840-4496aa9](../../verification/records/firmware-ps2/records/20261230-151840-4496aa9.md) |
-| Gate-level evidence on the current layout | [`firmware-ps2-gate-level` 20261230-151840-4496aa9](../../verification/records/firmware-ps2-gate-level/records/20261230-151840-4496aa9.md) (LibreLane 8x4 netlist, zero-delay) |
+| RTL evidence | [`firmware-ps2` 20261230-155006-3a79f60](../../verification/records/firmware-ps2/records/20261230-155006-3a79f60.md) |
+| Gate-level evidence on the current layout | [`firmware-ps2-gate-level` 20261230-182251-be9d350](../../verification/records/firmware-ps2-gate-level/records/20261230-182251-be9d350.md) (LibreLane 8x4 netlist, zero-delay) |
 
 ## What was measured
 
@@ -100,7 +100,7 @@ and an unchecked host parity (caught by the byte comparison).
 - The [earlier silicon assurance suite](../silicon-assurance-audit.md)
   runs all 52 single-engine images from Release S.3. Its PS/2 pull-ups
   were ideal. Physical pull-up rise times remain unmeasured.
-- The [50 MHz FPGA trace](../../verification/records/fpga-16-protocol-saleae/records/20261230-200425-dbb215d88.md)
+- The [50 MHz FPGA trace](../../verification/records/fpga-16-protocol-saleae/records/20261230-213500-4f54cc5.md)
   shows the device sending `0xAA` on the open-drain pins after reset.
   The PS/2 pins were unwired. This checks the frame without an external host.
 - See [the SWD target](row13-swd.md) for the role that samples an externally

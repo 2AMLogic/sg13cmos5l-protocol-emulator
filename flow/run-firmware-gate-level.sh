@@ -17,18 +17,9 @@
 # Zero-delay: no SDF, no SRAM timing annotation, no pad electrical behaviour,
 # no measured wall-clock baud.
 #
-# Which netlist: the `tt_submission` artifact's `<top>.v` of a `gds` workflow
-# run -- the final netlist that the template's own `gl_test` job compiles.
-# Default: the byte-identical copy frozen under verification/records/
-# post-layout-sdf-regression/ from run 38083802720 (the first netlist with
-# DR 0013 layer 1's load-phase CRC readout, issue #137, together with
-# both DR 0015's P1/P2 plus the drive buffers on every SRAM macro input, issue
-# #208, and the UART load in the boot ROM, issue #139; before it, run
-# 38071502150's (#208 and #139 without the readout), run 38055685598's (#208 alone) and run 38054423540's (#139 alone), and before
-# those run 38032061275's, the first with the A_REN drive buffer, issue #173,
-# and run 38013383254's, the first with the SPI-flash boot program, issue
-# #140). Override with
-# --netlist <file> (e.g. one from `gh run download <id> -n tt_submission`).
+# The default is the routed `tt_submission` netlist from GDS run
+# 52719069817, frozen under verification/records/post-layout-sdf-regression/.
+# Use --netlist <file> to run against another netlist.
 #
 # Negative control (a suite that cannot fail cannot cite its passes): the
 # same benches are re-run on a copy of the netlist with ONE fault injected --
@@ -117,7 +108,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRATCH="${REPO_ROOT}/flow/firmware-gate-level"
-NETLIST="${REPO_ROOT}/verification/records/post-layout-sdf-regression/artifacts/20261228-204500-222e0d4/tt_um_2amlogic_protocol_emulator.v"
+NETLIST="${REPO_ROOT}/verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350/tt_um_2amlogic_protocol_emulator.v"
 JOBS=1
 MODULES=(test_firmware_uart test_firmware_uart_rx test_firmware_spi test_firmware_i2c)
 export PDK_ROOT="${PDK_ROOT:-$HOME/share/pdk}"
@@ -133,7 +124,7 @@ while [ $# -gt 0 ]; do
     --primitives) MODULES+=(test_primitives); shift ;;
     --boot-uart) MODULES+=(test_boot_uart); shift ;;
     --load-integrity) MODULES+=(test_load_integrity); shift ;;
-    -h|--help) sed -n '2,114p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,/^set -euo pipefail$/p' "${BASH_SOURCE[0]}" | sed '$d'; exit 0 ;;
     *) echo "FATAL: unknown argument $1" >&2; exit 1 ;;
   esac
 done

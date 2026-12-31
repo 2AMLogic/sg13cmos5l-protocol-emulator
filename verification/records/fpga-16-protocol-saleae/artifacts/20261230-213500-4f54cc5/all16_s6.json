@@ -1,0 +1,529 @@
+{
+  "schema": "icepi-zero-16-protocol-suite/1",
+  "platform": "fpga_trace_regrade",
+  "is_silicon": false,
+  "clock_hz": 50000000,
+  "families_tested": 16,
+  "families_passed": 16,
+  "saleae_wired_uo_families": [
+    "uart",
+    "spi",
+    "ws2812",
+    "dmx512",
+    "usb_ls",
+    "can_2a",
+    "midi",
+    "i2s",
+    "onewire",
+    "swd",
+    "jtag",
+    "nec_ir"
+  ],
+  "results": [
+    {
+      "protocol": "uart_tx",
+      "pass": true,
+      "baud": 1000000,
+      "frames": [
+        "0x5a",
+        "0xa5"
+      ],
+      "max_drift_pct": 0.0,
+      "family": "uart",
+      "rle_records": 18,
+      "saleae": {
+        "saleae_pass": true,
+        "channels": [
+          3
+        ],
+        "frames": [
+          "0x5a",
+          "0xa5"
+        ],
+        "measured_fpga_clk_mhz": 50.0
+      },
+      "hex_path": "firmware/build/uart_tx.hex",
+      "hex_sha256": "eced59a4feca9fc11fd351f89b725cb06500b07557f81580b8072ec1e1f893d0",
+      "word_count": 34,
+      "pm_crc": "0xd107",
+      "elapsed_s": 0.003
+    },
+    {
+      "protocol": "spi_mode0",
+      "pass": true,
+      "mode": 0,
+      "bursts": [
+        {
+          "burst": "ceiling",
+          "mosi": "0xa5",
+          "miso": "0xff",
+          "sclk_period_ns": 80.0
+        },
+        {
+          "burst": "functional",
+          "mosi": "0x3c",
+          "miso": "0xff",
+          "sclk_period_ns": 200.0
+        }
+      ],
+      "echo_uo_out": "0xff",
+      "family": "spi",
+      "rle_records": 41,
+      "hex_path": "firmware/build/spi_mode0.hex",
+      "hex_sha256": "a8f34e4076188bb17507258d32fbc6bf6b47dc1aa81c36d9070684e4a1ac0722",
+      "word_count": 142,
+      "pm_crc": "0x350e",
+      "elapsed_s": 0.0
+    },
+    {
+      "protocol": "i2c_fast",
+      "pass": true,
+      "address": "0x50W",
+      "data_bytes": [],
+      "acks": [
+        false
+      ],
+      "measurements_ns": {
+        "t_HD;STA@5280": 1300.0,
+        "t_SU;STO": 1200.0,
+        "t_SCL(min)": 2500.0,
+        "t_LOW(min)": 1400.0,
+        "t_HIGH(min)": 1100.0
+      },
+      "family": "i2c",
+      "rle_records": 26,
+      "hex_path": "firmware/build/i2c_fast.hex",
+      "hex_sha256": "5bae92595d134da5490d0650526eed60fdb8b30841bb577ff5a254e33567742d",
+      "word_count": 245,
+      "pm_crc": "0xb959",
+      "elapsed_s": 0.0
+    },
+    {
+      "family": "ws2812",
+      "pass": true,
+      "latched_frames": 2,
+      "pixels_per_frame": 8,
+      "pixels": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          255,
+          255,
+          255
+        ],
+        [
+          255,
+          0,
+          0
+        ],
+        [
+          0,
+          255,
+          0
+        ],
+        [
+          0,
+          0,
+          255
+        ],
+        [
+          170,
+          85,
+          165
+        ],
+        [
+          1,
+          128,
+          126
+        ],
+        [
+          18,
+          52,
+          86
+        ]
+      ],
+      "rle_records": 769,
+      "saleae": {
+        "saleae_pass": true,
+        "channels": [
+          6
+        ],
+        "latched_frames": 2,
+        "pixels": 8,
+        "measured_fpga_clk_mhz": 50.0
+      },
+      "hex_path": "firmware/build/ws2812.hex",
+      "hex_sha256": "56a20daef42fdd7c0206aa08f6106a4c13abbb378070dc9850fc01df5783a693",
+      "word_count": 60,
+      "pm_crc": "0x8bbc",
+      "elapsed_s": 0.004
+    },
+    {
+      "family": "dmx512",
+      "pass": true,
+      "break_us": 92.18,
+      "mab_us": 12.1,
+      "slots": [
+        "0x00",
+        "0x00",
+        "0x05",
+        "0x0a",
+        "0x0f",
+        "0x14",
+        "0x19",
+        "0x1e",
+        "0x23",
+        "0x28",
+        "0x2d",
+        "0x32",
+        "0x37",
+        "0x3c",
+        "0x41",
+        "0x46",
+        "0x4b",
+        "0x50",
+        "0x55",
+        "0x5a",
+        "0x5f",
+        "0x64",
+        "0x69",
+        "0x6e",
+        "0x73",
+        "0x78",
+        "0x7d",
+        "0x82",
+        "0x87",
+        "0x8c",
+        "0x91",
+        "0x96",
+        "0x9b",
+        "0xa0",
+        "0xa5",
+        "0xaa",
+        "0xaf",
+        "0xb4",
+        "0xb9",
+        "0xbe",
+        "0xc3",
+        "0xc8",
+        "0xcd",
+        "0xd2",
+        "0xd7",
+        "0xdc",
+        "0xe1",
+        "0xe6",
+        "0xeb",
+        "0xf0",
+        "0xf5",
+        "0xfa",
+        "0xff"
+      ],
+      "rle_records": 292,
+      "saleae": {
+        "saleae_pass": true,
+        "channels": [
+          3
+        ],
+        "slots_decoded": 53,
+        "first_slots": [
+          "0x00",
+          "0x00",
+          "0x05",
+          "0x0a",
+          "0x0f",
+          "0x14",
+          "0x19",
+          "0x1e"
+        ],
+        "measured_fpga_clk_mhz": 50.0
+      },
+      "hex_path": "firmware/build/dmx512_tx.hex",
+      "hex_sha256": "852be32f60bca5b1df63419dde6b6a8c7c083fc0531ef0ec37f0bb0612f9e774",
+      "word_count": 90,
+      "pm_crc": "0xa7d8",
+      "elapsed_s": 0.003
+    },
+    {
+      "family": "usb_ls",
+      "pass": true,
+      "setup_addr": "0x3f",
+      "setup_endp": 0,
+      "data0_hex": "8006ff0100001200",
+      "rle_records": 92,
+      "saleae": {
+        "saleae_pass": true,
+        "channels": [
+          3,
+          2
+        ],
+        "packets": [
+          "SETUP",
+          "DATA0"
+        ],
+        "data0_hex": "8006ff0100001200",
+        "measured_fpga_clk_mhz": 50.0
+      },
+      "hex_path": "firmware/build/usb_ls_tx.hex",
+      "hex_sha256": "588e14b83ab15b110c8edd86e20b7b38f9aec06d9cfe98b13e5626a2d6f8795f",
+      "word_count": 247,
+      "pm_crc": "0x9b05",
+      "elapsed_s": 0.004
+    },
+    {
+      "protocol": "can_2a",
+      "pass": true,
+      "bitrate_bps": 125000,
+      "can_id": "0x5a5",
+      "dlc": 3,
+      "data": [
+        "0x11",
+        "0x1f",
+        "0x22"
+      ],
+      "crc_ok": true,
+      "uo_status": "0x61",
+      "family": "can_2a",
+      "rle_records": 44,
+      "saleae": {
+        "saleae_pass": true,
+        "channels": [
+          3
+        ],
+        "can_id": "0x5a5",
+        "data": [
+          "0x11",
+          "0x1f",
+          "0x22"
+        ],
+        "measured_fpga_clk_mhz": 50.0
+      },
+      "hex_path": "firmware/build/can_2a.hex",
+      "hex_sha256": "156db420f8b6a4663d61743d44130a97df38e8180e79afa7f9cc171495942685",
+      "word_count": 253,
+      "pm_crc": "0xa3c1",
+      "elapsed_s": 0.001
+    },
+    {
+      "family": "midi",
+      "pass": true,
+      "baud": 31250,
+      "messages": [
+        "note_on(ch=2,d1=60,d2=85)",
+        "control_change(ch=2,d1=1,d2=64)",
+        "note_off(ch=2,d1=60,d2=0)"
+      ],
+      "max_drift_pct": 0.0,
+      "rle_records": 46,
+      "saleae": {
+        "saleae_pass": true,
+        "channels": [
+          3
+        ],
+        "messages": 3,
+        "measured_fpga_clk_mhz": 50.0025
+      },
+      "hex_path": "firmware/build/midi_tx.hex",
+      "hex_sha256": "6f9e6c1e7bdfdb657c7620bedf245487a95344d07665a0599b07f12833941ad7",
+      "word_count": 108,
+      "pm_crc": "0xbe91",
+      "elapsed_s": 0.001
+    },
+    {
+      "family": "i2s",
+      "pass": true,
+      "bclk_period_ns": 320.0,
+      "words_decoded": 7,
+      "words": [
+        [
+          "R",
+          0
+        ],
+        [
+          "L",
+          12539
+        ],
+        [
+          "R",
+          11585
+        ],
+        [
+          "L",
+          23170
+        ],
+        [
+          "R",
+          16384
+        ],
+        [
+          "L",
+          30273
+        ],
+        [
+          "R",
+          11585
+        ]
+      ],
+      "setup_min_ns": 160.0,
+      "hold_min_ns": 160.0,
+      "rle_records": 562,
+      "saleae": {
+        "saleae_pass": true,
+        "channels": [
+          7,
+          6
+        ],
+        "bclk_edges": 561,
+        "sd_edges": 48,
+        "bclk_mean_period_ns": 320.0,
+        "decoded_slot_words": [
+          0,
+          0,
+          12539,
+          11585,
+          23170,
+          16384,
+          30273,
+          11585
+        ],
+        "note": "BCLK (uo6/ch7) & SD (uo7/ch6) audio words verified at 100 MS/s; WS (uo5) unwired on probe harness",
+        "measured_fpga_clk_mhz": 50.0
+      },
+      "hex_path": "firmware/build/i2s_tx.hex",
+      "hex_sha256": "e3c22e45b49d738a248ff84126c9d15b633f9cd4eca59a5fe2ed8bef2f2a46ef",
+      "word_count": 256,
+      "pm_crc": "0xf610",
+      "elapsed_s": 0.006
+    },
+    {
+      "family": "modbus_rtu",
+      "pass": true,
+      "baud": 115207.4,
+      "frame_hex": "110600001234862d",
+      "crc16_residual": 0,
+      "rle_records": 43,
+      "hex_path": "firmware/build/modbus_client.hex",
+      "hex_sha256": "326329f8b4136500f0d8dff2fd241c0783cf9eb51e2638388d4fce3ba5e4139e",
+      "word_count": 215,
+      "pm_crc": "0x8c13",
+      "elapsed_s": 0.0
+    },
+    {
+      "family": "ps2",
+      "pass": true,
+      "frames": [
+        "0xaa"
+      ],
+      "directions": [
+        "dev->host"
+      ],
+      "rle_records": 33,
+      "hex_path": "firmware/build/ps2_device.hex",
+      "hex_sha256": "ebedf25c15bf76a3d30699c732d65a6166453df1e9d6600abea8d0c13fd90281",
+      "word_count": 213,
+      "pm_crc": "0xf736",
+      "elapsed_s": 0.0
+    },
+    {
+      "family": "dali",
+      "pass": true,
+      "forward_word": "0x0054",
+      "manchester_half_bits": 34,
+      "rle_records": 31,
+      "hex_path": "firmware/build/dali_master.hex",
+      "hex_sha256": "c845f1ed40d09f82f6b791128a414860a08fdf624aeac375925c6885e3070ba4",
+      "word_count": 230,
+      "pm_crc": "0x49d5",
+      "elapsed_s": 0.0
+    },
+    {
+      "family": "onewire",
+      "pass": true,
+      "reset_low_cycles": 24003,
+      "reset_low_us": 480.06,
+      "release_to_status_cycles": 3507,
+      "standalone_status": "0x02",
+      "rle_records": 6,
+      "hex_path": "firmware/build/onewire_master.hex",
+      "hex_sha256": "296ef756259fc9555158f34d79b0ba88f7319f6edea683cf90a3cc66d0cc4f8c",
+      "word_count": 252,
+      "pm_crc": "0x0d36",
+      "elapsed_s": 0.0
+    },
+    {
+      "family": "swd",
+      "pass": true,
+      "connected_swd": true,
+      "swclk_rises": 173,
+      "first_request_byte": "0xa5",
+      "first_request_fields": "start=1 APnDP=0 RnW=1 A2=0 A3=0 parity=1 stop=0 park=1",
+      "requests_observed": 1,
+      "rle_records": 356,
+      "hex_path": "firmware/build/swd_probe.hex",
+      "hex_sha256": "ac286c141850218e15571b727c2eb4cbedcee07c04ce2fe50ce169f37ee99de3",
+      "word_count": 256,
+      "pm_crc": "0x827b",
+      "elapsed_s": 0.002
+    },
+    {
+      "family": "jtag",
+      "pass": true,
+      "final_state": "Run-Test/Idle",
+      "tck_rises": 77,
+      "bypass_tdi_pattern": "0x4b",
+      "scans": [
+        {
+          "kind": "DR",
+          "bits": 32
+        },
+        {
+          "kind": "IR",
+          "bits": 16
+        },
+        {
+          "kind": "DR",
+          "bits": 9
+        }
+      ],
+      "rle_records": 175,
+      "hex_path": "firmware/build/jtag_probe.hex",
+      "hex_sha256": "e470f94f8eb79d8e66e2ae9ff05f27a4d18858a4720f1bab56e84512b8cdadf0",
+      "word_count": 128,
+      "pm_crc": "0x32de",
+      "elapsed_s": 0.001
+    },
+    {
+      "family": "nec_ir",
+      "pass": true,
+      "mode": "internal_rle_2048_prefix (full 32-bit frame on Saleae ch 6)",
+      "carrier_period_cycles": 1316,
+      "leader_mark_cycles": 449195,
+      "leader_space_cycles": 225000,
+      "verified_bits_in_rle": 30,
+      "address": "0xa5",
+      "command": "0x3c",
+      "rle_records": 2048,
+      "saleae": {
+        "saleae_pass": true,
+        "channels": [
+          6
+        ],
+        "complete_32bit_frame": true,
+        "bits_decoded": 32,
+        "address": "0xa5",
+        "inv_address": "0x5a",
+        "command": "0x3c",
+        "inv_command": "0xc3",
+        "carrier_pulses_measured": 1034,
+        "measured_fpga_clk_mhz": 50.0
+      },
+      "hex_path": "firmware/build/nec_ir.hex",
+      "hex_sha256": "e2638c5baf18d3a471095e9f57a1958d0e09db0047f5fc30e8b64e8ef21056a9",
+      "word_count": 164,
+      "pm_crc": "0x4564",
+      "elapsed_s": 0.01
+    }
+  ]
+}

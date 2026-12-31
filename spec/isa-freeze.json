@@ -365,6 +365,66 @@
       "dr": 37,
       "ref": "#1089",
       "summary": "DR 0037 timing diagnostics account for shared buffer ownership and pointer snapshots, and for register and Z provenance at linked RUN destinations. Instruction encodings, cycles and hardware are unchanged."
+    },
+    {
+      "path": "rtl/protocol_extension.v",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "6fef58f68c8dd9374dbc73fad962575327a9c0b30dfa46ec563a297b50966691",
+      "sha256_after": "bcbc59bc984b15e94848f2101fe4804b2e691c8a24fe1094b5705acb924e4e6e",
+      "dr": 39,
+      "summary": "DR 0039 adds the second 1,024-word shared buffer (`u_sram_b`, `BUF2_*`, `MSG_COUNT`), 24-bit `CYC_TOP`, dual hardware pin-change timestamp capture (`CAP_*`, `CAP2_*`, off at reset), and the prescaled response-window / bus-contention monitor (`WATCH_*`, disarmed at reset) at 1-cycle indices 0x2A..0x3B; row 13 and DR 0037 programs use none of 0x2A..0x3B and execute identically"
+    },
+    {
+      "path": "rtl/protocol_engine_shim.v",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "d1c470505c5688c16bd4b1999bb9c0e5430c3cb4da57f04ae46cf737b38dd5fd",
+      "sha256_after": "43aa290999a937aa07bf773e5074daa18cd480e174c8273ddcda1aecdda21ff3",
+      "dr": 39,
+      "summary": "DR 0039 widens 1-cycle RCTL/WCTL decode from 0x1A..0x2F to 0x1A..0x3F; all 65,536 instruction cycle costs remain identical"
+    },
+    {
+      "path": "src/tt_um_2amlogic_protocol_emulator.v",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "d0f188c9f2bcef1fb278f3cfedd5f08ac057a149c0166c02d5659fe0a6dba923",
+      "sha256_after": "c861fdbe954cbf694954185f4008a73515376ce3e896f9dd67b2c3822a029689",
+      "dr": 39,
+      "summary": "DR 0039 connects top-level `ui_in`, `uio_in`, `uio_out`, `uio_oe`, and `uio_od` to `u_ext` (`protocol_extension`); no existing register, pin mux, or latency changes"
+    },
+    {
+      "path": "firmware/tools/asm.py",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20",
+      "sha256_after": "a971e5eed7e9ddb5ac33aa3a280885ecfa61e619852494ace346b0742837177a",
+      "dr": 39,
+      "summary": "DR 0039 names the 1-cycle control indices 0x2A..0x3B and classifies their taint properties; every existing program assembles to identical words"
+    },
+    {
+      "path": "verification/reference_models/isa.py",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "30c0e2d06d3c3c737980ace1087311f70a0d2f996e5b3b5f91a6e8e115c29fd2",
+      "sha256_after": "ab0c4e054ddf400210ffc39394c9f44d55127c1d3367c48000ead993e9ef333c",
+      "dr": 39,
+      "summary": "DR 0039 models Buffer 2 (`BUF2_*`, `MSG_COUNT`), 24-bit `CYC_TOP`, dual pin-change capture (`CAP_*`, `CAP2_*`), and `WATCH_*` in `Extension`; unchanged results for programs that do not use 0x2A..0x3B"
+    },
+    {
+      "path": "firmware/tools/asm.py",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "a971e5eed7e9ddb5ac33aa3a280885ecfa61e619852494ace346b0742837177a",
+      "sha256_after": "39656bbeba67935c7b9f032d6128f5ed900724370671abae213c73cb26274022",
+      "dr": 39,
+      "summary": "The data-dependent-latency lint follows registers and flags along every path, including RUN between linked pages, and treats all state the engines share (DR 0027, DR 0037, DR 0039) as pin-derived; it only adds warnings, and every existing program assembles to identical words"
     }
   ],
   "row13_excluded_protocols": {

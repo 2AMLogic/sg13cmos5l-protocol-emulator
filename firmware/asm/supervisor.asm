@@ -71,11 +71,11 @@
 ;     6 zero bits (`A[23:18]`), 8 bits of `k[7:0]` (`A[17:10]`), and 10 zero
 ;     bits (`A[9:0]`), with MOSI set while SCK is low (`>= 40 ns` setup/hold).
 ;
-; Assembler lint: 7 data-dependent-branch warnings, all intended and none
-; pacing a protocol pin -- 4 on mailbox command decoding and SPI address-bit
-; selection (`RCTL MBOX_DATA` is conservatively treated as external input by
-; the linter), 1 on the fixed 256-word `PM_ADDR` counter wrap, and 2 on the
-; MISO-sampled CRC-16 verdict branches (`BZ` zero-CRC refusal, `BNZ` mismatch).
+; Assembler lint: 10 data-dependent-branch warnings, all intended and none
+; pacing a protocol pin -- 5 on mailbox polling, command decoding and SPI
+; address-bit selection (the linter treats the mailbox as external input), 1 on
+; the fixed 256-word `PM_ADDR` counter wrap, 2 on the engine selected in
+; `ENG_CTRL`, and 2 on the MISO-sampled CRC-16 verdict (`BZ` zero, `BNZ` mismatch).
 
 init:
         LDI   R0, 0x0F              ; W=16 (wm1=15), MSB-first, no xorout, ptr<-0

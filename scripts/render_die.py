@@ -183,7 +183,7 @@ def _placed_srams(config: Path | None = None) -> dict[tuple[float, float], str]:
     """Placement corner (um) -> instance name, from `src/config.json`.
 
     The routed GDS keeps no instance names, and the order from left to right is
-    not the order of the engines: the shared buffer sits in the middle.
+    different from engine order because shared buffers sit in the middle.
     """
     path = config or REPO_ROOT / "src" / "config.json"
     if not path.is_file():
@@ -210,7 +210,7 @@ def _placed_name(box: BoxUm, placed: dict[tuple[float, float], str]) -> str:
 def _sram_owner(inst_name: str, position: int) -> str:
     """Whose memory it is, from the instance name; by position if the GDS has none."""
     if "u_ext" in inst_name:
-        return "Shared buffer"
+        return "Shared buffer 2" if inst_name.endswith("u_sram_b") else "Shared buffer 1"
     m = re.search(r"u_eng(\d)_pm", inst_name)
     return f"Engine {m[1]}" if m else "Engine 0" if "u_prog_mem" in inst_name else f"Engine {position}"
 
@@ -371,11 +371,20 @@ def inspect_layout(
     raw_srams.sort(key=lambda item: (round(item[2].x0, 1), round(item[2].y0, 1)))
     sram_features: list[MacroFeature] = []
     placed = _placed_srams()
+    # In S.5 the two rightmost engines occupied the sites now used by
+    # buffer 2 and engine 2. Never label an old GDS using new coordinates.
+    if len(raw_srams) != len(placed):
+        placed = {}
     for idx, (cname, iname, ibox) in enumerate(raw_srams):
         if len(raw_srams) == 1:
             lbl = f"{_sram_shape(cname)} SRAM Macro (RM_IHPSG13_1P)"
         else:
-            lbl = f"{_sram_owner(_placed_name(ibox, placed) or str(iname), idx)} SRAM ({_sram_shape(cname)})"
+            name = _placed_name(ibox, placed) or str(iname)
+            if len(raw_srams) == 5 and not placed and name == cname:
+                owner = ("Engine 0", "Engine 1", "Shared buffer", "Engine 2", "Engine 3")[idx]
+            else:
+                owner = _sram_owner(name, idx)
+            lbl = f"{owner} SRAM ({_sram_shape(cname)})"
         sram_features.append(
             MacroFeature(kind="sram", cell_name=cname, inst_name=str(iname), box=ibox, label=lbl)
         )

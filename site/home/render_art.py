@@ -12,6 +12,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 import klayout.db as db
 import numpy as np
@@ -22,45 +23,56 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter, uniform_filter1d
 
 HOME = Path(__file__).resolve().parent
-W, H, STEP = 288000, 264600, 300  # nanometres
+
+
+class Grid(NamedTuple):
+    """Physical dimensions and raster pitch in nanometres."""
+    width: int
+    height: int
+    step: int
+
+
+REFERENCE = Grid(288000, 264600, 300)
+CREST = Grid(86400, 83160, 90)
 NA = 0.016
 OUTPUT = HOME / "die-art"
 
 
-def raster(region):
+def raster(region, grid):
+    width, height, step = grid
     areas = region.rasterize(
-        db.Point(0, 0), db.Vector(STEP, STEP), W // STEP, H // STEP
+        db.Point(0, 0), db.Vector(step, step), width // step, height // step
     )
-    return np.asarray(areas, dtype=np.float32)[::-1] / STEP**2
+    return np.asarray(areas, dtype=np.float32)[::-1] / step**2
 
 
-def svg(paths):
+def svg(paths, grid):
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}">\n'
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {grid.width} {grid.height}">\n'
         + "".join(f'<path fill="{color}" d="{path}"/>\n' for color, path in paths)
         + "</svg>\n"
     )
 
 
-def rectangles(region):
+def rectangles(region, grid):
     path = []
     for polygon in region.each():
         if not polygon.is_box():
             raise ValueError("The artwork metal holds a shape that is not a rectangle")
         box = polygon.bbox()
         path.append(
-            f"M{box.left} {H - box.top}h{box.width()}v{box.height()}h{-box.width()}z"
+            f"M{box.left} {grid.height - box.top}h{box.width()}v{box.height()}h{-box.width()}z"
         )
     return "".join(path)
 
 
-def visible_metal(gds, groups, out):
+def visible_metal(gds, groups, out, grid):
     """Reject stale generator data and derive the lens and the optical masks from one layout."""
     layout = db.Layout()
     layout.read(str(gds))
     top = layout.top_cell()
-    if abs(layout.dbu - 0.001) > 1e-12 or top.bbox() != db.Box(0, 0, W, H):
-        raise ValueError(f"The artwork must be {W} x {H} nm on a 1 nm grid")
+    if abs(layout.dbu - 0.001) > 1e-12 or top.bbox() != db.Box(0, 0, grid.width, grid.height):
+        raise ValueError(f"The artwork must be {grid.width} x {grid.height} nm on a 1 nm grid")
     above = db.Region()
     layers = []
     masks = {}
@@ -72,12 +84,12 @@ def visible_metal(gds, groups, out):
             r.area() for r in groups[name].values()
         ):
             raise ValueError(f"{name} in the GDS differs from the artwork generator")
-        layers.append((color, rectangles(stored)))
+        layers.append((color, rectangles(stored, grid)))
         for ink, region in groups[name].items():
-            masks[name, ink] = raster(region - above)
+            masks[name, ink] = raster(region - above, grid)
         above += stored
-    masks[None, "oxide"] = raster(db.Region(top.bbox()) - above)
-    (out / "metal.svg").write_text(svg(reversed(layers)), encoding="utf-8")
+    masks[None, "oxide"] = raster(db.Region(top.bbox()) - above, grid)
+    (out / "metal.svg").write_text(svg(reversed(layers), grid), encoding="utf-8")
     return masks
 
 
@@ -111,18 +123,12 @@ def save_frame(out, name, xyz, gain):
     )
 
 
-def render(areas, lines, out):
+def render(areas, lines, out, grid):
     stack = optics.Stack(Process.load("sg13cmos5l"))
-    route = json.loads((HOME / "routing.json").read_text(encoding="utf-8"))
-    rails = db.Region()
-    for left, right in route["spans_nm"]:
-        rails.insert(db.Box(left, 0, right, H))
-    (out / "straps.svg").write_text(
-        svg([("black", rectangles(rails))]), encoding="utf-8"
-    )
+    width, height, step = grid
 
     def predict(weights, view):
-        xyz = np.zeros((H // STEP, W // STEP, 3), dtype=np.float32)
+        xyz = np.zeros((height // step, width // step, 3), dtype=np.float32)
         for key, frac in weights.items():
             color = response(stack, key, view, lines)
             if color.max() > 1e-9:
@@ -132,9 +138,18 @@ def render(areas, lines, out):
     overhead = optics.View()
     direct = predict(areas, overhead)
     save_frame(out, "bright", direct, 1)
-    cover = response(stack, ("Metal4", ""), overhead, lines).astype(np.float32)
-    c = raster(rails)[..., None]
-    save_frame(out, "bright-covered", direct * (1 - c) + cover * c, 1)
+    # Only the S.5 cell has a power overlay from the reference route.
+    if grid == REFERENCE:
+        route = json.loads((HOME / "routing.json").read_text(encoding="utf-8"))
+        rails = db.Region()
+        for left, right in route["spans_nm"]:
+            rails.insert(db.Box(left, 0, right, height))
+        (out / "straps.svg").write_text(
+            svg([("black", rectangles(rails, grid))], grid), encoding="utf-8"
+        )
+        cover = response(stack, ("Metal4", ""), overhead, lines).astype(np.float32)
+        c = raster(rails, grid)[..., None]
+        save_frame(out, "bright-covered", direct * (1 - c) + cover * c, 1)
 
     # Average over a local period to illustrate diffraction across a group of lines.
     averaged = {}
@@ -142,14 +157,14 @@ def render(areas, lines, out):
         if plane is None:
             continue
         v = uniform_filter1d(
-            v, round(lines[ink][0] / STEP), axis=1 if plane == "Metal3" else 0
+            v, round(lines[ink][0] / step), axis=1 if plane == "Metal3" else 0
         )
         if plane == "Metal2":
-            v = uniform_filter1d(v, round(lines["field"][0] / STEP), axis=1)
+            v = uniform_filter1d(v, round(lines["field"][0] / step), axis=1)
         sigma = 950 if plane == "Metal3" else 640
         averaged[plane, ink] = 0.91 * gaussian_filter(
-            v, sigma / STEP
-        ) + 0.09 * gaussian_filter(v, 3800 / STEP)
+            v, sigma / step
+        ) + 0.09 * gaussian_filter(v, 3800 / step)
 
     at_design = predict(averaged, optics.View("oblique", 13.5, 0, na=NA))
     gain = float(0.90 / np.percentile(at_design[..., 1], 99.5))
@@ -160,29 +175,33 @@ def render(areas, lines, out):
             save_frame(out, f"{name}-{tenths}", predict(averaged, view), gain)
 
 
-def publish(staged, digest):
+def publish(staged, digest, output):
     """Replace the checked-in images with a finished set.
 
     The digest is withdrawn first and recorded last, so the site build rejects a
     set that was only partly copied.
     """
-    record = OUTPUT / "layout.sha256"
+    record = output / "layout.sha256"
     record.unlink(missing_ok=True)
     for asset in sorted(staged.iterdir()):
-        shutil.copyfile(asset, OUTPUT / asset.name)
+        shutil.copyfile(asset, output / asset.name)
     record.write_text(digest + "\n", encoding="ascii")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--art", type=Path, default=HOME.parents[1] / "art")
+    parser.add_argument("--reference", action="store_true",
+                        help="rebuild the larger S.5 preview using its own --art directory")
     args = parser.parse_args()
+    grid = REFERENCE if args.reference else CREST
+    output = OUTPUT if args.reference else OUTPUT / "s6"
     sys.path.insert(0, str(args.art.resolve()))
     import gen_cmos5l_artwork as art
 
     if not hasattr(art, "artwork_groups"):
         parser.error("pass --art pointing to the color owl artwork directory")
-    OUTPUT.mkdir(exist_ok=True)
+    output.mkdir(parents=True, exist_ok=True)
     owl = json.loads(art.DEFAULT_OWL_JSON.read_text(encoding="utf-8"))
     gds = args.art / f"{art.CELL_NAME}.gds"
     # Render and hash one snapshot, even if the input is replaced meanwhile.
@@ -193,9 +212,9 @@ def main():
         # Nothing checked in changes until every image has been rendered.
         staged = Path(scratch) / "die-art"
         staged.mkdir()
-        masks = visible_metal(snapshot, art.artwork_groups(owl), staged)
-        render(masks, art.LINES, staged)
-        publish(staged, hashlib.sha256(data).hexdigest())
+        masks = visible_metal(snapshot, art.artwork_groups(owl), staged, grid)
+        render(masks, art.LINES, staged, grid)
+        publish(staged, hashlib.sha256(data).hexdigest(), output)
 
 
 if __name__ == "__main__":

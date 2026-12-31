@@ -22,7 +22,7 @@
 # Clock. This protocol always runs at 60 MHz, whatever clock the core-suite
 # runs use (PE_SDF_CLOCK_NS, else the SDC's own period). The layout is built
 # and signed off at 60 MHz (verification/records/librelane-corner-timing/
-# records/20261228-203500-222e0d4.md), which makes a half-bit exactly 3 cycles. The
+# records/20261230-182115-be9d350.md), which makes a half-bit exactly 3 cycles. The
 # eth_10bt runs therefore get this protocol's own period (the bench's
 # even-picosecond 16,666 ps) with the SDC's input and output delays unchanged
 # -- `post_layout_eth_10bt.py alignment`, evaluated from the run's own

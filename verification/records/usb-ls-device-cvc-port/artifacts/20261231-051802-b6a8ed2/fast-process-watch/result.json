@@ -1,0 +1,26 @@
+{
+  "corner": "nom_fast_1p32V_m40C",
+  "variant": "process",
+  "simulator": "OSS CVC 7.00b",
+  "timing_checks": false,
+  "verdict": "PASS entire host stream 43152327281",
+  "netlist_sha256": "sha256:8542c3ddfbefd2215972bd103ee2c865a39f274ae204d717a406f1e3ad016262",
+  "cells_sha256": "sha256:867bc7721aa08110f53540629ab2fe395cd2a1a0f8beac789d0c65c2b577f7d3",
+  "sdf_sha256": "sha256:a6e620b31887a7deb271b8450f6434a682c10b04fbe52475136b5f27d103e5b1",
+  "command_sha256": "sha256:ac2ea2e6a64c07f38a6b005a657c875433a669e4bea7939d72dc3b9dc12b6665",
+  "trace_sha256": "sha256:9e6927a40d42e9535b46cf448a600d4227c950611957eb54d98e2c172548efd9",
+  "adapted": {
+    "corner": "nom_fast_1p32V_m40C",
+    "cell_alias_declarations": 16,
+    "timingcheck_blocks_removed": 1769,
+    "adapted_cells_sha256": "sha256:867bc7721aa08110f53540629ab2fe395cd2a1a0f8beac789d0c65c2b577f7d3",
+    "propagation_sdf_sha256": "sha256:a6e620b31887a7deb271b8450f6434a682c10b04fbe52475136b5f27d103e5b1",
+    "iopaths": 67464,
+    "interconnects": 35036
+  },
+  "replies": 30,
+  "contention": 0,
+  "sram_writes": 1212,
+  "writes_where_inner_port_differs": 0,
+  "first_differences": []
+}

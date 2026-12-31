@@ -333,83 +333,338 @@ def _w_run(m, v):
 
 
 # ---------------------------------------------------------------------------
-# DR 0037: program pages, shared buffer, cycle counter.  One object per chip.
-# `clock()` is one edge; reads see the state before it.
+# DR 0037 + DR 0039: program pages, dual shared buffers, 24-bit cycle counter,
+# dual pin-change capture writers, and prescaled response-window / contention
+# monitor. One object per chip. `clock()` is one edge; reads see state before it.
 # ---------------------------------------------------------------------------
-class Extension:
-    def __init__(self, cyc=0):
-        self.t = cyc               # edges since reset; the counter is its low 16 bits
-        self.data_page = [0] * 4
-        self.run_page = [0] * 4
-        self.fetch_page = [0] * 4
-        self.held = {"w": [0] * 4, "r": [0] * 4, "c": [0] * 4}
+class _SharedBufferState:
+    def __init__(self):
         self.writer = self.reader = 0
         self.wnext = self.rptr = self.hi = 0
         self.mem = {}              # address -> (word, edge it was stored in the memory)
         self.pending = None        # (address, word)
-        self.moved = False         # the program set the pointer after the last store
+        self.moved = False
         self.last_store = None
-        self.rptr_edge = None      # edge on which the read pointer last moved
+        self.rptr_edge = None
+        self.cap_mode = 0
+        self.cap_src = 0
+        self.cap_w1_due = False
+        self.cap_ovf = False
+        self.cap_drain = False
+        self.cap_mask = 0
+        self.cap_prev = 0
+        self.cap_seen = 0
+        self.cap_w1_word = 0
+        self.cap_rec_addr = 0
+        self.msg_count = 0
+
+    def __eq__(self, other):
+        return isinstance(other, _SharedBufferState) and self.__dict__ == other.__dict__
 
     @property
     def wptr(self):
-        """The write pointer a program reads: a word not yet in memory does not count."""
-        return self.pending[0] if self.pending and not self.moved else self.wnext
+        if self.pending and not self.moved:
+            return self.cap_rec_addr if self.cap_drain else self.pending[0]
+        return self.wnext
 
-    def word(self):
-        """The word at the read pointer, or ModelError if the timing rules do not define it."""
+    @property
+    def cap_cfg_byte(self):
+        busy = int(bool(self.pending) or self.cap_w1_due)
+        return (busy << 7) | (int(self.cap_ovf) << 6) | (self.cap_src << 2) | self.cap_mode
+
+    def word(self, t):
         if not self.mem:
-            return 0               # nothing stored yet: the memory is not read
-        if self.rptr_edge is not None and self.t - self.rptr_edge < 4:
+            return 0
+        if self.rptr_edge is not None and t - self.rptr_edge < 4:
             raise ModelError("BUF_HI/BUF_LO read less than 4 cycles after the read pointer moved")
         if self.rptr not in self.mem:
             raise ModelError(f"read of buffer word {self.rptr:#05x} that was never stored")
         word, edge = self.mem[self.rptr]
-        if self.t - edge < 3:
+        if t - edge < 3:
             raise ModelError("buffer word read too soon after it was stored")
         return word
 
-    def clock(self, ops=(), running=(True,) * 4):
-        """`ops`: (engine, kind, value) of the instructions that end on this edge."""
-        writer, reader = self.writer, self.reader
-        if self.pending and self.t % 2 == 0:
-            self.mem[self.pending[0]] = (self.pending[1], self.t)
-            self.pending = None
+
+class Extension:
+    def __init__(self, cyc=0):
+        self.t = cyc               # edges since reset; 24-bit counter is its low 24 bits
+        self.sync_ui_s1 = 0
+        self.sync_ui = 0
+        self.sync_uio_s1 = 0
+        self.sync_uio = 0
+        self.data_page = [0] * 4
+        self.run_page = [0] * 4
+        self.fetch_page = [0] * 4
+        self.held = {
+            "w": [0] * 4, "r": [0] * 4,
+            "W": [0] * 4, "R": [0] * 4,
+            "c": [0] * 4, "t": [0] * 4,
+            "h": [0] * 4,
+        }
+        self.buf1 = _SharedBufferState()
+        self.buf2 = _SharedBufferState()
+        self.watch_ps = 0
+        self.watch_src = 0
+        self.watch_freeze = 0
+        self.watch_lvl_low = 0
+        self.watch_armed = False
+        self.watch_got_reply = False
+        self.watch_timed_out = False
+        self.watch_contend = False
+        self.pp_en_prev = 0
+        self.pp_out_prev = 0
+        self.pp_stable_cnt = [0] * 8
+        self.watch_mask = 0
+        self.watch_base = 0
+        self.watch_reload_lo = 0
+        self.watch_reload_hi = 0
+        self.watch_div = 0
+        self.watch_cnt = 0
+
+    # Backwards-compatible aliases for DR 0037 callers inspecting `ext.*`:
+    @property
+    def writer(self): return self.buf1.writer
+    @property
+    def reader(self): return self.buf1.reader
+    @property
+    def wptr(self): return self.buf1.wptr
+    @property
+    def rptr(self): return self.buf1.rptr
+    @property
+    def mem(self): return self.buf1.mem
+    @property
+    def pending(self):
+        return (
+            self.buf1.pending
+            or self.buf2.pending
+            or self.buf1.cap_w1_due
+            or self.buf2.cap_w1_due
+            or self.buf1.cap_mode != 0
+            or self.buf2.cap_mode != 0
+            or self.watch_armed
+        )
+
+    def word(self):
+        return self.buf1.word(self.t)
+
+    def word2(self):
+        return self.buf2.word(self.t)
+
+    @property
+    def watch_cfg_byte(self):
+        return ((self.watch_lvl_low << 6) | (self.watch_freeze << 5) | (self.watch_src << 4)
+                | (int(self.watch_contend) << 3) | (int(self.watch_timed_out) << 2)
+                | (int(self.watch_got_reply) << 1) | int(self.watch_armed))
+
+    def _clock_buf(self, b: _SharedBufferState, prefix: str, ops, running, sync_ui, sync_uio):
+        writer, reader = b.writer, b.reader
+        old_mask = b.cap_mask
+        was_draining = b.cap_drain
+        mem_wen = bool(b.pending) and (self.t % 2 == 0)
+        if mem_wen:
+            b.mem[b.pending[0]] = (b.pending[1], self.t)
+            b.pending = None
+            b.cap_drain = False
+            if b.cap_w1_due:
+                b.pending = (b.wnext, b.cap_w1_word)
+                b.wnext = (b.wnext + 1) & 0x3FF
+                b.cap_w1_due = False
+                b.cap_drain = True
+
         clear_hi = not running[writer]
+        cap_cfg_val = next((v & 0xFF for e, k, v in ops if e == 0 and k == prefix + "cap_cfg"), None)
+        configuring = any(e == 0 and k == prefix + "cfg" for e, k, v in ops)
+        software_write = not was_draining and b.cap_mode == 0 and cap_cfg_val is None
+        for eng, kind, v in ops:
+            if kind == prefix + "cfg" and eng == 0:
+                b.writer, b.reader, clear_hi = v & 3, (v >> 4) & 3, True
+                if prefix == "b2_":
+                    b.msg_count = 0
+            elif kind == prefix + "msg" and prefix == "b2_" and eng == writer and not configuring:
+                b.msg_count = (b.msg_count + 1) & 0xFF
+            elif kind == prefix + "cap_mask" and eng == 0:
+                b.cap_mask = v & 0xFF
+            elif software_write and kind in (prefix + "wlo", prefix + "whi", prefix + "hi", prefix + "store"):
+                if eng != writer:
+                    continue
+                if kind == prefix + "wlo":
+                    b.wnext, b.moved = (b.wnext & 0x300) | v, True
+                elif kind == prefix + "whi":
+                    b.wnext, b.moved = (b.wnext & 0xFF) | ((v & 3) << 8), True
+                elif kind == prefix + "hi":
+                    b.hi = v
+                else:
+                    if b.last_store is not None and self.t - b.last_store < 2:
+                        raise ModelError("two BUF_LO writes less than 2 cycles apart")
+                    b.pending, b.moved = (b.wnext, (b.hi << 8) | v), False
+                    b.wnext, b.last_store = (b.wnext + 1) & 0x3FF, self.t
+            elif eng == reader and kind in (prefix + "rlo", prefix + "rhi", prefix + "next"):
+                if kind == prefix + "rlo":
+                    b.rptr = (b.rptr & 0x300) | v
+                elif kind == prefix + "rhi":
+                    b.rptr = (b.rptr & 0xFF) | ((v & 3) << 8)
+                else:
+                    b.rptr = (b.rptr + 1) & 0x3FF
+                b.rptr_edge = self.t
+
+        if cap_cfg_val is not None:
+            mode = cap_cfg_val & 3
+            b.cap_mode = 0 if mode == 3 else mode
+            b.cap_src = (cap_cfg_val >> 2) & 1
+            init_pins = sync_ui if b.cap_src else sync_uio
+            b.cap_prev = init_pins
+            b.cap_seen = init_pins
+            if b.cap_mode:
+                b.cap_ovf = False
+        elif b.cap_mode != 0:
+            pins = sync_ui if b.cap_src else sync_uio
+            rec_diff = (pins ^ b.cap_prev) & old_mask
+            step_diff = (pins ^ b.cap_seen) & old_mask
+            b.cap_seen = pins
+            b.cap_prev = ((b.cap_prev & old_mask) | (pins & ~old_mask)) & 0xFF
+            if b.pending is not None:
+                if step_diff != 0:
+                    b.cap_ovf = True
+            elif rec_diff != 0:
+                if step_diff == 0:
+                    b.cap_ovf = True
+                b.cap_rec_addr = b.wnext
+                b.cap_drain = True
+                b.cap_prev = pins
+                if b.cap_mode == 1:
+                    w0 = ((self.t & 0xFF) << 8) | ((self.t >> 8) & 0xFF)
+                    b.cap_w1_word = (pins << 8) | rec_diff
+                    b.cap_w1_due = True
+                else:
+                    w0 = (pins << 8) | (self.t & 0xFF)
+                b.pending = (b.wnext, w0)
+                b.wnext = (b.wnext + 1) & 0x3FF
+                b.moved = False
+
+        if clear_hi:
+            b.hi = 0
+
+    def clock(self, ops=(), running=(True,) * 4, ui_in=0, uio_in=0, uio_out=0, uio_oe=0, uio_od=0):
+        """`ops`: (engine, kind, value) of the instructions that end on this edge."""
+        ui_b, uio_b = ui_in & 0xFF, uio_in & 0xFF
+        sync_ui_cur, sync_uio_cur = self.sync_ui, self.sync_uio
+        self._clock_buf(self.buf1, "", ops, running, sync_ui_cur, sync_uio_cur)
+        self._clock_buf(self.buf2, "b2_", ops, running, sync_ui_cur, sync_uio_cur)
+
+        pp_en_now = (uio_oe & ~uio_od) & 0xFF
+        uio_out_b = uio_out & 0xFF
+        contend_now = False
+        for pb in range(8):
+            en_now = (pp_en_now >> pb) & 1
+            en_prv = (self.pp_en_prev >> pb) & 1
+            out_now = (uio_out_b >> pb) & 1
+            out_prv = (self.pp_out_prev >> pb) & 1
+            in_sync = (sync_uio_cur >> pb) & 1
+            if en_now and en_prv and (out_now == out_prv) and self.pp_stable_cnt[pb] >= 5 and (in_sync != out_now):
+                contend_now = True
+
+        watch_cfg_w = watch_mask_w = watch_lo_w = watch_hi_w = None
+        for eng, kind, v in sorted(ops, key=lambda item: item[0], reverse=True):
+            if kind == "watch_cfg":
+                watch_cfg_w = v & 0xFF
+            elif kind == "watch_mask":
+                watch_mask_w = v & 0xFF
+            elif kind == "watch_lo":
+                watch_lo_w = v & 0xFF
+            elif kind == "watch_hi":
+                watch_hi_w = v & 0xFF
+
         for eng, kind, v in ops:
             if kind == "run":
                 self.fetch_page[eng] = self.run_page[eng]
             elif kind == "page":
-                self.data_page[eng], self.run_page[eng] = v & 3, v >> 4 & 3
+                self.data_page[eng], self.run_page[eng] = v & 3, (v >> 4) & 3
+            elif kind == "hold_cyc_all":
+                self.held["c"][eng] = (self.t >> 8) & 0xFF
+                self.held["t"][eng] = (self.t >> 16) & 0xFF
             elif kind.startswith("hold_"):
                 self.held[kind[-1]][eng] = v
-            elif kind == "cfg":
-                if eng == 0:
-                    self.writer, self.reader, clear_hi = v & 3, v >> 4 & 3, True
-            elif kind in ("wlo", "whi", "hi", "store"):
-                if eng != writer:
-                    continue
-                if kind == "wlo":
-                    self.wnext, self.moved = (self.wnext & 0x300) | v, True
-                elif kind == "whi":
-                    self.wnext, self.moved = (self.wnext & 0xFF) | (v & 3) << 8, True
-                elif kind == "hi":
-                    self.hi = v
-                else:
-                    if self.last_store is not None and self.t - self.last_store < 2:
-                        raise ModelError("two BUF_LO writes less than 2 cycles apart")
-                    self.pending, self.moved = (self.wnext, self.hi << 8 | v), False
-                    self.wnext, self.last_store = (self.wnext + 1) & 0x3FF, self.t
-            elif eng == reader:
-                if kind == "rlo":
-                    self.rptr = (self.rptr & 0x300) | v
-                elif kind == "rhi":
-                    self.rptr = (self.rptr & 0xFF) | (v & 3) << 8
-                else:              # "next"
-                    self.rptr = (self.rptr + 1) & 0x3FF
-                self.rptr_edge = self.t
-        if clear_hi:
-            self.hi = 0
+
+        pre_armed = self.watch_armed
+        pre_mask = self.watch_mask
+        if watch_mask_w is not None:
+            self.watch_mask = watch_mask_w
+        if watch_lo_w is not None:
+            self.watch_reload_lo = watch_lo_w
+            if not pre_armed and watch_cfg_w is None:
+                self.watch_cnt = (self.watch_cnt & 0xFF00) | watch_lo_w
+        if watch_hi_w is not None:
+            self.watch_reload_hi = watch_hi_w
+            if not pre_armed and watch_cfg_w is None:
+                self.watch_cnt = ((watch_hi_w & 0xFF) << 8) | (self.watch_cnt & 0xFF)
+
+        if watch_cfg_w is not None:
+            if (watch_cfg_w & 3) == 3:
+                self.watch_armed = False
+                self.watch_got_reply = False
+                self.watch_timed_out = False
+                self.watch_contend = False
+            else:
+                self.watch_ps = watch_cfg_w & 3
+                self.watch_src = (watch_cfg_w >> 2) & 1
+                self.watch_freeze = (watch_cfg_w >> 4) & 1
+                self.watch_lvl_low = (watch_cfg_w >> 5) & 1
+                self.watch_base = 0xFF if self.watch_lvl_low else (sync_ui_cur if self.watch_src else sync_uio_cur)
+                rhi = watch_hi_w if watch_hi_w is not None else self.watch_reload_hi
+                rlo = watch_lo_w if watch_lo_w is not None else self.watch_reload_lo
+                reload_v = ((rhi & 0xFF) << 8) | (rlo & 0xFF)
+                self.watch_cnt = reload_v
+                self.watch_div = 0
+                self.watch_armed = reload_v != 0
+                self.watch_got_reply = False
+                self.watch_timed_out = reload_v == 0
+                self.watch_contend = False
+        elif pre_armed:
+            wpins = sync_ui_cur if self.watch_src else sync_uio_cur
+            whit = (((wpins ^ self.watch_base) & pre_mask) != 0)
+            if not self.watch_lvl_low:
+                self.watch_base = wpins
+            if contend_now:
+                self.watch_contend = True
+            if whit:
+                self.watch_got_reply = True
+                if self.watch_freeze:
+                    self.watch_armed = False
+            if not (whit and self.watch_freeze):
+                tick = (
+                    True if self.watch_ps == 0 else
+                    ((self.watch_div & 0xF) == 0xF) if self.watch_ps == 1 else
+                    (self.watch_div == 0xFF)
+                )
+                self.watch_div = (self.watch_div + 1) & 0xFF
+                if tick:
+                    if self.watch_cnt == 1:
+                        self.watch_cnt = 0
+                        self.watch_armed = False
+                        if not (self.watch_got_reply or whit):
+                            self.watch_timed_out = True
+                    else:
+                        self.watch_cnt = (self.watch_cnt - 1) & 0xFFFF
+
+        for sb in range(8):
+            en_now = (pp_en_now >> sb) & 1
+            en_prv = (self.pp_en_prev >> sb) & 1
+            out_now = (uio_out_b >> sb) & 1
+            out_prv = (self.pp_out_prev >> sb) & 1
+            if not en_now:
+                self.pp_stable_cnt[sb] = 0
+            elif (not en_prv) or (out_now != out_prv):
+                self.pp_stable_cnt[sb] = 1
+            elif self.pp_stable_cnt[sb] != 6:
+                self.pp_stable_cnt[sb] += 1
+        self.pp_en_prev = pp_en_now
+        self.pp_out_prev = uio_out_b
+
+        self.sync_ui = self.sync_ui_s1
+        self.sync_ui_s1 = ui_b
+        self.sync_uio = self.sync_uio_s1
+        self.sync_uio_s1 = uio_b
+
         for eng in range(4):
             if not running[eng]:
                 self.data_page[eng] = self.run_page[eng] = self.fetch_page[eng] = 0
@@ -433,6 +688,13 @@ def _r_page(m):
 def _r_ptr(attr, which):
     def rd(m):
         v = getattr(m.ext, attr)
+        return v & 0xFF, [("ext", "hold_" + which, v >> 8)]
+    return rd
+
+
+def _r_buf2_ptr(attr, which):
+    def rd(m):
+        v = getattr(m.ext.buf2, attr)
         return v & 0xFF, [("ext", "hold_" + which, v >> 8)]
     return rd
 
@@ -597,8 +859,37 @@ CONTROL = {c.k: c for c in (
     Ctl(0x27, "BUF_LO", True, True, 1, 1,
         lambda m: (m.ext.word() & 0xFF, [("ext", "next", 0)]), _w_ext("store")),
     Ctl(0x28, "CYC_LO", True, False, 1, 1,
-        lambda m: (m.ext.t & 0xFF, [("ext", "hold_c", m.ext.t >> 8 & 0xFF)]), None),
+        lambda m: (m.ext.t & 0xFF, [("ext", "hold_cyc_all", 0)]), None),
     Ctl(0x29, "CYC_HI", True, False, 1, 1, _r_held("c"), None),
+    # DR 0039: pin-change capture, watch timer, and second shared buffer (all 1 cycle).
+    Ctl(0x2A, "CAP_CFG", True, True, 1, 1,
+        lambda m: (m.ext.buf1.cap_cfg_byte, []), _w_ext("cap_cfg")),
+    Ctl(0x2B, "CAP_MASK", True, True, 1, 1,
+        lambda m: (m.ext.buf1.cap_mask, []), _w_ext("cap_mask")),
+    Ctl(0x2C, "WATCH_CFG", True, True, 1, 1,
+        lambda m: (m.ext.watch_cfg_byte, []), _w_ext("watch_cfg")),
+    Ctl(0x2D, "WATCH_MASK", True, True, 1, 1,
+        lambda m: (m.ext.watch_mask, []), _w_ext("watch_mask")),
+    Ctl(0x2E, "WATCH_LO", True, True, 1, 1,
+        lambda m: (m.ext.watch_cnt & 0xFF, [("ext", "hold_h", (m.ext.watch_cnt >> 8) & 0xFF)]),
+        _w_ext("watch_lo")),
+    Ctl(0x2F, "WATCH_HI", True, True, 1, 1, _r_held("h"), _w_ext("watch_hi")),
+    Ctl(0x31, "BUF2_CFG", True, True, 1, 1,
+        lambda m: ((m.ext.buf2.reader << 4) | m.ext.buf2.writer, []), _w_ext("b2_cfg")),
+    Ctl(0x32, "BUF2_WLO", True, True, 1, 1, _r_buf2_ptr("wptr", "W"), _w_ext("b2_wlo")),
+    Ctl(0x33, "BUF2_WHI", True, True, 1, 1, _r_held("W"), _w_ext("b2_whi")),
+    Ctl(0x34, "BUF2_RLO", True, True, 1, 1, _r_buf2_ptr("rptr", "R"), _w_ext("b2_rlo")),
+    Ctl(0x35, "BUF2_RHI", True, True, 1, 1, _r_held("R"), _w_ext("b2_rhi")),
+    Ctl(0x36, "BUF2_HI", True, True, 1, 1, lambda m: (m.ext.word2() >> 8, []), _w_ext("b2_hi")),
+    Ctl(0x37, "BUF2_LO", True, True, 1, 1,
+        lambda m: (m.ext.word2() & 0xFF, [("ext", "b2_next", 0)]), _w_ext("b2_store")),
+    Ctl(0x38, "CYC_TOP", True, False, 1, 1, _r_held("t"), None),
+    Ctl(0x39, "MSG_COUNT", True, True, 1, 1,
+        lambda m: (m.ext.buf2.msg_count, []), _w_ext("b2_msg")),
+    Ctl(0x3A, "CAP2_CFG", True, True, 1, 1,
+        lambda m: (m.ext.buf2.cap_cfg_byte, []), _w_ext("b2_cap_cfg")),
+    Ctl(0x3B, "CAP2_MASK", True, True, 1, 1,
+        lambda m: (m.ext.buf2.cap_mask, []), _w_ext("b2_cap_mask")),
 )}
 # Every k not in CONTROL is unassigned: write = 1-cycle no-op, read = 0x00 in 1 cycle.
 
@@ -843,8 +1134,18 @@ class Machine:
 
     def step(self, ui_in: int = 0, uio_in: int = 0) -> Row:
         """One clock edge; `ui_in` / `uio_in` are the pin values on that edge."""
+        pre_uio_out = self.uio & ~self.uio_od & 0xFF
+        pre_uio_oe = pin_mode_oe(self.uio, self.uio_dir, self.uio_od) & self.uio_masks[self.eng_id]
+        pre_uio_od = self.uio_od & self.uio_masks[self.eng_id]
         row = self._step(ui_in, uio_in)
-        self.ext.clock(self._ext_ops)
+        self.ext.clock(
+            self._ext_ops,
+            ui_in=ui_in,
+            uio_in=uio_in,
+            uio_out=pre_uio_out,
+            uio_oe=pre_uio_oe,
+            uio_od=pre_uio_od,
+        )
         self._ext_ops = []
         self.c_src_log.append(self.c_src)
         return row
@@ -1090,6 +1391,10 @@ class MultiEngineEmulator:
         pre_dest = list(self.mbox_dest)
         pre_target = self.cfg_target_eng
         pre_run_mask = self.eng_run_mask
+        pre_row = self.row
+        pre_uio_od = 0
+        for idx_e, eng_e in enumerate(self.engines):
+            pre_uio_od |= (eng_e.uio_od & self.uio_masks[idx_e])
 
         shared_ops = []  # (eng_id, write_tuple, pre_pm_addr incl. page, pre_pm_hi)
 
@@ -1161,7 +1466,15 @@ class MultiEngineEmulator:
                     mbox_clears.add(eng_id)
 
         self.mbox_dest = new_dest
-        self.ext.clock([(i, w[1], w[2]) for i, w, _, _ in shared_ops if w[0] == "ext"], active)
+        self.ext.clock(
+            [(i, w[1], w[2]) for i, w, _, _ in shared_ops if w[0] == "ext"],
+            active,
+            ui_in=ui_b,
+            uio_in=uio_b,
+            uio_out=pre_row.uio_out,
+            uio_oe=pre_row.uio_oe,
+            uio_od=pre_uio_od & 0xFF,
+        )
 
         # Resolve per-inbox updates (incoming write wins over simultaneous pop/clear;
         # deterministic writer priority 0 > 1 > 2 > 3).

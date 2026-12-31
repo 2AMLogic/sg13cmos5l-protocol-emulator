@@ -1,5 +1,5 @@
 \documentclass{twoam}
-\renewcommand{\dockind}{Programming guide}\renewcommand{\docnum}{2AMPE4-PG}\renewcommand{\docrev}{0.2}
+\renewcommand{\dockind}{Programming guide}\renewcommand{\docnum}{2AMPE4-PG}\renewcommand{\docrev}{0.3}
 \newcommand{\listing}[2][12]{\Needspace{#1\baselineskip}\lstinputlisting[language=pe]{examples/#2.asm}}
 \begin{document}
 \cover{2AMPE4 Programming Guide}{Writing protocols for the four-engine protocol emulator}
@@ -7,9 +7,11 @@
 \section*{About this guide}
 This guide shows how to write, check and load a program. It assumes you know what a register is and have used an assembly language. You need Python 3.9 or later and nothing else until you want to simulate.
 
-Every complete example here is a file in \texttt{docs/product/examples}. Each is assembled and run on the instruction-level model by the project's tests.
+The S.6 design adds a second shared buffer, two pin-change recorders and one reply timer. Programs for S.5 can still use the original buffer and the low 16 bits of the clock count.
 
-\begin{multicols}{2}\tableofcontents\end{multicols}
+The standalone examples for the core are in \texttt{docs/product/examples}. Each is assembled and run on the instruction-level model by the project's tests.
+
+{\small\begin{multicols}{2}\tableofcontents\end{multicols}}
 
 \bigskip
 \section{Quick start}
@@ -38,7 +40,7 @@ Control registers&Pin modes, memory access, CRC, line coding, engine control and
 \bottomrule\end{tabularx}}
 
 \smallskip
-Use the four registers for local state and the shared buffer for larger transfers. There is no stack, subroutine call or interrupt.
+Use the four registers for local state and the shared buffers for larger transfers. There is no stack, subroutine call or interrupt.
 
 \section{Timing}
 \subsection{The rule}
@@ -64,8 +66,8 @@ Every \sig{uio} pin starts as an input. Write 1 to its bit in \texttt{UIO\_DIR} 
 \subsection{Open drain}
 \begin{note}[Order matters]Write the released level to \texttt{UIO\_OUT} before you set \texttt{UIO\_OD}. The output register starts at zero, so setting the mode first pulls the line low.\end{note}
 \listing{open_drain}
-\subsection{Inputs are not synchronized}
-An external signal can change just as an \texttt{IN} samples it, and the bit can then read as either level. Sample in the middle of a bit. When a single read decides something, read it again to confirm.
+\subsection{Sampling pins with IN}
+An external signal can change just as an \texttt{IN} samples it, and the bit can then read as either level. Sample in the middle of a bit. When a single read decides something, read it again to confirm. The capture and reply hardware has a separate two-stage input synchronizer.
 
 \section{Writing a protocol}
 This is the bit loop of the supplied UART transmitter, \texttt{firmware/asm/uart\_tx.asm}:
@@ -105,7 +107,7 @@ A dot means the flag does not change. In the encodings, \texttt{dd} is the desti
 
 \section{Control registers}
 \texttt{WCTL k, Rs} writes a control register and \texttt{RCTL Rd, k} reads one. No access changes a flag. The assembler rejects a register it does not know unless you pass \texttt{--allow-reserved}.
-\tabletitle{Table 3. Control registers}
+\tabletitle{Table 3. Core and engine control registers}
 {\input{gen/control}}
 
 \subsection{Switching pages}
@@ -119,12 +121,39 @@ WCTL RUN, R0
 Reading bits 5 and 4 gives the page now executing. Link the pages in load order with \texttt{firmware/tools/pages.py}. It pads each page except the last with \texttt{HALT}.
 
 \subsection{Sharing words and timestamps}
-Engine~0 selects one writer and one reader with \texttt{BUF\_CFG}. The 1,024-word buffer gives the writer even cycles and the reader odd cycles. A register access takes one cycle.
+Each buffer holds 1,024 words of 16 bits. Engine~0 writes \texttt{BUF\_CFG} for the first buffer or \texttt{BUF2\_CFG} for the second. Bits 1 and 0 select the writer and bits 5 and 4 the reader. For example, \texttt{0x20} lets engine~0 write and engine~2 read. The writer gets even cycles and the reader gets odd cycles. The following instructions apply to both buffers.
 \begin{itemize}
 \item Store the high byte in \texttt{BUF\_HI}, then commit with \texttt{BUF\_LO}. Leave at least two cycles between commits.
 \item Wait at least four cycles after moving the read pointer. If waiting for a new word there, also allow two cycles after seeing the write pointer advance, or three if the writer may set the pointer in the very next cycle after a store. Read \texttt{BUF\_HI} before \texttt{BUF\_LO}. Reading the low byte advances the pointer.
-\item To sample the shared 16-bit clock count, read \texttt{CYC\_LO} then \texttt{CYC\_HI}. Each engine holds its own snapshot of the high byte.
+\item To sample the shared clock count, read \texttt{CYC\_LO}, \texttt{CYC\_HI} and \texttt{CYC\_TOP} in that order. Each engine gets a separate snapshot. At 50~MHz a 16-bit timestamp wraps every 1.31072~ms (so count wraps in firmware for longer intervals), while the 24-bit count wraps every 335.54~ms.
+\item After the last store of a message to buffer~2, its writer can write any byte to \texttt{MSG\_COUNT} to increment it. The count wraps at 256. Writing \texttt{BUF2\_CFG} clears the count and the staged high byte.
 \end{itemize}
+
+\subsection{Recording changes on a pin}
+To record both edges of \sig{uio[4]} in buffer~1, run this fragment on engine~0 after reset. A set mask bit selects a pin. The same setup with \texttt{CAP2\_MASK} and \texttt{CAP2\_CFG} records in buffer~2, independently.
+\begin{lstlisting}[language=pe]
+LDI  R0, 0x10
+WCTL CAP_MASK, R0
+LDI  R0, 2
+WCTL CAP_CFG, R0
+\end{lstlisting}
+A change on any selected pin records the whole input byte. Enabling a held pin creates no edge. Set bit~2 of the configuration to select \sig{ui} instead of \sig{uio}. Bits 1 and 0 select the format.
+\begin{itemize}
+\item \textbf{Mode 2, one word.} The high byte is the pin sample and the low byte is the low clock byte. The ring holds 1,024 records at a sustained spacing of two clocks (40~ns). Timestamps wrap every 256 clocks (5.12~µs).
+\item \textbf{Mode 1, two words.} The first word holds the low clock byte in its upper half and the next clock byte in its lower half. The second holds the pins above the mask of changed bits. The ring holds 512 records at a sustained spacing of four clocks (80~ns). The writer publishes both words together.
+\end{itemize}
+\begin{note}[Ending a capture]Write mode 0, then poll bit~7 of \texttt{CAP\_CFG} until the writer is idle. Check bit~6 before rearming. A busy writer can miss pulses or record a persistent change with a later time. Either sets bit~6. A writer can lap the reader silently, so limit the run or drain the ring as you go.\end{note}
+
+\subsection{Giving a peer time to answer}
+The four engines share one reply timer. Have a single engine set \texttt{WATCH\_MASK}, write the reload to \texttt{WATCH\_LO} and \texttt{WATCH\_HI}, then arm with \texttt{WATCH\_CFG}. A zero reload times out at once. For example, use mask \texttt{0x08}, reload 50 and configuration \texttt{0x30} to stop on a low level at \sig{uio[3]} within 1~µs at 50~MHz.
+\begin{itemize}
+\item Write bits 1 and 0 as 0, 1 or 2 to count every 1, 16 or 256 clocks. Write 3 to disarm. Bit~2 selects \sig{ui}, bit~4 freezes on reply and bit~5 selects low level instead of a transition.
+\item Read bits 0 through 3 for armed, reply seen, timeout and contention. A reply on the last tick wins. Read \texttt{WATCH\_LO} then \texttt{WATCH\_HI} for the remaining count.
+\item Both capture and reply detection see the pins two clocks after sampling. Allow for this delay at the deadline. The timer checks replies every clock, even with a prescaler.
+\end{itemize}
+Use known pin assignments. Contention detection compares stable push-pull outputs with their pin levels after five clocks at the same drive setting. The reply mask has no effect on this check. Open-drain and released pins are excluded.
+
+See \texttt{firmware/examples/s6} for the paired channel programs, the message archive and an active probe with SPI, I²C and UART peers.
 
 \section{CRC and line coding}
 \subsection{CRC}
@@ -204,8 +233,29 @@ Start from the closest supplied program. The sources are in \texttt{firmware/asm
 \item The program passes against a protocol model you did not write from the program itself.
 \end{itemize}
 
+\clearpage
+\section{Try the message archive}
+Run \texttt{python3 firmware/tools/test\_s6\_examples.py} from the repository root to try the archive, the two-channel counter and the active probe on the instruction model. Each program fits in page~0. Here is how to repeat the archive test with a clocked fixture.
+
+\subsection{Write a record}
+Load \texttt{s6\_message\_archive.hex} from \texttt{firmware/examples/s6} into engine~0. Start with \sig{ui} low for 12 clocks. Bit~7 strobes the input. Bits 6 to 4 select the tag on the first strobe. The low four bits carry one nibble at a time, high nibble first.
+
+\tabletitle{Table 7. Fixture inputs for tag 1 and byte 0x4A}
+{\small\begin{tabularx}{\textwidth}{@{}llY@{}}
+\hd\hc{Input}&\hc{Clocks}&\hc{Action}\\
+\texttt{0x94}&14&Present tag 1 and the high nibble, 4\\
+\rowcolor{zebra}\texttt{0x00}&10&Release the strobe\\
+\texttt{0x8A}&48&Present the low nibble, A, while the program computes the CRC and stores both words\\
+\rowcolor{zebra}\texttt{0x00}&10&Release the strobe and check for count 1 on \sig{uo}\\
+\bottomrule\end{tabularx}}
+
+\subsection{Read it back}
+Send a second message with \texttt{0xAA} and \texttt{0x85} as the two high strobes. Check for count 2. Hold \sig{ui} at \texttt{0xF0} to request slot 0. Watch \sig{uo} on each clock. Expect \texttt{0x14} for one clock, \texttt{0x4A} for four clocks, \texttt{0xF1} for one clock and finally the timestamp byte. The program halts after one query. Reset before trying another.
+
+\begin{note}[Limits]The ring holds 512 messages. The four query bits reach physical slots 0 to 15. An unwritten slot returns \texttt{0xFF}. The count wraps after 256 commits, and the 513th message overwrites slot 0.\end{note}
+
 \section{Revision history}
-{\small\begin{tabularx}{\textwidth}{@{}YYY@{}}\hd\hc{Revision}&\hc{Date}&\hc{Change}\\ 0.1&December 2026&First release\\ \rowcolor{zebra}0.2&December 2026&Pages, buffer and counter\\\bottomrule\end{tabularx}}
+{\small\begin{tabularx}{\textwidth}{@{}YYY@{}}\hd\hc{Revision}&\hc{Date}&\hc{Change}\\ 0.1&December 2026&First release\\ \rowcolor{zebra}0.2&December 2026&Pages, buffer and counter\\ 0.3&December 2026&S.6 capture, reply timer and archive example\\\bottomrule\end{tabularx}}
 
 \medskip{\footnotesize\color{muted}© 2026 2AM Logic. \url{https://github.com/2AMLogic/sg13cmos5l-protocol-emulator}\par}
 

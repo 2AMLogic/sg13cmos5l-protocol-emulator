@@ -1,0 +1,388 @@
+{
+  "schema": "pe.post_layout_sdf_protocols/1",
+  "suite": "protocols",
+  "flow": "routed netlist, SDF and SDC: Tiny Tapeout LibreLane gds workflow artifacts; simulation: Icarus + cocotb through klt functional-verification with options.sdf. No synthesis or STA number is produced by this harness.",
+  "corners": [
+    "nom_typ_1p20V_25C"
+  ],
+  "protocols": [
+    "uart_tx",
+    "uart_rx",
+    "spi",
+    "i2c_sr"
+  ],
+  "alignment": {
+    "source": "final/sdc/<top>.sdc of the gds run (frozen beside this file)",
+    "sdc": {
+      "clock_period_ns": 16.6667,
+      "input_delay_ns": 3.3333,
+      "output_delay_ns": 3.3333
+    },
+    "clock_period_ns": 20.0,
+    "input_delay_ns": 4.0,
+    "input_delay_ports": [
+      "ena",
+      "rst_n",
+      "ui_in[0]",
+      "ui_in[1]",
+      "ui_in[2]",
+      "ui_in[3]",
+      "ui_in[4]",
+      "ui_in[5]",
+      "ui_in[6]",
+      "ui_in[7]",
+      "uio_in[0]",
+      "uio_in[1]",
+      "uio_in[2]",
+      "uio_in[3]",
+      "uio_in[4]",
+      "uio_in[5]",
+      "uio_in[6]",
+      "uio_in[7]"
+    ],
+    "output_delay_ns": 4.0,
+    "output_delay_ports": [
+      "uio_oe[0]",
+      "uio_oe[1]",
+      "uio_oe[2]",
+      "uio_oe[3]",
+      "uio_oe[4]",
+      "uio_oe[5]",
+      "uio_oe[6]",
+      "uio_oe[7]",
+      "uio_out[0]",
+      "uio_out[1]",
+      "uio_out[2]",
+      "uio_out[3]",
+      "uio_out[4]",
+      "uio_out[5]",
+      "uio_out[6]",
+      "uio_out[7]",
+      "uo_out[0]",
+      "uo_out[1]",
+      "uo_out[2]",
+      "uo_out[3]",
+      "uo_out[4]",
+      "uo_out[5]",
+      "uo_out[6]",
+      "uo_out[7]"
+    ],
+    "drive_offset_ns": 6.0,
+    "sample_offset_ns": 16.0,
+    "rule": "drive = input delay, or PE_SDF_DRIVE_NS if later; sample = period - output delay; tests start the clock at clock_period_ns, with the SDC's delays as the same share of the period"
+  },
+  "limitations": {
+    "sram": {
+      "present": true,
+      "macro_types": [
+        "RM_IHPSG13_1P_1024x16_c2_bm_bist"
+      ],
+      "model": "FUNCTIONAL behavioural model (rtl/vendor, `define FUNCTIONAL scoped to the macro files) with the SDF clock-to-output delay on each output bit (flow/sram_output_delay.py)",
+      "sdf": "clock-to-output delays annotated per instance, bit and edge; the macro timing checks are dropped",
+      "dropped_per_corner": [
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_typ_1p20V_25C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+          "output_delays_annotated": 16,
+          "iopath_entries_dropped": 0,
+          "timingcheck_entries_dropped": 272
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_typ_1p20V_25C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+          "output_delays_annotated": 16,
+          "iopath_entries_dropped": 0,
+          "timingcheck_entries_dropped": 272
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_typ_1p20V_25C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+          "output_delays_annotated": 16,
+          "iopath_entries_dropped": 0,
+          "timingcheck_entries_dropped": 272
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_typ_1p20V_25C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+          "output_delays_annotated": 16,
+          "iopath_entries_dropped": 0,
+          "timingcheck_entries_dropped": 272
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_typ_1p20V_25C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+          "output_delays_annotated": 16,
+          "iopath_entries_dropped": 0,
+          "timingcheck_entries_dropped": 272
+        },
+        {
+          "normalization_report": "<repo>/flow/post-layout-sdf/sdf/nom_typ_1p20V_25C.normalization.json",
+          "cell_type": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+          "output_delays_annotated": 16,
+          "iopath_entries_dropped": 0,
+          "timingcheck_entries_dropped": 272
+        }
+      ],
+      "timing_covered_by": "clock-to-output in this simulation; setup, hold and pulse width by LibreLane post-route STA (gds workflow)",
+      "macro_instance_renames": [
+        {
+          "kind": "macro",
+          "cell_type": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+          "instance": "u_eng1_pm.u_sram",
+          "sim_instance": "u_eng1_pm_u_sram",
+          "netlist_occurrences": 1
+        },
+        {
+          "kind": "macro",
+          "cell_type": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+          "instance": "u_eng2_pm.u_sram",
+          "sim_instance": "u_eng2_pm_u_sram",
+          "netlist_occurrences": 1
+        },
+        {
+          "kind": "macro",
+          "cell_type": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+          "instance": "u_eng3_pm.u_sram",
+          "sim_instance": "u_eng3_pm_u_sram",
+          "netlist_occurrences": 1
+        },
+        {
+          "kind": "macro",
+          "cell_type": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+          "instance": "u_ext.u_sram",
+          "sim_instance": "u_ext_u_sram",
+          "netlist_occurrences": 1
+        },
+        {
+          "kind": "macro",
+          "cell_type": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+          "instance": "u_ext.u_sram_b",
+          "sim_instance": "u_ext_u_sram_b",
+          "netlist_occurrences": 1
+        },
+        {
+          "kind": "macro",
+          "cell_type": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+          "instance": "u_prog_mem.u_sram",
+          "sim_instance": "u_prog_mem_u_sram",
+          "netlist_occurrences": 1
+        }
+      ]
+    },
+    "pads": {
+      "uio": "verification/uio_pads.py: zero-delay combinational pad resolution (pulls, open-drain, contention); no pad propagation delay, slew, RC rise or drive strength",
+      "io_cells": "inputs are driven and outputs observed at the tt_um_* macro boundary; Tiny Tapeout IO pad cells, mux and package are not in the netlist, so no pad or package delay is in any measured figure (issue #655). The PDK ships sg13cmos5l_io Liberty models (IOPadIn / IOPadOut*), but no pad-instantiated netlist or SDF exists for this design: folding pad timing in needs a pad-instantiated post-route netlist with its SDF, or an IOPadIn/IOPadOut Liberty delay estimate at the TT pad drive setting (a model, not a measurement); package timing needs a silicon measurement on the demo board"
+    },
+    "observe_point": "captures and reactive peripherals read at drive offset - 1 ns after each clk pin edge (earlier than the SDC sample point); every uo_out/uio_out/uio_oe transition must reach the pin strictly before it",
+    "claim_scope": "standard-cell SDF annotation of the routed tt_um_* netlist only; no full-chip timing-closure claim"
+  },
+  "matrix": {
+    "uart_tx": {
+      "nom_typ_1p20V_25C": "pass"
+    },
+    "uart_rx": {
+      "nom_typ_1p20V_25C": "pass"
+    },
+    "spi": {
+      "nom_typ_1p20V_25C": "pass"
+    },
+    "i2c_sr": {
+      "nom_typ_1p20V_25C": "pass"
+    }
+  },
+  "overall": "pass",
+  "problems": [],
+  "failures": [],
+  "runs": [
+    {
+      "corner": "nom_typ_1p20V_25C",
+      "protocol": "uart_tx",
+      "testbench_module": "sdf_protocol_uart_tx",
+      "bench_module": "test_firmware_uart",
+      "run_rc": 0,
+      "elapsed_s": 187,
+      "sdf_annotated": true,
+      "status": "pass",
+      "tests": {
+        "test_committed_image_is_fresh": "passed",
+        "test_uart_frames_pass_independent_reference_model": "passed",
+        "test_reference_model_negative_control_still_fails": "passed",
+        "test_uart_tx_bit_period_and_drift_in_time_units": "passed",
+        "test_uart_tx_template_rates_in_time_units": "passed"
+      },
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 119,
+          "zero_delay": 0,
+          "min_delay_ps": 1897,
+          "max_delay_ps": 1997
+        },
+        "uio_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_oe": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        }
+      },
+      "captures": 7,
+      "timing_controls": {},
+      "bench_timing_controls": "captured TX waveform stretched 1.025x must fail the row-10 drift bound; the wrapper's time-unit measurement re-runs that control on the timestamped routed waveform of every measured image, committed and template-rendered alike",
+      "measurements": [
+        "uart_tx_drift",
+        "uart_tx_template_drift"
+      ],
+      "reasons": [],
+      "verdict": "pass"
+    },
+    {
+      "corner": "nom_typ_1p20V_25C",
+      "protocol": "uart_rx",
+      "testbench_module": "sdf_protocol_uart_rx",
+      "bench_module": "test_firmware_uart_rx",
+      "run_rc": 0,
+      "elapsed_s": 536,
+      "sdf_annotated": true,
+      "status": "pass",
+      "tests": {
+        "test_committed_images_are_fresh": "passed",
+        "test_pin_timing_calibration": "passed",
+        "test_uart_rx_1mbaud_class": "passed",
+        "test_uart_rx_115200_class": "passed",
+        "test_uart_rx_9600_class": "passed",
+        "test_negative_control_rate_error_beyond_tolerance": "passed",
+        "test_framing_error_flag_and_recovery": "passed",
+        "test_ui_in0_prog_ser_has_no_effect": "passed",
+        "test_negative_control_spacing_checker_can_fail": "passed",
+        "test_uart_tx_9600_low_baud": "passed",
+        "test_uart_tx_115200_class": "passed",
+        "test_uart_rx_sample_timing_in_time_units": "passed"
+      },
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 422,
+          "zero_delay": 0,
+          "min_delay_ps": 1895,
+          "max_delay_ps": 2180
+        },
+        "uio_out": {
+          "count": 1671,
+          "zero_delay": 0,
+          "min_delay_ps": 2358,
+          "max_delay_ps": 2697
+        },
+        "uio_oe": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        }
+      },
+      "captures": 15,
+      "timing_controls": {},
+      "bench_timing_controls": "the receiver's sample instants re-graded against a 1.025x re-timed sender must fail the row-10 drift bound while the byte is still received; the wrapper's time-unit measurement drives that stretched stimulus on the routed netlist of every measured image",
+      "measurements": [
+        "uart_rx_sample_timing"
+      ],
+      "reasons": [],
+      "verdict": "pass"
+    },
+    {
+      "corner": "nom_typ_1p20V_25C",
+      "protocol": "spi",
+      "testbench_module": "sdf_protocol_spi",
+      "bench_module": "test_firmware_spi",
+      "run_rc": 0,
+      "elapsed_s": 132,
+      "sdf_annotated": true,
+      "status": "pass",
+      "tests": {
+        "test_committed_images_are_fresh": "passed",
+        "test_all_four_modes_pass_independent_reference_model": "passed",
+        "test_reference_model_negative_controls_still_fail": "passed",
+        "test_zero_setup_programs_are_rejected_negative_control": "passed",
+        "test_mosi_timing_grade_on_model_waveforms": "passed"
+      },
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 32,
+          "zero_delay": 0,
+          "min_delay_ps": 1896,
+          "max_delay_ps": 2125
+        },
+        "uio_out": {
+          "count": 404,
+          "zero_delay": 0,
+          "min_delay_ps": 2335,
+          "max_delay_ps": 2697
+        },
+        "uio_oe": {
+          "count": 24,
+          "zero_delay": 0,
+          "min_delay_ps": 2676,
+          "max_delay_ps": 2799
+        }
+      },
+      "captures": 8,
+      "timing_controls": {
+        "spi_ceiling_compressed": {
+          "run": 20,
+          "failed_as_required": 20,
+          "last": "mode 3: burst at 200.000 ns compressed x0.3600 -> 72.000 ns, violations ['SCLK period 72.000ns below f_clk/4 ceiling (80.000ns at f_clk=5e+07Hz)']"
+        }
+      },
+      "bench_timing_controls": "captured ceiling burst under each wrong mode must not round-trip",
+      "measurements": [],
+      "reasons": [],
+      "verdict": "pass"
+    },
+    {
+      "corner": "nom_typ_1p20V_25C",
+      "protocol": "i2c_sr",
+      "testbench_module": "sdf_protocol_i2c_sr",
+      "bench_module": "test_firmware_i2c_sr",
+      "run_rc": 0,
+      "elapsed_s": 261,
+      "sdf_annotated": true,
+      "status": "pass",
+      "tests": {
+        "test_sr_images_fresh": "passed",
+        "test_sr_exact_programs_pass_model_with_negative_controls": "passed",
+        "test_sr_poll_programs_stretch": "passed",
+        "test_sr_uio_od_left_at_reset_cannot_drive_the_bus": "passed",
+        "test_sr_model_nominal_repeated_start_passes": "passed"
+      },
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 82,
+          "zero_delay": 0,
+          "min_delay_ps": 1895,
+          "max_delay_ps": 2180
+        },
+        "uio_out": {
+          "count": 448,
+          "zero_delay": 0,
+          "min_delay_ps": 2358,
+          "max_delay_ps": 2665
+        },
+        "uio_oe": {
+          "count": 1176,
+          "zero_delay": 0,
+          "min_delay_ps": 2229,
+          "max_delay_ps": 2398
+        }
+      },
+      "captures": 16,
+      "timing_controls": {},
+      "bench_timing_controls": "captured lines compressed 0.9x must fail t_LOW, f_SCL and t_SU;STA; firmware t_SU;STA WAIT 1 and SUSTA/2 cycles short must fail t_SU;STA alone",
+      "measurements": [],
+      "reasons": [],
+      "verdict": "pass"
+    }
+  ]
+}

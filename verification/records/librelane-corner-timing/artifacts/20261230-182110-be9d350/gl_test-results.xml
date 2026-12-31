@@ -1,0 +1,9 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1798632156" />
+    <testcase name="test_project" classname="test" file="/home/runner/work/sg13cmos5l-protocol-emulator/sg13cmos5l-protocol-emulator/test/test.py" lineno="82" time="0.2620828151702881" sim_time_ns="1710001.0" ratio_time="6524659.004784149" />
+    <testcase name="test_control_space" classname="test" file="/home/runner/work/sg13cmos5l-protocol-emulator/sg13cmos5l-protocol-emulator/test/test.py" lineno="205" time="0.4556858539581299" sim_time_ns="11320001.0" ratio_time="24841677.4443916" />
+    <testcase name="test_boot_rom" classname="test" file="/home/runner/work/sg13cmos5l-protocol-emulator/sg13cmos5l-protocol-emulator/test/test.py" lineno="408" time="34.340882301330566" sim_time_ns="738380001.0" ratio_time="21501486.02825475" />
+    <testcase name="test_load_crc_readout" classname="test" file="/home/runner/work/sg13cmos5l-protocol-emulator/sg13cmos5l-protocol-emulator/test/test.py" lineno="506" time="0.08371233940124512" sim_time_ns="2220001.0" ratio_time="26519399.83852584" />
+  </testsuite>
+</testsuites>

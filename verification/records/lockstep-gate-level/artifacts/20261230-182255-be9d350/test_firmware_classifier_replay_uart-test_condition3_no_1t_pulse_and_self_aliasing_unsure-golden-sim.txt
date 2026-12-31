@@ -1,0 +1,22 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '$HOME/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '$HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at $HOME/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from $HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_classifier_replay_uart.test_condition3_no_1t_pulse_and_self_aliasing_unsure (1/1)
+                                                            Condition 3: recover no-1T-pulse payload from byte #0, and flag 2x-baud self-alias as LOST 0x04.
+7578160.00ns INFO     cocotb.regression                  test_firmware_classifier_replay_uart.test_condition3_no_1t_pulse_and_self_aliasing_unsure passed
+7578160.00ns INFO     cocotb.regression                  ***************************************************************************************************************************************************
+                                                        ** TEST                                                                                       STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ***************************************************************************************************************************************************
+                                                        ** test_firmware_classifier_replay_uart.test_condition3_no_1t_pulse_and_self_aliasing_unsure   PASS     7578160.00         216.71      34969.58  **
+                                                        ***************************************************************************************************************************************************
+                                                        ** TESTS=1 PASS=1 FAIL=0 SKIP=0                                                                         7578160.00         216.71      34969.44  **
+                                                        ***************************************************************************************************************************************************
+LOCKSTEP cycles 100000 writes 3889
+LOCKSTEP cycles 200000 writes 7623
+LOCKSTEP cycles 300000 writes 9846
+LOCKSTEP END cycles 378899 writes 12669
