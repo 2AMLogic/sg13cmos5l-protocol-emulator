@@ -138,7 +138,7 @@
     },
     "8": {
       "target": "cocotb + gate-level + formal + constrained-random",
-      "measured": "On the final 8x4 netlist, the zero-delay gate-level regression passes in one functional configuration. The SDF-annotated post-route regressions pass across three corners. Both include the 70/55 Fast-mode I2C images (#275 closed). The SDF runs use the FUNCTIONAL SRAM model with the clock-to-output delay from the SDF on every output bit. Icarus omits SDF setup/hold checks. Three-corner STA checks design paths using characterized delays and timing constraints at the SRAM pins. Timing inside the memory array remains unverified. The fast corner pairs −40 °C logic with −55 °C SRAM at 1.32 V ([DR 0007](../spec/decision-records/0007-row4-corner-set-under-the-macro.md#the-fast-corner-temperature-pairing)). On the earlier 256-word netlist (LibreLane run 48902157729, #1098), the seeded slice of 13 programs (4 UART TX, 2 UART RX, 4 SPI, 2 I2C writes and 1 I2C read) passed at zero-delay gate level and under SDF at three corners. The slice omitted the 5,208-cycle UART RX receiver and ran its mutated-template controls on gates only. The three-byte SPI burst passed on gates and missed the pin-timing bounds under SDF at all three corners (row 11). Those #1098 results apply to that earlier layout.",
+      "measured": "On the final 8x4 netlist, the zero-delay gate-level regression passes in one functional configuration. The SDF-annotated post-route regressions pass across three corners. The gate regression exercises the controller write. The SDF protocol suite exercises repeated START. The separate three-corner silicon-assurance audit decodes the repaired Fast write and matches the RTL at each sample. The SDF runs use the FUNCTIONAL SRAM model with the clock-to-output delay from the SDF on every output bit. Icarus omits SDF setup/hold checks. Three-corner STA checks design paths using characterized delays and timing constraints at the SRAM pins. Timing inside the memory array remains unverified. The fast corner pairs −40 °C logic with −55 °C SRAM at 1.32 V ([DR 0007](../spec/decision-records/0007-row4-corner-set-under-the-macro.md#the-fast-corner-temperature-pairing)). On the earlier 256-word netlist (LibreLane run 48902157729, #1098), the seeded slice of 13 programs (4 UART TX, 2 UART RX, 4 SPI, 2 I2C writes and 1 I2C read) passed at zero-delay gate level and under SDF at three corners. The slice omitted the 5,208-cycle UART RX receiver and ran its mutated-template controls on gates only. The three-byte SPI burst passed on gates and missed the pin-timing bounds under SDF at all three corners (row 11). Those #1098 results apply to that earlier layout.",
       "conditions": "LibreLane 8x4 post-route netlist with one zero-delay functional configuration and three SDF corners (20 ns SDC clock; the 10BASE-T transmit images at a 16,666 ps / 60 MHz bench clock)",
       "evidence": [
         {
@@ -187,7 +187,7 @@
           "experiment": "firmware-uart-rx"
         },
         {
-          "record_id": "20261230-151600-4496aa9",
+          "record_id": "20261231-130444-0657ac45d",
           "experiment": "post-layout-sdf-regression"
         },
         {
@@ -216,7 +216,7 @@
         },
         {
           "experiment": "post-layout-sdf-regression",
-          "record_id": "20261230-151600-4496aa9"
+          "record_id": "20261231-130444-0657ac45d"
         },
         {
           "experiment": "random-regression"
@@ -231,11 +231,12 @@
     },
     "12": {
       "target": "I2C Standard and Fast-mode minimum timings",
-      "measured": "Minimums met in cycles on the logical + SPICE-calibrated pad model (70/55 Fast-mode images verified at RTL, bounded ACK formal, zero-delay gate level and 3-corner SDF on the 8x4 netlist; DRs 0008, 0012 and 0020 Ratified under DR 0028, #275 and #304 closed); fixed-count firmware margin under worst-case external pull-up t_r (#821) and silicon measurement remain open",
-      "conditions": "RTL, zero-delay gate level and 3-corner SDF on 8x4 netlist, logical + SPICE-calibrated pad model",
+      "measured": "At a 20 ns core period, the 80/45 Fast write measures 1,480 ns low with 120 ns rise and fall (+180 ns over the limit). Its minimum across 480 complete low intervals is 1,300 ns (+0 ns). Minimum high is 600 ns and the shortest period is 2,500 ns. The bounded ACK proof covers both address outcomes. The separate transistor-level pad audit used the 70/55 split. DRs 0008, 0012 and 0020 are ratified. Timing for the other images (#821) and silicon measurement remain open.",
+      "conditions": "Four-engine RTL with fixed rise and fall independently varied up to 300 ns on both lines. The edge thresholds are 0.3 and 0.7 VDD. The silicon-assurance audit covers the Fast write at three routed SDF corners using digital pins. The archived protocol suite covers repeated START.",
       "evidence": [
         {
-          "experiment": "firmware-i2c"
+          "experiment": "firmware-i2c",
+          "record_id": "20261231-130336-0657ac45d"
         },
         {
           "experiment": "i2c-ack-window"
@@ -245,7 +246,7 @@
         },
         {
           "experiment": "post-layout-sdf-regression",
-          "record_id": "20261230-151600-4496aa9"
+          "record_id": "20261231-130444-0657ac45d"
         }
       ],
       "owner": {

@@ -9,7 +9,7 @@ controls. One test also used `0x20` as an example of an unassigned address.
 That address now selects program pages. The [table](architecture.md) and
 the test now use `0x2A` as the first reserved address after the counter.
 
-A second example comes from the [FPGA trace audit](../../verification/records/fpga-16-protocol-saleae/records/20261230-200425-dbb215d88.md).
+A second example comes from the [FPGA trace audit](../../verification/records/fpga-16-protocol-saleae/records/20261231-130444-0657ac45d.md).
 Counting JTAG clock edges let a corrupted bit pass. The revised checker
 also reads the shifted bits and checks the timing. The team reran it on
 the same archived traces and rejected all 92 damaged or mismatched cases
@@ -140,7 +140,7 @@ reports but is not a required check on `main`.
   (netlist SHA-256 `027f17bd…`). The 1,024-word design ran UART TX,
   UART RX, SPI and I²C on the final netlist from GDS run 52359005000 (`9f4a8933…`).
   All four protocols passed at all three corners. [Protocol regression
-  record](../../verification/records/post-layout-sdf-regression/records/20261230-151600-4496aa9.md).
+  record](../../verification/records/post-layout-sdf-regression/records/20261231-130444-0657ac45d.md).
 - **Independent references.** Protocol firmware is graded against separately
   written reference models
   ([record](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md)).
@@ -148,7 +148,7 @@ reports but is not a required check on `main`.
   simulator written from the decision records (PR #204,
   [record](../../verification/records/isa-lockstep/records/20261011-182004-080e6be.md) <!-- superseded-ok: the record live at the main this page reviews; re-minted for issue #271 when DR 0001 gained dated notes -->).
   The control space is checked with mutants
-  ([record](../../verification/records/control-space/records/20261230-151847-4496aa9.md)).
+  ([record](../../verification/records/control-space/records/20261231-131015-0657ac45d.md)).
 - **Two flows, both named.** Every number is attributed either to the
   competition's LibreLane flow or to this program's klt flow, per
   [DR 0002](../../spec/decision-records/0002-flow-of-record.md).
@@ -248,7 +248,7 @@ design detail. Representative issues:
   simulations now audit `sg13cmos5l_io` pad + Pmod pull-up waveforms
   ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md)), the
   cocotb protocol benches use the logical/RC-calibrated
-  [pad model](../../verification/records/uio-pad-model/records/20261230-151843-4496aa9.md),
+  [pad model](../../verification/records/uio-pad-model/records/20261231-131011-0657ac45d.md),
   and Icarus SDF GLS simulates the four SRAM macros as zero-delay `FUNCTIONAL`
   models (relying on 3-corner post-route OpenSTA for SRAM timing arcs).
 - **Coordinated two-key dispatch.** Although all 14 target-spec rows and 23

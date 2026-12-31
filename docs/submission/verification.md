@@ -21,7 +21,7 @@ Both boards ran our design over a three-wire link. The SWD clock was
 |---|---|
 | [SWD target in RTL](../../verification/records/firmware-swd-target/records/20261230-151840-4496aa9.md) | Five tests passed on a 1,009-word image, linked across four pages and loaded through the serial pins. |
 | [Two Icepi Zero boards](../../verification/records/fpga-twoboard-host-txn/records/20261230-200425-dbb215d88.md) | Four I²C and eight SWD cases passed, including clock stretching, WAIT and FAULT. A decoder reconstructed requests, replies and data from the pins. All 37 damaged traces failed as intended. |
-| [Single board and logic analyzer](../../verification/records/fpga-16-protocol-saleae/records/20261230-200425-dbb215d88.md) | At 50 MHz all 16 internal traces passed their checks. Eight external Saleae captures passed at 100 MS/s. The NEC infrared capture filled the internal trace memory after 30 of 32 bits. The external analyzer captured all 32. Regrading includes 92 damaged or mismatched traces, all rejected. |
+| [Single board and logic analyzer](../../verification/records/fpga-16-protocol-saleae/records/20261231-130444-0657ac45d.md) | At 50 MHz all 16 internal traces passed their checks. Eight external Saleae captures passed at 100 MS/s. The NEC infrared capture filled the internal trace memory after 30 of 32 bits. The external analyzer captured all 32. Regrading includes 92 damaged or mismatched traces, all rejected. |
 | [Classifier at the RTL pins](../../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md) | It named 92.33% of 3,000 signals from five protocols, 82.9% of 2,000 UART messages sent without pauses, and 97.5% of 1,200 CAN and WS2812 devices that repeat themselves. It assigned a wrong name to 13 of 4,200 inputs including noise, to 11 of the 2,000 messages and to 1 of the 1,200 devices. Median recognition time on the five protocols was 157 µs. CAN is weakest within the mixture, at 84.2%. These are the third set of tables. The first failed on UART without pauses. The second passed its simulated exams and then missed most CAN and WS2812 signals on real boards. This test asks the chip to identify traffic, a different task from generating the 16 protocols above. |
 | [UART replay from the first byte](../../verification/records/firmware-classifier-replay-uart/records/20261230-161633-85236c9.md) | Once the classifier names a UART signal, a fourth engine reads the message back from the shared buffer. In two exams of 400 signals each, 431 came back complete and none came back with a wrong byte. The other 369 ended in an explicit LOST status with no wrong byte before it (239), or were not named UART (130). RTL simulation, undamaged 8N1 and 8N2 signals. A glitch longer than 15 clock cycles inside a bit can still produce a wrong byte. Long messages without pauses stay complete up to 115,200 baud. |
 | [Classifier on two FPGA boards](../../verification/records/fpga-chip-classifier/records/20261230-181604-af8fb6a.md) | The archived payloads report 4,442 of 4,560 UART, CAN, I²C and SPI signals named correctly, zero wrong names, and all 800 WS2812 signals named within 79 to 110% of nominal bit time. Of 1,600 UART signals without pauses they report 1,168 correct and two wrong names. The captures discarded the original transport checksum, so the offline recount cannot verify reply integrity. The corrected capture tool saves and validates complete replies. The senders are our own firmware, and we used them when choosing the tables' settings. These observations apply to the archived FPGA bitstream. |
@@ -62,7 +62,7 @@ CAN program from flash and acknowledges the frame. With UART traffic it loads
 the UART program instead. All six cases pass at all three corners
 ([end to end](../../verification/records/post-layout-sdf-regression/records/20261229-033100-ba2e5e0.md)).
 The [core and reset benches](../../verification/records/post-layout-sdf-regression/records/20261228-204500-222e0d4.md)
-and the [UART, SPI and I²C benches](../../verification/records/post-layout-sdf-regression/records/20261230-151600-4496aa9.md)
+and the [UART, SPI and I²C benches](../../verification/records/post-layout-sdf-regression/records/20261231-130444-0657ac45d.md)
 pass there too. An earlier CAN run failed because the simulated SRAM had no
 output delay. The SRAM outputs now use their delays from the layout. The
 simulator applies no setup or hold checks; the static timing above does.
@@ -256,7 +256,7 @@ failing `.asm` byte for byte.
 |---|---|---|---|---|---|
 | The directed firmware benches (UART TX and RX, SPI, I2C, I2C repeated START), control space, boot ROM, SPI boot, primitives, UART boot (pin-only) and load integrity (pin-only) pass on the final layout's netlist: 79 tests in eleven modules; each module fails on its own stuck-at fault, and three also with `uio_oe[3]` disconnected | The same oracles as RTL | **Zero-delay**, LibreLane netlist of gds run 52359005000 (`222e0d44c`) | [firmware-gate-level 20261230-151840](../../verification/records/firmware-gate-level/records/20261230-151840-4496aa9.md): 25 rows, as required on every row | `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.sh --full --control-space --boot-rom --boot-spi --primitives --boot-uart --load-integrity` | `test_boot_uart` is pin-only on gates (white-box reads and two long runs are skipped). No SDF, no SRAM timing, no pad characterization. Not the constrained-random regression. |
 | The core bench (12 pin-observing tests, 1 skipped) and the five-offset reset-release sweep pass at all three corners with real post-route delay, at 60 and 50 MHz | Same bench file, drive/sample aligned to the SDC (`verification/sdf_alignment.py`) | **SDF-annotated**, final LibreLane netlist + SDF | [post-layout-sdf-regression 20261228-204500](../../verification/records/post-layout-sdf-regression/records/20261228-204500-222e0d4.md): 12 passed, 0 failed, 1 skipped in each of 6 runs; all reset-release offsets pass | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --from <download>`, where `<download>` is the `GDS_logs` and `tt_submission` artifacts of gds run 52359005000 | The skipped test is white-box and is *skipped, not passed*. Icarus checks no setup or hold time; static timing does. |
-| UART TX (6 rates), UART RX (3 rates), SPI modes 0-3 and I2C write / repeated START / read / clock stretch pass in all twelve (corner, protocol) cells with real post-route delay; the SPI timing negative control fails in 20/20 re-grades at every corner | `reference_models/{uart,spi,i2c}.py` through the SDF wrappers | **SDF-annotated**, final LibreLane netlist + SDF of gds run 52359005000 | [post-layout-sdf-regression 20261230-151600](../../verification/records/post-layout-sdf-regression/records/20261230-151600-4496aa9.md): twelve of twelve cells pass | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --suite protocols --from <download>` | The bench drives inputs 6 ns after the clock edge and reads pins at 5 ns. The constrained-random regression has no SDF run. |
+| UART TX (6 rates), UART RX (3 rates), SPI modes 0-3 and I2C write / repeated START / read / clock stretch pass in all twelve (corner, protocol) cells with real post-route delay; the SPI timing negative control fails in 20/20 re-grades at every corner | `reference_models/{uart,spi,i2c}.py` through the SDF wrappers | **SDF-annotated**, final LibreLane netlist + SDF of gds run 52359005000 | [post-layout-sdf-regression 20261231-130444](../../verification/records/post-layout-sdf-regression/records/20261231-130444-0657ac45d.md): twelve of twelve cells pass | `KLT_BIN=<klt> PDK_ROOT=<pdk> ./flow/run-post-layout-sdf.sh --suite protocols --from <download>` | The bench drives inputs 6 ns after the clock edge and reads pins at 5 ns. The constrained-random regression has no SDF run. |
 
 All cited gate-level records and the runners' `NETLIST` defaults
 (`flow/run-{firmware,ps2,reset-power-up,ws2812}-gate-level.sh`) name the same frozen copy
@@ -293,12 +293,16 @@ by side; a mismatch is a finding, not a figure to choose between.
   falling-edge variant that passes the once-per-cycle model and fails only the
   between-edge model, which is why a once-per-cycle result is not a claim about
   behaviour between edges.
-- **I2C ACK window (row 12).** The property was pending at the October 11 review.
-  The controller-write images now pass bounded checks (`verification/formal/run-i2c-ack-window.sh`)
-  on both address outcomes through 3,660 Fast and 11,216 Standard frames, reaching
-  12/12 covers per grade and rejecting/replaying all 38 mutant/leg runs
-  (`verification/records/i2c-ack-window/`). The 70/55 Fast-mode write image
-  is also verified at zero-delay gate level and under 3-corner SDF on the 8x4 netlist.
+- **I2C ACK window (row 12).** The bounded proof for the 80/45 Fast write
+  covers both address outcomes through 3,680 frames, reaches all 12 covers
+  and detects all 13 firmware mutants. The archived Standard proof covers
+  11,216 frames. [ACK-window record](../../verification/records/i2c-ack-window/records/20261231-130444-0657ac45d.md).
+  At a 20 ns core period, the Fast write holds SCL low for at least 1,300 ns
+  across 480 complete lows in the finite-slew simulation. The silicon-assurance
+  audit also decodes the repaired write at all three routed SDF corners and
+  matches the RTL at every sample. Its SDF measurements use digital pins.
+  [Silicon-assurance results](../data/silicon_assurance_summary.json).
+  [Fast-write timing record](../../verification/records/firmware-i2c/records/20261231-130336-0657ac45d.md).
 
 ## 5. Delay annotation on the earlier layout
 
