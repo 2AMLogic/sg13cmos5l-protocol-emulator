@@ -8,7 +8,7 @@ Every theorem and hardware proof runs cold with **zero external Lean dependencie
 **`200.59 s`** on a 16-thread Intel Xeon Platinum 8488C worker with Ubuntu 24.04.5,
 Python 3.12.3, Lean 4.37.1, Yosys 0.67+post, ABC 1.01 and Z3 4.16.0.
 The full verification run on `2026-12-30` passed in `242 s` on Linux,
-with all counts in the table ([record](../verification/records/formal-spine/records/20261230-190043-e1219dd.md)). The stage times in the table and below are
+with all counts in the table ([record](../verification/records/formal-spine/records/20261231-062214-d0876fc.md)). The stage times in the table and below are
 from earlier runs, on the 256-word design. The Lean models of the loader and of concurrency still describe a
 256-word memory, which is one page of today's; page selection is checked by the RTL benches
 and by the equivalence with the routed netlist.

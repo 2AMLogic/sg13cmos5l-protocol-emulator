@@ -19,7 +19,7 @@ Both boards ran our design over a three-wire link. The SWD clock was
 
 | Evidence | What was checked |
 |---|---|
-| [SWD target in RTL](../../verification/records/firmware-swd-target/records/20261230-151840-4496aa9.md) | Five tests passed on a 1,009-word image, linked across four pages and loaded through the serial pins. |
+| [SWD target in RTL](../../verification/records/firmware-swd-target/records/20261231-061929-d0876fc.md) | Five tests passed on a 1,009-word image, linked across four pages and loaded through the serial pins. |
 | [Two Icepi Zero boards](../../verification/records/fpga-twoboard-host-txn/records/20261230-200425-dbb215d88.md) | Four I²C and eight SWD cases passed, including clock stretching, WAIT and FAULT. A decoder reconstructed requests, replies and data from the pins. All 37 damaged traces failed as intended. |
 | [Single board and logic analyzer](../../verification/records/fpga-16-protocol-saleae/records/20261230-200425-dbb215d88.md) | At 50 MHz all 16 internal traces passed their checks. Eight external Saleae captures passed at 100 MS/s. The NEC infrared capture filled the internal trace memory after 30 of 32 bits. The external analyzer captured all 32. Regrading includes 92 damaged or mismatched traces, all rejected. |
 | [Classifier at the RTL pins](../../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md) | It named 92.33% of 3,000 signals from five protocols, 82.9% of 2,000 UART messages sent without pauses, and 97.5% of 1,200 CAN and WS2812 devices that repeat themselves. It assigned a wrong name to 13 of 4,200 inputs including noise, to 11 of the 2,000 messages and to 1 of the 1,200 devices. Median recognition time on the five protocols was 157 µs. CAN is weakest within the mixture, at 84.2%. These are the third set of tables. The first failed on UART without pauses. The second passed its simulated exams and then missed most CAN and WS2812 signals on real boards. This test asks the chip to identify traffic, a different task from generating the 16 protocols above. |
@@ -447,7 +447,7 @@ header of `flow/run-post-layout-sdf.sh`:
   packets at all three SDF corners. A four-engine low-speed USB receiver
   passes 12/12 tests in RTL and on the final layout's gates, and its timing
   runs pass at all three SDF corners
-  ([RTL](../../verification/records/firmware-usb-ls-rx/records/20261230-151840-4496aa9.md),
+  ([RTL](../../verification/records/firmware-usb-ls-rx/records/20261231-061936-d0876fc.md),
   [layout](../../verification/records/firmware-usb-ls-rx/records/20261231-061004-d0876fc.md)).
   It receives only, from a modelled host: USB replies and enumeration are
   not built, and the amendment of DR 0015 that would admit it is still

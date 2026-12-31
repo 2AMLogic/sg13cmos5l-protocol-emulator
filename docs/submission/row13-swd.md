@@ -13,7 +13,7 @@ stretch column's first evidence is
 ## Update for the 1,024-word design
 
 The original probe still fits one 256-word page. The new
-[SWD target](../../verification/records/firmware-swd-target/records/20261230-151840-4496aa9.md)
+[SWD target](../../verification/records/firmware-swd-target/records/20261231-061929-d0876fc.md)
 uses 1,009 words on four pages and stores data in the shared buffer.
 [Two-board testing](../../verification/records/fpga-twoboard-host-txn/records/20261230-200425-dbb215d88.md)
 paired it with a separate probe image clocking SWD at 156.25 kHz over
@@ -72,7 +72,7 @@ no RTL, assembler or ISA-model byte changed.
 | Bench | [`verification/test_firmware_swd.py`](../../verification/test_firmware_swd.py) |
 | Pad model | [`verification/uio_pads.py`](../../verification/uio_pads.py): pull-up on SWDIO (ADIv5 requires one), SWCLK pulled low, the other six `uio` pins tied low; contention is flagged, so a probe that keeps SWDIO driven into a response phase is caught electrically |
 | Pin roles | `swd` phase in [DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md): SWCLK `uio[2]`, SWDIO `uio[3]`, `pin_modes` UIO_DIR 0x0C / UIO_OD 0x00, held by the checker's `swd` profile |
-| RTL evidence | [`firmware-swd` 20261230-151840-4496aa9](../../verification/records/firmware-swd/records/20261230-151840-4496aa9.md) — no gate-level run is claimed for this leg |
+| RTL evidence | [`firmware-swd` 20261231-061928-d0876fc](../../verification/records/firmware-swd/records/20261231-061928-d0876fc.md) — no gate-level run is claimed for this leg |
 
 ## What was measured
 
