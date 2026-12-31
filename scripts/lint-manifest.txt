@@ -28,6 +28,7 @@ python3 verification/test_reset_coverage.py
 python3 verification/test_firmware_templates.py
 python3 verification/test_isa_model.py
 python3 verification/test_i2c_target_cosim.py
+python3 verification/test_i2c_rise_time.py
 python3 verification/test_study_harness.py
 python3 verification/test_classifier_compress.py
 python3 verification/test_classifier_study.py

@@ -59,6 +59,7 @@ include usb-ls-device-timing-controls
 include firmware-i2s
 include firmware-i2s-rx
 include firmware-spi-miso-delay
+include firmware-i2c-rise-time
 include firmware-i2c-ack
 include firmware-i2c
 include load-integrity
@@ -67,6 +68,7 @@ include control-space
 include memory-expansion
 include s6-dr0039
 include capture-watch-model
+include capture-watch-limits
 include firmware-edge-capture
 include protocol-examples
 include firmware-classifier
