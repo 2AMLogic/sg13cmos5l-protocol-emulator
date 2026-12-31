@@ -502,7 +502,7 @@ header of `flow/run-post-layout-sdf.sh`:
   at each corner. CVC missed packet 2 at slow and typical. At fast it repeated
   the first descriptor chunk at packets 6 and 8, both with valid CRCs.
   The cause is unknown. USB has not run on the FPGA boards or on an
-  electrical bus. Both USB records, DR 0035 and DR 0040, are still Proposed. 10BASE-T remains deferred under DR 0015.
+  electrical bus. Both USB records, DR 0035 and DR 0040, are still Proposed. The physical 10BASE-T link and receiver remain deferred under DR 0015.
 - Ratification binds targets, not results: rows 1-12 and DRs 0001-0004 are
   Ratified (PR #242, DR 0009). Against those targets, rows 1, 3, 4, 6, 7,
   10, 11 and 12 are still graded unmet, row 8 partially realized, row 9 on
@@ -582,7 +582,7 @@ added four complementary verification layers:
 4. **Lattice ECP5 Hardware Twin ([`fpga/icepi_zero/README.md`](../../fpga/icepi_zero/README.md), `.github/workflows/fpga.yaml`)**:
    50 MHz `Yosys + nextpnr-ecp5 + ecppack` bitstream (`LFE5U-25F-6BG256C`) of
    the unmodified top RTL + USB-UART runner (`fpga/icepi_zero/run_icepi_zero.py`).
-   Run on physical boards from 2026-12-27 to 2026-12-29 UTC (FPGA, not silicon):
+   Run on physical boards from 2026-12-27 to 2026-12-31 UTC (FPGA, not silicon):
 
    | Test | Result | Record |
    |---|---|---|
@@ -610,6 +610,7 @@ added four complementary verification layers:
   and `i2c_fast_sr.asm` miss UM10204 minimum times once the pull-up rise time
   reaches 120 ns, and by up to 1,000 ns at the 1,000 ns Standard-mode limit
   (`t_SU;STA`, `t_SU;STO`, `t_HIGH`). Every transfer still decoded correctly in
-  that RTL sweep. The SCL-polling images (`i2c_{std,fast}_sr_poll.asm`) and
-  `i2c_fast.asm` meet the minimums at every rise time tested; use those on slow
-  buses.
+  that [RTL sweep](../../verification/records/i2c-rise-time/records/20261231-042737-df0aa6c.md).
+  On slow buses use `i2c_std_sr_poll.asm` in Standard mode, which meets the
+  minimums at 0, 120 and 1,000 ns, and `i2c_fast.asm` or
+  `i2c_fast_sr_poll.asm` in Fast mode, which meet them at 0, 120 and 300 ns.

@@ -49,7 +49,12 @@ Date: 2026-12-29
    even-write / odd-read fixed-latency contract as `BUF_*` (`0x21..0x27`), plus
    an 8-bit message/record commit counter (`MSG_COUNT`, `0x39`) and bits
    `[23:16]` of the extended 24-bit free-running cycle counter (`CYC_TOP`,
-   `0x38`, latched on `RCTL CYC_LO`).
+   `0x38`, latched on `RCTL CYC_LO`). `MSG_COUNT` is specific to this device:
+   firmware adds one after it commits a message, so a reader can see that a
+   message is complete without parsing the ring. It counts modulo 256 and sets
+   no flag when it wraps, so a reader must poll it at least once every 255
+   messages. Each buffer is 2 KiB, 4 KiB in total. A buffer used by a recorder
+   is not available to firmware at the same time.
 3. **Two protocol-neutral hardware pin-change timestamp writers (`CAP_*` at
    `0x2A..0x2B` for Buffer 1; `CAP2_*` at `0x3A..0x3B` for Buffer 2)** sample
    a dedicated 2-FF input synchronizer (`sync_uio` or `sync_ui`, 32 flip-flops
@@ -98,6 +103,27 @@ Date: 2026-12-29
      `BUF_WLO`/`BUF_WHI` so the writer does not lap the reader).
    At reset both capture writers are off (`00`), leaving `BUF_*` and `BUF2_*`
    under pure software control.
+
+   **Recorder limits.** Each recorder has its own ring, and both can run at these
+   limits together. The pins are sampled on every clock, but a recorder stores
+   changes, not samples. Changes closer together than the sustained spacing are
+   lost or merged, and set `ovf`. Times are at 50 MHz.
+   [Measured from both sides of each limit](../../verification/records/s6-capture-limits/records/20261231-042738-df0aa6c.md).
+
+   | Limit, per recorder | Full (mode `01`) | Fast (mode `10`) |
+   |---|---|---|
+   | Kept in the ring | the latest 512 changes | the latest 1,024 changes |
+   | Kept for each change | all 8 pins, changed-pin mask, 16-bit time | all 8 pins, 8-bit time |
+   | Sustained spacing between changes | 4 clocks (80 ns) | 2 clocks (40 ns) |
+   | Longest gap with an unambiguous time | 65,535 clocks (1.31 ms) | 255 clocks (5.10 µs) |
+   | A longer gap | reads modulo 65,536, no flag | reads modulo 256, no flag |
+   | Changes too close together | `ovf` = 1 until capture is re-armed | the same |
+   | Ring full | overwrites the oldest change, **no flag** | the same |
+   | Shortest time to fill the ring | 2,048 clocks (40.96 µs) | 2,048 clocks (40.96 µs) |
+
+   To keep more than one ring of changes, firmware must read the write pointer and
+   drain the ring before it wraps. To time a gap longer than the limit, firmware
+   must also read the 24-bit cycle counter, which itself wraps after 335.5 ms.
 4. **A protocol-neutral 16-bit prescaled response-window and bus-contention
    monitor (`WATCH_*`, `0x2C..0x2F`)** counts down at `1x`, `16x`, or `256x`
    clock prescale (up to `16.78M` cycles = `335.5 ms` at 50 MHz), latching
@@ -110,7 +136,15 @@ Date: 2026-12-29
    has held the same `(oe, od, out)` drive state continuously for at least `5`
    prior clock cycles (absorbing pad round-trip plus the 2-FF input
    synchronizer latency and ignoring fast pin toggling) yet still disagrees
-   with `sync_uio`.
+   with `sync_uio`. The mismatch rule is specific to this device. In clocks:
+   - An outside driver forces a pin whose level the chip has already held for
+     more than five clocks: `CONTEND` latches on the 3rd clock edge (60 ns).
+   - The chip changes its output against a pin that stays at the other level:
+     `CONTEND` latches on the 6th clock edge (120 ns).
+   - It checks only while the monitor is armed, never on open-drain pins, and it
+     does not report a conflict on a pin that the chip drives to a new level at
+     least every five clocks. It reports a logic-level conflict, not a current.
+     [Measured on all eight pins](../../verification/records/s6-capture-limits/records/20261231-042738-df0aa6c.md).
 
 None of these primitives knows about any protocol: framing, decoding, archive
 formatting, protocol probing, and channel bridging remain firmware on
@@ -183,6 +217,7 @@ Layout results are for gds run 52719069817 at `3df15dc0b`.
 | Does it meet timing? | LibreLane, three corners: [+0.5404 ns setup and +0.1524 ns hold at 60 MHz](../../verification/records/librelane-corner-timing/records/20261230-182110-be9d350.md), [+3.8737 ns setup at 50 MHz](../../verification/records/librelane-corner-timing/records/20261230-182115-be9d350.md) |
 | Is the layout clean? | [DRC and LVS](../../verification/records/librelane-gds-signoff-check/records/20261230-182120-be9d350.md): LVS matches the routed netlist and the Tiny Tapeout precheck passes on the PDK's own DRC deck. klt's deck reports 105,240 n-well findings, 17,540 inside each of the six unmodified foundry SRAM macros and none outside them. They are not waived |
 | Do the new registers behave as specified? | [RTL benches](../../verification/records/s6-dr0039/records/20261229-231506-a45fe0b.md): 12 of 12 directed and 7 of 7 random model checks pass, and all six deliberately damaged copies fail |
+| What are the recorder and contention limits? | [Limit bench](../../verification/records/s6-capture-limits/records/20261231-042738-df0aa6c.md): 6 of 6 tests, RTL simulation of `protocol_extension` |
 | Does the formal proof hold? | [Formal spine](../../verification/records/formal-spine/records/20261230-194445-ab05c50.md): 69 of 69 equivalence bundles, 582 output bits. The Lean loader and concurrency models cover 256 words, and the integrated loader and core proof covers eight |
 | Do the recorders work on hardware? | [Two FPGA boards](../../verification/records/fpga-s6-recorders/records/20261230-182504-eaca8b6.md): 40 of 40 runs. FPGA, not silicon |
 | Do the S.5 functions still work on hardware? | FPGA, not silicon: [6,000 of 6,000 protocol switches named](../../verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md) and [516 of 516 CAN frames acknowledged](../../verification/records/fpga-can-handshake/records/20261231-030530-373e658.md) |

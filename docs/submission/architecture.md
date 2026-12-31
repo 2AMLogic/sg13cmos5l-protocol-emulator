@@ -390,6 +390,10 @@ The four engines share one timer. Give it one software owner. Concurrent
 writes to the same watch register favor the lowest engine number. Set
 `WATCH_MASK`, write the reload bytes `WATCH_LO` and `WATCH_HI`, then write
 `WATCH_CFG`. The mask selects reply pins. It does not limit contention detection.
+While the timer is armed, the contention bit sets 3 clock edges after an outside
+driver overrides a push-pull level held for more than 5 clocks, and 6 after the
+chip changes an output that stays at the other level on the pin
+([measured](../../verification/records/s6-capture-limits/records/20261231-042738-df0aa6c.md)).
 
 | `WATCH_CFG` bits | Write | Read |
 |---|---|---|

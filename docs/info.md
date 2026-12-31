@@ -806,8 +806,8 @@ differential bus needs external passive termination / pull-ups or a transceiver
 on a Pmod: Low-Speed USB 1.1 TX (`usb_ls_tx.asm`, `USB_DP = uo_out[0]`,
 `USB_DM = uo_out[1]`) drives 3.3 V digital `J`/`K`/`SE0` levels that feed
 off-chip 24–44 Ω series resistors plus the USB Low-Speed pull-up/pull-down
-network (or a 3.3 V USB transceiver); USB RX and 10BASE-T remain deferred per
-DR 0015 (DR 0011 holds the current-ISA baseline).
+network (or a 3.3 V USB transceiver); full USB and the
+physical 10BASE-T link and receiver remain deferred per DR 0015 (DR 0011 holds the current-ISA baseline).
 
 **Pad speed is unverified.** CMOS5L has no silicon yet and no pad
 characterization; Tiny Tapeout is checking whether SG13G2-derived numbers

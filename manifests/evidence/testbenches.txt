@@ -350,9 +350,11 @@ file  fpga/icepi_zero/check_s6_record.py
 file  fpga/icepi_zero/examples/s6_buffer_loopback.asm
 file  scripts/check_capture_sync.py
 file  scripts/rtl-bench-inventory.txt
+file  verification/request-capture-watch-limits.json
 file  verification/request-capture-watch-model.json
 file  verification/request-s6-dr0039.json
 file  verification/s6_firmware_replay.py
+file  verification/test_capture_watch_limits.py
 file  verification/test_capture_watch_model.py
 file  verification/test_s6_dr0039_extensions.py
 file  verification/test_s6_pins.py
@@ -642,3 +644,7 @@ experiment  fpga-s6-recorders  fpga/icepi_zero/examples/s6_buffer_loopback.asm o
 experiment  usb-ls-device-routed-enumeration  verification/duts/usb_ls_device_command_host.v and verification/usb_ls_device_commands.py. Run `python3 flow/usb_ls_device_netlist.py LEG --timing-controls`, then `python3 verification/records/usb-ls-device-routed-enumeration/artifacts/20261230-172234-d373491/replay_sdf.py LEG`, for each of typ, slow and fast [PDK]. flow/usb_ls_device_cvc.py is the compiled runner for the earlier layout [PDK, OSS CVC].
 experiment  usb-ls-device-turnaround-controls  verification/usb_ls_device_timing_controls.py. Run `klt functional-verification verification/request-usb-ls-device-timing-controls.json --format json` for RTL, then `python3 flow/usb_ls_device_netlist.py LEG --timing-controls` for gates, typ, slow and fast [PDK].
 experiment  usb-ls-input-characterization  flow/usb_ls_input_characterization.py. Run `OMP_NUM_THREADS=1 python3 flow/usb_ls_input_characterization.py --pdk "$IHP_PDK/ihp-sg13cmos5l" --osdi psp103.osdi --jobs 2 --out capture.json` [PDK, ngspice, OpenVAF].
+experiment  s6-capture-limits  verification/test_capture_watch_limits.py. Run `klt functional-verification verification/request-capture-watch-limits.json --format json`. It finds each published recorder, CONTEND and MSG_COUNT limit from both sides on rtl/protocol_extension.v.
+experiment  i2c-rise-time  verification/test_firmware_i2c_rise_time.py + verification/i2c_rise_time.py. Run `python3 verification/test_i2c_rise_time.py` (in `npm run lint`) and `klt functional-verification verification/request-firmware-i2c-rise-time.json --format json`. RTL sweep of the six I2C images at pull-up rise times of 0, 120 and 300 ns (Fast) or 1,000 ns (Standard) (#821).
+experiment  usb-ls-device-cvc-port  verification/records/usb-ls-device-cvc-port/artifacts/*/cvc_port.py. Run `python3 <cvc_port.py> LEG VARIANT [--watch]` for slow, typ and fast with direct and process, from the root [PDK, OSS CVC].
+experiment  usb-ls-device-full-comparison  verification/records/usb-ls-device-full-comparison/artifacts/20261231-041439-bdb84d6/check.py regrades the saved pin traces of both routed simulators. Offline.
