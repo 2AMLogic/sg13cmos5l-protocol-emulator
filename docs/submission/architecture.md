@@ -7,7 +7,7 @@ four-engine allocation of [DR 0027](../../spec/decision-records/0027-multi-engin
 [DR 0037](../../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md)
 describes the ratified S.5 memory expansion.
 [DR 0039](../../spec/decision-records/0039-second-buffer-pin-change-capture-and-watch-timer.md)
-proposes a second shared buffer, pin-change capture and a reply timer for S.6.
+adds a second shared buffer, pin-change capture and a reply timer in S.6.
 The timing and board results below are for S.6. See
 [the verification report](verification.md) for the evidence by revision
 and [the decision history](../../docs/submission/ai-use.md) for the scope of ratification.

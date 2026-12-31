@@ -173,3 +173,16 @@ All registers reset to `0`.
 - `Lean 4` Layer 6 (`isaWordCycles`) requires zero changes because every
   `0x2A..0x3F` `WCTL` and `RCTL` retires in 1 cycle, matching the universal
   1-cycle control latency outside `{0x03, 0x04, 0x05, 0x14}`.
+
+## Verification
+
+Layout results are for gds run 52719069817 at `3df15dc0b`.
+
+| Question | Evidence |
+|---|---|
+| Does it meet timing? | LibreLane, three corners: [+0.5404 ns setup and +0.1524 ns hold at 60 MHz](../../verification/records/librelane-corner-timing/records/20261230-182110-be9d350.md), [+3.8737 ns setup at 50 MHz](../../verification/records/librelane-corner-timing/records/20261230-182115-be9d350.md) |
+| Is the layout clean? | [DRC and LVS](../../verification/records/librelane-gds-signoff-check/records/20261230-182120-be9d350.md): LVS matches the routed netlist and the Tiny Tapeout precheck passes on the PDK's own DRC deck. klt's deck reports 105,240 n-well findings, 17,540 inside each of the six unmodified foundry SRAM macros and none outside them. They are not waived |
+| Do the new registers behave as specified? | [RTL benches](../../verification/records/s6-dr0039/records/20261229-231506-a45fe0b.md): 12 of 12 directed and 7 of 7 random model checks pass, and all six deliberately damaged copies fail |
+| Does the formal proof hold? | [Formal spine](../../verification/records/formal-spine/records/20261230-194445-ab05c50.md): 69 of 69 equivalence bundles, 582 output bits. The Lean loader and concurrency models cover 256 words, and the integrated loader and core proof covers eight |
+| Do the recorders work on hardware? | [Two FPGA boards](../../verification/records/fpga-s6-recorders/records/20261230-182504-eaca8b6.md): 40 of 40 runs. FPGA, not silicon |
+| Do the S.5 functions still work on hardware? | FPGA, not silicon: [6,000 of 6,000 protocol switches named](../../verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md) and [516 of 516 CAN frames acknowledged](../../verification/records/fpga-can-handshake/records/20261231-030530-373e658.md) |
