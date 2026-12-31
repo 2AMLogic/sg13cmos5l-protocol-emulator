@@ -134,10 +134,10 @@ summary::after{grid-area:switch}.more{grid-template-columns:1fr;padding:0 8px 20
 @@ROWS@@
 <footer id="method">
 <p><strong>Reading the evidence</strong></p>
-<p>FPGA + RTL means we ran the same firmware on each of two Icepi Zero boards. The FPGA recorded each output change, including the enable bits. Open the FPGA capture for the measured waveform, clock and raw replies. The small plots on this page show the corresponding simulation.</p>
+<p>FPGA + RTL marks S.5 measurements on two Icepi Zero boards and a simulation of the same firmware on S.6. The FPGA recorded each output change, including the enable bits. Open the FPGA capture for the measured waveform, clock and raw replies. The small plots on this page show the corresponding simulation.</p>
 <p>RTL means a program was loaded through the serial pins of the simulated chip. Every output change was compared with an instruction model. A separate decoder checked the operation in the row and rejected the recorded fault tests. Inputs are synthetic. The clock is 50 MHz.</p>
 <p>UO shows dedicated outputs, IO shows bidirectional output latches and OE shows their enables. The input view shows UI and bidirectional inputs (IN). The plot favors the most active lines. The JSON download contains every change and counts of the faults the decoder rejected.</p>
-<p>RTL + layout identifies the original contest families with delay simulations of the earlier 256-word design. Each row links one representative image. The example library uses the 1,024-word candidate. Images over 256 words require its paged memory.</p>
+<p>RTL + layout identifies the original contest families with delay simulations of the earlier 256-word design. Each row links one representative image. The example library uses the 1,024-word program memory in S.5 and S.6. Images over 256 words require the paged memory.</p>
 <p>These are digital tests. A frame, preamble or detector demonstrates the listed operation. Interoperability with equipment, physical transceivers and fabricated chips remains untested.</p>
 <p><a href="@@GUIDE@@">Build and verification guide</a> · <a href="index.html#checks">Contest evidence</a></p>
 </footer>

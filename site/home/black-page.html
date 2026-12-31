@@ -120,6 +120,49 @@
       #play {
         min-width: 99px;
       }
+      #player.broadcast {
+        border-block: 1px solid var(--line);
+        padding: 20px 0;
+        margin: 0 0 24px;
+      }
+      #player.broadcast nav {
+        margin: 14px 0 6px;
+        gap: 12px;
+      }
+      #player.broadcast section {
+        gap: 8px;
+      }
+      #player.broadcast #play {
+        font-weight: 750;
+        min-height: 44px;
+      }
+      #player.broadcast #seek {
+        min-height: 30px;
+        cursor: pointer;
+      }
+      #stamp {
+        font-variant-numeric: tabular-nums;
+      }
+      #play-error {
+        color: var(--a);
+        margin: 6px 0 0;
+      }
+      #play-error:empty {
+        display: none;
+      }
+      @media (max-width: 386px) {
+        #player.broadcast nav section {
+          width: 100%;
+          display: grid;
+          grid-template-columns: 1fr 1fr 1fr;
+          gap: 5px;
+        }
+        #player.broadcast :is(button, select) {
+          min-width: 0;
+          font-size: 13px;
+          padding: 7px 3px;
+        }
+      }
       #loop {
         min-width: 95px;
       }
@@ -356,6 +399,197 @@
           font-size: 13px;
         }
       }
+      #assembly {
+        margin: 36px 0;
+        scroll-margin-top: 18px;
+      }
+      #assembly p {
+        max-width: 82ch;
+      }
+      #presets {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      #presets button {
+        padding-inline: 18px;
+      }
+      #purpose {
+        color: #f7f5e9;
+      }
+      .workbench {
+        display: grid;
+        grid-template-columns: minmax(295px, 38%) 1fr;
+        background: var(--p);
+        border: 1px solid var(--line);
+        border-radius: 13px;
+        overflow: hidden;
+      }
+      .program-list, .scope {
+        display: flex;
+        flex-direction: column;
+        padding: 18px 22px;
+      }
+      .program-list {
+        background: #101620;
+        border-right: 1px solid var(--line);
+      }
+      .program-list section {
+        font-size: 14px;
+        margin-top: auto;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+      }
+      #listing {
+        margin-block: 9px;
+      }
+      .columns, #listing button {
+        display: grid;
+        grid-template-columns: 3ch 5ch 1fr;
+        gap: 1ch;
+        text-align: left;
+        font: 14px/1.45 var(--mono);
+        width: 100%;
+        padding: 6px 9px;
+        border: 0;
+        color: var(--g);
+      }
+      .columns {
+        font-size: 14px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        padding-block: 0;
+      }
+      #listing button:not(:hover) {
+        background: transparent;
+      }
+      #listing button[aria-current="step"] {
+        background: #173d42;
+        box-shadow: inset 3px 0 var(--t);
+      }
+      #listing code {
+        text-align: left;
+        color: #f7f5e9;
+        white-space: pre;
+      }
+      #listing b {
+        color: var(--t);
+      }
+      #listing .literal {
+        color: var(--a);
+      }
+      .scope {
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .signals {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 12px;
+      }
+      .lane-names, .axis, .registers {
+        color: var(--g);
+        font: 13px var(--mono);
+      }
+      .lane-names {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-around;
+        padding-bottom: 20px;
+      }
+      .lane-names span:first-child {
+        color: var(--t);
+      }
+      .lane-names span:last-child {
+        color: var(--a);
+      }
+      .axis {
+        display: flex;
+        justify-content: space-between;
+        padding-top: 5px;
+        height: 20px;
+      }
+      #trace {
+        display: block;
+        width: 100%;
+        height: 110px;
+        background-color: #0c121b;
+        background-image: linear-gradient(90deg, var(--line) 1px, transparent 1px),
+          linear-gradient(var(--line) 1px, transparent 1px);
+        background-size: 10% 25%;
+        border-bottom: 1px solid var(--line);
+        border-right: 1px solid var(--line);
+      }
+      #trace path {
+        fill: none;
+        stroke-width: 2.4;
+        vector-effect: non-scaling-stroke;
+      }
+      #cursor {
+        vector-effect: non-scaling-stroke;
+        stroke-width: 2;
+        stroke-dasharray: 4 3;
+      }
+      .registers b {
+        color: #f7f5e9;
+        letter-spacing: 0.06em;
+      }
+      #step-dial {
+        width: 100%;
+        margin: 0;
+        accent-color: var(--t);
+        cursor: pointer;
+        min-height: 26px;
+      }
+      #forward {
+        border-color: var(--t);
+        color: var(--t);
+      }
+      #assembly #explanation {
+        max-width: none;
+        margin: 15px 0 8px;
+        color: var(--a);
+      }
+      .evidence {
+        color: var(--g);
+        font-size: 14px;
+      }
+      @media (max-width: 760px) {
+        .workbench {
+          grid-template-columns: 1fr;
+        }
+        .program-list, .scope {
+          padding: 14px;
+        }
+        .program-list {
+          border: 0;
+          border-bottom: 1px solid var(--line);
+        }
+        #assembly .small {
+          font-size: 11px;
+        }
+        #elapsed, .registers, .axis, .lane-names {
+          font-size: 12px;
+        }
+        #trace {
+          height: 86px;
+        }
+        #listing button, .columns, #listing code {
+          font-size: 13px;
+        }
+        #listing button, .columns {
+          padding-inline: 6px;
+        }
+      }
+      @media (max-width: 500px) {
+        #presets {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+        }
+        #presets button {
+          padding-inline: 4px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -367,20 +601,23 @@
     </header>
     <div class="top">
       <div>
-        <div class="small">One Icepi Zero · 50 MHz · Eight output pins</div>
+        <div class="small">2AMPE4 on Icepi Zero · 50 MHz · Eight outputs</div>
         <h1>The Black Page <i>#1</i></h1>
         <p>Music by Frank Zappa · Drum arrangement by Jeff Tincher</p>
         <p class="phrase">
-          Can a protocol emulator keep time through nested tuplets? We turned each drum stroke into a pulse and
-          checked every edge that came back.
+          How do you turn a protocol engine into a drummer? Change its program. The FPGA timed every
+          stroke, and a computer played the drum sounds from the measured pulses.
         </p>
       </div>
       <div class="badge"><b id="total"></b>drum hits<br /><b id="instants"></b>distinct instants</div>
     </div>
 
-    <div id="player" hidden>
-      <div class="small">Local recording · Select a stroke to inspect its clock count</div>
-      <nav>
+    <div id="player" data-recording="" hidden>
+      <section>
+        <div class="small" id="player-title">Local recording · Select a stroke to inspect its clock count</div>
+        <a href="#assembly">Step through the assembly ↓</a>
+      </section>
+      <nav aria-label="Recording playback">
         <section>
           <button id="play">▶ Play</button><button id="loop" aria-pressed="false">Loop bar</button
           ><select aria-label="Playback speed" id="speed">
@@ -402,7 +639,8 @@
         value="0"
         aria-label="Playback time in seconds"
       />
-      <div class="panel">
+      <div id="play-error" role="alert"></div>
+      <div class="panel" id="strokes">
         <section>
           <h2 id="label"></h2>
           <section>
@@ -414,14 +652,14 @@
         <canvas id="drums" aria-label="Eight output lanes from FPGA readback"></canvas><output id="here"></output>
         <section><small id="stats"></small><a hidden id="program" download>Firmware for this bar</a></section>
       </div>
-      <div class="rail">
+      <div class="rail" id="groups">
         <span>Jump to a group</span>
         <section>
           <button data-bar="4">Sevens</button><button data-bar="15">7 in 8</button
           ><button data-bar="27">Elevens</button><button data-bar="29">Bar 29</button>
         </section>
       </div>
-      <audio id="sound" preload="auto"></audio>
+      <audio id="sound" preload="metadata"></audio>
     </div>
     <div id="memory" class="panel">
       <section>
@@ -429,12 +667,72 @@
         <strong id="use"></strong>
       </section>
       <p>
-        Select any bar to see how much of one engine’s memory it needed. Each column shows the length of a program
-        in 16-bit words.
+        <span id="bar-hint">Select a bar to see how much memory it needed.</span> Each column shows the length
+        of one program in 16-bit words.
       </p>
       <div id="bars" role="group" aria-label="Program sizes by bar"></div>
       <div id="capacity" aria-hidden="true"></div>
       <section><small>One bank · 1,024 words</small><output id="free"></output></section>
+    </div>
+    <div id="assembly" role="region" aria-labelledby="assembly-title">
+      <section>
+        <h2 id="assembly-title">One engine, three jobs</h2>
+        <span class="small">Instruction simulation · 50 MHz</span>
+      </section>
+      <p>
+        One engine plays a whole bar because it knows every stroke in advance. The same five instructions
+        trigger any combination of drums. Switch programs to see how the pins change jobs.
+      </p>
+      <div id="presets" role="group" aria-label="Load an assembly example">
+        <button data-example="kick" aria-pressed="true">Kick</button>
+        <button data-example="pair" aria-pressed="false">Kick + crash</button>
+        <button data-example="dshot600" aria-pressed="false">DShot600</button>
+        <button data-example="pulse_train" aria-pressed="false">Pulse train</button>
+      </div>
+      <p id="purpose" aria-live="polite"></p>
+      <div class="workbench">
+        <div class="program-list">
+          <div class="columns" aria-hidden="true"><span>PC</span><span>Hex</span><span>Assembly</span></div>
+          <div id="listing" role="group" aria-label="Inspect an instruction"></div>
+          <section><small id="block-label"></small><a id="save-asm" download>Save .asm ↓</a></section>
+        </div>
+        <div class="scope">
+          <section><span class="small">Output pins</span><strong id="elapsed"></strong></section>
+          <div class="signals">
+            <div class="lane-names"><span>UO0</span><span>UO7</span></div>
+            <div class="plot">
+              <svg viewBox="0 0 500 110" preserveAspectRatio="none" role="img" id="trace">
+                <path id="pin0" stroke="var(--t)"></path>
+                <path id="pin7" stroke="var(--a)"></path>
+                <line id="cursor" y1="0" y2="110" stroke="#fff"></line>
+              </svg>
+              <div class="axis"><span>0</span><span id="extent"></span></div>
+            </div>
+          </div>
+          <section class="registers"><span>R0 <b id="reg"></b></span><span>OUT <b id="levels"></b></span></section>
+          <input id="step-dial" type="range" min="0" step="1" value="1" aria-label="Instruction in execution order" />
+          <section class="stepper">
+            <button id="back" aria-label="Previous instruction">← Back</button>
+            <small id="position"></small>
+            <button id="forward">Step →</button>
+          </section>
+        </div>
+      </div>
+      <p id="explanation" role="status"></p>
+      <section class="evidence">
+        <span>Each clock lasts 20 ns. The cursor marks the end of the selected instruction.</span>
+        <a id="proof" href="#hardware">How we checked the drums ↓</a>
+      </section>
+    </div>
+    <div class="panel">
+      <h2>Why put four engines on the chip?</h2>
+      <p>
+        The kick and crash can share one <code>OUT</code>. But a byte arriving on a serial wire won’t
+        wait for a drum pulse to finish. A second engine can listen while the first keeps time.
+        In our four-part rhythm test each engine runs its own loop, so changing one part leaves the
+        other three programs alone.
+      </p>
+      <a href="index.html#four-engines">See how we divide the work across four engines →</a>
     </div>
     <div id="math">
       <h2>How do you divide a beat by eleven?</h2>
@@ -451,7 +749,7 @@
         bars, restored the original tempo and used the returned timestamps to play a synthesized drum kit.
       </p>
     </div>
-    <details>
+    <details id="hardware">
       <summary>How we checked the hardware</summary>
       <p>
         We entered a percussion reduction by hand from the purchased chart. Rolls become repeated strokes, grace
@@ -465,8 +763,8 @@
         It cannot check interpretive choices in that transcription.
       </p>
       <p>
-        The public page shows summary results. The arrangement, audio and detailed recordings remain local to the
-        demonstration machine.
+        The hardware summary gives the program sizes and the trigger totals. The chart, per-stroke timing
+        files and individual programs stay on the demonstration machine.
       </p>
       <a href="percussion.json" download>Save the hardware summary</a>
     </details>
@@ -483,6 +781,7 @@
     <script type="application/json" id="results">
       @@PUBLIC@@
     </script>
+    <script type="application/json" id="examples">@@EXAMPLES@@</script>
     <script type="application/json" id="local-data"></script>
     <script>
       "use strict";
@@ -492,6 +791,130 @@
       const num = (x) => x.toLocaleString("en-US");
       $("total").textContent = num(D.hits);
       $("instants").textContent = num(D.instants);
+      function initAssembly() {
+        const examples = JSON.parse($("examples").textContent);
+        const purpose = {
+          kick: "Pin 0 triggers a kick for eight clocks (160 ns). Switch to Kick + crash to change just the first instruction.",
+          pair: "Only the first instruction changed. Loading 129 instead of 1 fires the kick and crash together on pins 0 and 7.",
+          dshot600: "Pin 0 now sends a 16-bit motor-stop command. Short pulses encode zeros and the two longer pulses encode ones.",
+          pulse_train: "A jump makes the program repeat. Pin 0 stays high for 200 clocks out of every 500, a 100 kHz signal with 40% duty cycle.",
+        };
+        const bits = (n) => n.toString(2).padStart(8, "0");
+        const hex = (n, size) => n.toString(16).toUpperCase().padStart(size, "0");
+        const dial = $("step-dial");
+        let program, key, first, index;
+
+        function describe(step) {
+          const [op, arg] = program.lines[step.pc].split(" ");
+          switch (op) {
+            case "LDI":
+              return "Load " + step.r0 + " into R0. The pins keep their previous levels until OUT.";
+            case "OUT":
+              if (!step.pins) return "Write zero to the outputs. The pulse ends on this clock.";
+              if (key === "pair") return "One OUT raises pins 0 and 7 together. Both drums get the same eight-clock pulse.";
+              if (key === "kick") return "OUT raises pin 0. WAIT 5 takes six clocks, then LDI and OUT take one each to bring it low.";
+              return "Copy R0 to the pins. Pin 0 goes high and pin 7 stays low.";
+            case "WAIT":
+              return "WAIT " + arg + " holds the outputs for " + (+arg + 1) + " clocks. The count includes the instruction’s own clock.";
+            case "JMP":
+              return "Jump to repeat at address 00. The pulse train continues until the engine is stopped.";
+            case "HALT":
+              return key === "dshot600" ? "The frame is complete. HALT leaves the line low." :
+                "HALT ends this single hit. In a bar, the engine usually waits for the next trigger instead.";
+          }
+        }
+
+        function x(clock) {
+          return Math.min(499, 500 * clock / program.steps.at(-1).clock);
+        }
+        function path(bit, low) {
+          let d = "M0 " + low, level = 0;
+          for (const step of program.steps) {
+            const next = (step.pins >> bit) & 1;
+            if (level !== next) d += "H" + x(step.clock) + "V" + (low - next * 28);
+            level = next;
+          }
+          return d + "H500";
+        }
+        function show(i) {
+          index = i;
+          dial.value = i;
+          const {steps, lines, words} = program, step = steps[i];
+          const block = key === "dshot600" ? 6 : words.length;
+          const start = i - i % block;
+          if (first !== start) {
+            first = start;
+            $("listing").replaceChildren();
+            for (let n = start; n < start + block; n++) {
+              const pc = steps[n].pc, row = document.createElement("button");
+              const [mnemonic, ...args] = lines[pc].split(" ");
+              const address = document.createElement("span"), word = document.createElement("span");
+              const code = document.createElement("code"), op = document.createElement("b");
+              address.textContent = hex(pc, 2);
+              word.textContent = hex(words[pc], 4);
+              op.textContent = mnemonic.padEnd(5);
+              code.append(op);
+              const operand = args.join(" ");
+              if (mnemonic === "LDI" || mnemonic === "WAIT") {
+                const literal = document.createElement("span");
+                literal.className = "literal";
+                literal.textContent = args.at(-1);
+                code.append(operand.slice(0, -literal.textContent.length), literal);
+              } else {
+                code.append(operand);
+              }
+              row.append(address, word, code);
+              row.onclick = () => show(n);
+              $("listing").append(row);
+            }
+            $("block-label").textContent = key === "dshot600" ? "Bit " + (start / 6 + 1) + " of 16" :
+              key === "pulse_train" ? "repeat @ 00 · Loop " + (start / block + 1) : "Single hit · 6 words";
+          }
+          Array.from($("listing").children).forEach((row, j) => {
+            row.setAttribute("aria-current", j === i - start ? "step" : "false");
+          });
+          $("reg").textContent = bits(step.r0);
+          $("levels").textContent = bits(step.pins);
+          $("elapsed").textContent = "Clock " + num(step.clock) + " · " + num(step.clock * 20) + " ns";
+          for (const attr of ["x1", "x2"]) $("cursor").setAttribute(attr, x(step.clock));
+          $("position").textContent = "Step " + (i + 1) + " / " + steps.length;
+          $("back").disabled = !i;
+          $("forward").textContent = i + 1 === steps.length ? "Restart" : "Step →";
+          dial.setAttribute("aria-valuetext", "Step " + (i + 1) + ", " + lines[step.pc] + ", clock " + step.clock);
+          $("explanation").textContent = describe(step);
+        }
+
+        function loadExample(name) {
+          // Keep corresponding instructions aligned when comparing pulses.
+          const keepStep = index < 5;
+          key = name;
+          program = examples[key];
+          const bench = key === "dshot600" || key === "pulse_train";
+          for (const b of $("presets").children) b.setAttribute("aria-pressed", b.dataset.example === key);
+          $("purpose").textContent = purpose[key];
+          $("proof").href = bench ? "protocols.html#" + key : "#hardware";
+          $("proof").textContent = bench ? "See the FPGA test →" : "How we checked the drums ↓";
+          $("save-asm").download = key + ".asm";
+          $("save-asm").href = "data:text/plain;charset=utf-8," + encodeURIComponent(program.source);
+          $("pin0").setAttribute("d", path(0, 41));
+          $("pin7").setAttribute("d", path(7, 96));
+          $("trace").setAttribute("aria-label", purpose[key]);
+          $("extent").textContent = num(program.steps.at(-1).clock) + " clocks";
+          dial.max = program.steps.length - 1;
+          first = -1;
+          show(keepStep ? index : 1);
+        }
+        for (const b of $("presets").children) b.onclick = () => loadExample(b.dataset.example);
+        $("back").onclick = () => show(index - 1);
+        $("forward").onclick = () => show((index + 1) % program.steps.length);
+        dial.oninput = () => show(+dial.value);
+        $("proof").onclick = () => {
+          if ($("proof").hash === "#hardware") $("hardware").open = true;
+        };
+        loadExample("kick");
+      }
+      initAssembly();
+
       let seekBar;
       function selectBar(index) {
         const used = D.words[index],
@@ -554,10 +977,19 @@
             const [bar, t, off, mask, voices] = line.split(",");
             return [+bar, +t, +off, +mask, voices, (bar - 1) * 4 + (t - 3) / D.q];
           });
+        mountPlayer(local ? wav : URL.createObjectURL(wav), false);
+      }
+
+      function mountPlayer(src, recordingOnly) {
         $("player").hidden = false;
         $("attach").hidden = true;
-        $("sound").src = local ? wav : URL.createObjectURL(wav);
         $("program").hidden = !local;
+        if (recordingOnly) {
+          $("player").classList.add("broadcast");
+          $("player-title").textContent = "Listen to the FPGA performance";
+          $("bar-hint").textContent = "Select a bar to jump to it in the recording.";
+          for (const id of ["meter", "strokes", "groups"]) $(id).hidden = true;
+        }
         const a = $("sound"),
           m = $("meter"),
           c = $("drums");
@@ -565,12 +997,13 @@
         let loop = -1,
           last = -1,
           selected = null;
-        const beats = Array.from({ length: 30 }, (_, i) => D.notes.filter((n) => n[0] === i + 1));
+        const beats = recordingOnly ? [] : D.words.map((_, i) => D.notes.filter((n) => n[0] === i + 1));
         const count = beats.map((b) => b.reduce((v, h) => v + h[4].split(" + ").length, 0)),
           colors = ["#ffb775", "#61e5cf", "#a2a4ff", "#e4ca83", "#a1c9ef", "#63ced4", "#94d698", "#f69a94"];
-        for (let i = 0; i < 30; ++i) $("jump").add(new Option("Bar " + (i + 1), i));
+        beats.forEach((_, i) => $("jump").add(new Option("Bar " + (i + 1), i)));
         const bar = () => Math.min(29, Math.floor(a.currentTime / 4));
         function clock(t) {
+          if (recordingOnly) return Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
           const cs = Math.round(t * 100);
           return Math.floor(cs / 6000) + ":" + ((cs % 6000) / 100).toFixed(2).padStart(5, "0");
         }
@@ -583,12 +1016,22 @@
           return g;
         }
         function draw() {
-          const t = a.currentTime,
-            b = bar(),
-            at = t - 4 * b,
-            w = c.clientWidth - 88;
-          $("play").textContent = a.paused ? "▶ Play" : "Ⅱ Pause";
+          const t = Math.min(120, a.currentTime);
+          const b = bar();
+          const caption = a.paused ? "▶ Play" : "Ⅱ Pause";
+          if ($("play").textContent !== caption) $("play").textContent = caption;
           $("seek").value = t;
+          if (recordingOnly) {
+            const stamp = "Bar " + (b + 1) + " / 30  ·  " + clock(t) + " / 2:00";
+            if ($("stamp").textContent !== stamp) {
+              $("stamp").textContent = stamp;
+              $("seek").setAttribute("aria-valuetext", stamp);
+            }
+            if (last !== b) selectBar(b);
+            last = b;
+            return;
+          }
+          const at = t - 4 * b, w = c.clientWidth - 88;
           $("stamp").textContent = clock(t) + " / 2:00.00";
           $("jump").value = b;
           $("label").textContent = "Bar " + (b + 1) + " / 30";
@@ -658,25 +1101,41 @@
           if (loop !== -1) loop = bar();
           draw();
         }
-        function frame() {
-          if (a.paused) return;
-          if (loop !== -1 && a.currentTime >= 4 * (loop + 1)) a.currentTime = 4 * loop;
+        let animation;
+        function update() {
+          if (!a.paused && loop !== -1 && a.currentTime >= 4 * (loop + 1)) a.currentTime = 4 * loop;
           draw();
-          requestAnimationFrame(frame);
+        }
+        function frame() {
+          cancelAnimationFrame(animation);
+          update();
+          if (!a.paused) animation = requestAnimationFrame(frame);
+        }
+        function playbackError() {
+          $("play-error").textContent = "The recording could not play. Check your connection and press Play to retry.";
+        }
+        function play() {
+          $("play-error").textContent = "";
+          if (a.error) a.load();
+          a.play().catch((err) => {
+            if (err.name !== "AbortError") playbackError();
+          });
         }
         $("play").onclick = () => {
           selected = null;
           if (a.paused) {
             if (a.ended) a.currentTime = 0;
-            a.play();
+            play();
           } else a.pause();
         };
-        a.onplay = frame;
-        a.onpause = draw;
+        a.onerror = playbackError;
+        a.onplay = a.onpause = frame;
+        a.ontimeupdate = update;
+        a.onseeked = draw;
         a.onended = () => {
           if (loop === 29) {
             a.currentTime = 116;
-            a.play();
+            play();
           }
         };
         $("speed").onchange = (e) => (a.playbackRate = +e.target.value);
@@ -700,7 +1159,10 @@
           a.pause();
           jump(h[5], h);
         };
-        seekBar = jump;
+        if (src) a.src = src;
+        seekBar = (time) => {
+          if (a.src) jump(time);
+        };
         window.onresize = () => {
           last = -1;
           draw();
@@ -727,5 +1189,6 @@
         }
       };
     </script>
+    <!-- hosted recording -->
   </body>
 </html>
