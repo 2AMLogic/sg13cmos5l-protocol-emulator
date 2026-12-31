@@ -365,6 +365,17 @@
       "dr": 37,
       "ref": "#1089",
       "summary": "DR 0037 timing diagnostics account for shared buffer ownership and pointer snapshots, and for register and Z provenance at linked RUN destinations. Instruction encodings, cycles and hardware are unchanged."
+    },
+    {
+      "path": "firmware/tools/asm.py",
+      "op": "modify",
+      "kind": "conformance-fix",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20",
+      "sha256_after": "697fc580a1567c243563eb6cfbe4438b8fa8c66297fa39c01040ec0f180e56ca",
+      "dr": 40,
+      "ref": "#1104",
+      "summary": "Parse decimal .word data in base ten, including zero-padded operands, and report out-of-range data on its source line. Row 13 images use no padded decimal data."
     }
   ],
   "row13_excluded_protocols": {

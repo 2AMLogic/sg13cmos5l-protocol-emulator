@@ -16,12 +16,10 @@ retro controllers, measurement tools and historical signaling. The
 exporting serial loads and checking the recorded RTL outputs. These
 examples target the 1,024-word candidate and carry separate test records.
 
-When using the memory-expansion assembler's `.word` directive, spell decimal
-data without leading zeroes (for example `.word 7`) or use hexadecimal
-(`.word 0x0007`). The Python assembler currently raises an error for some
-zero-padded decimal operands that the browser assembler accepts. Issue
-[#1104](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/1104)
-tracks the parser correction and the associated evidence re-runs.
+The `.word` directive takes a decimal value from 0 to 65535 or one to four
+hexadecimal digits prefixed by `0x`. Leading zeroes are optional in decimal
+data. For example, `.word 7`, `.word 0007` and `.word 0x0007` emit the same
+16-bit word in both assemblers.
 
 In a cycle report, the mnemonic field on an `ADDR` row distinguishes a
 literal `.word` from an instruction. Each literal occupies one word and

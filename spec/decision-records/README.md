@@ -29,6 +29,7 @@ and `scripts/check_ratification_gate.py`; see [`spec/README.md`](../README.md)
 | [`0036-two-step-identification-roster-set.md`](0036-two-step-identification-roster-set.md) | `Proposed 2026-12-27` | Full-roster set and five-name baseline for #891. On `roster-v4`, `classify_rules.asm` gives 38.00 % wrong names and 45.38 % family recall. The architecture decision awaits a roster-capable candidate. |
 | [`0038-one-step-roster-candidate.md`](0038-one-step-roster-candidate.md) | `Proposed 2026-12-28` | The roster-capable one-step candidate for #891 gave 16.30 % wrong names on `roster-v4`. The one-step test fails and DR 0036 admits step two. |
 | [`0039-low-speed-usb-endpoint-zero.md`](0039-low-speed-usb-endpoint-zero.md) | `Proposed 2026-12-30` | Shared-pair EP0 enumeration with a digital host, counted turnaround, bus reset and transistor-level input characterization (#914). |
+| [`0040-decimal-word-operands.md`](0040-decimal-word-operands.md) | `Proposed 2026-12-31` | Decimal and hexadecimal literal data in the Python and browser assemblers (#1104). |
 
 ## `Ratified` decision records
 

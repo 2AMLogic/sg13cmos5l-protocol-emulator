@@ -439,6 +439,21 @@ test("the in-page assembler gives asm.py's words for every committed source", ()
   assert.ok(expected.filter((result) => result.words).length >= 50);
 });
 
+test(".word parses zero-padded decimal as base ten in both assemblers", () => {
+  const cases = [
+    ["7", { words: [0xF000, 7] }],
+    ["0007", { words: [0xF000, 7] }],
+    ["0010", { words: [0xF000, 10] }],
+    ["0x0007", { words: [0xF000, 7] }],
+    ["0".repeat(5000) + "65535", { words: [0xF000, 65535] }],
+    ["00065536", { line: 2 }],
+  ];
+  const sources = cases.map(([literal]) => `HALT\n.word ${literal}`);
+  const expected = cases.map(([, result]) => result);
+  assert.deepEqual(python(sources), expected);
+  assert.deepEqual(sources.map(inPage), expected);
+});
+
 test("the in-page assembler rejects what asm.py rejects, on the same line", () => {
   const rejected = [
     "NOP\nFOO R0", "constructor", "LDI R0, 256", "LDI R0, -1", "LDI R0, 0b1", "WAIT 1_0", "LDI R4, 1", "LDI R0",
