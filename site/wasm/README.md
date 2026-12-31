@@ -62,7 +62,8 @@ flipped `uo_out_a` bit, a flipped mailbox bit, and a dropped cycle. The words ar
 argument whose name ends in another argument's name to the other one (`uo_out_a, uio_oe_a,
 uo_out_a` by name prints `uo_out_a` twice), so the testbench never passes the pins by name.
 
-Record of the run of 2026-12-29 (Icarus Verilog 13.0, Verilator 5.050, Emscripten 6.0.13, node 24):
+Record of the run of 2026-12-29 on the RTL of DR 0037 (1,024-word program memories and the shared
+buffer; Icarus Verilog 13.0, Verilator 5.054, Emscripten 6.0.13, node 26):
 
 | stimulus | cycles | result |
 |---|---|---|
@@ -101,7 +102,9 @@ site/wasm/build.sh --out DIR       # or there
 Emscripten `6.0.13` is pinned in `build.sh` and installed on first use into
 `<repo>/target-wasm/emsdk` (git-ignored). `EMSDK_DIR` selects another SDK. On every build the
 script checks that SDK's `em++ -dumpversion` against `EMSDK_VERSION` before generating the model.
-Verilator is whatever `verilator` is on `PATH` (5.050 when this was written).
+Verilator is whatever `verilator` is on `PATH` (5.054 for the committed build).
+Verilator runs with `--no-timing`: the 1,024x16 macro model checks one tie-off after a zero delay
+(`#0`), and the cycle check shows that nothing else depends on it.
 Two things in Verilator's headers have no wasm32 branch and are handled on the `em++` command line
 and in `harness.cpp`: `VL_IGNORE_UNKNOWN_ARCH` (its documented no-op for `VL_CPU_RELAX`), and the
 three pthread affinity functions Emscripten declares but does not define. The build is

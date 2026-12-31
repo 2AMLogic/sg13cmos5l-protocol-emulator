@@ -1,0 +1,61 @@
+2026-12-28T21:34:05Z
+== mode routed; cases: images can uart unknown negative_control_uart_in_can_slot counterexample_noise; jobs 2
+   prepared tt_um_2amlogic_protocol_emulator.sim.v: 37495 physical-only cells pruned, 565 instance renames; corners ['nom_fast_1p32V_m40C', 'nom_slow_1p08V_125C', 'nom_typ_1p20V_25C']
+== alignment (from SDC): period 20.0 ns, drive +4.0 ns, sample +16.0 ns
+== nom_fast_1p32V_m40C / images (test_images_and_chain_flash) ==
+== nom_slow_1p08V_125C / images (test_images_and_chain_flash) ==
+nom_slow_1p08V_125C / images: pass
+   nom_slow_1p08V_125C / images: klt rc=0 elapsed_s=47 grade_rc=0
+== nom_typ_1p20V_25C / images (test_images_and_chain_flash) ==
+nom_fast_1p32V_m40C / images: pass
+   nom_fast_1p32V_m40C / images: klt rc=0 elapsed_s=47 grade_rc=0
+== nom_fast_1p32V_m40C / can (test_can_retried_frame_is_acknowledged_at_the_pins) ==
+nom_typ_1p20V_25C / images: pass
+   nom_typ_1p20V_25C / images: klt rc=0 elapsed_s=48 grade_rc=0
+== nom_slow_1p08V_125C / can (test_can_retried_frame_is_acknowledged_at_the_pins) ==
+nom_fast_1p32V_m40C / can: pass
+   nom_fast_1p32V_m40C / can: klt rc=0 elapsed_s=1790 grade_rc=0
+== nom_typ_1p20V_25C / can (test_can_retried_frame_is_acknowledged_at_the_pins) ==
+nom_slow_1p08V_125C / can: pass
+   nom_slow_1p08V_125C / can: klt rc=0 elapsed_s=1979 grade_rc=0
+== nom_fast_1p32V_m40C / uart (test_uart_traffic_loads_the_uart_slot_at_the_pins) ==
+ERROR: cannot publish results: Expecting value: line 1 column 1 (char 0)
+nom_typ_1p20V_25C / can: fail -- klt exited 1; the JUnit report was not published (verification/results_report.py exit 1); missing result: no parsable klt functional-verification response
+   nom_typ_1p20V_25C / can: klt rc=1 elapsed_s=1902 grade_rc=1
+== nom_slow_1p08V_125C / uart (test_uart_traffic_loads_the_uart_slot_at_the_pins) ==
+nom_fast_1p32V_m40C / uart: pass
+   nom_fast_1p32V_m40C / uart: klt rc=0 elapsed_s=1892 grade_rc=0
+== nom_typ_1p20V_25C / uart (test_uart_traffic_loads_the_uart_slot_at_the_pins) ==
+nom_slow_1p08V_125C / uart: pass
+   nom_slow_1p08V_125C / uart: klt rc=0 elapsed_s=1553 grade_rc=0
+== nom_fast_1p32V_m40C / unknown (test_unknown_retry_traffic_loads_nothing_at_the_pins) ==
+nom_typ_1p20V_25C / uart: pass
+   nom_typ_1p20V_25C / uart: klt rc=0 elapsed_s=1437 grade_rc=0
+== nom_slow_1p08V_125C / unknown (test_unknown_retry_traffic_loads_nothing_at_the_pins) ==
+nom_fast_1p32V_m40C / unknown: pass
+   nom_fast_1p32V_m40C / unknown: klt rc=0 elapsed_s=1353 grade_rc=0
+== nom_typ_1p20V_25C / unknown (test_unknown_retry_traffic_loads_nothing_at_the_pins) ==
+nom_slow_1p08V_125C / unknown: pass
+   nom_slow_1p08V_125C / unknown: klt rc=0 elapsed_s=1374 grade_rc=0
+== nom_fast_1p32V_m40C / negative_control_uart_in_can_slot (test_negative_control_uart_image_in_the_can_slot_is_never_acknowledged) ==
+nom_typ_1p20V_25C / unknown: pass
+   nom_typ_1p20V_25C / unknown: klt rc=0 elapsed_s=965 grade_rc=0
+== nom_slow_1p08V_125C / negative_control_uart_in_can_slot (test_negative_control_uart_image_in_the_can_slot_is_never_acknowledged) ==
+nom_fast_1p32V_m40C / negative_control_uart_in_can_slot: pass
+   nom_fast_1p32V_m40C / negative_control_uart_in_can_slot: klt rc=0 elapsed_s=1078 grade_rc=0
+== nom_typ_1p20V_25C / negative_control_uart_in_can_slot (test_negative_control_uart_image_in_the_can_slot_is_never_acknowledged) ==
+nom_slow_1p08V_125C / negative_control_uart_in_can_slot: pass
+   nom_slow_1p08V_125C / negative_control_uart_in_can_slot: klt rc=0 elapsed_s=1133 grade_rc=0
+== nom_fast_1p32V_m40C / counterexample_noise (test_counterexample_unknown_noise_drives_w1_at_the_pins) ==
+nom_typ_1p20V_25C / negative_control_uart_in_can_slot: pass
+   nom_typ_1p20V_25C / negative_control_uart_in_can_slot: klt rc=0 elapsed_s=1117 grade_rc=0
+== nom_slow_1p08V_125C / counterexample_noise (test_counterexample_unknown_noise_drives_w1_at_the_pins) ==
+nom_fast_1p32V_m40C / counterexample_noise: pass
+   nom_fast_1p32V_m40C / counterexample_noise: klt rc=0 elapsed_s=719 grade_rc=0
+== nom_typ_1p20V_25C / counterexample_noise (test_counterexample_unknown_noise_drives_w1_at_the_pins) ==
+nom_slow_1p08V_125C / counterexample_noise: pass
+   nom_slow_1p08V_125C / counterexample_noise: klt rc=0 elapsed_s=841 grade_rc=0
+nom_typ_1p20V_25C / counterexample_noise: pass
+   nom_typ_1p20V_25C / counterexample_noise: klt rc=0 elapsed_s=837 grade_rc=0
+FAIL: 17/18 (corner, case) cells passed; wrote <repo>/flow/post-layout-sdf/end-to-end/routed/results.json
+FATAL: the end-to-end chain is not a pass at every (corner, case) -- see <repo>/flow/post-layout-sdf/end-to-end/routed/results.json and the per-run fv-console.txt files under <repo>/flow/post-layout-sdf/end-to-end/routed/.

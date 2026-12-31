@@ -1,47 +1,32 @@
-# `art/` — Precheck-Clean IHP SG13CMOS5L Silicon Artwork
+# Two images in the metal
 
-Passive, decorative hard macro (`tt_2am_owl_emblem`) combining the **Two AM Logic Owl** mark (adapted from `2AMLogic/gf180-chip-art`) with a synchronized four-channel digital protocol waveform emblem (`UART` / `SPI` / `I2C` / `USB-LS NRZI`) and `"2AM LOGIC"` / `"SG13CMOS5L"` pixel typography for the IHP SG13CMOS5L (`M1`–`M4`–`TopMetal1`) open PDK.
+The passive `tt_2am_owl_emblem` macro fits a 288 × 264.6 µm rectangle on IHP SG13CMOS5L. Its vertical Metal3 gratings draw the Two AM Logic owl. Horizontal Metal2 gratings below them spell **2AM LOGIC** in two rows. There are no devices, terminals or vias.
 
-![KLayout render of tt_2am_owl_emblem](tt_2am_owl_emblem_preview.png)
+The optical model predicts a different image when the light moves a quarter turn around the chip. With the camera overhead and illumination 13.5° from vertical along +X, the first diffraction order of a 2.1 µm grating peaks near 490 nm. The 2.5 µm and 2.8 µm pitches give gold and red. Along +Y the model selects the wordmark. Double-pitch gratings soften the outline of the owl. Half-duty background lines suppress the second order. Actual color and legibility depend on the optics, the dielectric stack and the power straps overhead. They have yet to be measured on silicon.
 
-## Physical & Precheck Summary
+![KLayout drawing of the crossed metal gratings](tt_2am_owl_emblem_preview.png)
 
-| Property | Value |
-|---|---|
-| Macro / cell name | `tt_2am_owl_emblem` |
-| Footprint (`SIZE`) | `288.000 x 264.600 um` (`76,204.80 um^2`) |
-| `CoreSite` grid alignment (`0.48 x 3.78 um`) | Exact `600 x 70` standard-cell sites |
-| Manufacturing grid | `5 nm` (`0.005 um`); all vertices snapped to `0.100 um` (`100` DBU) |
-| GDS layers used | `Metal2.drawing` (`10/0`), `Metal2.nofill` (`10/23`), `Metal3.drawing` (`30/0`), `Metal3.nofill` (`30/23`), `prBoundary.boundary` (`189/4`) |
-| Tiny Tapeout `ihp-sg13cmos5l` precheck allowlist | 100% on `flow/tt-cmos5l-reference.json` (`valid_layers_ihp_sg13cmos5l`); zero `TopMetal1.*`, `Via4`, `Metal5`, or `TopMetal2` shapes |
-| LEF obstructions (`OBS`) | `Metal2` and `Metal3` ONLY — `Metal1` standard-cell rails and `Metal4` vertical `VPWR`/`VGND` PDN straps pass 100% unobstructed |
-| Electrical ports / devices | None (`CLASS BLOCK`, portless `(* blackbox *) module tt_2am_owl_emblem ();` for LVS / synthesis / Verilator lint) |
-| Feature geometry bounds | Width `>= 1.00 um`, Euclidean spacing `>= 1.00 um`, max continuous metal width `< 10.00 um` (`<= 4.00 um` micro-slotted bars), perimeter inset `>= 2.40 um` |
-| `Metal2.drawing` (`10/0`) density | `40.23%` (`30,660.56 um^2`, 4-quadrant window range `35.85%..45.40%`) |
-| `Metal3.drawing` (`30/0`) density | `38.72%` (`29,510.12 um^2`, 4-quadrant window range `36.67%..40.36%`) |
-| Foundry DRC (`klt drc` + KLayout `ihp-sg13cmos5l.drc` + `sg13cmos5l_maximal.drc` + `Metal2`/`Metal3` `density.drc`) | **0 violations** |
+The preview uses the process layer colors. It shows the physical geometry.
 
-## Files
+## Reproduce the layout
 
-- `owl/NOTICE` — Apache-2.0 license notice for the owl artwork files, with the Two AM Logic, Inc. trademark reserved.
-- `owl/owl_mark.json` — Deterministic multi-channel scanline geometry extracted from `2AMLogic/gf180-chip-art`'s `art/owl/source/owl.png`.
-- `gen_cmos5l_artwork.py` — Deterministic generator producing byte-reproducible `tt_2am_owl_emblem.{gds,lef,v}` and `tt_2am_owl_emblem_preview.png` (Apache-2.0).
-- `tt_2am_owl_emblem.gds` — Committed GDSII hard macro (`gds2_write_timestamps = False`).
-- `tt_2am_owl_emblem.lef` — `CoreSite`-aligned LEF macro abstract (`OBS` on `Metal2` and `Metal3` only).
-- `tt_2am_owl_emblem.v` — Portless Verilog blackbox stub for LibreLane `MACROS[...].vh` and Yosys/Verilator.
-- `tt_2am_owl_emblem_preview.png` — KLayout `LayoutView` preview rendered with `sg13cmos5l.lyp`.
-
-## Rebuild & Verification
+The generator uses Python and KLayout. It reads the committed `owl/owl_mark.json`, with each colored stroke expressed as a track number and two endpoints in 100 nm units. The wordmark uses the block letter outlines in the generator. It computes both fill patterns from the occupied tracks. No other checkout or source image is needed.
 
 ```sh
-# Rebuild GDS, LEF, Verilog blackbox, and KLayout PNG preview
+python3 art/gen_cmos5l_artwork.py --no-preview --outdir "$(mktemp -d)"
 PDK_ROOT=/path/to/pdk-root python3 art/gen_cmos5l_artwork.py
-
-# Run precheck layer-allowlist, CoreSite, density, reproducibility, and foundry DRC verification
 PDK_ROOT=/path/to/pdk-root python3 scripts/test_cmos5l_artwork.py --require-pdk
 ```
 
-## License
+The first command writes the GDS, LEF and Verilog stub to a scratch directory. The second also renders the preview with the PDK layer properties. The third runs the allowlist and geometry checks, byte-for-byte rebuild, curated and native KLayout checks, main and maximal decks and Metal2/Metal3 density and slit checks. The standalone macro checks do not cover full-chip integration.
 
-`gen_cmos5l_artwork.py` is licensed under the Apache License 2.0 (see root `LICENSE`).
-The owl artwork files (`owl/owl_mark.json` and `tt_2am_owl_emblem.{gds,lef,lib,v}` with its preview PNG) are also licensed under the Apache License 2.0. The owl mark remains a trademark of Two AM Logic, Inc., and the license does not grant trademark rights — see [`owl/NOTICE`](owl/NOTICE).
+| Layer | Drawing | Fill marker | Rectangles | Area | Density | Quadrant range |
+|---|---|---|---:|---:|---:|---:|
+| Metal2 | 10/0 | 10/23 | 857 | 35,094.06 µm² | 46.05% | 45.28–46.82% |
+| Metal3 | 30/0 | 30/23 | 910 | 32,699.85 µm² | 42.91% | 42.57–43.33% |
+
+The boundary on 189/4 spans 600 × 70 CoreSites. All vertices use a 100 nm grid. Width and spacing are at least 1 µm. Metal stays at least 2.3 µm inside the boundary. The LEF blocks only Metal2 and Metal3, leaving Metal1 and Metal4 clear for power routing.
+
+## Source and rights
+
+The track data derives from the Two AM Logic owl in [chip-art](https://github.com/2AMLogic/chip-art/tree/eedfc67619ed40338897bf78bf2c92883cad0cb3/art/owl). The source image digest is in `owl_mark.json`. The generator and the listed artwork files are under Apache-2.0. The owl is a trademark of Two AM Logic, Inc. See [the notice](owl/NOTICE) and [the license](../LICENSE).

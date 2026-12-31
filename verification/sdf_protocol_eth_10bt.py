@@ -9,7 +9,7 @@ the independent receiver, the five mutants rejected. Named only by
 
 Clock. This protocol does not run at the SDC's period. The gds run's SDC
 says 20 ns; the shipped layout was closed at 16.667 ns (60 MHz) in post-route
-STA without re-routing (`verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md`),
+STA without re-routing (`verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md`),
 which makes a half-bit exactly 3 cycles. `flow/run-post-layout-sdf-eth-10bt.sh`
 therefore hands this protocol the period `flow/post_layout_eth_10bt.py`
 declares for it (the bench's own even-picosecond 16,666 ps) with the SDC's
@@ -73,11 +73,11 @@ PROTOCOL = "eth_10bt"
 #: both edges) at the 16.667 ns period this bench runs. An upper bound, not
 #: a prediction. It stops at the tile boundary.
 STA_SKEW_BOUND_PS = {
-    "nom_slow_1p08V_125C": 4_540,
-    "nom_typ_1p20V_25C": 4_310,
-    "nom_fast_1p32V_m40C": 4_160,
+    "nom_slow_1p08V_125C": 4_570,
+    "nom_typ_1p20V_25C": 3_490,
+    "nom_fast_1p32V_m40C": 3_410,
 }
-STA_RECORD = "verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md"
+STA_RECORD = "verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md"
 
 #: The SDF corner the runner exported for this run (`PE_SDF_CORNER`); it
 #: selects the STA bound. Unset, no bound is named and none is claimed.

@@ -3,21 +3,21 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 1,
-  "summary": "T1 item 1 (Design sources): 22/22 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 1 (Design sources): 23/23 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item1.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 22,
-    "passed_count": 22,
+    "check_count": 23,
+    "passed_count": 23,
     "checks": [
       {
         "check": "present",
         "role": "source",
         "path": "art/tt_2am_owl_emblem.gds",
         "passed": true,
-        "content_hash": "sha256:4b3c8bacf1abe64165e7b00737aa56ee559cce524d0c273ffe0285deac78ba43"
+        "content_hash": "sha256:93880b50223e85d4719152d98133f34b34325f9eace315c39c1ac81956dfa107"
       },
       {
         "check": "present",
@@ -57,23 +57,23 @@
       {
         "check": "present",
         "role": "source",
-        "path": "flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+        "path": "flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
         "passed": true,
-        "content_hash": "sha256:f6db947091f94805d4e178cf31cbaa2d185bed36d4747ad165c34c592e07ac6f"
+        "content_hash": "sha256:3f1bc50fdbc28f991822984ac858511f0fc434e8ec8a682537675ee187cf9109"
       },
       {
         "check": "present",
         "role": "source",
         "path": "flow/synthesize-protocol-emulator.json",
         "passed": true,
-        "content_hash": "sha256:f84368c8a417ae8998be94204cbd22c5cb452c1306b7b761e954ed6579c1778a"
+        "content_hash": "sha256:bc553fbcb09be72f1187de79315d35bac91307373407b379c0f5e999f30027d1"
       },
       {
         "check": "present",
         "role": "source",
         "path": "info.yaml",
         "passed": true,
-        "content_hash": "sha256:a34f6ce984e1f00ba9e539f0acc5290ac493bc3e64bf4272a1ddb8223ff846c0"
+        "content_hash": "sha256:93ca2dc73987e2915b36071911d42f80268eba1acc0e6b0f1431c0393179c733"
       },
       {
         "check": "present",
@@ -94,21 +94,28 @@
         "role": "source",
         "path": "rtl/protocol_engine_shim.v",
         "passed": true,
-        "content_hash": "sha256:284547cde1b682f81fc99db5c3ab24beacc03530bbb599ae9eab43d410a4cebf"
+        "content_hash": "sha256:d1c470505c5688c16bd4b1999bb9c0e5430c3cb4da57f04ae46cf737b38dd5fd"
+      },
+      {
+        "check": "present",
+        "role": "source",
+        "path": "rtl/protocol_extension.v",
+        "passed": true,
+        "content_hash": "sha256:6fef58f68c8dd9374dbc73fad962575327a9c0b30dfa46ec563a297b50966691"
       },
       {
         "check": "present",
         "role": "source",
         "path": "rtl/protocol_program_memory.v",
         "passed": true,
-        "content_hash": "sha256:d3cc4acf674ad1bb8b4d8da3e38cffa6fdfaa5db7e0d891f96d613c6d4e50022"
+        "content_hash": "sha256:094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd"
       },
       {
         "check": "present",
         "role": "source",
-        "path": "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+        "path": "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
         "passed": true,
-        "content_hash": "sha256:9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a"
+        "content_hash": "sha256:c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11"
       },
       {
         "check": "present",
@@ -122,40 +129,40 @@
         "role": "source",
         "path": "src/config.json",
         "passed": true,
-        "content_hash": "sha256:61dc51fbb4452b05972eb449c57fab253be1b5c8174bf54a874a48d905aaf299"
+        "content_hash": "sha256:e6ec78440d2a4aeca0639596c1ffc4f254081a36401342f3b334d6c227c638fd"
       },
       {
         "check": "present",
         "role": "source",
         "path": "src/pdn_cfg.tcl",
         "passed": true,
-        "content_hash": "sha256:147f4b08456e2f57a3673b92a65e3af4b214f498146dbba6ca3228c06614bc8d"
+        "content_hash": "sha256:7738b0b2c3170871c7154ab5d438e99b6a64ea469b49452b8c376928f4fcff3b"
       },
       {
         "check": "present",
         "role": "source",
         "path": "src/tt_um_2amlogic_protocol_emulator.v",
         "passed": true,
-        "content_hash": "sha256:29eec37b183406c05e7c479488d171e7264e39d7598329f18d25785260a694c2"
+        "content_hash": "sha256:d0f188c9f2bcef1fb278f3cfedd5f08ac057a149c0166c02d5659fe0a6dba923"
       },
       {
         "check": "present",
         "role": "derived",
-        "path": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v",
+        "path": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v",
         "passed": true,
-        "content_hash": "sha256:49f333b305d3345c903000c84d627b6e1cc2d7d3b801c7d67822abb9d8c27bdf"
+        "content_hash": "sha256:9f4a893376fe0314e8ae120edadaa84bc1fcf20d1066c692dfaa75c680018a6f"
       },
       {
         "check": "present",
         "role": "derived",
-        "path": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-klt-yosys.v",
+        "path": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-klt-yosys.v",
         "passed": true,
-        "content_hash": "sha256:2e6534e94a2b02eeda497990a498599a44ee9a31ca90308549051beaed834881"
+        "content_hash": "sha256:f35dd1be6447c5321cd8846ce8cc2517b2102a0fd300acd50a1c79f4d715fe2d"
       },
       {
         "check": "command",
         "role": "freshness",
-        "target": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v",
+        "target": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v",
         "generator": "LibreLane (gds workflow, TinyTapeout/tt-gds-action@ihp-cmos5l)",
         "argv": [
           "python3",
@@ -170,7 +177,7 @@
       {
         "check": "command",
         "role": "freshness",
-        "target": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-klt-yosys.v",
+        "target": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-klt-yosys.v",
         "generator": "klt synthesize flow/synthesize-protocol-emulator.json",
         "argv": [
           "python3",
@@ -186,9 +193,9 @@
     "description": "T1 item 1 (Design sources). sources: the committed RTL (rtl/ targets: klt refuses paths through the src/protocol_*.v symlinks, whose targets these are), the boot-ROM generator chain, the klt/Yosys request, the LibreLane configuration and the PDK black-box/vendored SRAM models. derived: the two gate-level netlists of record. Their freshness check is the sha256 pin in manifests/evidence/design-sources.txt, verified by scripts/check_evidence_inventories.py --inventory design-sources.txt (a re-synthesis compare is not byte-stable across Yosys versions, layout/toolchain.json 2026-10-12). The .txt keeps the audit prose; firmware/tools/check_firmware.py (CI records job) checks the boot-ROM chain link by link."
   },
   "provenance": {
-    "klt_version": "0.10.10",
-    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
-    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klt_version": "0.10.14",
+    "klt_git_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
+    "klt_reinstall_spec": "klayout-tools==0.10.14",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -199,7 +206,7 @@
             "path": "art/tt_2am_owl_emblem.gds",
             "scope": "repo"
           },
-          "content_hash": "sha256:4b3c8bacf1abe64165e7b00737aa56ee559cce524d0c273ffe0285deac78ba43"
+          "content_hash": "sha256:93880b50223e85d4719152d98133f34b34325f9eace315c39c1ac81956dfa107"
         },
         {
           "path": {
@@ -238,31 +245,31 @@
         },
         {
           "path": {
-            "path": "flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+            "path": "flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
             "scope": "repo"
           },
-          "content_hash": "sha256:f6db947091f94805d4e178cf31cbaa2d185bed36d4747ad165c34c592e07ac6f"
+          "content_hash": "sha256:3f1bc50fdbc28f991822984ac858511f0fc434e8ec8a682537675ee187cf9109"
         },
         {
           "path": {
             "path": "flow/synthesize-protocol-emulator.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:f84368c8a417ae8998be94204cbd22c5cb452c1306b7b761e954ed6579c1778a"
+          "content_hash": "sha256:bc553fbcb09be72f1187de79315d35bac91307373407b379c0f5e999f30027d1"
         },
         {
           "path": {
             "path": "info.yaml",
             "scope": "repo"
           },
-          "content_hash": "sha256:a34f6ce984e1f00ba9e539f0acc5290ac493bc3e64bf4272a1ddb8223ff846c0"
+          "content_hash": "sha256:93ca2dc73987e2915b36071911d42f80268eba1acc0e6b0f1431c0393179c733"
         },
         {
           "path": {
             "path": "manifests/attest/item1.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:74b2307cd67a8ede72ab7e73ba9981226495020668cda2adf3b36330da9e1d5d"
+          "content_hash": "sha256:24dcec575442783eeebe3b959f78896a56b805ffd8f0c81bcaccbe191b5ffae0"
         },
         {
           "path": {
@@ -283,21 +290,28 @@
             "path": "rtl/protocol_engine_shim.v",
             "scope": "repo"
           },
-          "content_hash": "sha256:284547cde1b682f81fc99db5c3ab24beacc03530bbb599ae9eab43d410a4cebf"
+          "content_hash": "sha256:d1c470505c5688c16bd4b1999bb9c0e5430c3cb4da57f04ae46cf737b38dd5fd"
+        },
+        {
+          "path": {
+            "path": "rtl/protocol_extension.v",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:6fef58f68c8dd9374dbc73fad962575327a9c0b30dfa46ec563a297b50966691"
         },
         {
           "path": {
             "path": "rtl/protocol_program_memory.v",
             "scope": "repo"
           },
-          "content_hash": "sha256:d3cc4acf674ad1bb8b4d8da3e38cffa6fdfaa5db7e0d891f96d613c6d4e50022"
+          "content_hash": "sha256:094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd"
         },
         {
           "path": {
-            "path": "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+            "path": "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
             "scope": "repo"
           },
-          "content_hash": "sha256:9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a"
+          "content_hash": "sha256:c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11"
         },
         {
           "path": {
@@ -311,38 +325,38 @@
             "path": "src/config.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:61dc51fbb4452b05972eb449c57fab253be1b5c8174bf54a874a48d905aaf299"
+          "content_hash": "sha256:e6ec78440d2a4aeca0639596c1ffc4f254081a36401342f3b334d6c227c638fd"
         },
         {
           "path": {
             "path": "src/pdn_cfg.tcl",
             "scope": "repo"
           },
-          "content_hash": "sha256:147f4b08456e2f57a3673b92a65e3af4b214f498146dbba6ca3228c06614bc8d"
+          "content_hash": "sha256:7738b0b2c3170871c7154ab5d438e99b6a64ea469b49452b8c376928f4fcff3b"
         },
         {
           "path": {
             "path": "src/tt_um_2amlogic_protocol_emulator.v",
             "scope": "repo"
           },
-          "content_hash": "sha256:29eec37b183406c05e7c479488d171e7264e39d7598329f18d25785260a694c2"
+          "content_hash": "sha256:d0f188c9f2bcef1fb278f3cfedd5f08ac057a149c0166c02d5659fe0a6dba923"
         },
         {
           "path": {
-            "path": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v",
+            "path": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v",
             "scope": "repo"
           },
-          "content_hash": "sha256:49f333b305d3345c903000c84d627b6e1cc2d7d3b801c7d67822abb9d8c27bdf"
+          "content_hash": "sha256:9f4a893376fe0314e8ae120edadaa84bc1fcf20d1066c692dfaa75c680018a6f"
         },
         {
           "path": {
-            "path": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-klt-yosys.v",
+            "path": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-klt-yosys.v",
             "scope": "repo"
           },
-          "content_hash": "sha256:2e6534e94a2b02eeda497990a498599a44ee9a31ca90308549051beaed834881"
+          "content_hash": "sha256:f35dd1be6447c5321cd8846ce8cc2517b2102a0fd300acd50a1c79f4d715fe2d"
         }
       ],
-      "content_hash": "sha256:5b693229e0ca90136ffa744ef665288d2cbcd9ed7ca63bec1ceba82465d7f650"
+      "content_hash": "sha256:eea0908d3faf9c95273ea41dcaae148b49545ec0c136a41cebb60e2297ef940b"
     }
   }
 }

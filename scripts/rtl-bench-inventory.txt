@@ -25,6 +25,7 @@ include firmware-onewire
 include boot-spi
 include firmware-classify-learned
 include firmware-supervisor
+include firmware-swd-target
 include firmware-host-txn
 include firmware-can-pair
 include firmware-can-peer
@@ -63,6 +64,11 @@ include firmware-i2c
 include load-integrity
 include loadseq
 include control-space
+include memory-expansion
+include firmware-edge-capture
+include protocol-examples
+include firmware-classifier
+include firmware-classifier-replay-uart
 include primitives
 include firmware-spi-burst
 include reset-release-offsets
@@ -79,4 +85,4 @@ include multi-engine-eth-10bt
 include multi-engine-bridge
 include multi-engine-loopback
 exclude firmware-can-pair-sweep :: evidence-only clock-mismatch sweep of firmware-can-pair (126 two-chip sessions, about 17 min with Icarus); the edges it measured are pinned by firmware-can-pair's test_clock_mismatch_bounds
-exclude firmware-classify-roster-tree :: #891 one-step candidate, which fails DR 0036's test (DR 0037) and is not shipped; its 1,000-trace replay is ~375M cycles and needs Verilator. Run by hand; result in verification/records/firmware-classify-roster-tree/.
+exclude firmware-classify-roster-tree :: #891 one-step candidate, which fails DR 0036's test (DR 0038) and is not shipped; its 1,000-trace replay is ~375M cycles and needs Verilator. Run by hand; result in verification/records/firmware-classify-roster-tree/.

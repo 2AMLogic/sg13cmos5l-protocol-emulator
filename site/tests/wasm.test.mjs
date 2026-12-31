@@ -444,12 +444,14 @@ test("the in-page assembler rejects what asm.py rejects, on the same line", () =
     "NOP\nFOO R0", "constructor", "LDI R0, 256", "LDI R0, -1", "LDI R0, 0b1", "WAIT 1_0", "LDI R4, 1", "LDI R0",
     "NOP R0", "SHF R0, UP", "IN R0, UO_OUT", "IN R0, UIO_OUT", "OUT UI_IN, R0", "OUT UIO_IN, R0", "IN R0, toString",
     "WCTL HW_ID, R0", "RCTL R0, RUN", "WCTL 0x0A, R0", "RCTL R0, NOPE", "a:\na: NOP", "JMP nowhere", "JMP 300",
-    ".word 1", ".cyclesec", ".cyclesec a\n.cyclesec b", ".endcyclesec", ".cyclesec a\n.endcyclesec",
+    ".word", ".word 65536", ".word 0x12345", ".word -1", "NOP\n".repeat(WORD_COUNT) + ".word 1", "WCTL CYC_LO, R0",
+    "WCTL 0x2A, R0", ".cyclesec", ".cyclesec a\n.cyclesec b", ".endcyclesec", ".cyclesec a\n.endcyclesec",
     ".cyclesec a\nNOP", ".cyclesec a\nNOP\n.endcyclesec\n.cyclesec a", "NOP\n".repeat(WORD_COUNT + 1),
     "NOP\n".repeat(WORD_COUNT) + "JMP end\nend:", "NOP\r\nNOP\rBAD\n",
   ];
   const accepted = [
     "", "nop ; comment", "ldi r1,0X_1f\nout uio_out , r1", "x: y : jmp y", "JMP 0x10\nBZ 007\nwctl 0x1f, r3",
+    "HALT\n.word 65535\nt: .word 0xBeEf", "RCTL R2, CYC_HI\nWCTL PM_PAGE, R1\nWCTL 0x26, R0\nRCTL R3, buf_lo",
     "NOP\n".repeat(WORD_COUNT), "\tNOP\u00a0\u2028HALT\r\n",
   ];
   const expected = python([...rejected, ...accepted]);

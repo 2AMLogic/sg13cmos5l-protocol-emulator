@@ -1,0 +1,20 @@
+     -.--ns INFO     gpi                                ..mbed/gpi_embed.cpp:94   in _embed_init_python              Using Python 3.13.9 interpreter at /opt/homebrew/opt/python@3.13/bin/python3.13
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:79   in gpi_print_registered_impl       VPI registered
+     0.00ns INFO     cocotb                             Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb                             Seeding Python random module with supplied seed 1
+     0.00ns INFO     cocotb                             Initialized cocotb v2.0.1 from /opt/homebrew/lib/python3.13/site-packages/cocotb
+     0.00ns INFO     cocotb                             Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_classifier_replay_uart.test_condition3_no_1t_pulse_and_self_aliasing_unsure (1/1)
+                                                            Condition 3: recover no-1T-pulse payload from byte #0, and flag 2x-baud self-alias as LOST 0x04.
+7578160.00ns INFO     cocotb.regression                  test_firmware_classifier_replay_uart.test_condition3_no_1t_pulse_and_self_aliasing_unsure passed
+7578160.00ns INFO     cocotb.regression                  ***************************************************************************************************************************************************
+                                                         ** TEST                                                                                       STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                         ***************************************************************************************************************************************************
+                                                         ** test_firmware_classifier_replay_uart.test_condition3_no_1t_pulse_and_self_aliasing_unsure   PASS     7578160.00         270.13      28053.86  **
+                                                         ***************************************************************************************************************************************************
+                                                         ** TESTS=1 PASS=1 FAIL=0 SKIP=0                                                                         7578160.00         270.13      28053.46  **
+                                                         ***************************************************************************************************************************************************
+LOCKSTEP cycles 100000 writes 3889
+LOCKSTEP cycles 200000 writes 7623
+LOCKSTEP cycles 300000 writes 9846
+LOCKSTEP END cycles 378899 writes 12669

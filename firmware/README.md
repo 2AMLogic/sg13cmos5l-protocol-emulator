@@ -8,6 +8,26 @@ assembled, and committed as evidence, per
 (the ISA the assembler encodes — its opcode table is the authority this
 tool cites, never re-derives).
 
+## Protocol and instrument examples
+
+[Browse the program table](examples/protocols/TABLE.md) for timed interfaces,
+retro controllers, measurement tools and historical signaling. The
+[example guide](examples/protocols/README.md) covers assembling the programs,
+exporting serial loads and checking the recorded RTL outputs. These
+examples target the 1,024-word candidate and carry separate test records.
+
+When using the memory-expansion assembler's `.word` directive, spell decimal
+data without leading zeroes (for example `.word 7`) or use hexadecimal
+(`.word 0x0007`). The Python assembler currently raises an error for some
+zero-padded decimal operands that the browser assembler accepts. Issue
+[#1104](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/1104)
+tracks the parser correction and the associated evidence re-runs.
+
+In a cycle report, the mnemonic field on an `ADDR` row distinguishes a
+literal `.word` from an instruction. Each literal occupies one word and
+contributes one to the listing's static section and program totals. Its
+value is data. Only instruction rows have a latency to compare with the ISA.
+
 ## Layout (DR 0003's fixed shape)
 
 ```
@@ -2362,7 +2382,7 @@ widths, and a decision tree held as one data word per node (236 words; source in
 `asm/roster/`, image in `roster_tree/`, both written by the generator). It is
 a measurement candidate. **It fails DR 0036's one-step test** (16.3 % wrong
 names on `roster-v4`, with `spi`, `swd` and `jtag` named exactly on under
-half their traces) and the supervisor does not load it. See DR 0037.
+half their traces) and the supervisor does not load it. See DR 0038.
 
 ```bash
 python3 verification/classifier/train_roster_tree.py --check   # refit, minutes

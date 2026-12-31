@@ -9,10 +9,11 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-This is a tiny CPU whose entire instruction set exists to read pins, write
-pins, count cycles, and hit timing exactly — so that a serial protocol
-(UART, SPI, I2C to start) is *firmware* rather than fixed logic. There is
-deliberately **no** UART, SPI or I2C block on the die.
+Four programmable engines share the pins. Load UART on one engine, SPI
+on another and use a third to watch for input changes. Each engine
+has its own 1,024-word program memory. The engines can exchange bytes
+through mailboxes or pass longer messages through a shared 1,024-word
+buffer. Firmware determines the protocol.
 
 The core (`rtl/protocol_core.v`) has four 8-bit registers `R0`–`R3`, a 2-bit
 `{Z, C}` flag register, and 16 opcodes in a fixed 16-bit word
@@ -23,8 +24,8 @@ four addressable 8-bit ports — `ui_in` and `uio_in` readable by `IN`,
 bidirectional pin is set by firmware at run time, through the control
 space below; after reset every one is an input.
 
-**Control space** (`spec/decision-records/0012-control-space-and-runtime-pin-direction.md`,
-Proposed). Two operand combinations that used to be no-ops address
+**Control space.** See the [checked ISA reference](submission/architecture.md)
+for the complete bit fields and timing rules. Two operand combinations that used to be no-ops address
 control registers, with the register index in `imm8`: `WCTL k, Rs` (`OUT`
 to port `00`) writes one and `RCTL Rd, k` (`IN` from port `10`) reads one.
 
@@ -49,8 +50,19 @@ to port `00`) writes one and `RCTL Rd, k` (`IN` from port `10`) reads one.
 | `0x17` | `LINE_PUT` | W | 1 | present data bit `Rs[0]`; on a stuff slot the stuff bit goes out instead and the data bit is not consumed |
 | `0x18` | `LINE_OUT` | R | 1 | bit 0 the line level, bit 1 its complement (one `OUT` drives a differential pair) |
 | `0x19` | `LINE_STUF` | R | 1 | bit 0: the last `LINE_PUT` was a stuff slot, so present the same bit again |
+| `0x1A` | `ENG_CTRL` | R/W | 1 | Engine 0 selects a target and controls which other engines run |
+| `0x1B`, `0x1C` | `PIN_UO_MASK`, `PIN_UIO_MASK` | R/W | 1 | Engine 0 assigns output pins to the target. Each engine reads its own masks |
+| `0x1D` | `MBOX_DATA` | R/W | 1 | Send a byte or read the local inbox and clear its valid bit |
+| `0x1E` | `MBOX_STATUS` | R/W | 1 | Set the destination, clear the local valid bit or read mailbox status |
+| `0x1F` | `SEC_PM_LO` | R/W | 1 | Engine 0 commits a word to a stopped engine. A read returns the target's low CRC byte |
+| `0x20` | `PM_PAGE` | R/W | 1 | Data page in bits 1:0. Bits 5:4 select the next `RUN` page on write and show the current page on read |
+| `0x21` | `BUF_CFG` | R/W | 1 | Engine 0 selects a writer in bits 1:0 and a reader in bits 5:4 |
+| `0x22`, `0x23` | `BUF_WLO`, `BUF_WHI` | R/W | 1 | Write pointer, low byte then high two bits |
+| `0x24`, `0x25` | `BUF_RLO`, `BUF_RHI` | R/W | 1 | Read pointer, low byte then high two bits |
+| `0x26`, `0x27` | `BUF_HI`, `BUF_LO` | R/W | 1 | Transfer high byte first. The writer commits or reader advances on the low byte |
+| `0x28`, `0x29` | `CYC_LO`, `CYC_HI` | R | 1 | Reading the low byte of the cycle count saves its high byte |
 
-`0x10`–`0x19` are DR 0015's protocol-neutral primitives (Proposed): **P1**,
+`0x10`–`0x19` implement DR 0015's protocol-neutral primitives, **P1**,
 a CRC / LFSR step with a programmable polynomial, and **P2**, NRZI coding
 with a bit-stuffing counter. Neither knows a frame; the firmware builds the
 packet and uses them for the line coding and the CRC. They are checked
@@ -58,11 +70,12 @@ against the published CRC catalogue values (CRC-5/USB, CRC-16/USB, CRC-32,
 CRC-8/MAXIM, CRC-15/CAN), a PRBS7 sequence, and an independent USB / HDLC /
 CAN line decoder (`verification/test_primitives.py`).
 
-Any other index is reserved: a write does nothing and a read returns 0, in
-one cycle, and the assembler refuses it unless given `--allow-reserved`.
-Every control register resets to 0 except `HW_ID` (and `LINE_OUT`, which
-reads its complement bit as 1). No control access changes a
-flag. `OUT` to port `01` and `IN` from port `11` remain no-ops.
+Indices `0x0A`–`0x0F` and `0x2A`–`0xFF` are reserved. Writes do nothing
+and reads return zero in one cycle. The assembler requires `--allow-reserved`
+for these indices. At reset Engine 0 owns all pins and runs alone. Mailbox
+destinations form a ring and the new page, buffer and counter registers
+reset to zero. Control accesses leave both flags unchanged. `OUT` to port
+`01` and `IN` from port `11` remain no-ops.
 
 **Timing is the product, so it is fixed by construction.** Every instruction
 retires in exactly one cycle, with two kinds of exception, both fixed by
@@ -77,10 +90,20 @@ simulating anything. An `IN` samples its port on the edge that retires it;
 an `OUT`'s value appears on the pin exactly one cycle later, from a
 register rather than a combinational path.
 
-Programs live in a 256×16-bit SRAM macro and are loaded serially over two
-pins. Hold `ui_in[7]` (MODE) high across the release of `rst_n` to enter
+Each engine's programs live in its own 1,024×16-bit SRAM macro, in four pages
+of 256 words, and are loaded serially over two pins. A program stays inside
+one page until it writes the next page to `PM_PAGE[5:4]` and then the
+entry address to `RUN`. Bits `[1:0]` select the data page
+([DR 0037](../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md),
+Proposed). A fifth 1,024×16-bit macro is a buffer that one engine writes and
+one engine reads, and a free-running 16-bit cycle counter can be read by all
+four. Read `CYC_LO` before `CYC_HI` for a consistent timestamp.
+The [programming guide](product/programming-guide.pdf) covers buffer scheduling.
+
+Hold `ui_in[7]` (MODE) high across the release of `rst_n` to enter
 **load phase**: each clock edge shifts one bit from `ui_in[0]`, MSB first,
-and every 16th bit commits one word at an auto-incrementing address from 0.
+and every 16th bit commits one word. Pins `ui_in[3:2]` select an engine.
+Each engine starts at address zero and accepts at most 1,024 words.
 Drop MODE to enter **run phase**, which resets the program counter to 0 and
 begins executing. MODE is latched only at reset release, so a running
 program cannot be reprogrammed out from under itself — re-entering load
@@ -96,15 +119,15 @@ the procedure is under "How to run a protocol". From the edge that takes
 MODE low onward, `uo_out` is the program's port again and `ui_in[1]` is an
 ordinary input. The readout changes nothing else about loading: the same
 pins, the same edges, and a host that ignores `uo_out` loads exactly as
-before. The remaining pins (`ui_in[6:2]`, `uio`) are untouched by loading.
+before. Pins `ui_in[6:4]` and `uio` are unused during serial load.
 
 **With MODE low at reset the core does not run program memory. It runs a
 boot ROM** (`spec/decision-records/0013-program-loading.md` layer 2,
 Proposed). After a power-up or a reselect the SRAM holds nothing a host put
 there, so the core fetches from a small on-chip ROM instead. The ROM is
 synthesized logic, 232 words (DR 0013 proposed a cap of 128; the UART
-load alone is 138 words and does not fit it, finding F4, so the cap is the
-256-word fetch address space until the record decides), and its contents
+load alone is 138 words and does not fit it, finding F4, so the cap is one
+256-word page until the record decides), and its contents
 are a program in this same instruction set
 ([`firmware/asm/boot/boot_rom.asm`](../firmware/asm/boot/boot_rom.asm));
 `rtl/protocol_boot_rom.v` is generated from the committed image. The boot
@@ -112,9 +135,9 @@ program's first instruction reads two straps on `ui_in[6:5]`:
 
 | `ui_in[6:5]` | Boot program | Today |
 |---|---|---|
-| `00` | UART load | implemented (issue #139) |
+| `00` | UART load, up to 256 words in page 0 | implemented (issue #139) |
 | `01` | SPI-flash boot: read 512 bytes from a QSPI Pmod flash, check, run | implemented |
-| `10` | warm start: run the image already in program memory if it checks | implemented |
+| `10` | warm start checks only page 0 (255 words and a CRC) | implemented |
 | `11` | reserved, behaves as `00` | implemented, as `00` |
 
 Neither boot program is a stub. The SPI-flash
@@ -226,32 +249,25 @@ same serial load sequence over longer programs:
 
 ## Protocols as firmware
 
-Every program committed under [`firmware/asm/`](../firmware/asm), with its
-committed image in [`firmware/build/`](../firmware/build). There is no
-protocol hardware: each row is a program for the core above. Candidate
+The table pairs each top-level [assembly source](../firmware/asm) with its
+[assembled image](../firmware/build). Multi-page programs are linked with
+[`pages.py`](../firmware/tools/pages.py). The
+[SWD target](../verification/records/firmware-swd-target/records/20261230-151840-4496aa9.md)
+occupies 1,009 words across four pages. The
+[on-chip classifier](../verification/records/classifier-chip-exam/records/20261229-021500-1db34e3.md)
+splits the work across three engines. The
+[UART replay](../verification/records/firmware-classifier-replay-uart/records/20261230-161633-85236c9.md)
+adds the fourth: it reads a UART message back from the shared buffer, from the
+first byte, once the classifier has named the signal. Candidate
 protocols beyond the built set — every seed protocol ranked by sourced
 demand and fit — are cataloged in [`protocols.md`](protocols.md).
 
-**What the numbers are.** *Words* and *Total cycles* are the DR 0003
-assembler's static count over the instruction stream (the committed
-`<image>.cycles.txt`; valid because every instruction's latency is fixed).
-*Rate* is the cycle budget the bench **measured at the pin** against an
-independent reference model, in **RTL simulation (Icarus 13.0 driven by
-`klt functional-verification` — the klt flow)**. The cycle count is the
-claim; any baud/MHz reading is arithmetic at target-spec row 4's 50 MHz
-clock, which is **unconfirmed as a measured rate**: `klt sta` closes setup
-and hold at 20 ns at the three macro-characterized corners on the
-flow-of-record post-route geometry — def mode (OpenSTA) over the LibreLane
-routed DEF with the run's single nominal-RC extracted SPEF and timing-endpoint
-boundary constraints from the final SDC, run at `klt 0.10.0` and stamped with
-the PDK commit `e73adb404573`
-([record](../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md),
-superseding the pre-CTS netlist estimate whose hold failed at all three) —
-but row 4's corner set is still unratified (DR 0007 Proposed), min/max-RC
-margins are unmeasured, and nothing is measured on silicon,
-so no wall-clock rate is claimed here. Nothing in this table was run on
-the Tiny Tapeout LibreLane flow or on silicon (see the
-"Evidence not yet in hand" section below).
+**Reading the table.** *Words* and *Total cycles* come from the assembler's
+static report (`<image>.cycles.txt`). They count each instruction once.
+*Rate* gives the cycle budget observed in RTL simulation for a pin event,
+such as one bit. Multiply cycles by 20 ns at the default 50 MHz.
+[Post-route timing](../verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md)
+covers the tile at three corners. Silicon rates remain unmeasured.
 
 The table is mechanically checked against `firmware/asm/`,
 `firmware/build/` and the cited paths by `scripts/check_datasheet.py`
@@ -260,60 +276,61 @@ The table is mechanically checked against `firmware/asm/`,
 <!-- firmware-images:begin -->
 | Image | Protocol and mode | Rate (cycles, klt-flow RTL sim) | Words | Total cycles | Bench | Record |
 |---|---|---|---|---|---|---|
-| [`uart_tx`](../firmware/asm/uart_tx.asm) | UART TX, 8N1, frames 0x5A then 0xA5 | 50 per bit | 34 | 979 | [`test_firmware_uart.py`](../verification/test_firmware_uart.py) | [firmware-uart 20261212-033904-420f513](../verification/records/firmware-uart/records/20261212-033904-420f513.md) |
-| [`uart_rx`](../firmware/asm/uart_rx.asm) | UART RX, 8N1 | 50 per bit | 132 | 488 | [`test_firmware_uart_rx.py`](../verification/test_firmware_uart_rx.py) | [firmware-uart-rx 20261212-033905-420f513](../verification/records/firmware-uart-rx/records/20261212-033905-420f513.md) |
-| [`uart_rx_115200`](../firmware/asm/uart_rx_115200.asm) | UART RX, 8N1, 115200-baud class | 434 per bit | 168 | 3878 | [`test_firmware_uart_rx.py`](../verification/test_firmware_uart_rx.py) | [firmware-uart-rx 20261212-033905-420f513](../verification/records/firmware-uart-rx/records/20261212-033905-420f513.md) |
-| [`uart_rx_9600`](../firmware/asm/uart_rx_9600.asm) | UART RX, 8N1, 9600-baud class (nested `WAIT`) | 5208 per bit | 168 | 2791 | [`test_firmware_uart_rx.py`](../verification/test_firmware_uart_rx.py) | [firmware-uart-rx 20261212-033905-420f513](../verification/records/firmware-uart-rx/records/20261212-033905-420f513.md) |
-| [`uart_tx_115200`](../firmware/asm/uart_tx_115200.asm) | UART TX, 8N1, 115,200-class (one outer pass + `WAIT`), frames 0x5A then 0xA5 | 434 per bit | 177 | 8882 | [`test_firmware_uart_rx.py`](../verification/test_firmware_uart_rx.py) | [firmware-uart-rx 20261212-033905-420f513](../verification/records/firmware-uart-rx/records/20261212-033905-420f513.md) |
-| [`uart_tx_9600`](../firmware/asm/uart_tx_9600.asm) | UART TX, 8N1, 9600-baud class (nested `WAIT`), frames 0x5A then 0xA5 | 5208 per bit | 177 | 6578 | [`test_firmware_uart_rx.py`](../verification/test_firmware_uart_rx.py) | [firmware-uart-rx 20261212-033905-420f513](../verification/records/firmware-uart-rx/records/20261212-033905-420f513.md) |
-| [`uart_peer`](../firmware/asm/uart_peer.asm) | UART peer that holds a conversation (issue #885, part): on the DR 0030 bus row (RXD `uio[6]` = W2, TXD `uio[5]` = W1, `UIO_DIR = 0x20`), answers every clean 8N1 frame with the byte XOR 0x5A, forever; needs 500 cycles (one frame time) with no low level before it arms, at start and after every framing error | 50 per bit; first sample 73 cycles after the detecting `IN`; reply 35 cycles after the stop-bit sample | 92 | 669 | [`test_firmware_uart_peer.py`](../verification/test_firmware_uart_peer.py) | [firmware-uart-peer 20261224-170011-bc94a84](../verification/records/firmware-uart-peer/records/20261224-170011-bc94a84.md) |
-| [`uart_sender`](../firmware/asm/uart_sender.asm) | The peer's other end (issue #885, part): sends 0x5A, then v + 1 after every right reply and v again after a failed one (no reply within 1000 cycles, a framing error, or the wrong byte), forever; a two-cycle pulse on `uo_out[1]` (good) or `uo_out[0]` (failed) is its own verdict | 50 per bit; reply timeout 1000 cycles (20 bit times) | 120 | 730 | [`test_firmware_uart_peer.py`](../verification/test_firmware_uart_peer.py) | [firmware-uart-peer 20261224-170011-bc94a84](../verification/records/firmware-uart-peer/records/20261224-170011-bc94a84.md) |
-| [`midi_tx`](../firmware/asm/midi_tx.asm) | MIDI DIN TX, note-on, CC and note-off | 1600 per bit | 108 | 3424 | [`test_firmware_midi.py`](../verification/test_firmware_midi.py) | [MIDI timing 20261212-024846-420f513](../verification/records/firmware-midi/records/20261212-024846-420f513.md) |
-| [`midi_rx`](../firmware/asm/midi_rx.asm) | MIDI DIN RX, channel monitor with running status | 1600 per bit | 218 | 2872 | [`test_firmware_midi.py`](../verification/test_firmware_midi.py) | [MIDI timing 20261212-024846-420f513](../verification/records/firmware-midi/records/20261212-024846-420f513.md) |
-| [`spi_mode0`](../firmware/asm/spi_mode0.asm) | SPI controller, CPOL 0 / CPHA 0 | 4 per SCLK period (ceiling burst), 10 per bit (functional burst) | 142 | 202 | [`test_firmware_spi.py`](../verification/test_firmware_spi.py) | [firmware-spi 20261212-033844-420f513](../verification/records/firmware-spi/records/20261212-033844-420f513.md) |
-| [`spi_mode1`](../firmware/asm/spi_mode1.asm) | SPI controller, CPOL 0 / CPHA 1 | 4 per SCLK period (ceiling burst), 10 per bit (functional burst) | 141 | 199 | [`test_firmware_spi.py`](../verification/test_firmware_spi.py), [`test_firmware_spi_miso_delay.py`](../verification/test_firmware_spi_miso_delay.py) | [firmware-spi 20261212-033843-420f513](../verification/records/firmware-spi/records/20261212-033843-420f513.md), [firmware-spi 20261212-033847-420f513](../verification/records/firmware-spi/records/20261212-033847-420f513.md) |
-| [`spi_mode2`](../firmware/asm/spi_mode2.asm) | SPI controller, CPOL 1 / CPHA 0 | 4 per SCLK period (ceiling burst), 10 per bit (functional burst) | 142 | 202 | [`test_firmware_spi.py`](../verification/test_firmware_spi.py) | [firmware-spi 20261212-033844-420f513](../verification/records/firmware-spi/records/20261212-033844-420f513.md) |
-| [`spi_mode3`](../firmware/asm/spi_mode3.asm) | SPI controller, CPOL 1 / CPHA 1 | 4 per SCLK period (ceiling burst), 10 per bit (functional burst) | 141 | 199 | [`test_firmware_spi.py`](../verification/test_firmware_spi.py), [`test_firmware_spi_miso_delay.py`](../verification/test_firmware_spi_miso_delay.py) | [firmware-spi 20261212-033843-420f513](../verification/records/firmware-spi/records/20261212-033843-420f513.md), [firmware-spi 20261212-033847-420f513](../verification/records/firmware-spi/records/20261212-033847-420f513.md) |
-| [`spi_mode0_burst3`](../firmware/asm/spi_mode0_burst3.asm) | SPI controller, CPOL 0 / CPHA 0, three bytes under one CS | 4 per SCLK period across all 24 bits; inter-byte SCLK gap 2 cycles (= the half-period, 0 extra); MOSI stable 2 cycles (the half-period) before and after every sampling edge | 113 | 136 | [`test_firmware_spi_burst.py`](../verification/test_firmware_spi_burst.py) | [firmware-spi 20261212-033848-420f513](../verification/records/firmware-spi/records/20261212-033848-420f513.md) |
-| [`spi_device_mode0`](../firmware/asm/spi_device_mode0.asm) | SPI device on the bus row (`uio[4]` CS, `uio[5]` MOSI, `uio[6]` MISO, `uio[7]` SCLK), CPOL 0 / CPHA 0, `reply = prev_mosi ^ 0x5A` (seed `0x5A` across CS windows), MISO tri-stated whenever CS is high (issue #893) | 34 per bit single-byte/CS (38 continuous multi-byte/CS) | 60 | 60 | [`test_firmware_spi_device.py`](../verification/test_firmware_spi_device.py) | [firmware-spi-device 20261225-032115-d0777b2](../verification/records/firmware-spi-device/records/20261225-032115-d0777b2.md) |
-| [`spi_device_mode1`](../firmware/asm/spi_device_mode1.asm) | SPI device on the bus row (`uio[4]` CS, `uio[5]` MOSI, `uio[6]` MISO, `uio[7]` SCLK), CPOL 0 / CPHA 1, `reply = prev_mosi ^ 0x5A` (seed `0x5A` across CS windows), MISO tri-stated whenever CS is high (issue #893) | 34 per bit single-byte/CS (36 continuous multi-byte/CS) | 60 | 60 | [`test_firmware_spi_device.py`](../verification/test_firmware_spi_device.py) | [firmware-spi-device 20261225-032115-d0777b2](../verification/records/firmware-spi-device/records/20261225-032115-d0777b2.md) |
-| [`spi_device_mode2`](../firmware/asm/spi_device_mode2.asm) | SPI device on the bus row (`uio[4]` CS, `uio[5]` MOSI, `uio[6]` MISO, `uio[7]` SCLK), CPOL 1 / CPHA 0, `reply = prev_mosi ^ 0x5A` (seed `0x5A` across CS windows), MISO tri-stated whenever CS is high (issue #893) | 34 per bit single-byte/CS (36 continuous multi-byte/CS) | 60 | 60 | [`test_firmware_spi_device.py`](../verification/test_firmware_spi_device.py) | [firmware-spi-device 20261225-032115-d0777b2](../verification/records/firmware-spi-device/records/20261225-032115-d0777b2.md) |
-| [`spi_device_mode3`](../firmware/asm/spi_device_mode3.asm) | SPI device on the bus row (`uio[4]` CS, `uio[5]` MOSI, `uio[6]` MISO, `uio[7]` SCLK), CPOL 1 / CPHA 1, `reply = prev_mosi ^ 0x5A` (seed `0x5A` across CS windows), MISO tri-stated whenever CS is high (issue #893) | 34 per bit single-byte/CS (38 continuous multi-byte/CS) | 60 | 60 | [`test_firmware_spi_device.py`](../verification/test_firmware_spi_device.py) | [firmware-spi-device 20261225-032115-d0777b2](../verification/records/firmware-spi-device/records/20261225-032115-d0777b2.md) |
-| [`i2c_fast`](../firmware/asm/i2c_fast.asm) | I2C controller, Fast-mode budget, write only | 125 per SCL clock (low 70 + high 55) | 245 | 3360 | [`test_firmware_i2c.py`](../verification/test_firmware_i2c.py), [`test_firmware_i2c_ack.py`](../verification/test_firmware_i2c_ack.py) | [firmware-i2c 20261212-024852-420f513](../verification/records/firmware-i2c/records/20261212-024852-420f513.md) |
-| [`i2c_std`](../firmware/asm/i2c_std.asm) | I2C controller, Standard-mode budget, write only | 500 per SCL clock (low 258 + high 242) | 245 | 10916 | [`test_firmware_i2c.py`](../verification/test_firmware_i2c.py), [`test_firmware_i2c_ack.py`](../verification/test_firmware_i2c_ack.py) | [firmware-i2c 20261212-024852-420f513](../verification/records/firmware-i2c/records/20261212-024852-420f513.md) |
-| [`i2c_fast_sr`](../firmware/asm/i2c_fast_sr.asm) | I2C controller, Fast-mode budget, write + repeated START + read, no pin-dependent branch | 125 per SCL clock (low 70 + high 55) | 152 | 1879 | [`test_firmware_i2c_sr.py`](../verification/test_firmware_i2c_sr.py) | [firmware-i2c 20261212-024843-420f513](../verification/records/firmware-i2c/records/20261212-024843-420f513.md) |
-| [`i2c_fast_sr_poll`](../firmware/asm/i2c_fast_sr_poll.asm) | as `i2c_fast_sr`, polls SCL (tolerates clock stretching) | 127 per SCL clock unstretched (low 70 + high 57) | 192 | 1899 | [`test_firmware_i2c_sr.py`](../verification/test_firmware_i2c_sr.py) | [firmware-i2c 20261212-024843-420f513](../verification/records/firmware-i2c/records/20261212-024843-420f513.md) |
-| [`i2c_std_sr`](../firmware/asm/i2c_std_sr.asm) | I2C controller, Standard-mode budget, write + repeated START + read, no pin-dependent branch | 500 per SCL clock (low 258 + high 242) | 152 | 5885 | [`test_firmware_i2c_sr.py`](../verification/test_firmware_i2c_sr.py) | [firmware-i2c 20261212-024843-420f513](../verification/records/firmware-i2c/records/20261212-024843-420f513.md) |
-| [`i2c_std_sr_poll`](../firmware/asm/i2c_std_sr_poll.asm) | as `i2c_std_sr`, polls SCL (tolerates clock stretching) | 502 per SCL clock unstretched (low 258 + high 244) | 192 | 5905 | [`test_firmware_i2c_sr.py`](../verification/test_firmware_i2c_sr.py) | [firmware-i2c 20261212-024843-420f513](../verification/records/firmware-i2c/records/20261212-024843-420f513.md) |
-| [`i2c_target`](../firmware/asm/i2c_target.asm) | I2C **target** at address `0x50` on the DR 0030 bus row (SCL `uio[6]`, SDA `uio[7]`, open-drain): one register, read returns its complement, stretches SCL 513 cycles after a byte with bit 7 set | follows the controller clock; `target_stretch` 513 | 183 | 693 | [`test_firmware_i2c_target.py`](../verification/test_firmware_i2c_target.py) | [firmware-i2c-target 20261224-170741-5eef7d0](../verification/records/firmware-i2c-target/records/20261224-170741-5eef7d0.md) |
-| [`ws2812`](../firmware/asm/ws2812.asm) | WS2812 / WS2812B LED data on `uo_out[7]`, GRB pixels from a table in program memory (target-spec row 13) | 63 per bit (T0H 20, T1H 40); reset 15,499 or more | 60 | 377 | [`test_firmware_ws2812.py`](../verification/test_firmware_ws2812.py) | [firmware-ws2812 20261212-033928-420f513](../verification/records/firmware-ws2812/records/20261212-033928-420f513.md) |
-| [`ws2812_rx`](../firmware/asm/ws2812_rx.asm) | WS2812 / WS2812B single-wire **receiver** on `ui_in[1]` (idle low): `> 50 us` reset sync, pixel-0 24-bit GRB decode, `(G, R, B)` published on `uo_out[7:0]` with one-hot `G_STB`/`R_STB`/`B_STB` strobes on `uio[5..7]` (`UIO_DIR = 0xE0`), forever (post-DR 0028, issue #905) | bit sample +28 after 3-cycle rising-edge poll (560..620 ns inside 550..650 ns); reset poll 10 x 248 (~49.7 us) | 164 | 196 | [`test_firmware_ws2812_rx.py`](../verification/test_firmware_ws2812_rx.py) | [firmware-ws2812-rx 20261224-092800-41f3658](../verification/records/firmware-ws2812-rx/records/20261224-092800-41f3658.md) |
-| [`dali_master`](../firmware/asm/dali_master.asm) | DALI control device, short address zero, direct arc and query with byte result | 20,823–20,837 per observed isolated half-bit | 230 | 3870 | [`test_firmware_dali.py`](../verification/test_firmware_dali.py) | [firmware-dali 20261212-023025-420f513](../verification/records/firmware-dali/records/20261212-023025-420f513.md) |
-| [`ps2_device`](../firmware/asm/ps2_device.asm) | PS/2 keyboard/mouse device on `uio[2]` (CLK) and `uio[3]` (DATA), open-drain: sends 0xAA, ACKs and echoes host bytes, abandons a frame the host inhibits (target-spec row 13, stretch column) | clock low about 2,006 and high about 2,035..2,083 cycles; 50 us hold-off about 4,016 | 213 | 951 | [`test_firmware_ps2.py`](../verification/test_firmware_ps2.py) | [firmware-ps2 20261224-095006-7a106c4](../verification/records/firmware-ps2/records/20261224-095006-7a106c4.md) |
-| [`ps2_host`](../firmware/asm/ps2_host.asm) | PS/2 keyboard/mouse host on `uio[2]` (CLK) and `uio[3]` (DATA), open-drain: `>= 100 us` CLK-low inhibit + RTS, sends a fresh non-`0xFE` byte each round, receives and verifies the device's echoed reply on `uo_out`, retries on `0xFE`/timeout (issue #903, epic #888) | 7,000-cycle inhibit + 1,000-cycle RTS (`160 us` total CLK low at 50 MHz); 64,000-cycle per-edge timeout | 235 | 1675 | [`test_firmware_ps2_host.py`](../verification/test_firmware_ps2_host.py) | [firmware-ps2-host 20261224-095006-7a106c4](../verification/records/firmware-ps2-host/records/20261224-095006-7a106c4.md) |
-| [`dmx512_tx`](../firmware/asm/dmx512_tx.asm) | DMX512 (USITT DMX512-A) universe transmitter on `uo_out[0]` through an external RS-485 transceiver: BREAK, mark-after-break, 0x00 start code, then 512 channel slots, forever (multi-protocol extra credit, issue #445) | 200 per bit 8N2 (slot 2,200); BREAK 4,609; mark-after-break 605 | 90 | 7873 | [`test_firmware_dmx512.py`](../verification/test_firmware_dmx512.py) | [firmware-dmx512 20261212-024745-420f513](../verification/records/firmware-dmx512/records/20261212-024745-420f513.md) |
-| [`dmx512_rx`](../firmware/asm/dmx512_rx.asm) | DMX512 (USITT DMX512-A / E1.11) **receiver** on `ui_in[1]` (the RS-485 transceiver's R output): idle BREAK hunt (~3,000 cycles nominal, rejects <= 2,988, accepts >= 3,004), fresh 2,400-cycle low poll after a failed first stop, MAB rising-edge arm within 6 cycles, `0x00` start-code & dual stop-bit verification, channels 1..3 published on `uo_out[7:0]` (`dmx512_rx_result`) with 2-cycle one-hot push-pull strobes on `uio[5..7]`, forever (post-DR 0028 addition, issue #906) | 200 per bit 8N2 (samples +99 start, +299..+1,699 data, +1,899 stop 1, +2,096 stop 2); BREAK poll 12 x 250 = 3,000 | 158 | 2840 | [`test_firmware_dmx512_rx.py`](../verification/test_firmware_dmx512_rx.py) | [firmware-dmx512-rx 20261226-123240-a18ead7](../verification/records/firmware-dmx512-rx/records/20261226-123240-a18ead7.md) |
-| [`nec_ir`](../firmware/asm/nec_ir.asm) | NEC infrared remote transmitter on `uo_out[7]` through a transistor to an IR LED: 38 kHz-class carrier, leader, 32 pulse-distance bits from a one-word-per-bit table, final mark, 60 ms idle, forever; the receiver-module input `ui_in[4]` is board wiring (multi-protocol extra credit, issue #448; the RX decode is `nec_ir_rx` below) | carrier 1,316/period (439 high); leader 449,195 + 225,000; marks 28,075; spaces 28,125 / 84,375; idle 3,000,000 | 164 | 10941 | [`test_firmware_nec_ir.py`](../verification/test_firmware_nec_ir.py) | [firmware-nec-ir 20261212-024954-420f513](../verification/records/firmware-nec-ir/records/20261212-024954-420f513.md) |
-| [`nec_ir_rx`](../firmware/asm/nec_ir_rx.asm) | NEC infrared remote **receiver** on `ui_in[4]` (the demodulating receiver module's envelope, idle high): leader/repeat classifier, 32 mid-space samples, on-frame complement checks; each valid frame publishes its address byte then command byte on `uo_out` (the `nec_ir_rx_result` phase), repeats / bad complements / truncated, leader-only or overlong frames write nothing (multi-protocol extra credit, issue #488) | leader-width probe 100,000 (hunt) / 100,152 (fe); frame/repeat split 125,000; bit sample 40,783 (fe) / 40,781 (wh) after observed mark end (decision interval 30,938..50,625); 1-space silence check 97,267 (fe) / 97,265 (wh) | 139 | 3301 | [`test_firmware_nec_ir_rx.py`](../verification/test_firmware_nec_ir_rx.py) | [firmware-nec-ir-rx 20261212-025457-420f513](../verification/records/firmware-nec-ir-rx/records/20261212-025457-420f513.md) |
-| [`swd_probe`](../firmware/asm/swd_probe.asm) | SWD debug **probe** (host) on `uio[2]` (SWCLK) and `uio[3]` (SWDIO), push-pull with SWDIO released at each turnaround: line reset, 0xE79E switch, then IDCODE read, SELECT and TAR writes, the posted AP DRW read and the DP RDBUFF read of one AP memory word (table-driven; reported sample-by-sample on `uo_out`; multi-protocol extra credit, issues #452 and #500) | SWCLK high/low 1/3 (resets), 7/2 (switch, requests, write data), response high 1; 356 rising edges | 256 | 261 | [`test_firmware_swd.py`](../verification/test_firmware_swd.py) | [firmware-swd 20261227-214102-a9a091e](../verification/records/firmware-swd/records/20261227-214102-a9a091e.md) |
-| [`modbus_rtu`](../firmware/asm/modbus_rtu.asm) | Modbus RTU server (slave 0x11, functions 0x03 and 0x06, two holding registers), 8N2, RX `ui_in[1]`, TX `uo_out[0]`, driver enable `uo_out[1]` through an external RS-485 transceiver (multi-protocol extra credit, issue #446) | 434 per bit (115,207-class baud at the unconfirmed 50 MHz) | 236 | 4540 | [`test_firmware_modbus.py`](../verification/test_firmware_modbus.py) | [firmware-modbus 20261224-173736-565765d](../verification/records/firmware-modbus/records/20261224-173736-565765d.md) |
-| [`modbus_client`](../firmware/asm/modbus_client.asm) | Modbus RTU client on the bus row (writes holding register 0 of slave 0x11 with 0x06, reads it back with 0x03, resends until a good reply), 8N2, driver enable `uio[4]`, TX `uio[5]`, RX `uio[6]` through an external RS-485 transceiver (issue #893) | 434 per bit (115,207-class baud at the unconfirmed 50 MHz) | 215 | 4382 | [`test_firmware_modbus_client.py`](../verification/test_firmware_modbus_client.py) | [firmware-modbus-client 20261224-175046-07575ee](../verification/records/firmware-modbus-client/records/20261224-175046-07575ee.md) |
-| [`can_2a`](../firmware/asm/can_2a.asm) | CAN 2.0A node on `uo_out[0]` (CAN_TXD) and `ui_in[0]` (CAN_RXD) through an external CAN transceiver: transmits a standard data frame (ID 0x5A5, DLC 3) with bitwise arbitration and retransmission, receives a DLC-3 frame with de-stuffing, the remainder-zero CRC-15 check and a conditional dominant ACK (multi-protocol extra credit, issue #450) | 400 per bit, sample point 300 (75%); SOF poll 11; idle detect 20 recessive bits | 253 | 8851 | [`test_firmware_can.py`](../verification/test_firmware_can.py) | [firmware-can 20261226-223819-0e98092](../verification/records/firmware-can/records/20261226-223819-0e98092.md); two copies on one bus, issue #871: [20261226-224307-0e98092](../verification/records/firmware-can/records/20261226-224307-0e98092.md) |
-| [`can_peer`](../firmware/asm/can_peer.asm) | CAN 2.0A peer that holds a conversation (issue #885): on the DR 0030 bus row (`CAN_RXD` `uio[6]` = W2, `CAN_TXD` `uio[5]` = W1, `UIO_DIR = 0x20`), never transmits first, waits 4,800 consecutive recessive cycles (12 bit times) at start and after any stuff, CRC-15, CRC-delimiter, arbitration or missing-ACK fault, then receives each valid `REQ_ID = 0x321` (`DLC = 1`) frame, drives dominant ACK, and replies with `REP_ID = 0x322` (`DLC = 1`) carrying `(rx_byte + 1) & 0xFF`, forever | 400 per bit, sample point 300 (75%); idle gate 4,800 cycles (240 x 20-cycle polls) | 220 | 3154 | [`test_firmware_can_peer.py`](../verification/test_firmware_can_peer.py) | [firmware-can-peer 20261228-223256-55c50b8](../verification/records/firmware-can-peer/records/20261228-223256-55c50b8.md) |
-| [`can_sender`](../firmware/asm/can_sender.asm) | The CAN peer's matching sender (issue #885): transmits `REQ_ID = 0x321` (`DLC = 1`) starting at `0xFE`, drives dominant ACK on valid `REP_ID = 0x322` replies, pulses `uo_out[1]` (good) and advances `v <- (v + 1) & 0xFF` on each verified reply, and pulses `uo_out[0]` (failed) and resends `v` after a 5,000-cycle reply timeout or a bad-CRC / wrong-byte reply, forever | 400 per bit, sample point 300 (75%); reply timeout 5,000 cycles (12.5 bit times) | 248 | 3196 | [`test_firmware_can_peer.py`](../verification/test_firmware_can_peer.py) | [firmware-can-peer 20261228-223256-55c50b8](../verification/records/firmware-can-peer/records/20261228-223256-55c50b8.md) |
-| [`i2s_tx`](../firmware/asm/i2s_tx.asm) | I2S (Philips) stereo audio transmitter on `uo_out[6]` (BCLK), `uo_out[5]` (WS) and `uo_out[7]` (SD) to an external 3-wire I2S DAC (TI PCM5102A): 16-bit samples in 32-BCLK slots (64 BCLK/frame), one-BCLK WS-to-MSB delay, streaming a 16-frame table in program memory forever (multi-protocol extra credit, issue #451) | 16 per BCLK (8 low + 8 high); 512 per slot; 1,024 per frame | 256 | 306 | [`test_firmware_i2s.py`](../verification/test_firmware_i2s.py) | [firmware-i2s 20261212-024836-420f513](../verification/records/firmware-i2s/records/20261212-024836-420f513.md) |
-| [`i2s_rx`](../firmware/asm/i2s_rx.asm) | I2S (Philips) stereo audio **receiver** on `ui_in[2]` (`RX_WS`), `ui_in[3]` (`RX_BCLK`) and `ui_in[4]` (`RX_SD`): mid-stream WS-edge synchronization, one-BCLK WS-to-MSB delay, 16-bit signed stereo recovery in 32-BCLK slots, publishing `(L_HI, L_LO, R_HI, R_LO)` on `uo_out[7:0]` (`i2s_rx_result`) with 1-cycle pre-setup and 2-cycle active-high one-hot push-pull byte strobes on `uio[4..7]`, forever (post-DR 0028, issue #907) | 16 per BCLK (8 low + 8 high; 35%–65% duty); 512 per slot; 1,024 per frame | 250 | 250 | [`test_firmware_i2s_rx.py`](../verification/test_firmware_i2s_rx.py) | [firmware-i2s-rx 20261224-101026-41f3658](../verification/records/firmware-i2s-rx/records/20261224-101026-41f3658.md) |
-| [`onewire_master`](../firmware/asm/onewire_master.asm) | 1-Wire bus master on `uio[3]` (DQ, open-drain), one DS18B20: reset + presence, Read ROM and Read Scratchpad with the Dallas CRC-8 checked, Convert T polled, temperature + status published on `uo_out` (multi-protocol extra credit, issue #447) | reset low 24,002; write-1 low about 102, write-0 low about 3,077; read low about 99, sample about 449 after the fall; slot 3,019..3,332 fall to fall | 252 | 9356 | [`test_firmware_onewire.py`](../verification/test_firmware_onewire.py) | [firmware-onewire 20261224-113255-b310f09](../verification/records/firmware-onewire/records/20261224-113255-b310f09.md) |
-| [`onewire_device`](../firmware/asm/onewire_device.asm) | 1-Wire DS18B20 temperature-sensor device on `uio[3]` (DQ, open-drain): endless loop (0 `HALT`), silent until >= 480 us reset low, presence pulse, Read ROM (`0x33`), Skip ROM + Convert T (`0x44`), and Skip ROM + Read Scratchpad (`0xBE`) with temperature advancing +0.3125 C per read and live DR 0015 P1 CRC-8/MAXIM (issue #904) | reset accept 23,976 (21-cycle poll); presence delay about 1,503, low 6,003; write sample about 1,505 after fall; read-0 hold about 1,259 | 239 | 1708 | [`test_firmware_onewire_device.py`](../verification/test_firmware_onewire_device.py) | [firmware-onewire 20261224-114116-b310f09](../verification/records/firmware-onewire/records/20261224-114116-b310f09.md) |
-| [`usb_ls_tx`](../firmware/asm/usb_ls_tx.asm) | Low-Speed USB 1.1 transmitter on `uo_out[0]` (`USB_DP`, D+) and `uo_out[1]` (`USB_DM`, D-): `SETUP` token (ADDR `0x3F`, ENDP `0`, live P1 CRC-5 `0x0E`) + `DATA0` 8-byte `GET_DESCRIPTOR` payload (`80 06 FF 01 00 00 12 00`, live P1 CRC-16 `0xFBF4`) with P2 NRZI zero-toggles, live 6-ones bit stuffing, and 2-bit `SE0` EOPs (DR 0015 P1 + P2) | 33 per bit (+1.0101% vs 1.50 Mbit/s at the unconfirmed 50 MHz); EOP `SE0` 66; idle `J` 165 | 247 | 1352 | [`test_firmware_usb_ls.py`](../verification/test_firmware_usb_ls.py) | [firmware-usb-ls 20261228-182734-13007e6](../verification/records/firmware-usb-ls/records/20261228-182734-13007e6.md) |
-| [`host_supervisor`](../firmware/asm/host_supervisor.asm) | Live Engine 0 UART host-command supervisor on `ui_in[1]` (RX) and `uo_out[0]` (TX): stop-and-wait 8N1 framed command link (`0xA5` sync, command/complement, DR 0015 P1 `CRC-16/XMODEM`, `ACK`/`NAK` reply) to stop/start, hot-load (`SEC_PM_LO`), re-mask (`PIN_UO_MASK`/`PIN_UIO_MASK`), and exchange mailbox bytes (`MBOX_DATA`/`MBOX_STATUS`) with secondary Engines 1..3 without reset (DR 0027, issue #944) | 50 per bit (1,000,000 baud at the unconfirmed 50 MHz) | 248 | 466 | [`test_firmware_host_supervisor.py`](../verification/test_firmware_host_supervisor.py) | [firmware-host-supervisor 20261225-225734-a509c0b](../verification/records/firmware-host-supervisor/records/20261225-225734-a509c0b.md) |
-| [`eth_10bt_p`](../firmware/asm/eth_10bt_p.asm) | 10BASE-T transmit, `TD+` on `uo_out[0]` from Engine 0, in lockstep with `eth_10bt_n` on Engine 1: 10 Mbit/s Manchester frame (preamble, SFD, broadcast IPv4/UDP, live P1 CRC-32 FCS, TP_IDL), through an external magnetics interface; repeats about every 14 ms (DR 0029, Proposed) | 6 per bit, 3 per Manchester half-bit, at 60 MHz | 216 | 499 | [`test_multi_engine_eth_10bt.py`](../verification/test_multi_engine_eth_10bt.py) | [post-layout-sdf-regression 20261224-163843-f32faa8](../verification/records/post-layout-sdf-regression/records/20261224-163843-f32faa8.md) |
-| [`eth_10bt_n`](../firmware/asm/eth_10bt_n.asm) | 10BASE-T transmit, `TD-` on `uio[0]` from Engine 1 (push-pull, `UIO_DIR = 0x01`): the complemented schedule of `eth_10bt_p` | 6 per bit, 3 per Manchester half-bit, at 60 MHz | 209 | 488 | [`test_multi_engine_eth_10bt.py`](../verification/test_multi_engine_eth_10bt.py) | [post-layout-sdf-regression 20261224-163843-f32faa8](../verification/records/post-layout-sdf-regression/records/20261224-163843-f32faa8.md) |
-| [`supervisor`](../firmware/asm/supervisor.asm) | Engine 0 multi-engine SPI-flash runtime loader (DR 0027 / DR 0030, issue #866): bootstraps Slot 1 into Engine 1 (`PIN_UIO_MASK = 0x00`), polls mailbox `MBOX_STATUS` bit 7 / `MBOX_DATA` for `(target, slot)` commands, streams 256 words + word 256 CRC-16/XMODEM over SPI `0x03` READ on `uio[0..3]` into stopped target SRAM (`SEC_PM_LO`), refuses bad or `0x0000` CRCs with `uio_oe[7:4] == 0`, assigns `PIN_UIO_MASK = 0xF0` (`W0..W3`), and starts target (`ENG_CTRL`) | 52,495 core cycles mailbox send to target first instruction (SPI read 11 per bit) | 188 | 204 | [`test_firmware_supervisor.py`](../verification/test_firmware_supervisor.py) | [firmware-supervisor 20261224-191558-732e32e](../verification/records/firmware-supervisor/records/20261224-191558-732e32e.md) |
-| [`classify_rules`](../firmware/asm/classify_rules.asm) | Engine 1 passive multi-protocol rules-based bus classifier (DR 0027 / DR 0030, issue #867): samples unknown traffic on `uio[7:4]` (`W0..W3`) with zero `UIO_DIR`/`UIO_OD`/`UIO_OUT` writes (`uio_oe[7:4] == 0`), classifies `uart` (`0x02`), `can` (`0x04`), `i2c` (`0x05`), `spi` (`0x06`), `ws2812` (`0x80`), or `unknown` (`0xC0`), posts verdict to Engine 0 via `MBOX_DATA` (mirrored on `UO_OUT`), and executes `HALT` (`1,400/1,400` exact `(answer, commit_ns)` match vs `classifier/rules.py`) | poll loop 11 (+4 glitch confirm); fastest verified: SPI 6.25/SCLK, CAN 50/bit, WS2812 62.5/bit, UART 108.5/bit, I2C 125/SCL | 236 | 243 | [`test_firmware_classify_rules.py`](../verification/test_firmware_classify_rules.py) | [firmware-classify-rules 20261226-224403-0e98092](../verification/records/firmware-classify-rules/records/20261226-224403-0e98092.md) |
-| [`classify_learned`](../firmware/asm/classify_learned.asm) | Engine 1 passive learned unknown-bus classifier (DR 0030, issue #868): samples `uio[7:4]` (`W0..W3`, `uio_oe == 0x00`) into `PM[243..255]`, scores a 21-column packed ternary score table (`27` words = `54 B`), posts DR 0030 mailbox verdict byte (`0x02`/`0x04`/`0x05`/`0x06`/`0x80`/`0xC0`) to Engine 0, mirrors on `uo_out`, and `HALT`s | 14 per bit (NRZ burst capture); 7 per quiet poll | 243 | 250 | [`test_firmware_classify_learned.py`](../verification/test_firmware_classify_learned.py) | [firmware-classify-learned 20261226-224403-0e98092](../verification/records/firmware-classify-learned/records/20261226-224403-0e98092.md) |
-| [`jtag_probe`](../firmware/asm/jtag_probe.asm) | IEEE 1149.1 JTAG controller (probe/host) on the Digilent 6-pin upper `uio` row (`TMS = uio[0]`, `TDI = uio[1]`, `TDO = uio[2]`, `TCK = uio[3]`; `UIO_DIR = 0x0B`): `Test-Logic-Reset` (5 `TMS=1` rises), 32-bit `IDCODE` read, 16-bit all-ones `BYPASS` IR load (`MAX_IR_LEN = 16`), and 9-bit `0x4B` `BYPASS` DR scan streamed onto `uo_out` (issue #859) | Peak navigation TCK 2 cycles (25 MHz at the assumed 50 MHz core clock). Steady IDCODE/IR and BYPASS DR scans take 9 and 17 cycles/TCK. TCK is high for 1 cycle. TDO is sampled 4..6 cycles after the fall and 4..10 before the rise (77 rising edges). | 128 | 128 | [`test_firmware_jtag.py`](../verification/test_firmware_jtag.py) | [firmware-jtag 20261226-075711-9570eec](../verification/records/firmware-jtag/records/20261226-075711-9570eec.md) |
-| [`demo_roundtrip`](../firmware/asm/demo_roundtrip.asm) | none (assembler and load-phase round-trip coverage program) | n/a | 27 | 30 | [`test_firmware_roundtrip.py`](../verification/test_firmware_roundtrip.py) | [firmware-assembler-roundtrip 20261224-160829-f32faa8](../verification/records/firmware-assembler-roundtrip/records/20261224-160829-f32faa8.md) |
+| [`uart_tx`](../firmware/asm/uart_tx.asm) | UART TX, 8N1, frames 0x5A then 0xA5 | 50 per bit | 34 | 979 | [`test_firmware_uart.py`](../verification/test_firmware_uart.py) | [firmware-uart 20261230-151841-4496aa9](../verification/records/firmware-uart/records/20261230-151841-4496aa9.md) |
+| [`uart_rx`](../firmware/asm/uart_rx.asm) | UART RX, 8N1 | 50 per bit | 132 | 488 | [`test_firmware_uart_rx.py`](../verification/test_firmware_uart_rx.py) | [firmware-uart-rx 20261230-151841-4496aa9](../verification/records/firmware-uart-rx/records/20261230-151841-4496aa9.md) |
+| [`uart_rx_115200`](../firmware/asm/uart_rx_115200.asm) | UART RX, 8N1, 115200-baud class | 434 per bit | 168 | 3878 | [`test_firmware_uart_rx.py`](../verification/test_firmware_uart_rx.py) | [firmware-uart-rx 20261230-151841-4496aa9](../verification/records/firmware-uart-rx/records/20261230-151841-4496aa9.md) |
+| [`uart_rx_9600`](../firmware/asm/uart_rx_9600.asm) | UART RX, 8N1, 9600-baud class (nested `WAIT`) | 5208 per bit | 168 | 2791 | [`test_firmware_uart_rx.py`](../verification/test_firmware_uart_rx.py) | [firmware-uart-rx 20261230-151841-4496aa9](../verification/records/firmware-uart-rx/records/20261230-151841-4496aa9.md) |
+| [`uart_tx_115200`](../firmware/asm/uart_tx_115200.asm) | UART TX, 8N1, 115,200-class (one outer pass + `WAIT`), frames 0x5A then 0xA5 | 434 per bit | 177 | 8882 | [`test_firmware_uart_rx.py`](../verification/test_firmware_uart_rx.py) | [firmware-uart-rx 20261230-151841-4496aa9](../verification/records/firmware-uart-rx/records/20261230-151841-4496aa9.md) |
+| [`uart_tx_9600`](../firmware/asm/uart_tx_9600.asm) | UART TX, 8N1, 9600-baud class (nested `WAIT`), frames 0x5A then 0xA5 | 5208 per bit | 177 | 6578 | [`test_firmware_uart_rx.py`](../verification/test_firmware_uart_rx.py) | [firmware-uart-rx 20261230-151841-4496aa9](../verification/records/firmware-uart-rx/records/20261230-151841-4496aa9.md) |
+| [`uart_peer`](../firmware/asm/uart_peer.asm) | UART peer that holds a conversation (issue #885, part): on the DR 0030 bus row (RXD `uio[6]` = W2, TXD `uio[5]` = W1, `UIO_DIR = 0x20`), answers every clean 8N1 frame with the byte XOR 0x5A, forever; needs 500 cycles (one frame time) with no low level before it arms, at start and after every framing error | 50 per bit; first sample 73 cycles after the detecting `IN`; reply 35 cycles after the stop-bit sample | 92 | 669 | [`test_firmware_uart_peer.py`](../verification/test_firmware_uart_peer.py) | [firmware-uart-peer 20261230-151840-4496aa9](../verification/records/firmware-uart-peer/records/20261230-151840-4496aa9.md) |
+| [`uart_sender`](../firmware/asm/uart_sender.asm) | The peer's other end (issue #885, part): sends 0x5A, then v + 1 after every right reply and v again after a failed one (no reply within 1000 cycles, a framing error, or the wrong byte), forever; a two-cycle pulse on `uo_out[1]` (good) or `uo_out[0]` (failed) is its own verdict | 50 per bit; reply timeout 1000 cycles (20 bit times) | 120 | 730 | [`test_firmware_uart_peer.py`](../verification/test_firmware_uart_peer.py) | [firmware-uart-peer 20261230-151840-4496aa9](../verification/records/firmware-uart-peer/records/20261230-151840-4496aa9.md) |
+| [`midi_tx`](../firmware/asm/midi_tx.asm) | MIDI DIN TX, note-on, CC and note-off | 1600 per bit | 108 | 3424 | [`test_firmware_midi.py`](../verification/test_firmware_midi.py) | [MIDI timing 20261230-151840-4496aa9](../verification/records/firmware-midi/records/20261230-151840-4496aa9.md) |
+| [`midi_rx`](../firmware/asm/midi_rx.asm) | MIDI DIN RX, channel monitor with running status | 1600 per bit | 218 | 2872 | [`test_firmware_midi.py`](../verification/test_firmware_midi.py) | [MIDI timing 20261230-151840-4496aa9](../verification/records/firmware-midi/records/20261230-151840-4496aa9.md) |
+| [`spi_mode0`](../firmware/asm/spi_mode0.asm) | SPI controller, CPOL 0 / CPHA 0 | 4 per SCLK period (ceiling burst), 10 per bit (functional burst) | 142 | 202 | [`test_firmware_spi.py`](../verification/test_firmware_spi.py) | [firmware-spi 20261230-151841-4496aa9](../verification/records/firmware-spi/records/20261230-151841-4496aa9.md) |
+| [`spi_mode1`](../firmware/asm/spi_mode1.asm) | SPI controller, CPOL 0 / CPHA 1 | 4 per SCLK period (ceiling burst), 10 per bit (functional burst) | 141 | 199 | [`test_firmware_spi.py`](../verification/test_firmware_spi.py), [`test_firmware_spi_miso_delay.py`](../verification/test_firmware_spi_miso_delay.py) | [firmware-spi 20261230-151840-4496aa9](../verification/records/firmware-spi/records/20261230-151840-4496aa9.md), [firmware-spi 20261230-151844-4496aa9](../verification/records/firmware-spi/records/20261230-151844-4496aa9.md) |
+| [`spi_mode2`](../firmware/asm/spi_mode2.asm) | SPI controller, CPOL 1 / CPHA 0 | 4 per SCLK period (ceiling burst), 10 per bit (functional burst) | 142 | 202 | [`test_firmware_spi.py`](../verification/test_firmware_spi.py) | [firmware-spi 20261230-151841-4496aa9](../verification/records/firmware-spi/records/20261230-151841-4496aa9.md) |
+| [`spi_mode3`](../firmware/asm/spi_mode3.asm) | SPI controller, CPOL 1 / CPHA 1 | 4 per SCLK period (ceiling burst), 10 per bit (functional burst) | 141 | 199 | [`test_firmware_spi.py`](../verification/test_firmware_spi.py), [`test_firmware_spi_miso_delay.py`](../verification/test_firmware_spi_miso_delay.py) | [firmware-spi 20261230-151840-4496aa9](../verification/records/firmware-spi/records/20261230-151840-4496aa9.md), [firmware-spi 20261230-151844-4496aa9](../verification/records/firmware-spi/records/20261230-151844-4496aa9.md) |
+| [`spi_mode0_burst3`](../firmware/asm/spi_mode0_burst3.asm) | SPI controller, CPOL 0 / CPHA 0, three bytes under one CS | 4 per SCLK period across all 24 bits; inter-byte SCLK gap 2 cycles (= the half-period, 0 extra); MOSI stable 2 cycles (the half-period) before and after every sampling edge | 113 | 136 | [`test_firmware_spi_burst.py`](../verification/test_firmware_spi_burst.py) | [firmware-spi 20261230-151845-4496aa9](../verification/records/firmware-spi/records/20261230-151845-4496aa9.md) |
+| [`spi_device_mode0`](../firmware/asm/spi_device_mode0.asm) | SPI device on the bus row (`uio[4]` CS, `uio[5]` MOSI, `uio[6]` MISO, `uio[7]` SCLK), CPOL 0 / CPHA 0, `reply = prev_mosi ^ 0x5A` (seed `0x5A` across CS windows), MISO tri-stated whenever CS is high (issue #893) | 34 per bit single-byte/CS (38 continuous multi-byte/CS) | 60 | 60 | [`test_firmware_spi_device.py`](../verification/test_firmware_spi_device.py) | [firmware-spi-device 20261230-151840-4496aa9](../verification/records/firmware-spi-device/records/20261230-151840-4496aa9.md) |
+| [`spi_device_mode1`](../firmware/asm/spi_device_mode1.asm) | SPI device on the bus row (`uio[4]` CS, `uio[5]` MOSI, `uio[6]` MISO, `uio[7]` SCLK), CPOL 0 / CPHA 1, `reply = prev_mosi ^ 0x5A` (seed `0x5A` across CS windows), MISO tri-stated whenever CS is high (issue #893) | 34 per bit single-byte/CS (36 continuous multi-byte/CS) | 60 | 60 | [`test_firmware_spi_device.py`](../verification/test_firmware_spi_device.py) | [firmware-spi-device 20261230-151840-4496aa9](../verification/records/firmware-spi-device/records/20261230-151840-4496aa9.md) |
+| [`spi_device_mode2`](../firmware/asm/spi_device_mode2.asm) | SPI device on the bus row (`uio[4]` CS, `uio[5]` MOSI, `uio[6]` MISO, `uio[7]` SCLK), CPOL 1 / CPHA 0, `reply = prev_mosi ^ 0x5A` (seed `0x5A` across CS windows), MISO tri-stated whenever CS is high (issue #893) | 34 per bit single-byte/CS (36 continuous multi-byte/CS) | 60 | 60 | [`test_firmware_spi_device.py`](../verification/test_firmware_spi_device.py) | [firmware-spi-device 20261230-151840-4496aa9](../verification/records/firmware-spi-device/records/20261230-151840-4496aa9.md) |
+| [`spi_device_mode3`](../firmware/asm/spi_device_mode3.asm) | SPI device on the bus row (`uio[4]` CS, `uio[5]` MOSI, `uio[6]` MISO, `uio[7]` SCLK), CPOL 1 / CPHA 1, `reply = prev_mosi ^ 0x5A` (seed `0x5A` across CS windows), MISO tri-stated whenever CS is high (issue #893) | 34 per bit single-byte/CS (38 continuous multi-byte/CS) | 60 | 60 | [`test_firmware_spi_device.py`](../verification/test_firmware_spi_device.py) | [firmware-spi-device 20261230-151840-4496aa9](../verification/records/firmware-spi-device/records/20261230-151840-4496aa9.md) |
+| [`i2c_fast`](../firmware/asm/i2c_fast.asm) | I2C controller, Fast-mode budget, write only | 125 per SCL clock (low 70 + high 55) | 245 | 3360 | [`test_firmware_i2c.py`](../verification/test_firmware_i2c.py), [`test_firmware_i2c_ack.py`](../verification/test_firmware_i2c_ack.py) | [firmware-i2c 20261230-151916-4496aa9](../verification/records/firmware-i2c/records/20261230-151916-4496aa9.md) |
+| [`i2c_std`](../firmware/asm/i2c_std.asm) | I2C controller, Standard-mode budget, write only | 500 per SCL clock (low 258 + high 242) | 245 | 10916 | [`test_firmware_i2c.py`](../verification/test_firmware_i2c.py), [`test_firmware_i2c_ack.py`](../verification/test_firmware_i2c_ack.py) | [firmware-i2c 20261230-151916-4496aa9](../verification/records/firmware-i2c/records/20261230-151916-4496aa9.md) |
+| [`i2c_fast_sr`](../firmware/asm/i2c_fast_sr.asm) | I2C controller, Fast-mode budget, write + repeated START + read, no pin-dependent branch | 125 per SCL clock (low 70 + high 55) | 152 | 1879 | [`test_firmware_i2c_sr.py`](../verification/test_firmware_i2c_sr.py) | [firmware-i2c 20261230-151907-4496aa9](../verification/records/firmware-i2c/records/20261230-151907-4496aa9.md) |
+| [`i2c_fast_sr_poll`](../firmware/asm/i2c_fast_sr_poll.asm) | as `i2c_fast_sr`, polls SCL (tolerates clock stretching) | 127 per SCL clock unstretched (low 70 + high 57) | 192 | 1899 | [`test_firmware_i2c_sr.py`](../verification/test_firmware_i2c_sr.py) | [firmware-i2c 20261230-151907-4496aa9](../verification/records/firmware-i2c/records/20261230-151907-4496aa9.md) |
+| [`i2c_std_sr`](../firmware/asm/i2c_std_sr.asm) | I2C controller, Standard-mode budget, write + repeated START + read, no pin-dependent branch | 500 per SCL clock (low 258 + high 242) | 152 | 5885 | [`test_firmware_i2c_sr.py`](../verification/test_firmware_i2c_sr.py) | [firmware-i2c 20261230-151907-4496aa9](../verification/records/firmware-i2c/records/20261230-151907-4496aa9.md) |
+| [`i2c_std_sr_poll`](../firmware/asm/i2c_std_sr_poll.asm) | as `i2c_std_sr`, polls SCL (tolerates clock stretching) | 502 per SCL clock unstretched (low 258 + high 244) | 192 | 5905 | [`test_firmware_i2c_sr.py`](../verification/test_firmware_i2c_sr.py) | [firmware-i2c 20261230-151907-4496aa9](../verification/records/firmware-i2c/records/20261230-151907-4496aa9.md) |
+| [`i2c_target`](../firmware/asm/i2c_target.asm) | I2C **target** at address `0x50` on the DR 0030 bus row (SCL `uio[6]`, SDA `uio[7]`, open-drain): one register, read returns its complement, stretches SCL 513 cycles after a byte with bit 7 set | follows the controller clock; `target_stretch` 513 | 183 | 693 | [`test_firmware_i2c_target.py`](../verification/test_firmware_i2c_target.py) | [firmware-i2c-target 20261230-151840-4496aa9](../verification/records/firmware-i2c-target/records/20261230-151840-4496aa9.md) |
+| [`ws2812`](../firmware/asm/ws2812.asm) | WS2812 / WS2812B LED data on `uo_out[7]`, GRB pixels from a table in program memory (target-spec row 13) | 63 per bit (T0H 20, T1H 40); reset 15,499 or more | 60 | 377 | [`test_firmware_ws2812.py`](../verification/test_firmware_ws2812.py) | [firmware-ws2812 20261230-151840-4496aa9](../verification/records/firmware-ws2812/records/20261230-151840-4496aa9.md) |
+| [`ws2812_rx`](../firmware/asm/ws2812_rx.asm) | WS2812 / WS2812B single-wire **receiver** on `ui_in[1]` (idle low): `> 50 us` reset sync, pixel-0 24-bit GRB decode, `(G, R, B)` published on `uo_out[7:0]` with one-hot `G_STB`/`R_STB`/`B_STB` strobes on `uio[5..7]` (`UIO_DIR = 0xE0`), forever (post-DR 0028, issue #905) | bit sample +28 after 3-cycle rising-edge poll (560..620 ns inside 550..650 ns); reset poll 10 x 248 (~49.7 us) | 164 | 196 | [`test_firmware_ws2812_rx.py`](../verification/test_firmware_ws2812_rx.py) | [firmware-ws2812-rx 20261230-151840-4496aa9](../verification/records/firmware-ws2812-rx/records/20261230-151840-4496aa9.md) |
+| [`dali_master`](../firmware/asm/dali_master.asm) | DALI control device, short address zero, direct arc and query with byte result | 20,823–20,837 per observed isolated half-bit | 230 | 3870 | [`test_firmware_dali.py`](../verification/test_firmware_dali.py) | [firmware-dali 20261230-151840-4496aa9](../verification/records/firmware-dali/records/20261230-151840-4496aa9.md) |
+| [`ps2_device`](../firmware/asm/ps2_device.asm) | PS/2 keyboard/mouse device on `uio[2]` (CLK) and `uio[3]` (DATA), open-drain: sends 0xAA, ACKs and echoes host bytes, abandons a frame the host inhibits (target-spec row 13, stretch column) | clock low about 2,006 and high about 2,035..2,083 cycles; 50 us hold-off about 4,016 | 213 | 951 | [`test_firmware_ps2.py`](../verification/test_firmware_ps2.py) | [firmware-ps2 20261230-151840-4496aa9](../verification/records/firmware-ps2/records/20261230-151840-4496aa9.md) |
+| [`ps2_host`](../firmware/asm/ps2_host.asm) | PS/2 keyboard/mouse host on `uio[2]` (CLK) and `uio[3]` (DATA), open-drain: `>= 100 us` CLK-low inhibit + RTS, sends a fresh non-`0xFE` byte each round, receives and verifies the device's echoed reply on `uo_out`, retries on `0xFE`/timeout (issue #903, epic #888) | 7,000-cycle inhibit + 1,000-cycle RTS (`160 us` total CLK low at 50 MHz); 64,000-cycle per-edge timeout | 235 | 1675 | [`test_firmware_ps2_host.py`](../verification/test_firmware_ps2_host.py) | [firmware-ps2-host 20261230-151840-4496aa9](../verification/records/firmware-ps2-host/records/20261230-151840-4496aa9.md) |
+| [`dmx512_tx`](../firmware/asm/dmx512_tx.asm) | DMX512 (USITT DMX512-A) universe transmitter on `uo_out[0]` through an external RS-485 transceiver: BREAK, mark-after-break, 0x00 start code, then 512 channel slots, forever (multi-protocol extra credit, issue #445) | 200 per bit 8N2 (slot 2,200); BREAK 4,609; mark-after-break 605 | 90 | 7873 | [`test_firmware_dmx512.py`](../verification/test_firmware_dmx512.py) | [firmware-dmx512 20261230-151840-4496aa9](../verification/records/firmware-dmx512/records/20261230-151840-4496aa9.md) |
+| [`dmx512_rx`](../firmware/asm/dmx512_rx.asm) | DMX512 (USITT DMX512-A / E1.11) **receiver** on `ui_in[1]` (the RS-485 transceiver's R output): idle BREAK hunt (~3,000 cycles nominal, rejects <= 2,988, accepts >= 3,004), fresh 2,400-cycle low poll after a failed first stop, MAB rising-edge arm within 6 cycles, `0x00` start-code & dual stop-bit verification, channels 1..3 published on `uo_out[7:0]` (`dmx512_rx_result`) with 2-cycle one-hot push-pull strobes on `uio[5..7]`, forever (post-DR 0028 addition, issue #906) | 200 per bit 8N2 (samples +99 start, +299..+1,699 data, +1,899 stop 1, +2,096 stop 2); BREAK poll 12 x 250 = 3,000 | 158 | 2840 | [`test_firmware_dmx512_rx.py`](../verification/test_firmware_dmx512_rx.py) | [firmware-dmx512-rx 20261230-151840-4496aa9](../verification/records/firmware-dmx512-rx/records/20261230-151840-4496aa9.md) |
+| [`nec_ir`](../firmware/asm/nec_ir.asm) | NEC infrared remote transmitter on `uo_out[7]` through a transistor to an IR LED: 38 kHz-class carrier, leader, 32 pulse-distance bits from a one-word-per-bit table, final mark, 60 ms idle, forever; the receiver-module input `ui_in[4]` is board wiring (multi-protocol extra credit, issue #448; the RX decode is `nec_ir_rx` below) | carrier 1,316/period (439 high); leader 449,195 + 225,000; marks 28,075; spaces 28,125 / 84,375; idle 3,000,000 | 164 | 10941 | [`test_firmware_nec_ir.py`](../verification/test_firmware_nec_ir.py) | [firmware-nec-ir 20261230-151840-4496aa9](../verification/records/firmware-nec-ir/records/20261230-151840-4496aa9.md) |
+| [`nec_ir_rx`](../firmware/asm/nec_ir_rx.asm) | NEC infrared remote **receiver** on `ui_in[4]` (the demodulating receiver module's envelope, idle high): leader/repeat classifier, 32 mid-space samples, on-frame complement checks; each valid frame publishes its address byte then command byte on `uo_out` (the `nec_ir_rx_result` phase), repeats / bad complements / truncated, leader-only or overlong frames write nothing (multi-protocol extra credit, issue #488) | leader-width probe 100,000 (hunt) / 100,152 (fe); frame/repeat split 125,000; bit sample 40,783 (fe) / 40,781 (wh) after observed mark end (decision interval 30,938..50,625); 1-space silence check 97,267 (fe) / 97,265 (wh) | 139 | 3301 | [`test_firmware_nec_ir_rx.py`](../verification/test_firmware_nec_ir_rx.py) | [firmware-nec-ir-rx 20261230-151840-4496aa9](../verification/records/firmware-nec-ir-rx/records/20261230-151840-4496aa9.md) |
+| [`swd_probe`](../firmware/asm/swd_probe.asm) | SWD debug **probe** (host) on `uio[2]` (SWCLK) and `uio[3]` (SWDIO), push-pull with SWDIO released at each turnaround: line reset, 0xE79E switch, then IDCODE read, SELECT and TAR writes, the posted AP DRW read and the DP RDBUFF read of one AP memory word (table-driven; reported sample-by-sample on `uo_out`; multi-protocol extra credit, issues #452 and #500) | SWCLK high/low 1/3 (resets), 7/2 (switch, requests, write data), response high 1; 356 rising edges | 256 | 261 | [`test_firmware_swd.py`](../verification/test_firmware_swd.py) | [firmware-swd 20261230-151840-4496aa9](../verification/records/firmware-swd/records/20261230-151840-4496aa9.md) |
+| [`modbus_rtu`](../firmware/asm/modbus_rtu.asm) | Modbus RTU server (slave 0x11, functions 0x03 and 0x06, two holding registers), 8N2, RX `ui_in[1]`, TX `uo_out[0]`, driver enable `uo_out[1]` through an external RS-485 transceiver (multi-protocol extra credit, issue #446) | 434 per bit (115,207-class baud at the unconfirmed 50 MHz) | 236 | 4540 | [`test_firmware_modbus.py`](../verification/test_firmware_modbus.py) | [firmware-modbus 20261230-151840-4496aa9](../verification/records/firmware-modbus/records/20261230-151840-4496aa9.md) |
+| [`modbus_client`](../firmware/asm/modbus_client.asm) | Modbus RTU client on the bus row (writes holding register 0 of slave 0x11 with 0x06, reads it back with 0x03, resends until a good reply), 8N2, driver enable `uio[4]`, TX `uio[5]`, RX `uio[6]` through an external RS-485 transceiver (issue #893) | 434 per bit (115,207-class baud at the unconfirmed 50 MHz) | 215 | 4382 | [`test_firmware_modbus_client.py`](../verification/test_firmware_modbus_client.py) | [firmware-modbus-client 20261230-151840-4496aa9](../verification/records/firmware-modbus-client/records/20261230-151840-4496aa9.md) |
+| [`can_2a`](../firmware/asm/can_2a.asm) | CAN 2.0A node on `uo_out[0]` (CAN_TXD) and `ui_in[0]` (CAN_RXD) through an external CAN transceiver: transmits a standard data frame (ID 0x5A5, DLC 3) with bitwise arbitration and retransmission, receives a DLC-3 frame with de-stuffing, the remainder-zero CRC-15 check and a conditional dominant ACK (multi-protocol extra credit, issue #450) | 400 per bit, sample point 300 (75%); SOF poll 11; idle detect 20 recessive bits | 253 | 8851 | [`test_firmware_can.py`](../verification/test_firmware_can.py) | [firmware-can 20261230-151841-4496aa9](../verification/records/firmware-can/records/20261230-151841-4496aa9.md); two copies on one bus, issue #871: [20261230-151842-4496aa9](../verification/records/firmware-can/records/20261230-151842-4496aa9.md) |
+| [`can_peer`](../firmware/asm/can_peer.asm) | CAN 2.0A peer that holds a conversation (issue #885): on the DR 0030 bus row (`CAN_RXD` `uio[6]` = W2, `CAN_TXD` `uio[5]` = W1, `UIO_DIR = 0x20`), never transmits first, waits 4,800 consecutive recessive cycles (12 bit times) at start and after any stuff, CRC-15, CRC-delimiter, arbitration or missing-ACK fault, then receives each valid `REQ_ID = 0x321` (`DLC = 1`) frame, drives dominant ACK, and replies with `REP_ID = 0x322` (`DLC = 1`) carrying `(rx_byte + 1) & 0xFF`, forever | 400 per bit, sample point 300 (75%); idle gate 4,800 cycles (240 x 20-cycle polls) | 220 | 3154 | [`test_firmware_can_peer.py`](../verification/test_firmware_can_peer.py) | [firmware-can-peer 20261230-151840-4496aa9](../verification/records/firmware-can-peer/records/20261230-151840-4496aa9.md) |
+| [`can_sender`](../firmware/asm/can_sender.asm) | The CAN peer's matching sender (issue #885): transmits `REQ_ID = 0x321` (`DLC = 1`) starting at `0xFE`, drives dominant ACK on valid `REP_ID = 0x322` replies, pulses `uo_out[1]` (good) and advances `v <- (v + 1) & 0xFF` on each verified reply, and pulses `uo_out[0]` (failed) and resends `v` after a 5,000-cycle reply timeout or a bad-CRC / wrong-byte reply, forever | 400 per bit, sample point 300 (75%); reply timeout 5,000 cycles (12.5 bit times) | 248 | 3196 | [`test_firmware_can_peer.py`](../verification/test_firmware_can_peer.py) | [firmware-can-peer 20261230-151840-4496aa9](../verification/records/firmware-can-peer/records/20261230-151840-4496aa9.md) |
+| [`i2s_tx`](../firmware/asm/i2s_tx.asm) | I2S (Philips) stereo audio transmitter on `uo_out[6]` (BCLK), `uo_out[5]` (WS) and `uo_out[7]` (SD) to an external 3-wire I2S DAC (TI PCM5102A): 16-bit samples in 32-BCLK slots (64 BCLK/frame), one-BCLK WS-to-MSB delay, streaming a 16-frame table in program memory forever (multi-protocol extra credit, issue #451) | 16 per BCLK (8 low + 8 high); 512 per slot; 1,024 per frame | 256 | 306 | [`test_firmware_i2s.py`](../verification/test_firmware_i2s.py) | [firmware-i2s 20261230-151840-4496aa9](../verification/records/firmware-i2s/records/20261230-151840-4496aa9.md) |
+| [`i2s_rx`](../firmware/asm/i2s_rx.asm) | I2S (Philips) stereo audio **receiver** on `ui_in[2]` (`RX_WS`), `ui_in[3]` (`RX_BCLK`) and `ui_in[4]` (`RX_SD`): mid-stream WS-edge synchronization, one-BCLK WS-to-MSB delay, 16-bit signed stereo recovery in 32-BCLK slots, publishing `(L_HI, L_LO, R_HI, R_LO)` on `uo_out[7:0]` (`i2s_rx_result`) with 1-cycle pre-setup and 2-cycle active-high one-hot push-pull byte strobes on `uio[4..7]`, forever (post-DR 0028, issue #907) | 16 per BCLK (8 low + 8 high; 35%–65% duty); 512 per slot; 1,024 per frame | 250 | 250 | [`test_firmware_i2s_rx.py`](../verification/test_firmware_i2s_rx.py) | [firmware-i2s-rx 20261230-151840-4496aa9](../verification/records/firmware-i2s-rx/records/20261230-151840-4496aa9.md) |
+| [`onewire_master`](../firmware/asm/onewire_master.asm) | 1-Wire bus master on `uio[3]` (DQ, open-drain), one DS18B20: reset + presence, Read ROM and Read Scratchpad with the Dallas CRC-8 checked, Convert T polled, temperature + status published on `uo_out` (multi-protocol extra credit, issue #447) | reset low 24,002; write-1 low about 102, write-0 low about 3,077; read low about 99, sample about 449 after the fall; slot 3,019..3,332 fall to fall | 252 | 9356 | [`test_firmware_onewire.py`](../verification/test_firmware_onewire.py) | [firmware-onewire 20261230-151840-4496aa9](../verification/records/firmware-onewire/records/20261230-151840-4496aa9.md) |
+| [`onewire_device`](../firmware/asm/onewire_device.asm) | 1-Wire DS18B20 temperature-sensor device on `uio[3]` (DQ, open-drain): endless loop (0 `HALT`), silent until >= 480 us reset low, presence pulse, Read ROM (`0x33`), Skip ROM + Convert T (`0x44`), and Skip ROM + Read Scratchpad (`0xBE`) with temperature advancing +0.3125 C per read and live DR 0015 P1 CRC-8/MAXIM (issue #904) | reset accept 23,976 (21-cycle poll); presence delay about 1,503, low 6,003; write sample about 1,505 after fall; read-0 hold about 1,259 | 239 | 1708 | [`test_firmware_onewire_device.py`](../verification/test_firmware_onewire_device.py) | [firmware-onewire 20261230-151841-4496aa9](../verification/records/firmware-onewire/records/20261230-151841-4496aa9.md) |
+| [`usb_ls_tx`](../firmware/asm/usb_ls_tx.asm) | Low-Speed USB 1.1 transmitter on `uo_out[0]` (`USB_DP`, D+) and `uo_out[1]` (`USB_DM`, D-): `SETUP` token (ADDR `0x3F`, ENDP `0`, live P1 CRC-5 `0x0E`) + `DATA0` 8-byte `GET_DESCRIPTOR` payload (`80 06 FF 01 00 00 12 00`, live P1 CRC-16 `0xFBF4`) with P2 NRZI zero-toggles, live 6-ones bit stuffing, and 2-bit `SE0` EOPs (DR 0015 P1 + P2) | 33 per bit (+1.0101% vs 1.50 Mbit/s at the unconfirmed 50 MHz); EOP `SE0` 66; idle `J` 165 | 247 | 1352 | [`test_firmware_usb_ls.py`](../verification/test_firmware_usb_ls.py) | [firmware-usb-ls 20261230-151840-4496aa9](../verification/records/firmware-usb-ls/records/20261230-151840-4496aa9.md) |
+| [`host_supervisor`](../firmware/asm/host_supervisor.asm) | Live Engine 0 UART host-command supervisor on `ui_in[1]` (RX) and `uo_out[0]` (TX): stop-and-wait 8N1 framed command link (`0xA5` sync, command/complement, DR 0015 P1 `CRC-16/XMODEM`, `ACK`/`NAK` reply) to stop/start, hot-load (`SEC_PM_LO`), re-mask (`PIN_UO_MASK`/`PIN_UIO_MASK`), and exchange mailbox bytes (`MBOX_DATA`/`MBOX_STATUS`) with secondary Engines 1..3 without reset (DR 0027, issue #944) | 50 per bit (1,000,000 baud at the unconfirmed 50 MHz) | 248 | 466 | [`test_firmware_host_supervisor.py`](../verification/test_firmware_host_supervisor.py) | [firmware-host-supervisor 20261230-151840-4496aa9](../verification/records/firmware-host-supervisor/records/20261230-151840-4496aa9.md) |
+| [`eth_10bt_p`](../firmware/asm/eth_10bt_p.asm) | 10BASE-T transmit, `TD+` on `uo_out[0]` from Engine 0, in lockstep with `eth_10bt_n` on Engine 1: 10 Mbit/s Manchester frame (preamble, SFD, broadcast IPv4/UDP, live P1 CRC-32 FCS, TP_IDL), through an external magnetics interface; repeats about every 14 ms (DR 0029, Proposed) | 6 per bit, 3 per Manchester half-bit, at 60 MHz | 216 | 499 | [`test_multi_engine_eth_10bt.py`](../verification/test_multi_engine_eth_10bt.py) | [post-layout-sdf-regression 20261230-151841-4496aa9](../verification/records/post-layout-sdf-regression/records/20261230-151841-4496aa9.md) |
+| [`eth_10bt_n`](../firmware/asm/eth_10bt_n.asm) | 10BASE-T transmit, `TD-` on `uio[0]` from Engine 1 (push-pull, `UIO_DIR = 0x01`): the complemented schedule of `eth_10bt_p` | 6 per bit, 3 per Manchester half-bit, at 60 MHz | 209 | 488 | [`test_multi_engine_eth_10bt.py`](../verification/test_multi_engine_eth_10bt.py) | [post-layout-sdf-regression 20261230-151841-4496aa9](../verification/records/post-layout-sdf-regression/records/20261230-151841-4496aa9.md) |
+| [`supervisor`](../firmware/asm/supervisor.asm) | Engine 0 multi-engine SPI-flash runtime loader (DR 0027 / DR 0030, issue #866): bootstraps Slot 1 into Engine 1 (`PIN_UIO_MASK = 0x00`), polls mailbox `MBOX_STATUS` bit 7 / `MBOX_DATA` for `(target, slot)` commands, streams 256 words + word 256 CRC-16/XMODEM over SPI `0x03` READ on `uio[0..3]` into stopped target SRAM (`SEC_PM_LO`), refuses bad or `0x0000` CRCs with `uio_oe[7:4] == 0`, assigns `PIN_UIO_MASK = 0xF0` (`W0..W3`), and starts target (`ENG_CTRL`) | 52,495 core cycles mailbox send to target first instruction (SPI read 11 per bit) | 188 | 204 | [`test_firmware_supervisor.py`](../verification/test_firmware_supervisor.py) | [firmware-supervisor 20261230-151840-4496aa9](../verification/records/firmware-supervisor/records/20261230-151840-4496aa9.md) |
+| [`classify_rules`](../firmware/asm/classify_rules.asm) | Engine 1 passive multi-protocol rules-based bus classifier (DR 0027 / DR 0030, issue #867): samples unknown traffic on `uio[7:4]` (`W0..W3`) with zero `UIO_DIR`/`UIO_OD`/`UIO_OUT` writes (`uio_oe[7:4] == 0`), classifies `uart` (`0x02`), `can` (`0x04`), `i2c` (`0x05`), `spi` (`0x06`), `ws2812` (`0x80`), or `unknown` (`0xC0`), posts verdict to Engine 0 via `MBOX_DATA` (mirrored on `UO_OUT`), and executes `HALT` (`1,400/1,400` exact `(answer, commit_ns)` match vs `classifier/rules.py`) | poll loop 11 (+4 glitch confirm); fastest verified: SPI 6.25/SCLK, CAN 50/bit, WS2812 62.5/bit, UART 108.5/bit, I2C 125/SCL | 236 | 243 | [`test_firmware_classify_rules.py`](../verification/test_firmware_classify_rules.py) | [firmware-classify-rules 20261230-151841-4496aa9](../verification/records/firmware-classify-rules/records/20261230-151841-4496aa9.md) |
+| [`classify_learned`](../firmware/asm/classify_learned.asm) | Engine 1 passive learned unknown-bus classifier (DR 0030, issue #868): samples `uio[7:4]` (`W0..W3`, `uio_oe == 0x00`) into `PM[243..255]`, scores a 21-column packed ternary score table (`27` words = `54 B`), posts DR 0030 mailbox verdict byte (`0x02`/`0x04`/`0x05`/`0x06`/`0x80`/`0xC0`) to Engine 0, mirrors on `uo_out`, and `HALT`s | 14 per bit (NRZ burst capture); 7 per quiet poll | 243 | 250 | [`test_firmware_classify_learned.py`](../verification/test_firmware_classify_learned.py) | [firmware-classify-learned 20261230-151841-4496aa9](../verification/records/firmware-classify-learned/records/20261230-151841-4496aa9.md) |
+| [`jtag_probe`](../firmware/asm/jtag_probe.asm) | IEEE 1149.1 JTAG controller (probe/host) on the Digilent 6-pin upper `uio` row (`TMS = uio[0]`, `TDI = uio[1]`, `TDO = uio[2]`, `TCK = uio[3]`; `UIO_DIR = 0x0B`): `Test-Logic-Reset` (5 `TMS=1` rises), 32-bit `IDCODE` read, 16-bit all-ones `BYPASS` IR load (`MAX_IR_LEN = 16`), and 9-bit `0x4B` `BYPASS` DR scan streamed onto `uo_out` (issue #859) | Peak navigation TCK 2 cycles (25 MHz at the assumed 50 MHz core clock). Steady IDCODE/IR and BYPASS DR scans take 9 and 17 cycles/TCK. TCK is high for 1 cycle. TDO is sampled 4..6 cycles after the fall and 4..10 before the rise (77 rising edges). | 128 | 128 | [`test_firmware_jtag.py`](../verification/test_firmware_jtag.py) | [firmware-jtag 20261230-151840-4496aa9](../verification/records/firmware-jtag/records/20261230-151840-4496aa9.md) |
+| [`demo_roundtrip`](../firmware/asm/demo_roundtrip.asm) | none (assembler and load-phase round-trip coverage program) | n/a | 27 | 30 | [`test_firmware_roundtrip.py`](../verification/test_firmware_roundtrip.py) | [firmware-assembler-roundtrip 20261230-151847-4496aa9](../verification/records/firmware-assembler-roundtrip/records/20261230-151847-4496aa9.md) |
+| [`edge_capture`](../firmware/asm/edge_capture.asm) | Timestamp changes on `UIO_IN` and log them in the shared buffer | 3 cycles between idle samples, 11 after a change | 12 | 12 | [`test_firmware_edge_capture.py`](../verification/test_firmware_edge_capture.py) | [firmware-edge-capture 20261228-223100-222e0d4](../verification/records/firmware-edge-capture/records/20261228-223100-222e0d4.md) |
 <!-- firmware-images:end -->
 
 ### Host-supplied I2C and SWD transactions
@@ -370,7 +387,7 @@ following RDBUFF read is accepted; a WAIT there leaves it unconfirmed. I2C
 reports `0x03` when a held-low line prevents the START or the STOP.
 The [RTL bench](../verification/test_firmware_host_txn.py) checks the bus,
 reply and image digests against the protocol models. The
-[RTL evidence record](../verification/records/firmware-host-txn/records/20261228-192912-23ed0fd.md)
+[RTL evidence record](../verification/records/firmware-host-txn/records/20261230-151841-4496aa9.md)
 lists the image digest and result of every request.
 
 Notes, all from the cited records:
@@ -407,7 +424,7 @@ Notes, all from the cited records:
   `0x0C` (SCL and SDA open-drain) right after releasing both lines. The
   SPI and I2C benches run on a pad model
   ([`uio_pads.py`](../verification/uio_pads.py),
-  [record](../verification/records/uio-pad-model/records/20261212-034011-420f513.md))
+  [record](../verification/records/uio-pad-model/records/20261230-151841-4496aa9.md))
   that resolves each line from the design's `uio_oe` and `uio_out`, a
   pull-up and the peripheral, and reads it back on `uio_in`; the lines the
   reference model grades are those. With `UIO_OD` left at reset the I2C
@@ -424,7 +441,7 @@ Notes, all from the cited records:
   target), each at least 140 ns inside its datasheet window, and a reset of
   at least 15,499 cycles. It decoded the loaded GRB frame, the committed 8
   pixels and seeded 1- to 73-pixel frames, at RTL and on the LibreLane
-  netlist, zero-delay ([gate-level record](../verification/records/firmware-ws2812-gate-level/records/20261222-101101-e1840b6.md)). Three mutant programs (a
+  netlist, zero-delay ([gate-level record](../verification/records/firmware-ws2812-gate-level/records/20261230-151840-4496aa9.md)). Three mutant programs (a
   short T1H, a dropped bit, a short reset) are rejected. This is primary-column
   evidence only, and row 13 stays Proposed and unmet. The stretch column (a
   role or pin direction the core protocols never use) is not done: issue #235.
@@ -442,8 +459,8 @@ Notes, all from the cited records:
   it turns DATA around for the ACK of a host-to-device byte, and it reads a
   line the host drives on a clock it generates. An independent host model
   written from Chapweske's description graded every edge on the pads, at RTL
-  ([record](../verification/records/firmware-ps2/records/20261224-095006-7a106c4.md)) and on the LibreLane netlist, zero-delay
-  ([gate-level record](../verification/records/firmware-ps2-gate-level/records/20261224-101659-7a106c4.md)): CLK low 40.12 to 40.14 µs and CLK high 40.70
+  ([record](../verification/records/firmware-ps2/records/20261230-151840-4496aa9.md)) and on the LibreLane netlist, zero-delay
+  ([gate-level record](../verification/records/firmware-ps2-gate-level/records/20261230-151840-4496aa9.md)): CLK low 40.12 to 40.14 µs and CLK high 40.70
   to 41.66 µs (limits 30 to 50), data change 20.34 µs before the falling edge
   (5 to 25), hold-off 80.2 µs or more (50), all at the 20 ns target clock.
   Eight negative controls (no inhibit check, a short hold-off, no ACK, late
@@ -535,8 +552,8 @@ Icarus, provisioned by `./scripts/setup-env.sh` (see
    MODE-latching step (`rst_n` high, no bit), 16 steps per word (MSB first,
    `ui_in = 0x80 | bit`), one MODE-drop step (`ui_in = 0`); `uio_in = 0`,
    `ena = 1` throughout, 12 + 16N steps, never padded. The input must hold
-   1..256 words; blank lines are skipped and anything else that is not
-   exactly four hex digits, an empty file, or more than 256 words is
+   1..1,024 words; blank lines are skipped and anything else that is not
+   exactly four hex digits, an empty file, or more than 1,024 words is
    rejected (exit status 2, nothing emitted).
    [`firmware/tools/loadseq_playback.py`](../firmware/tools/loadseq_playback.py)
    (MicroPython-compatible, imports nothing) plays the steps on a board
@@ -551,9 +568,10 @@ Icarus, provisioned by `./scripts/setup-env.sh` (see
    Evidence, RTL simulation only (Icarus 13.0 via `klt
    functional-verification`): `verification/request-loadseq.json` replays
    the generated operations (independently of the cocotb loaders above) on
-   `protocol_program_memory` and reads every word of all 16 committed
-   application images, a 1-word image, the 256-word boundary and a reload
-   back through the fetch port; `verification/request-loadseq-top.json`
+   `protocol_program_memory` and checks readback through the fetch port.
+   The [load bench](../verification/test_loadseq.py) includes one word,
+   one full 256-word page and a full 1,024-word image, plus reset and
+   reload. `verification/request-loadseq-top.json`
    checks the MODE/run transition on the submitted top. Also
    `python3 firmware/tools/test_loadseq.py`; `check_firmware.py` regenerates
    each application image's sequence in memory and replays it through an
@@ -667,60 +685,45 @@ join the bus is on the pins above and needs a bus-row variant (DR 0030,
 section 6). Nothing of this has been simulated; what exists is the map, the
 checker's `emulator-map` result and the flash layout's tool.
 
+## Layout and hardware evidence
+
+The [Tiny Tapeout run for `222e0d44c`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000)
+passed GDS generation, hosted precheck and the gate-level test. The
+8×4 layout contains 20,301 standard cells, five 1,024×16 memories and the
+[passive owl and wordmark](../art/README.md) at 65.3% core utilization.
+
+| Static timing at the tile boundary | Worst setup, slow | Worst hold, fast |
+|---|---:|---:|
+| [50 MHz default](../verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md) | +3.4288 ns | +0.1153 ns |
+| [60 MHz layout constraint](../verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md) | +0.0955 ns | +0.1153 ns |
+
+The [reset analysis](../verification/records/librelane-corner-timing/records/20261228-203100-222e0d4.md)
+assumes synchronous release of `rst_n`. The independent
+[`klt sta` sweep](../verification/records/sta-corner-sweep/records/20261228-203300-222e0d4.md)
+also closes at 60 MHz with different constraints. Use the LibreLane margins
+above. The [power-grid analysis](../verification/records/librelane-pdn-bridge/records/20261228-203200-222e0d4.md)
+estimates worst-case supply drop of 12.3 mV and ground rise of 15.0 mV
+at the typical corner with default switching activity at 60 MHz.
+
+On Icepi Zero boards at 50 MHz, [16 internal traces and eight external
+captures](../verification/records/fpga-16-protocol-saleae/records/20261230-200425-dbb215d88.md)
+passed their checks. For NEC infrared the internal buffer held 30 data bits.
+The Saleae captured all 32.
+Two boards also passed [four I²C and eight SWD cases](../verification/records/fpga-twoboard-host-txn/records/20261230-200425-dbb215d88.md).
+Both endpoints used this design. The linked record regrades those archived traces;
+no board was run again for it.
+
 ## Evidence not yet in hand
 
-- **Tiny Tapeout LibreLane flow.** The routed-netlist SDF regression of the
-  submitted 8×4 4-engine + owl emblem core ([record](../verification/records/post-layout-sdf-regression/records/20261212-022000-420f513.md),
-  LibreLane run 48902157729 at `5566c9eb5`, with DR 0027's 4 homogeneous protocol engines, `tt_2am_owl_emblem`, DR 0015's P1 and P2, the UART-load boot ROM with its count-complement check, the load check's readout, DR 0020's open-drain pad data and #261's SRAM `A_DOUT` buffers) passes at all three corners: 12 of the core
-  bench's 13 tests pass and the white-box flag test is skipped (it reads
-  core internals a flattened netlist does not have), so the C flag has no
-  post-layout evidence; the five-offset reset-release sweep also passes 15/15. One of the 12 grades the load check's readout every
-  cycle of a serial load: `uo_out` shows the `PM_CRC` byte `ui_in[1]`
-  selects, and 0 in reset and after the MODE drop. The bench runs at the flow's own constraint: a
-  20 ns clock, inputs changed 4 ns after each edge, outputs read 4 ns
-  before the next. The SRAM runs as a zero-delay model there (its read
-  timing is LibreLane STA evidence only), setup/hold is checked only
-  against the cell models' 0 ns placeholder limits, not the SDF's
-  characterised ones.
-  Four firmware benches also run there with delays ([protocol record](../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md)): UART TX (6 rates),
-  UART RX (3 rates), SPI modes 0-3 and the I2C write / repeated-START / read / clock-stretch
-  programs (including the 70/55 Fast-mode `t_LOW` split) pass at all three corners, with every run-phase output transition measured
-  1.0 to 2.7 ns after the clock pin edge. On the I2C run the open-drain pads
-  only ever pull low. On the netlist before DR 0020 the same run fails at
-  every corner: `uio_out` reached the pins 50 to 210 ps before `uio_oe` and
-  the pads drove SCL and SDA high for that window on each release (issue
-  #244). The boot programs, PS/2 and WS2812 have not been run with
-  delays, and no pad cell is in the simulation. LibreLane timing and area evidence on the 8×4 (`1724.16 × 710.64 µm`) allocation is in
-  [`librelane-corner-timing`](../verification/records/librelane-corner-timing/records/20261212-021620-420f513.md):
-  zero setup, hold, max-slew, max-capacitance and max-fanout violations at all three corners at 20 ns, with the
-  worst setup slack +6.71 ns at the slow corner (the binding path is an SRAM read into address/decode)
-  and the worst hold slack +0.069 ns at the fast corner. Buffering each SRAM `A_DOUT[15:0]` bit with `sg13cmos5l_buf_4` under `SYNTHESIS` (#261) eliminates the SRAM output max-capacitance dependency by construction.
-  The placed standard-cell area on the 8×4 die is 231,693 µm² (16,892 instances, 22.73 % stdcell util; LibreLane flow), 34.80 %
-  of the 8×4 core (`1,208,169 µm²`) together with the four 28,127 µm² SRAM macros and the passive `tt_2am_owl_emblem` artwork macro (`188,713 µm²` total macro area). On the klt/Yosys flow top-level synthesis reports 144,591 µm² (9,974 instances).
-  Firmware, the control-space, boot-ROM, SPI-flash-boot, UART-load, primitive and load-integrity benches on that 8×4 netlist at zero delay:
-  [`firmware-gate-level`](../verification/records/firmware-gate-level/records/20261213-222450-046eb56.md).
-  Firmware with back-annotated delays: UART TX, UART RX, SPI and I2C repeated START, as above; and the two
-  10BASE-T transmit images, run at a 16,666 ps (60 MHz) bench clock rather than the 20 ns SDC clock, at all three corners
-  ([record](../verification/records/post-layout-sdf-regression/records/20261224-163843-f32faa8.md)); nothing else.
-- **klt synthesis and timing.** `klt sta` now runs on the macro-backed 8×4 design
-  post-route: def mode (OpenSTA) over the flow-of-record 8×4 routed DEF with the
-  run's single nominal-RC extracted SPEF and timing-endpoint-complete 42-port final-SDC
-  boundary constraints reports 0 setup and 0 hold violations at the three
-  corners, agreeing with LibreLane's post-route analysis on the timing verdict
-  ([record](../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md);
-  electrical DRV rules such as `set_max_fanout 16`, `set_clock_transition 0.15` and `set_timing_derate` are not applied by `klt sta`).
-  A residual numeric offset (klt the more optimistic; the SDC's derates and
-  clock transition omitted by `klt sta`'s request schema, klayout-tools #7025 → #7014/#7015)
-  is recorded as a finding in the same record, not merged
-  away; the earlier pre-CTS, pre-route netlist estimate's hold failure is
-  superseded history. The klt place-and-route leg stops at placement (#389).
-- **Silicon:** none.
-- **Pads.** The I2C results are on a logical, zero-delay pad model
-  ([record](../verification/records/uio-pad-model/records/20261212-034011-420f513.md)):
-  they show which lines the design drives, and when, through `uio_oe`.
-  They are not electrical evidence: no pad cell, pull-up rise time, pad
-  delay or drive strength has been simulated or measured.
-- DR 0001, DR 0005 and DR 0012 are `Proposed`, not ratified.
+- **Silicon.** The FPGA runs exercise firmware and digital I/O. Fabricated
+  chip frequency, pad behavior, power and the optical appearance of the
+  artwork remain unmeasured.
+- **Board timing.** The static timing bounds exclude the shuttle multiplexer,
+  I/O pads and board. The [logical pad model](../verification/records/uio-pad-model/records/20261230-151843-4496aa9.md)
+  checks drive and release. Pad simulations have separate assumptions in the
+  [silicon assurance audit](silicon-assurance-audit.md).
+- **Simulation scope.** See [verification status](submission/verification.md)
+  for which delay-annotated tests have evidence on this layout.
 
 ## External hardware
 

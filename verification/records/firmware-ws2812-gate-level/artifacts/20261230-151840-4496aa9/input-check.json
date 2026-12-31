@@ -1,0 +1,9 @@
+{
+  "predecessor": "verification/records/firmware-ws2812-gate-level/records/20261228-205000-222e0d4.md",
+  "sha256": "sha256:eb7413c868bdfe11af0ce7a8a28d756838f40fbc1ba860bbabf761d877e5fcde",
+  "matching_input_pins": 36,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": []
+}

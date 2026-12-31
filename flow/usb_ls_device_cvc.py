@@ -28,7 +28,7 @@ HOST = REPO / "verification/duts/usb_ls_device_command_host.v"
 def prepare_inputs(folder, pdk, corner):
     inputs = prepare(folder, pdk, [corner])
     manifest = inputs["doc"]
-    manifest["flow"] = "LibreLane (Tiny Tapeout gds workflow, run 48902157729) netlist; compiled CVC"
+    manifest["flow"] = "LibreLane (Tiny Tapeout gds workflow, run 52359005000) netlist; compiled CVC"
     (folder / "prepare.json").write_text(json.dumps(manifest, indent=2) + "\n")
     # CVC 7 ignores $setuphold/$recrem delayed terminal outputs. With
     # propagation-only timing these terminals follow their source pins.

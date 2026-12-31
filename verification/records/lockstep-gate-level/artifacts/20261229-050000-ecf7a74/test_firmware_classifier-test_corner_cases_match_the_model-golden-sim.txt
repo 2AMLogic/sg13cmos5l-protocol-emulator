@@ -1,0 +1,59 @@
+     -.--ns INFO     gpi                                ..mbed/gpi_embed.cpp:94   in _embed_init_python              Using Python 3.13.9 interpreter at /opt/homebrew/opt/python@3.13/bin/python3.13
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:79   in gpi_print_registered_impl       VPI registered
+     0.00ns INFO     cocotb                             Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb                             Seeding Python random module with supplied seed 1
+     0.00ns INFO     cocotb                             Initialized cocotb v2.0.1 from /opt/homebrew/lib/python3.13/site-packages/cocotb
+     0.00ns INFO     cocotb                             Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_classifier.test_corner_cases_match_the_model (1/1)
+                                                            Counter wraps, gaps past the range, glitches, a shrinking shortest gap, all four wires.
+16441630.00ns INFO     ..tt_um_2amlogic_protocol_emulator gaps near counter wraps: 10 edges, looks [8, 10], answer 2
+46360930.00ns INFO     ..tt_um_2amlogic_protocol_emulator more of them: 14 edges, looks [8, 10, 12, 14], answer None
+69696110.00ns INFO     ..tt_um_2amlogic_protocol_emulator longest gaps: 11 edges, looks [8, 11], answer None
+71026570.00ns INFO     ..tt_um_2amlogic_protocol_emulator glitches: 73 edges, looks [8, 14, 19, 24], answer None
+72705970.00ns INFO     ..tt_um_2amlogic_protocol_emulator ever shorter: 14 edges, looks [8, 10, 12], answer 2
+73720330.00ns INFO     ..tt_um_2amlogic_protocol_emulator four wires: 120 edges, looks [8, 16, 24, 32, 40, 48, 56, 64], answer 192
+73720330.00ns INFO     cocotb.regression                  test_firmware_classifier.test_corner_cases_match_the_model passed
+73720330.00ns INFO     cocotb.regression                  ********************************************************************************************************************
+                                                          ** TEST                                                        STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                          ********************************************************************************************************************
+                                                          ** test_firmware_classifier.test_corner_cases_match_the_model   PASS    73720330.00        1628.45      45270.18  **
+                                                          ********************************************************************************************************************
+                                                          ** TESTS=1 PASS=1 FAIL=0 SKIP=0                                         73720330.00        1628.45      45270.16  **
+                                                          ********************************************************************************************************************
+LOCKSTEP cycles 100000 writes 2059
+LOCKSTEP cycles 200000 writes 2065
+LOCKSTEP cycles 300000 writes 2077
+LOCKSTEP cycles 400000 writes 2083
+LOCKSTEP cycles 500000 writes 2090
+LOCKSTEP cycles 600000 writes 2190
+LOCKSTEP cycles 700000 writes 2197
+LOCKSTEP cycles 800000 writes 2198
+LOCKSTEP cycles 900000 writes 4316
+LOCKSTEP cycles 1000000 writes 4325
+LOCKSTEP cycles 1100000 writes 4326
+LOCKSTEP cycles 1200000 writes 4332
+LOCKSTEP cycles 1300000 writes 4333
+LOCKSTEP cycles 1400000 writes 4340
+LOCKSTEP cycles 1500000 writes 4341
+LOCKSTEP cycles 1600000 writes 4348
+LOCKSTEP cycles 1700000 writes 4349
+LOCKSTEP cycles 1800000 writes 4356
+LOCKSTEP cycles 1900000 writes 4357
+LOCKSTEP cycles 2000000 writes 4364
+LOCKSTEP cycles 2100000 writes 4365
+LOCKSTEP cycles 2200000 writes 4473
+LOCKSTEP cycles 2300000 writes 4650
+LOCKSTEP cycles 2400000 writes 6815
+LOCKSTEP cycles 2500000 writes 6817
+LOCKSTEP cycles 2600000 writes 6818
+LOCKSTEP cycles 2700000 writes 6820
+LOCKSTEP cycles 2800000 writes 6821
+LOCKSTEP cycles 2900000 writes 6823
+LOCKSTEP cycles 3000000 writes 6833
+LOCKSTEP cycles 3100000 writes 6835
+LOCKSTEP cycles 3200000 writes 6836
+LOCKSTEP cycles 3300000 writes 6838
+LOCKSTEP cycles 3400000 writes 6840
+LOCKSTEP cycles 3500000 writes 7975
+LOCKSTEP cycles 3600000 writes 11619
+LOCKSTEP END cycles 3685999 writes 14905

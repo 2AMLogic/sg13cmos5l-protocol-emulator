@@ -1,0 +1,1 @@
+REJECTED: Board B EXEC did not enter RUN (status 0x01, hardware CRC 0xa0fa)

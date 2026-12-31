@@ -289,7 +289,7 @@ class ArchitectureDrift(unittest.TestCase):
                          "row 'UIO_IN': Code 11")
 
     def test_reserved_distinction(self):
-        line = row_line("| `WCTL 0x20, R0` |")
+        line = row_line("| `WCTL 0x2A, R0` |")
         self.assertFails(self.mutate(line, line.replace("| error | 1 |", "| 1 | 1 |")),
                          "Default says 1 cycle(s), but the assembler refuses it")
         self.assertFails(self.mutate(line, line.replace("| error | 1 |", "| error | error |")),

@@ -1,0 +1,211 @@
+#rhythm {
+  --rh-pale:#bed1da;
+  --rh-line:#324954;
+  --rh-angle:0deg;
+  --rh-phase:0%;
+  display:grid;
+  grid-template-columns:minmax(0,38%) minmax(0,1fr);
+  grid-template-areas:"dial copy" "dial score" "dial tools";
+  align-items:center;
+  gap:16px clamp(22px,3.5vw,56px);
+  padding:clamp(20px,2vw,32px) clamp(24px,3vw,44px);
+  margin:22px 0 36px;
+  border-radius:16px;
+  color:#f5fafa;
+  background:radial-gradient(ellipse 49% 110% at 21% 50%,#153c46,transparent 84%),#0c1c29;
+  color-scheme:dark;
+}
+#rhythm .rh-0 { color:#66ebbf }
+#rhythm .rh-1 { color:#7ad0ff }
+#rhythm .rh-2 { color:#ffd170 }
+#rhythm .rh-3 { color:#ff94a4 }
+#rhythm .rh-copy { grid-area:copy;align-self:end }
+#rhythm .rh-copy p {
+  margin-top:9px;
+  font-size:clamp(14px,1.2vw,16px);
+  max-width:55ch;
+  color:var(--rh-pale);
+}
+#rhythm .rh-kicker {
+  color:#789297;
+  margin-bottom:9px;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  font:600 18px/1 var(--mono);
+}
+#rhythm .rh-kicker span {
+  color:var(--rh-pale);
+  font:600 11px/1.25 var(--mono);
+  letter-spacing:.09em;
+  text-transform:uppercase;
+  padding-left:13px;
+  margin-left:8px;
+  border-left:1px solid #708993;
+}
+
+/* The dial and its overlay buttons share a square, 400-unit coordinate system. */
+#rhythm .rh-dial {
+  grid-area:dial;
+  position:relative;
+  width:min(100%,408px);
+  aspect-ratio:1;
+  justify-self:center;
+  border-radius:50%;
+  background:conic-gradient(from var(--rh-angle),transparent 80%,#a8e6f117 100%);
+}
+#rhythm .rh-dial svg { display:block;width:100%;font-family:var(--mono) }
+#rhythm .rh-hand { transform:rotate(var(--rh-angle));transform-origin:200px 200px }
+#rhythm .rh-hit {
+  position:absolute;
+  transform:translate(-50%,-50%);
+  display:grid;
+  place-items:center;
+  width:9.5%;
+  aspect-ratio:1;
+  background:none;
+  padding:0;
+  border:none;
+  border-radius:50%;
+  touch-action:manipulation;
+}
+#rhythm .rh-hit::before {
+  content:"";
+  width:38%;
+  aspect-ratio:1;
+  border-radius:50%;
+  background:currentColor;
+  box-shadow:0 0 0 3px #102937,0 0 0 5px color-mix(in srgb,currentColor 26%,transparent);
+}
+#rhythm .rh-hit.rh-high::before {
+  background:white;
+  box-shadow:0 0 0 3px currentColor,0 0 17px 3px currentColor;
+}
+#rhythm .rh-hit:is(:hover,.rh-selected)::after {
+  content:"";
+  position:absolute;
+  inset:7%;
+  border-radius:50%;
+  border:1.5px solid white;
+}
+#rhythm :focus-visible { outline-color:#fff }
+
+/* Preserve recorded high times on the linear traces, including at narrow widths. */
+#rhythm .rh-score {
+  grid-area:score;
+  padding:7px 0;
+  border-block:1px solid var(--rh-line);
+  font:600 13px/1 var(--mono);
+}
+#rhythm .rh-lane {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) 52px;
+  align-items:center;
+  column-gap:clamp(10px,1.3vw,20px);
+}
+#rhythm .rh-lane.rh-high span { text-shadow:0 0 10px currentColor }
+#rhythm .rh-track {
+  position:relative;
+  min-width:0;
+  padding:3px 0;
+  cursor:crosshair;
+  background:linear-gradient(90deg,#ffffff19 1px,transparent 1px) 0 0 / 25% 100%;
+  border-right:1px solid #ffffff19;
+}
+#rhythm .rh-track svg { width:100%;height:32px;display:block;overflow:visible }
+#rhythm .rh-track::after {
+  content:"";
+  position:absolute;
+  top:0;
+  bottom:0;
+  left:var(--rh-phase);
+  width:1px;
+  background:#ffffffe0;
+}
+#rhythm .rh-score a {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  border-radius:4px;
+  color:var(--rh-pale);
+  text-decoration:none;
+  font-size:12px;
+  padding:9px 0;
+}
+#rhythm .rh-score a:hover { color:white;background:#ffffff18 }
+#rhythm .rh-tools {
+  grid-area:tools;
+  align-self:start;
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+}
+#rhythm .rh-tools button,#rhythm .rh-tools select {
+  border:1px solid #597481;
+  border-radius:6px;
+  color:inherit;
+  background:#173040;
+  font:600 13px/1.2 system-ui,sans-serif;
+  height:38px;
+  padding:0 8px;
+  cursor:pointer;
+}
+#rhythm .rh-tools button {
+  background:#dfeff0;
+  color:#0c1c29;
+  width:88px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+}
+#rhythm .rh-tools button:hover { background:white }
+#rhythm .rh-tools select:hover { border-color:#dfeff0 }
+#rhythm .rh-play::before {
+  content:"";
+  border:solid transparent;
+  border-width:6px 0 6px 10px;
+  border-left-color:currentColor;
+}
+#rhythm .rh-play.rh-playing::before {
+  width:4px;
+  height:12px;
+  border:0;
+  border-inline:3px solid;
+}
+#rhythm .rh-status {
+  color:var(--rh-pale);
+  font:12px/1.5 var(--mono);
+  margin-left:auto;
+  font-variant-numeric:tabular-nums;
+}
+@media(max-width:1060px) {
+  #rhythm .rh-status { flex-basis:100% }
+}
+@media(max-width:790px) {
+  #rhythm {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"copy" "dial" "score" "tools";
+    padding:20px clamp(13px,4vw,28px);
+    gap:14px;
+    margin:16px 0 26px;
+    background:radial-gradient(ellipse 75% 40% at 50% 42%,#153c46,transparent),#0c1c29;
+  }
+  #rhythm .rh-copy { text-align:center }
+  #rhythm .rh-copy p { margin-inline:auto }
+  #rhythm .rh-kicker,#rhythm .rh-tools { justify-content:center }
+  #rhythm .rh-dial { width:min(100%,300px) }
+  #rhythm .rh-status { text-align:center }
+}
+@media(max-width:440px) {
+  #rhythm .rh-kicker { gap:4px;font-size:16px }
+  #rhythm .rh-kicker span { font-size:10px;letter-spacing:.04em;padding-left:9px;margin-left:5px }
+  #rhythm h2 { font-size:clamp(21px,6.4vw,26px) }
+  #rhythm .rh-copy p { font-size:13px }
+  #rhythm .rh-lane { gap:9px;grid-template-columns:auto minmax(0,1fr) 42px;font-size:11px }
+  #rhythm .rh-track svg { height:27px }
+  #rhythm .rh-score a { font-size:11px;gap:2px }
+  #rhythm .rh-status { font-size:11px }
+}

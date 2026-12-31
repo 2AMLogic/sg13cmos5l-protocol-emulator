@@ -28,7 +28,7 @@ recorded rather than silently resolved.
   synthesizing `src/tt_um_2amlogic_protocol_emulator.v` against
   `sg13cmos5l_stdcell` via Yosys.
 - `synthesize-program-memory.json` — the same recipe shape for
-  `rtl/protocol_program_memory.v` (the 256x16-bit program memory +
+  `rtl/protocol_program_memory.v` (the 1024x16-bit program memory +
   serial load-phase logic, issue #19): same `klt.synthesize.request/1`
   schema, same cell library and corner, same 20 ns (50 MHz) clock
   constraint. Its results feed

@@ -1,0 +1,12 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_records_match_the_pins_exactly" classname="test_firmware_edge_capture" file="&lt;repo&gt;/verification/test_firmware_edge_capture.py" lineno="98" time="0" sim_time_ns="0" ratio_time="0">
+      <skipped />
+    </testcase>
+    <testcase name="test_no_edge_is_lost_at_the_stated_rate" classname="test_firmware_edge_capture" file="&lt;repo&gt;/verification/test_firmware_edge_capture.py" lineno="107" time="9.065461158752441" sim_time_ns="376930.0" ratio_time="41578.69008528981" />
+    <testcase name="test_gap_longer_than_the_counter" classname="test_firmware_edge_capture" file="&lt;repo&gt;/verification/test_firmware_edge_capture.py" lineno="116" time="0" sim_time_ns="0" ratio_time="0">
+      <skipped />
+    </testcase>
+  </testsuite>
+</testsuites>

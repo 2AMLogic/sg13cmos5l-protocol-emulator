@@ -98,7 +98,7 @@ TARGET_STAGE="place"
 # Program-memory hard macro, declared to `klt place-and-route` via
 # request.macros (klayout-tools#2645, in every klt release since 0.9.0):
 # without it the floorplan stage dies with OpenROAD ORD-2013 ("LEF master
-# RM_IHPSG13_1P_256x16_c2_bm_bist not found") -- the BLOCKED finding every
+# RM_IHPSG13_1P_1024x16_c2_bm_bist not found") -- the BLOCKED finding every
 # die-area record from 20261010-110840 to 20261027-190012 carries. The
 # cell/lef/per-corner-lib shape is the one flow/run-sta-corner-sweep.sh
 # already uses for `klt sta` (DR 0007 corner pairing); `instance`/`x_um`/
@@ -107,7 +107,7 @@ TARGET_STAGE="place"
 # corner, MACRO_INSET_UM inside the core's own lower-left corner (core
 # margin + inset), orientation R0, no halo -- a conventional, stated-once
 # starting point for a die-area measurement, not an optimized placement.
-SRAM_CELL="RM_IHPSG13_1P_256x16_c2_bm_bist"
+SRAM_CELL="RM_IHPSG13_1P_1024x16_c2_bm_bist"
 MACRO_INSET_UM="5.0"
 MACRO_X_UM="$(python3 -c "print(${CORE_MARGIN_UM} + ${MACRO_INSET_UM})")"
 MACRO_Y_UM="$MACRO_X_UM"
@@ -200,13 +200,19 @@ macro_lib = {
     "slow_1p08V_125C": "slow_1p08V_125C",
     "typ_1p20V_25C": "typ_1p20V_25C",
     "fast_1p32V_m40C": "fast_1p32V_m55C",
+    # klt also reads the cell library's 1.5 V corners, which the design does not
+    # use and the macro has no liberty for; this figure comes from the typical one.
+    "default": "typ_1p20V_25C",
 }
 if top == "tt_um_2amlogic_protocol_emulator":
+    # Two rows in the corner: this square, utilization-sized die is narrower
+    # than the 8x4 one, whose row of five (src/config.json) does not fit.
     sram_placements = [
         ("u_prog_mem/u_sram", 7.0, 7.0),
         ("u_eng1_pm/u_sram", 260.0, 7.0),
-        ("u_eng2_pm/u_sram", 7.0, 145.0),
-        ("u_eng3_pm/u_sram", 260.0, 145.0),
+        ("u_ext/u_sram", 513.0, 7.0),
+        ("u_eng2_pm/u_sram", 7.0, 361.0),
+        ("u_eng3_pm/u_sram", 260.0, 361.0),
     ]
     macros_list = [
         {
@@ -233,7 +239,7 @@ if top == "tt_um_2amlogic_protocol_emulator":
                 "lib": {k: owl_lib for k in macro_lib},
                 "instance": "u_owl_art",
                 "x_um": 7.0,
-                "y_um": 285.0,
+                "y_um": 715.0,
                 "orientation": "R0",
             }
         )

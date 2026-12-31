@@ -1,0 +1,19 @@
+     -.--ns INFO     gpi                                ..mbed/gpi_embed.cpp:94   in _embed_init_python              Using Python 3.13.9 interpreter at /opt/homebrew/opt/python@3.13/bin/python3.13
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:79   in gpi_print_registered_impl       VPI registered
+     0.00ns INFO     cocotb                             Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb                             Seeding Python random module with supplied seed 1
+     0.00ns INFO     cocotb                             Initialized cocotb v2.0.1 from /opt/homebrew/lib/python3.13/site-packages/cocotb
+     0.00ns INFO     cocotb                             Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_classifier_replay_uart.test_pages_uio_and_swapped_wire_glitch_recovery (1/1)
+                                                            Verify pages.py linkage, uio_oe==0, swapped-wire lock, and <11-cycle glitch rejection.
+980790.00ns WARNING  cocotb.regression                  test_firmware_classifier_replay_uart.test_pages_uio_and_swapped_wire_glitch_recovery failed
+980790.00ns INFO     cocotb.regression                  **********************************************************************************************************************************************
+                                                        ** TEST                                                                                  STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        **********************************************************************************************************************************************
+                                                        ** test_firmware_classifier_replay_uart.test_pages_uio_and_swapped_wire_glitch_recovery   FAIL      980790.00           8.40     116807.97  **
+                                                        **********************************************************************************************************************************************
+                                                        ** TESTS=1 PASS=0 FAIL=1 SKIP=0                                                                     980790.00           8.40     116760.76  **
+                                                        **********************************************************************************************************************************************
+LOCKSTEP DIFFERENCE u_prog_mem.A_ADDR bit 2 rtl 0000000001100110 gate 0000000001101010 at 980790000 after 49037 cycles
+<repo>/flow/lockstep-gate-level/test_firmware_classifier_replay_uart-test_pages_uio_and_swapped_wire_glitch_recovery-control/shadow.v:12: $finish called at 980790000 (1ps)
+LOCKSTEP END cycles 49037 writes 3063

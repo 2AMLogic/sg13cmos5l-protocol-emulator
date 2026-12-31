@@ -6,6 +6,9 @@ targeting the open-source [**Icepi Zero**](https://github.com/cheyao/icepi-zero)
 (v1.3 / v1.4) board for Deliverable D6 bench demonstration and single-cable
 hardware-in-the-loop verification.
 
+Results from two boards are on the [project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/#results) and in the
+[verification report](../../docs/submission/verification.md).
+
 ## Architecture Overview
 
 - **Zero ASIC RTL changes:** `src/tt_um_2amlogic_protocol_emulator.v` and
@@ -37,23 +40,28 @@ hardware-in-the-loop verification.
      The runner checks the `ICP2` PING version before staging. Version 2 accepts
      up to 4,096 bytes. For larger images, reflash with `--flash` to load the
      version 3 bridge with 16 KiB of BRAM.
+
+     For serial program loads, bit 6 (`0x40`) of the PING status advertises
+     1,024 words per engine bank. With this bit clear the host limits each
+     bank to 256 words, including on version 3 bridges with 16 KiB of flash.
 - **1:1 50 MHz ASIC Clock:** The Icepi Zero's onboard `50.000 MHz` oscillator
   (`clk_50mhz`, CABGA256 ball `M1`) drives `tt_um_2amlogic_protocol_emulator.clk`
   directly (`20.0 ns` period, zero PLL jitter or time-base scaling).
-- **4× Synchronous 256×16 ECP5 EBR SRAM Shims + Artwork No-Op
-  (`sram_256x16_ecp5.v`):** Implements `RM_IHPSG13_1P_256x16_c2_bm_bist` with the
+- **5× Synchronous 1024×16 ECP5 EBR SRAM Shims + Artwork No-Op
+  (`sram_1024x16_ecp5.v`):** Implements `RM_IHPSG13_1P_1024x16_c2_bm_bist` with the
   exact 17-port foundry signature, 1-cycle synchronous read, bit-masked write,
   and write-through semantics (plus an empty `tt_2am_owl_emblem` shim for the
-  passive silicon artwork macro). `yosys synth_ecp5` maps all **4** engine SRAM
-  instances (`u_prog_mem.u_sram`, `u_eng1_pm.u_sram`, `u_eng2_pm.u_sram`,
-  `u_eng3_pm.u_sram`) directly onto **4 ECP5 `DP16KD` EBR block RAMs** with
+  passive silicon artwork macro). `yosys synth_ecp5` maps the four engine SRAMs
+  (`u_prog_mem.u_sram`, `u_eng1_pm.u_sram`, `u_eng2_pm.u_sram`,
+  `u_eng3_pm.u_sram`) and the shared buffer (`u_ext.u_sram`) directly onto **5 ECP5
+  `DP16KD` EBR block RAMs** with
   **zero latches**.
 - **Single-Cable Multi-Bank USB-UART Host Control & 24-Channel RLE Logic Analyzer
   (`host_bridge.v`):** Lives strictly *outside* `tt_um_2amlogic_protocol_emulator`
   on the onboard FT231XQ USB-C UART (`1,000,000` baud = exact `50` clocks/bit at
   `50 MHz`). From a laptop with **only one USB-C cable** attached, the bridge:
-  1. Stages `1..256` 16-bit firmware words into any subset of the 4 engine SRAM
-     banks (`0..3`) inside a `1,024 × 16` `DP16KD` staging BRAM with CRC-16/XMODEM
+  1. Stages `1..1,024` 16-bit firmware words into any subset of the 4 engine SRAM
+     banks (`0..3`) inside a `4,096 × 16` `DP16KD` staging BRAM with CRC-16/XMODEM
      UART link verification (`CMD_STAGE_PROG` / `CMD_STAGE_BANK`).
   2. Pulses `rst_n`, shifts each staged bank into `ui_in[7]` (`MODE`),
      `ui_in[3:2]` (DR 0027 SRAM bank select `0..3`), and `ui_in[0]` (`serial_in`)
@@ -74,18 +82,35 @@ hardware-in-the-loop verification.
 
 ## 4-Engine ECP5 Synthesis, Place-and-Route & Timing Summary
 
-Measured on the ICP2 v3 bitstream built by `./fpga/icepi_zero/build.sh` with
-OSS CAD Suite 20261009 (`fpga/icepi_zero/build_metrics.json`
-and `docs/data/icepi_zero_fpga.json`, `synth_ecp5 -noccu2` with isolated wrapper
-ABC9 cones (`abc9.D=1000`), `nextpnr-ecp5 --placer-heap-timingweight 40 --pre-place pre_place.py`
-partitioning the 14 wrapper EBRs into the East wing (`X >= 46`), target
-`LFE5U-25F-6BG256C`, speed grade `6`):
+The Linux x64 build uses OSS CAD Suite 20261009 and the 50 MHz clock
+constraint in `icepi_zero.lpf`. Yosys maps the chip separately from the
+host bridge and SPI flash. The floorplan in `pre_place.py` keeps the 17
+wrapper RAMs in the east wing and fixes the six chip memories near the
+engines. This shortens the single-cycle path from a program RAM through
+instruction decode back to its address inputs.
 
-The table below is the reference snapshot taken before the Board A hopper
-logic. With the hopper, the same flow and OSS CAD Suite 20261009 close at
-**50.80 MHz** on placement seed 3 (`8,276` LUT4, `2,177` `TRELLIS_FF`,
-`19` `DP16KD`). `build.sh` tries seed 3 first and rewrites the metrics files
-for the bitstream it builds.
+With seed 101 and timing weight 90, the Linux build reached **50.08 MHz**
+with 0.031 ns of slack, 9,849 LUT4s, 2,547 flip-flops and zero latches.
+The [build metrics](build_metrics.json) and [documentation copy](../../docs/data/icepi_zero_fpga.json)
+give the measured frequency, placement settings, resource counts and
+bitstream digest for the current build. The FPGA workflow runs `build.sh`
+directly and uploads both files with the bitstream, timing report and
+synthesis statistics. Check a fresh local build with
+
+```bash
+ICEPI_CHECK_BUILD=1 python3 -m unittest scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_metrics_match_placed_bitstream
+```
+
+The DR 0037 build uses 23 `DP16KD` blocks. Four hold the 1,024-word
+programs, one holds the shared buffer, one holds the boot ROM, and the
+wrapper uses four for staging, five for the trace and eight for SPI flash.
+The board measurements in the evidence records refer to the bitstreams
+tested there. The earlier macOS image reached 50.66 MHz on seed 104,
+before the raw receiver correction.
+
+The table below is a historical snapshot of the 256-word chip before the
+Board A hopper. With the hopper that design reached 50.80 MHz on seed 3
+with 8,276 LUT4s, 2,177 flip-flops and 19 RAM blocks.
 
 | Metric | Value | Device Available | Utilization |
 |---|---:|---:|---:|
@@ -155,7 +180,7 @@ Verified against the Icepi Zero v1.3 / v1.4 schematic and IPC-D-356 netlist:
 ### 2. End-to-End `iverilog` UART Loopback & Reference-Model Grading (No Board Needed)
 
 Runs the exact synthesizable 4-engine `icepi_zero_top.v` + `host_bridge.v` +
-`sram_256x16_ecp5.v` + `protocol_engine_shim.v` +
+`sram_1024x16_ecp5.v` + `protocol_engine_shim.v` + `protocol_extension.v` +
 `tt_um_2amlogic_protocol_emulator.v` over real 8N1 serial `usb_rx`/`usb_tx`
 frames at `1,000,000` baud @ `50 MHz`, verifying single-engine (`uart_tx`,
 `spi_mode0`, `i2c_fast`, `usb_ls_tx`, `ws2812`), concurrent 2-engine
@@ -446,3 +471,49 @@ the link's status nibble. After `--setup-b`, no host command reaches Board B.
   the next protocol's pulses; on the wires that is I2C, and B kept the name.
 - UART runs at 38,400 baud. At 115,200 the classifier seldom names it.
 - WS2812 is one way, so it has no conversation time.
+
+### How far off can the sender's timing be? (`timing_sweep.py`)
+
+Board A plays the same senders with the bit time multiplied by 0.25 to 3; nothing
+on Board B changes. `--build` makes the 87 senders and measures their bit time on
+the ISA model, so the file it writes can be rebuilt byte for byte.
+
+```bash
+python3 fpga/icepi_zero/timing_sweep.py --build variants.json
+python3 fpga/icepi_zero/timing_sweep.py --run-a /dev/ttyUSB0 --variants variants.json --seed 1 --reps 30 --slot-s 2 --out sweep.jsonl
+python3 fpga/icepi_zero/timing_sweep.py --report sweep.jsonl
+```
+
+### The classifier of DR 0037 on the boards (`chip_classifier.py`)
+
+Board B runs `firmware/asm/classifier/listen.asm` and the three classifier
+programs, and only listens. Board A is silent for 30 ms before each signal, so
+every signal is a fresh decision. The link's 480 ns frames would blur WS2812:
+with `--raw` on both sides the wire carries that one lane directly.
+
+Each host checks the mode returned by `CMD_SET_LINK` before proceeding. Board A
+expects `07` for raw transmit and Board B expects `0B` for raw receive. Both
+expect `03` for framed operation. Older bridges return only the low two bits,
+so raw setup stops on those images. The archived raw runs recorded the request
+without a readback of the raw bits.
+
+Raw receive now holds the framed decoder in its resynchronization state and
+reports no frame errors. In the archived bitstream, ordinary raw transitions
+could increment Board B's framed-link error counter. The counter from that
+bitstream cannot diagnose the quality of its raw input. The archived classifier
+logs also discarded the original USB reply checksum. Their reported names can
+be recounted, but the integrity of those replies cannot be checked afterwards.
+The corrected controller validates every reply and saves its complete bytes,
+including the checksum. Use `--legacy-payload` for an explicitly marked
+historical recount of an old payload-only archive.
+
+```bash
+python3 fpga/icepi_zero/chip_classifier.py --setup-b /dev/ttyUSB0              # Board B's host, once
+python3 fpga/icepi_zero/chip_classifier.py --run-a /dev/ttyUSB0 --variants variants.json --reps 60 --out run.jsonl
+python3 fpga/icepi_zero/chip_classifier.py --report run.jsonl --variants variants.json
+```
+
+Those senders pause after every byte. `gapless_uart.py variants-gapless.json` writes
+senders that do not: text and random bytes at eight rates, for the same `--run-a`.
+
+`scripts/test_chip_classifier.py` tests these tools without a board.

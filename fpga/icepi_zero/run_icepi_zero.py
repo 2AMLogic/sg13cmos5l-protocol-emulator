@@ -122,6 +122,7 @@ BENCH_GATE_UO0_IDLE = 0x04
 
 # PING feature bit: the bridge has the one-way inter-board lane wrapper.
 PING_CAP_ONEWAY_LANES = 0x20
+PING_CAP_1024_WORD_BANKS = 0x40
 
 FLAG_SERIAL_LOAD = 0x01
 FLAG_CHECK_CRC = 0x02
@@ -164,9 +165,16 @@ def parse_hex_words(hex_path: Path) -> List[int]:
         words.append(word)
     if not words:
         raise ValueError(f"{hex_path}: empty firmware image")
-    if len(words) > 256:
-        raise ValueError(f"{hex_path}: {len(words)} words exceeds 256-word engine SRAM bank")
+    if len(words) > 1024:
+        raise ValueError(f"{hex_path}: {len(words)} words exceeds 1,024-word engine SRAM bank")
     return words
+
+
+def check_program_capacity(word_count: int, features: int) -> None:
+    """Check one program bank against the capacity advertised by this bridge."""
+    capacity = 1024 if features & PING_CAP_1024_WORD_BANKS else 256
+    if word_count > capacity:
+        raise ValueError(f"{word_count}-word program exceeds the bridge's {capacity}-word bank capacity")
 
 
 def compute_bytes_crc16(payload: bytes) -> int:
@@ -905,6 +913,9 @@ def run_on_serial_hardware(
 
         ser.write(HostBridgeCodec.encode_ping())
         _, version, features = HostBridgeCodec.decode_ping(ser.read(8))
+        if serial_load:
+            for words in bank_words.values():
+                check_program_capacity(len(words), features)
         # STAGE_FLASH acknowledges the incoming CRC even if the write address wraps.
         if (
             flash_image_bytes is not None
@@ -1011,10 +1022,11 @@ def _common_verilog_sources() -> List[Path]:
         SCRIPT_DIR / "host_bridge.v",
         SCRIPT_DIR / "spi_flash_bram.v",
         SCRIPT_DIR / "lane_link.v",
-        SCRIPT_DIR / "sram_256x16_ecp5.v",
+        SCRIPT_DIR / "sram_1024x16_ecp5.v",
         REPO_ROOT / "rtl" / "protocol_boot_rom.v",
         REPO_ROOT / "rtl" / "protocol_core.v",
         REPO_ROOT / "rtl" / "protocol_engine_shim.v",
+        REPO_ROOT / "rtl" / "protocol_extension.v",
         REPO_ROOT / "rtl" / "protocol_program_memory.v",
         REPO_ROOT / "src" / "tt_um_2amlogic_protocol_emulator.v",
     ]
@@ -1050,9 +1062,12 @@ def _read_single_board_response(path: Path) -> Tuple[bytes, str]:
     return bytes(payload), monitor
 
 
-def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, object]:
+def run_iverilog_loopback(
+    jobs: Optional[Sequence[SimJob]] = None, prog_depth: Optional[int] = None
+) -> Dict[str, object]:
     """Compile the 4-engine `icepi_zero_top` under `iverilog` and execute a
-    single-board UART host-bridge session over `usb_rx`/`usb_tx`."""
+    single-board UART host-bridge session over `usb_rx`/`usb_tx`.
+    `prog_depth` overrides the bridge's staging depth (4096 in the board build)."""
     iverilog = find_sim_tool("iverilog")
     vvp = find_sim_tool("vvp")
 
@@ -1114,9 +1129,19 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
         vvp_bin = tmp_dir / "icepi_zero_loopback.vvp"
         script_file = tmp_dir / "uart_script.txt"
         resp_file = tmp_dir / "uart_resp.txt"
+        tops = ["-s", "tb_icepi_zero_loopback"]
+        if prog_depth is not None:
+            override = tmp_dir / "prog_depth.v"
+            override.write_text(
+                "module set_prog_depth;\n  defparam tb_icepi_zero_loopback.u_top."
+                f"u_host_bridge.PROG_DEPTH = {int(prog_depth)};\nendmodule\n",
+                encoding="utf-8",
+            )
+            verilog_sources.append(override)
+            tops += ["-s", "set_prog_depth"]
 
         subprocess.run(
-            [iverilog, "-g2012", "-Wall", "-s", "tb_icepi_zero_loopback", "-o", str(vvp_bin)]
+            [iverilog, "-g2012", "-Wall", *tops, "-o", str(vvp_bin)]
             + [str(s) for s in verilog_sources],
             check=True,
         )
@@ -1175,7 +1200,7 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
         rx_bytes, pad_comment = _read_single_board_response(resp_file)
 
     cursor = _ByteCursor(rx_bytes, "Loopback")
-    magic, ver, _st = HostBridgeCodec.decode_ping(cursor.take(8))
+    magic, ver, ping_status = HostBridgeCodec.decode_ping(cursor.take(8))
     cfg_tuple = HostBridgeCodec.decode_set_cfg(cursor.take(5))
     if cfg_tuple != (0x00, 0x00, 0xFF):
         raise AssertionError(f"SET_CFG echo mismatch: {cfg_tuple}")
@@ -1264,6 +1289,7 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
         "mode": "sim-loopback",
         "bridge_magic": magic,
         "bridge_version": ver,
+        "ping_status": ping_status,
         "gpio_header_monitor": pad_comment,
         "results": results,
         "all_passed": True,

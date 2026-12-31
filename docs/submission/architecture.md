@@ -1,26 +1,13 @@
 # Architecture and instruction set
 
-Status: **current specification**, first written 2026-10-11 for issue #230 and
-refreshed **2026-12-12** for **Release `S.3`** (submission deliverable D2 of
-[`docs/submission/README.md`](../../docs/submission/README.md)). It describes the 16-opcode ISA frozen
-by [DR 0017](../../spec/decision-records/0017-submission-isa-freeze.md) and its
-zero-`protocol_core.v`-touch four-engine `8×4` concurrency extension
-([DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md))
-as the RTL builds them. **Every RTL- and ISA-defining decision record this
-specification draws on — DRs 0001, 0002, 0003, 0004, 0005, 0007, 0008, 0010,
-0012, 0013, 0014, 0015, 0016, 0017, 0018, 0020, 0021, 0026, and 0027 — is
-Ratified** via two-key (`RATIFY-KEY`) review across PR #242
-([DR 0009](../../spec/decision-records/0009-two-key-ratification-act.md)),
-PR #483 ([DR 0026](../../spec/decision-records/0026-adopt-8x4-allocation.md)),
-PR #826 ([DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md)),
-and Release `S.3` ([DR 0028](../../spec/decision-records/0028-second-two-key-ratification-act.md));
-the post-`S.3` records cited below
-([DR 0029](../../spec/decision-records/0029-10base-t-transmit-in-firmware.md),
-[DR 0030](../../spec/decision-records/0030-emulator-pin-map-and-flash-layout.md),
-[DR 0032](../../spec/decision-records/0032-control-plane-silicon-reuse-and-v2-loader.md))
-are `Proposed` and change zero RTL or ISA bytes.
-This document ratifies nothing of its own and makes no target-spec row met by
-fiat; where it and a decision record ever disagree, the decision record wins.
+Updated 28 December 2026 for the 1,024-word design. This is submission
+[deliverable D2](../../docs/submission/README.md). The design keeps the 16-opcode core frozen by
+[DR 0017](../../spec/decision-records/0017-submission-isa-freeze.md) and the
+four-engine allocation of [DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md).
+[DR 0037](../../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md)
+describes the memory expansion and is ratified. See
+[the verification report](verification.md) for the evidence by revision
+and [the decision history](../../docs/submission/ai-use.md) for the scope of ratification.
 
 The tables marked as checked below are compared with the assembler
 ([`firmware/tools/asm.py`](../../firmware/tools/asm.py)) and the independent
@@ -36,7 +23,7 @@ I2C block on the die. The one guarantee everything rests on: **no
 instruction's cycle count depends on data.** Every cost is fixed by the
 instruction word itself (an opcode, a `WAIT` immediate, or a control-register
 index), so the clock cycle of every pin read and pin write can be computed
-from the program text alone, without simulating anything.
+from the program text along any given execution path.
 
 - Four 8-bit registers `R0`–`R3`, two flags `Z` and `C`, an 8-bit PC.
 - 16 opcodes in a fixed 16-bit word. The opcode table is full.
@@ -46,8 +33,8 @@ from the program text alone, without simulating anything.
   combinations that were 1-cycle no-ops in the original ISA (`WCTL`, `RCTL`).
   It holds the runtime `uio` direction, program-memory access, a load CRC,
   status and two protocol-neutral primitives.
-- 256 × 16-bit program memory per engine (four dedicated
-  `RM_IHPSG13_1P_256x16_c2_bm_bist` foundry SRAM macros across four concurrent
+- 1,024 × 16-bit program memory per engine, in four pages of 256 words (four
+  dedicated `RM_IHPSG13_1P_1024x16_c2_bm_bist` foundry SRAM macros across four concurrent
   `protocol_core` instances on the `8×4` die,
   [DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md)),
   loaded by a serial path that needs no firmware (`ui_in[3:2]` selects bank
@@ -55,9 +42,18 @@ from the program text alone, without simulating anything.
   Engines 1–3), or by any running program through the control space. At reset,
   Engine 0 owns all pins (`0xFF`) and Engines 1–3 are halted with `0x00` masks,
   so every single-engine program executes bit- and cycle-identically.
-- No data memory, no stack, no calls, no interrupts.
+- One 1,024 × 16-bit buffer in a fifth macro, written by one engine and read by
+  one engine, and a free-running 16-bit cycle counter that every engine can read
+  ([DR 0037](../../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md),
+  Proposed).
+- No private data memory, no stack, no calls, no interrupts.
 
 ## Block diagram
+
+This view follows Engine 0, the only engine with the boot ROM. Each
+of the three other engines has its own program SRAM and execution path.
+The extension routes page selections, the shared buffer and the cycle
+counter to all four engines.
 
 ```
           ui_in[7:0]                                   uio_in[7:0]
@@ -71,7 +67,7 @@ from the program text alone, without simulating anything.
    |        v             fetch address (one cycle ahead)               |
    |  +--------------------------+        +-------------------------+   |
    |  | program memory           |<---+---| boot ROM (logic, a      |   |
-   |  | 256 x 16 SRAM, 1 port    |    |   | program in this ISA)    |   |
+   |  | 1024 x 16 SRAM, 1 port   |    |   | program in this ISA)    |   |
    |  | PM_CRC over every commit |    |   +------------+------------+   |
    |  +------------+-------------+    |                |                |
    |               | word             |                | word           |
@@ -101,9 +97,11 @@ across all four engine instances),
 [`rtl/protocol_engine_shim.v`](../../rtl/protocol_engine_shim.v) (zero-touch
 1-cycle `0x1A..0x1F` multi-engine control-space intercept shim),
 [`rtl/protocol_program_memory.v`](../../rtl/protocol_program_memory.v)
-(banked SRAM macro wrapper, port arbitration, serial load, `PM_CRC`),
+(paged SRAM macro wrapper, port arbitration, serial load, `PM_CRC`),
+[`rtl/protocol_extension.v`](../../rtl/protocol_extension.v) (page registers,
+shared buffer, cycle counter: control space `0x20..0x29`),
 [`rtl/protocol_boot_rom.v`](../../rtl/protocol_boot_rom.v) (generated from the
-committed 248-word boot image) and the Tiny Tapeout top
+committed 232-word boot image) and the Tiny Tapeout top
 [`src/tt_um_2amlogic_protocol_emulator.v`](../../src/tt_um_2amlogic_protocol_emulator.v)
 (four-engine instantiation, disjoint `PIN_UO_MASK`/`PIN_UIO_MASK` pin crossbar,
 single-cycle inter-engine byte mailbox, `uio_oe` pin-mode logic, load-phase
@@ -280,13 +278,46 @@ that direction (see [Reserved encodings](#reserved-encodings)).
 | `0x1D` | `MBOX_DATA` | yes | yes | 1 | 1 | DR 0027: W: send byte to `mbox_dest` inbox and set its valid bit. R: read own inbox byte and clear own valid bit |
 | `0x1E` | `MBOX_STATUS` | yes | yes | 1 | 1 | DR 0027: W: `[1:0]` set outgoing `mbox_dest`, `[7]` clear own inbox valid. R: `{own_valid, 0, mbox_dest, mbox_valid[3:0]}` |
 | `0x1F` | `SEC_PM_LO` | yes | yes | 1 | 1 | DR 0027: W (Engine 0): commit `{PM_DATA_HI, Rs}` to stopped target engine SRAM at `PM_ADDR`. R: `pm_crc[cfg_target_eng][7:0]` |
+| `0x20` | `PM_PAGE` | yes | yes | 1 | 1 | DR 0037: `[1:0]` data page. `[5:4]` next `RUN` page on write, current page on read |
+| `0x21` | `BUF_CFG` | yes | yes | 1 | 1 | DR 0037: Engine 0 selects writer `[1:0]` and reader `[5:4]` |
+| `0x22` | `BUF_WLO` | yes | yes | 1 | 1 | DR 0037: writer sets write pointer low byte. Read latches high bits |
+| `0x23` | `BUF_WHI` | yes | yes | 1 | 1 | DR 0037: writer sets write pointer bits 9:8. Read returns latched bits |
+| `0x24` | `BUF_RLO` | yes | yes | 1 | 1 | DR 0037: reader sets read pointer low byte. Read latches high bits |
+| `0x25` | `BUF_RHI` | yes | yes | 1 | 1 | DR 0037: reader sets read pointer bits 9:8. Read returns latched bits |
+| `0x26` | `BUF_HI` | yes | yes | 1 | 1 | DR 0037: stage high byte for store or read high byte at read pointer |
+| `0x27` | `BUF_LO` | yes | yes | 1 | 1 | DR 0037: store word and advance write pointer or read low byte and advance reader |
+| `0x28` | `CYC_LO` | no | yes | reserved | 1 | DR 0037: read cycle count low byte and latch high byte |
+| `0x29` | `CYC_HI` | no | yes | reserved | 1 | DR 0037: read latched high byte of cycle count |
 <!-- arch-table:control:end -->
 
 `0x0A`–`0x0F` and
-`0x20`–`0xFF` are unassigned. Every DR 0001/0012/0015 control register resets to 0 except
+`0x2A`–`0xFF` are unassigned. Every DR 0001/0012/0015 control register resets to 0 except
 `HW_ID` (`LINE_OUT`'s complement bit therefore reads 1); DR 0027's multi-engine registers reset to Engine 0 owning all pins (`ENG_CTRL = 0x01`, Engine 0 `PIN_UO_MASK = PIN_UIO_MASK = 0xFF`, ring `mbox_dest`). Per-field detail of
 P1 and P2 is in the datasheet, [`docs/info.md`](../info.md) § How it works,
 and in [DR 0015](../../spec/decision-records/0015-stretch-protocols-with-neutral-primitives.md).
+
+### Program pages, the shared buffer and the cycle counter
+
+Each engine starts in page 0. Branches use the eight-bit address in the
+current page. To enter page 2 at address 7, write `0x20` to `PM_PAGE`, then
+write `7` to `RUN`. This leaves the data window (`PM_DATA_*`) on page 0.
+[The SWD target](../../verification/records/firmware-swd-target/records/20261230-151840-4496aa9.md)
+uses a 1,009-word image linked across all four pages. Serial load reaches
+all 1,024 words per engine. UART boot loads up to 256 words. SPI flash and
+warm start use 255 words plus a CRC. The ROM checks only page 0.
+
+Engine 0 assigns one writer and one reader to the shared buffer. They can
+be the same engine. The writer gets even cycles and the reader gets odd
+cycles. Each register access takes one cycle. Software must space `BUF_LO`
+stores at least two cycles apart and allow at least four cycles after the
+read pointer moves before either byte is read. Read `BUF_HI` first because
+the selected reader advances the pointer on `BUF_LO`. If the reader is
+already waiting at a word, allow two cycles after observing the write
+pointer advance before reading the word. Allow three cycles if the writer
+may set the write pointer in the very next cycle after a store.
+
+For a consistent timestamp, read `CYC_LO`, then `CYC_HI`. The low-byte read
+saves the upper eight bits for that engine, even if the counter rolls over.
 
 ### Runtime pin direction and open drain
 
@@ -356,7 +387,7 @@ refuses the line, a number is the assembled cycle count).
 <!-- arch-table:reserved:begin -->
 | Example | Default | With --allow-reserved | Hardware |
 |---|---|---|---|
-| `WCTL 0x20, R0` | error | 1 | unassigned index: 1-cycle no-op |
+| `WCTL 0x2A, R0` | error | 1 | unassigned index: 1-cycle no-op |
 | `RCTL R0, 0xFF` | error | 1 | unassigned index: `0x00` in 1 cycle |
 | `WCTL HW_ID, R0` | error | 1 | write to a read-only register: 1-cycle no-op |
 | `RCTL R0, RUN` | error | 1 | read of a write-only register: `0x00` in 1 cycle |
@@ -429,7 +460,7 @@ a v2 respin:
      rule from cycle 1, and latching `MODE` (`ui_in[7]`) only at `rst_n` release
      (while gating `SEC_PM_LO` writes on `!eng_run_mask[t]`) avoids asynchronous
      `SCK`-to-`clk` CDC logic and cycle-stealing bus-arbitration jitter on the
-     four single-port `RM_IHPSG13_1P_256x16_c2_bm_bist` SRAMs.
+     four single-port `RM_IHPSG13_1P_1024x16_c2_bm_bist` program SRAMs.
 2. **Quantified v1 runtime trade-offs (frozen DR 0027 hardware):** As of
    `2026-12-29`, two separate `Engine 0` programs are committed: the flash-slot
    loader (#866, `firmware/asm/supervisor.asm`), which takes commands from the
@@ -456,12 +487,13 @@ a v2 respin:
      The `4`-engine case is always initiated by `Engine 0` firmware: the run
      mask resets to `4'b0001`, so loading banks `1..3` does not start them;
      `Engine 0` must write `WCTL ENG_CTRL` and then run its own protocol.
-   - *`255`/`256`-word `Engine 0` SRAM budget:* After `WCTL RUN` leaves the boot
-     ROM (`rom_exit` is monotonic until `rst_n`), resident supervisor code must
-     fit in `Engine 0`'s `256`-word SRAM (`255` instruction words `0..254` when
-     word `255` carries the SPI-flash/warm-start `CRC-16/XMODEM` signature;
-     `256` words unsigned). `host_supervisor.asm` is `248` words, keeps scratch
-     data in words `0xFC..0xFE` and leaves word `255` free for the signature.
+   - *Supervisor boot budget.* The SPI-flash and warm-start paths reserve
+     page 0 word `255` for the CRC-16/XMODEM signature. The supervisor
+     has 255 instruction words on that page, or 256 via UART. Serial load
+     can fill all four pages. Once `RUN` leaves the boot ROM, `rom_exit`
+     remains set until `rst_n`.
+     `host_supervisor.asm` is `248` words, keeps scratch data in words
+     `0xFC..0xFE` and leaves word `255` free for the signature.
    - *Stopped secondary-bank `PM_CRC` and readback limits:* While a secondary
      engine `j in 1..3` is stopped (`eng_run_mask[j] == 0`), `u_eng<j>_pm` ties
      `pm_re` to `1'b0` (`Engine 0` cannot read secondary SRAM back) and ties
@@ -506,15 +538,16 @@ a v2 respin:
 - **No data-dependent latency.** No instruction waits for a pin, and no cost
   depends on a register. A blocking "wait for edge" was ruled out by DR 0015's
   admission test.
-- **No data memory, stack, subroutine call or interrupt.** Programs are flat
-  loops over four registers. `RUN` is the one computed jump.
+- **No private data memory, stack, subroutine call or interrupt.** Programs are
+  flat loops over four registers; the shared buffer moves words between engines. `RUN` is the one computed jump.
 - **No instruction reads `C`.** No branch-on-carry, no add-with-carry, no
   shift through carry.
 - **No immediate ALU form and no shift that merges a bit.** This is why a
   full-duplex SPI byte that keeps the received bits runs slower than
   f_clk/4 (DR 0001's 2026-10-10 note): transmit with the sample taken fits
   4 cycles per bit; assembling the received byte takes 10 on DR 0010's pins.
-- **No program memory beyond 256 words** and no wider PC.
+- **No wider PC.** Branches stay inside a 256-word page; a program reaches its
+  other three pages only through `PM_PAGE` and `RUN`.
 
 ## Logical timing and electrical evidence
 
@@ -522,30 +555,15 @@ a v2 respin:
 the ISA defines. It is checked by RTL benches, by formal properties, by an
 independent lockstep model and on the gate-level netlist at zero delay.
 
-**Electrical evidence** is thinner, and nothing here is a silicon
-measurement:
+**Post-route timing.** On layout `222e0d44c`, the worst setup slack is
+[+3.4288 ns at the 50 MHz default](../../verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md)
+and [+0.0955 ns at 60 MHz](../../verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md).
+Worst hold slack is +0.1153 ns at both constraints. The figures apply at
+the tile boundary. Silicon measurements are still outstanding.
 
-- The routed-netlist SDF regression (LibreLane netlist and SDF, Icarus and
-  cocotb through `klt functional-verification`) runs the core test program at
-  three corners: [`post-layout-sdf-regression`](../../verification/records/post-layout-sdf-regression/).
-  Since 2026-10-11 the same records carry the UART TX, SPI and I2C
-  repeated-START firmware benches on the routed netlist with SDF delays, at
-  the same three corners (#217's harness; the records leave open whether
-  that closes #217, and #217 was closed on that evidence on 2026-10-11). The
-  current protocol record also carries UART RX (3 rates): four protocol
-  benches, twelve of twelve `(corner, protocol)` cells.
-  [`verification.md`](verification.md) section 5 states that bench set.
-  A second SDF run sits outside these cocotb records: the silicon-assurance
-  run ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md),
-  `scripts/run_silicon_assurance.py`,
-  [`silicon_assurance_summary.json`](../../docs/data/silicon_assurance_summary.json))
-  runs 52 single-engine firmware images with PS/2, WS2812, I²S RX and JTAG among
-  them, in 4-state SDF gate-level simulation on the same netlist, SDFs and
-  SDC at the same three corners (`156/156` corner runs), and the 4
-  multi-engine workloads including the 10BASE-T pair (`12/12`), the 4 boot paths (`4/4` at each corner)
-  and 10 reset-release offsets (`30/30`). The boot programs, PS/2 and WS2812
-  have SDF evidence from that run only, and the constrained-random
-  regression has no SDF run in either.
+- [Verification status](verification.md) separates the current layout from
+  previous [delay-annotated regressions](../../verification/records/post-layout-sdf-regression/).
+  The earlier firmware and boot simulations used different netlists.
 - The `uio` pad model the protocol benches run on is logical and
   zero-delay: [`uio-pad-model`](../../verification/records/uio-pad-model/).
   It resolves the design's `uio_oe`/`uio_out`; it is not a characterization
@@ -559,8 +577,8 @@ measurement:
   at all three with the pads driven high; both are in
   [`post-layout-sdf-regression`](../../verification/records/post-layout-sdf-regression/)
   (the pre-fix failures in the superseded `20261011-114800-e5a0bae` chain <!-- superseded-ok: frozen history of the #244 negative control -->
-  and the fixed-netlist pass in the live 8x4 routed protocol record
-  [`20261212-022010-420f513`](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md),
+  and the fixed-netlist pass in the protocol record of the final layout,
+  [`20261230-151600-4496aa9`](../../verification/records/post-layout-sdf-regression/records/20261230-151600-4496aa9.md),
   superseding the earlier 2x2 run record
   [`20261208-144827-1e3d0f2`](../../verification/records/post-layout-sdf-regression/records/20261208-144827-1e3d0f2.md) <!-- superseded-ok: the 2x2 run superseded by the 8x4 refresh; named as lineage -->;
   that chain supersedes the pre-fix one). The Tiny Tapeout
@@ -621,7 +639,8 @@ record.
   SHA-256 in `spec/isa-freeze.json` (`scripts/check_isa_freeze.py` in CI).
   `rtl/protocol_core.v` retains its exact freeze hash (`d4bab243a80a…`); DR 0027
   added indices `0x1A..0x1F` via `rtl/protocol_engine_shim.v` and top-level
-  crossbar/mailbox logic without altering a single byte of `rtl/protocol_core.v`.
+  crossbar/mailbox logic. The DR 0037 implementation adds `0x20..0x29`
+  outside the core as well.
 - **#244**, the routed open-drain release glitch (above): fixed by ratified
   DR 0020 and formally proved glitch-free under arbitrary path skew in Lean 4,
   Yosys/SMT, and 3-corner SDF GLS.
@@ -630,7 +649,7 @@ record.
   `formal/lean/Layer5BootRom.lean`; a coordinated multi-bit
   corruption that flips count and complement consistently while also colliding
   CRC-16/XMODEM (`2^-16`) remains the mathematical CRC residual.
-- **3-corner 4-state SDF & transistor-level SPICE pad coverage:** Beyond the
+- **3-corner 4-state SDF & transistor-level SPICE pad coverage.** Beyond the
   `klt` routed-SDF core and 4-protocol records cited above, the 6-track silicon
   assurance suite ([`docs/silicon-assurance-audit.md`](../../docs/silicon-assurance-audit.md))
   runs 3-corner 4-state (`0/1/X/Z`) SDF GLS across all 16 single-engine

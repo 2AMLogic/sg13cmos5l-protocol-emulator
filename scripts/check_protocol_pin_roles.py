@@ -1804,6 +1804,20 @@ class Checker:
                     f"must cover both 0x00 (release) and 0x{bus_mask:02X} (bus row)"
                 )
 
+    def prof_recorder(self, rel, ent, text):
+        """DR 0037 edge recorder (`edge_capture.asm`): samples `UIO_IN` and
+        drives nothing -- no `OUT`, and no write to a register that enables a
+        pin or gives the engine one."""
+        c = self.concrete
+        ins = self.asm_instrs(text)
+        self.check_ports(rel, ins, set(), {"UIO_IN"})
+        for i in ins:
+            c.sites += 1
+            if i["m"] == "WCTL" and (reg := ctl_reg_name(i["ops"][0])) in (
+                "UIO_DIR", "UIO_OD", "PIN_UO_MASK", "PIN_UIO_MASK"
+            ):
+                c.err(f"{rel}:{i['no']}: writes {reg}; a recorder must leave every pin undriven")
+
     def prof_classifier(self, rel, ent, text):
         """DR 0030 Engine 1 passive unknown-bus classifier (`classify_*.asm`,
         issues #867 / #868): listens passively on `UIO_IN` masked to the

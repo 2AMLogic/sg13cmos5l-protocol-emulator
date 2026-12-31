@@ -1,0 +1,176 @@
+{
+ "seed": "chip-exam-4",
+ "listen": false,
+ "steady": false,
+ "signals_sha256": "de71c92d90d378726f21b3bc7de7b03704c471b3dfe10e50477c569fd0b9be7d",
+ "images_sha256": "115bcd2a33bda586a421c21e089e8da98fee3b01ea5e8735f02b4c767a168c25",
+ "signals": 4200,
+ "of_the_five_protocols": 3000,
+ "named_correctly_pct": 94.27,
+ "named_correctly_ci95": [
+  93.38,
+  95.04
+ ],
+ "wrong_name_pct_of_all": 0.48,
+ "wrong_name_ci95": [
+  0.31,
+  0.73
+ ],
+ "time_to_name_us": {
+  "median": 111.9,
+  "p90": 1056.1
+ },
+ "time_to_name_bits": {
+  "median": 52.1,
+  "p90": 196.3
+ },
+ "wrong": [
+  [
+   "uart/152",
+   "uart",
+   "can"
+  ],
+  [
+   "uart/287",
+   "uart",
+   "can"
+  ],
+  [
+   "uart/295",
+   "uart",
+   "can"
+  ],
+  [
+   "uart/376",
+   "uart",
+   "can"
+  ],
+  [
+   "can/240",
+   "can",
+   "uart"
+  ],
+  [
+   "i2c/294",
+   "i2c",
+   "spi"
+  ],
+  [
+   "spi/444",
+   "spi",
+   "i2c"
+  ],
+  [
+   "spi/504",
+   "spi",
+   "i2c"
+  ],
+  [
+   "spi/514",
+   "spi",
+   "i2c"
+  ],
+  [
+   "ws2812/16",
+   "ws2812",
+   "i2c"
+  ],
+  [
+   "noise/0",
+   "unknown",
+   "spi"
+  ],
+  [
+   "noise/63",
+   "unknown",
+   "spi"
+  ],
+  [
+   "noise/85",
+   "unknown",
+   "uart"
+  ],
+  [
+   "noise/109",
+   "unknown",
+   "uart"
+  ],
+  [
+   "noise/111",
+   "unknown",
+   "spi"
+  ],
+  [
+   "noise/131",
+   "unknown",
+   "can"
+  ],
+  [
+   "noise/140",
+   "unknown",
+   "uart"
+  ],
+  [
+   "noise/176",
+   "unknown",
+   "i2c"
+  ],
+  [
+   "noise/186",
+   "unknown",
+   "i2c"
+  ],
+  [
+   "noise/230",
+   "unknown",
+   "spi"
+  ]
+ ],
+ "protocols": {
+  "can": {
+   "signals": 600,
+   "named_correctly_pct": 94.3,
+   "wrong_names": 1,
+   "time_to_name_us": {
+    "median": 189.1,
+    "p90": 557.5
+   }
+  },
+  "i2c": {
+   "signals": 600,
+   "named_correctly_pct": 98.7,
+   "wrong_names": 1,
+   "time_to_name_us": {
+    "median": 110.4,
+    "p90": 174.7
+   }
+  },
+  "spi": {
+   "signals": 600,
+   "named_correctly_pct": 96.0,
+   "wrong_names": 3,
+   "time_to_name_us": {
+    "median": 74.7,
+    "p90": 127.1
+   }
+  },
+  "uart": {
+   "signals": 600,
+   "named_correctly_pct": 84.0,
+   "wrong_names": 4,
+   "time_to_name_us": {
+    "median": 1103.1,
+    "p90": 11722.5
+   }
+  },
+  "ws2812": {
+   "signals": 600,
+   "named_correctly_pct": 98.3,
+   "wrong_names": 1,
+   "time_to_name_us": {
+    "median": 72.0,
+    "p90": 125.6
+   }
+  }
+ }
+}

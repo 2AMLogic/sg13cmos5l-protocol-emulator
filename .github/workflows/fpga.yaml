@@ -22,7 +22,8 @@ jobs:
   icepi_zero_ecp5:
     name: Icepi Zero ECP5 (LFE5U-25F-6BG256C @ 50 MHz + loopback)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # The two-board follow demo alone simulates for 16 to 25 minutes, depending on the runner.
+    timeout-minutes: 75
     env:
       OSS_CAD_DATE: '20261009'
       OSS_CAD_SHA256: 20b7bd2d24e187aa87bbb3a0b70369a6aa352dac2048033eb2e68439a477ca0d
@@ -50,22 +51,36 @@ jobs:
           iverilog -V | head -n 1
 
       - name: Synthesize, place-and-route, and pack 4-engine ECP5 bitstream
-        run: |
-          bash fpga/icepi_zero/build.sh
-          git checkout -- fpga/icepi_zero/build_metrics.json docs/data/icepi_zero_fpga.json
+        id: build
+        run: bash fpga/icepi_zero/build.sh
 
-      - name: Run 7-job Icepi Zero hardware-bridge simulation loopback & unit tests
-        run: |
-          python3 fpga/icepi_zero/run_icepi_zero.py --sim-loopback
-          python3 scripts/test_icepi_zero_fpga.py
-          python3 scripts/test_board_a_hopper.py
-          python3 scripts/test_follow_demo.py
-
-      - name: Upload Icepi Zero ECP5 bitstream & timing reports
+      - name: Upload Icepi Zero ECP5 bitstream and measured timing
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: icepi_zero_ecp5_bitstream
+          if-no-files-found: error
           path: |
             fpga/icepi_zero/build/icepi_zero.bit
             fpga/icepi_zero/build/nextpnr_report.json
             fpga/icepi_zero/build/yosys_stat.json
+            fpga/icepi_zero/build_metrics.json
+            docs/data/icepi_zero_fpga.json
+
+      - name: Preserve failed placement diagnostics
+        if: ${{ failure() && steps.build.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: icepi_zero_ecp5_diagnostics
+          path: |
+            fpga/icepi_zero/build/nextpnr.log
+            fpga/icepi_zero/build/nextpnr_report.json
+            fpga/icepi_zero/build/yosys.log
+            fpga/icepi_zero/build/yosys_stat.json
+
+      - name: Run 7-job Icepi Zero hardware-bridge simulation loopback & unit tests
+        run: |
+          python3 fpga/icepi_zero/run_icepi_zero.py --sim-loopback
+          ICEPI_CHECK_BUILD=1 python3 scripts/test_icepi_zero_fpga.py
+          python3 scripts/test_board_a_hopper.py
+          python3 scripts/test_follow_demo.py

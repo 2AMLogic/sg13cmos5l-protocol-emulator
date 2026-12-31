@@ -59,7 +59,7 @@ IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 READ_PORTS = frozenset({"UI_IN", "UIO_IN"})
 WRITE_PORTS = frozenset({"UO_OUT", "UIO_OUT"})
 
-# Exact DR 0001 / DR 0012 / DR 0015 / DR 0027 control-register map:
+# Exact DR 0001 / 0012 / 0015 / 0027 / 0037 control-register map:
 #   name -> (index, writable, readable, write_cycles, read_cycles)
 CTL_SPECS: Dict[str, Tuple[int, bool, bool, int, int]] = {
     "UIO_DIR": (0x00, True, True, 1, 1),
@@ -90,6 +90,17 @@ CTL_SPECS: Dict[str, Tuple[int, bool, bool, int, int]] = {
     "MBOX_DATA": (0x1D, True, True, 1, 1),
     "MBOX_STATUS": (0x1E, True, True, 1, 1),
     "SEC_PM_LO": (0x1F, True, True, 1, 1),
+    # DR 0037 program pages, shared buffer and cycle counter
+    "PM_PAGE": (0x20, True, True, 1, 1),
+    "BUF_CFG": (0x21, True, True, 1, 1),
+    "BUF_WLO": (0x22, True, True, 1, 1),
+    "BUF_WHI": (0x23, True, True, 1, 1),
+    "BUF_RLO": (0x24, True, True, 1, 1),
+    "BUF_RHI": (0x25, True, True, 1, 1),
+    "BUF_HI": (0x26, True, True, 1, 1),
+    "BUF_LO": (0x27, True, True, 1, 1),
+    "CYC_LO": (0x28, False, True, 1, 1),
+    "CYC_HI": (0x29, False, True, 1, 1),
 }
 CTL_BY_INDEX: Dict[int, str] = {spec[0]: name for name, spec in CTL_SPECS.items()}
 
@@ -181,7 +192,7 @@ def _resolve_ctl(
             reg_name = key
         else:
             raise ISAConstraintError(
-                f"unknown DR 0012/0015/0027 control register {ctl!r}"
+                f"unknown DR 0012/0015/0027/0037 control register {ctl!r}"
             )
     else:
         raise ISAConstraintError(f"invalid {op_name} control operand {ctl!r}")

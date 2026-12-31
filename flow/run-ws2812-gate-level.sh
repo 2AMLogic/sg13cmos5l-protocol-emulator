@@ -43,7 +43,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUNNER="${BASH_SOURCE[0]}"
 SCRATCH="${REPO_ROOT}/flow/ws2812-gate-level"
-NETLIST="${REPO_ROOT}/verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513/tt_um_2amlogic_protocol_emulator.v"
+NETLIST="${REPO_ROOT}/verification/records/post-layout-sdf-regression/artifacts/20261228-204500-222e0d4/tt_um_2amlogic_protocol_emulator.v"
 MODULE=test_firmware_ws2812
 PROTOCOL="WS2812"
 

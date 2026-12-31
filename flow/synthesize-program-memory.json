@@ -2,7 +2,7 @@
   "schema": "klt.synthesize.request/1",
   "engine": "yosys",
   "sources": [
-    "blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+    "blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
     "../rtl/protocol_program_memory.v"
   ],
   "hdl_toplevel": "protocol_program_memory",

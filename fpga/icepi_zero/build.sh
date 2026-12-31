@@ -34,7 +34,7 @@ cd "${SCRIPT_DIR}"
 mkdir -p build
 
 VERILOG_SRCS=(
-  "sram_256x16_ecp5.v"
+  "sram_1024x16_ecp5.v"
   "spi_flash_bram.v"
   "lane_link.v"
   "host_bridge.v"
@@ -42,41 +42,38 @@ VERILOG_SRCS=(
   "../../rtl/protocol_boot_rom.v"
   "../../rtl/protocol_core.v"
   "../../rtl/protocol_engine_shim.v"
+  "../../rtl/protocol_extension.v"
   "../../rtl/protocol_program_memory.v"
   "../../src/tt_um_2amlogic_protocol_emulator.v"
 )
 
-echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 with isolated wrapper ABC9 cones)"
+# Keep wrapper edits out of the chip's ABC9 mapping. Flatten the mapped
+# netlist for nextpnr so the RAM floorplan can see every instance.
+echo "==> [1/4] Yosys ECP5 synthesis (isolated DUT and wrapper ABC9 cones)"
 "${YOSYS}" -l build/yosys.log \
-  -p "read_verilog ${VERILOG_SRCS[*]}; setattr -mod -set keep_hierarchy 1 spi_flash_bram host_bridge; synth_ecp5 -noccu2 -run begin:coarse -top icepi_zero_top; proc -latches error; flatten; tribuf -logic; deminout; opt_expr; opt_clean; opt -nodffe -nosdff; fsm; opt; wreduce; peepopt; opt_clean; techmap -map +/cmp2lut.v -D LUT_WIDTH=4; opt_expr; opt_clean; alumacc; opt; memory -nomap; opt_clean; scratchpad -set abc9.D 1000; synth_ecp5 -noccu2 -run map_ram:check; setattr -mod -unset keep_hierarchy *; flatten; opt_clean; hierarchy -check; blackbox =A:whitebox; delete t:tt_2am_owl_emblem; write_json build/icepi_zero.json; tee -o build/yosys_stat.json stat -json"
+  -p "read_verilog ${VERILOG_SRCS[*]}; setattr -mod -set keep_hierarchy 1 spi_flash_bram host_bridge tt_um_2amlogic_protocol_emulator; synth_ecp5 -noccu2 -run begin:coarse -top icepi_zero_top; proc -latches error; flatten; tribuf -logic; deminout; opt_expr; opt_clean; opt -nodffe -nosdff; fsm; opt; wreduce; peepopt; opt_clean; techmap -map +/cmp2lut.v -D LUT_WIDTH=4; opt_expr; opt_clean; alumacc; opt; memory -nomap; opt_clean; scratchpad -set abc9.D 1000; synth_ecp5 -noccu2 -run map_ram:check; setattr -mod -unset keep_hierarchy *; flatten; opt_clean; hierarchy -check; blackbox =A:whitebox; delete t:tt_2am_owl_emblem; write_json build/icepi_zero.json; tee -o build/yosys_stat.json stat -json"
 
-echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz, East-wing wrapper EBR floorplan)"
-PNR_OK=0
-# Seed 3 closes the Board A lane and marker build with the pinned OSS CAD Suite.
-for PNR_SEED in 3 1 23 2 5 7 11 13 17 19; do
-  if "${NEXTPNR}" \
-    --25k \
-    --package CABGA256 \
-    --speed 6 \
-    --seed "${PNR_SEED}" \
-    --placer-heap-timingweight 40 \
-    --pre-place pre_place.py \
-    --json build/icepi_zero.json \
-    --lpf icepi_zero.lpf \
-    --textcfg build/icepi_zero.config \
-    --freq 60 \
-    --report build/nextpnr_report.json \
-    > build/nextpnr.log 2>&1; then
-    echo "    nextpnr-ecp5 closed >= 50.0 MHz on seed ${PNR_SEED}"
-    PNR_OK=1
-    break
-  fi
-  SEED_MHZ="$(grep -Eo 'Max frequency for clock[^:]+: [0-9.]+ MHz' build/nextpnr.log | tail -n 1 || true)"
-  echo "    seed ${PNR_SEED} did not meet 50.0 MHz (${SEED_MHZ:-see build/nextpnr.log}); retrying next seed..."
-done
-if [[ "${PNR_OK}" -ne 1 ]]; then
-  echo "ERROR: nextpnr-ecp5 failed to close >= 50.0 MHz across candidate seeds; last log tail:" >&2
-  tail -n 60 build/nextpnr.log >&2 || true
+echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz, fixed EBR floorplan)"
+# The LPF constrains clk_50mhz to 50 MHz. The higher placer target
+# encourages shorter routes through the single-cycle program fetch path.
+PNR_SEED=101
+TIMING_WEIGHT=90
+CRITICALITY_EXPONENT=4
+if ! "${NEXTPNR}" \
+  --25k \
+  --package CABGA256 \
+  --speed 6 \
+  --seed "${PNR_SEED}" \
+  --placer-heap-timingweight "${TIMING_WEIGHT}" \
+  --placer-heap-critexp "${CRITICALITY_EXPONENT}" \
+  --pre-place pre_place.py \
+  --json build/icepi_zero.json \
+  --lpf icepi_zero.lpf \
+  --textcfg build/icepi_zero.config \
+  --freq 60 \
+  --report build/nextpnr_report.json \
+  > build/nextpnr.log 2>&1; then
+  tail -n 60 build/nextpnr.log >&2
   exit 1
 fi
 
@@ -91,9 +88,11 @@ YOSYS_VER="${YOSYS_VER%%$'\n'*}"
 NEXTPNR_VER="$("${NEXTPNR}" --version 2>&1)"
 NEXTPNR_VER="${NEXTPNR_VER##*$'\n'}"
 
-python3 - "${SCRIPT_DIR}" "${REPO_ROOT}" "${YOSYS_VER}" "${NEXTPNR_VER}" <<'PY'
+python3 - "${SCRIPT_DIR}" "${REPO_ROOT}" "${YOSYS_VER}" "${NEXTPNR_VER}" \
+  "${PNR_SEED}" "${TIMING_WEIGHT}" "${CRITICALITY_EXPONENT}" <<'PY'
 import hashlib
 import json
+import platform
 import sys
 from pathlib import Path
 
@@ -120,16 +119,16 @@ if latch_count != 0:
     raise SystemExit(f"FAIL: inferred {latch_count} latch(es): {latch_cells}")
 
 fmax_map = nextpnr_rep.get("fmax", {})
-if not fmax_map:
-    raise SystemExit("FAIL: nextpnr_report.json contains no fmax entries")
+if len(fmax_map) != 1:
+    raise SystemExit(f"FAIL: expected one clock, got {list(fmax_map)}")
 
 clk_key, clk_info = next(iter(fmax_map.items()))
-achieved_fmax = round(float(clk_info["achieved"]), 3)
-target_fmax = round(float(clk_info["constraint"]), 3)
+achieved_fmax = float(clk_info["achieved"])
+target_fmax = float(clk_info["constraint"])
 
-if achieved_fmax < 50.0:
+if "clk_50mhz" not in clk_key or target_fmax != 50.0 or not achieved_fmax >= 50.0:
     raise SystemExit(
-        f"FAIL: achieved clk_50mhz fmax {achieved_fmax:.3f} MHz is below 50.0 MHz target"
+        f"FAIL: unexpected clock or missed 50 MHz target: {clk_key} {clk_info}"
     )
 
 util_raw = nextpnr_rep.get("utilization", {})
@@ -158,14 +157,14 @@ metrics = {
     "speed_grade": 6,
     "top_module": "icepi_zero_top",
     "dut_module": "tt_um_2amlogic_protocol_emulator",
-    "architecture": "DR 0027 4-engine concurrent protocol emulator (4 x 256x16 SRAM)",
+    "architecture": "DR 0037 4-engine concurrent protocol emulator (5 x 1024x16 SRAM)",
     "engine_count": 4,
     "clock": {
         "port": "clk_50mhz",
         "site": "M1",
         "net": clk_key,
         "target_mhz": target_fmax,
-        "fmax_mhz": achieved_fmax,
+        "fmax_mhz": round(achieved_fmax, 3),
         "slack_ns": round(1000.0 / target_fmax - 1000.0 / achieved_fmax, 3),
         "meets_50mhz": achieved_fmax >= 50.0,
     },
@@ -188,6 +187,14 @@ metrics = {
         "compressed": True,
         "size_bytes": len(bit_bytes),
         "sha256": bit_sha256,
+    },
+    "placement": {
+        "host": f"{platform.system()} {platform.machine()}",
+        "seed": int(sys.argv[5]),
+        "timing_weight": int(sys.argv[6]),
+        "criticality_exponent": int(sys.argv[7]),
+        "script_sha256": hashlib.sha256((script_dir / "build.sh").read_bytes()).hexdigest(),
+        "floorplan_sha256": hashlib.sha256((script_dir / "pre_place.py").read_bytes()).hexdigest(),
     },
     "toolchain": {
         "yosys": yosys_ver,

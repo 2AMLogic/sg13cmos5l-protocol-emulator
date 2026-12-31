@@ -1,0 +1,1 @@
+{"seed": "chip-exam-4", "signals": 4200, "of_the_five_protocols": 3000, "named_correctly": 1917, "wrong_name": 89, "per_protocol": {"uart": [132, 600], "can": [177, 600], "i2c": [591, 600], "spi": [506, 600], "ws2812": [511, 600]}}

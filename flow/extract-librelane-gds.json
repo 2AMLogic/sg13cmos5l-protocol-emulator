@@ -1,16 +1,16 @@
 {
   "schema": "klt.extract.request/1",
-  "file": "../verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/tt_um_2amlogic_protocol_emulator.gds",
+  "file": "../verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/tt_um_2amlogic_protocol_emulator.gds",
   "deck": "sg13cmos5l",
   "top": "tt_um_2amlogic_protocol_emulator",
-  "output": "../verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/layout-gate-level.spice",
+  "output": "../verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/layout-gate-level.spice",
   "abstract_cells": [
     "sg13cmos5l_*",
-    "RM_IHPSG13_1P_256x16_c2_bm_bist"
+    "RM_IHPSG13_1P_1024x16_c2_bm_bist"
   ],
   "abstract_cell_lef": [
     "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lef/sg13cmos5l_stdcell.lef",
-    "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_256x16_c2_bm_bist.lef"
+    "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x16_c2_bm_bist.lef"
   ],
   "label_layers": {
     "metal0": [

@@ -5,11 +5,11 @@
     python3 site/home/build.py --check      build in memory and check it (used by lint)
 
 Test results are counted here from the evidence, and the design facts are read from the
-README, the UART program and the sign-off summary; neither is typed in. The page
-uses board pair 2 only, and says why: pair 1's link was faulty. Nothing is loaded
+README, the UART program and the candidate layout and timing records; neither is typed in. The switching results
+use board pair 2. The program library adds separate, single-board captures. Nothing is loaded
 from another server.
 
-DIR gets index.html, the interactive die art, the layout picture, a render of the workbench-io board (cropped
+DIR gets index.html, protocols.html, the interactive die art, the layout picture, a render of the workbench-io board (cropped
 from docs/images/main-board-top.png in that repository), the three product PDFs and
 `demo/` (the scene in `site/`). The `viewer` job of `.github/workflows/gds.yaml` builds into
 `gh-pages/`, and then the Tiny Tapeout viewer action adds its three files there and
@@ -27,13 +27,25 @@ import re
 import shutil
 import sys
 import tarfile
+from collections import Counter
+from functools import reduce
+from operator import xor
 from pathlib import Path
 from urllib.parse import quote
 
+import explorer
+import performance
+
 ROOT = Path(__file__).resolve().parents[2]
 RECORDS = ROOT / "verification" / "records"
-FOLLOW = "20261227-211016-b43805c"
-CAN = "20261227-190958-20bd873"
+sys.path.insert(0, str(ROOT / "fpga/icepi_zero"))
+import follow_demo  # noqa: E402
+from bundle import check as check_recognition  # noqa: E402
+from autoscan import report  # noqa: E402
+
+FOLLOW = "20261228-232500-af2423f"
+EARLIER = "20261227-211016-b43805c"
+CAN = "20261229-003712-10fbb5c"
 TRACK = "20261227-053900-582146c"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 WORKBENCH = "https://github.com/2AMLogic/workbench-io"
@@ -51,20 +63,89 @@ PROTOCOLS = [
 END = "\n<!-- Anything appended below is ignored; see site/home/build.py."
 
 
-def slots(archive: tarfile.TarFile, name: str) -> list[dict]:
-    member = next(m for m in archive.getmembers() if Path(m.name).name == name)
-    rows = [json.loads(line) for line in archive.extractfile(member)]
-    return [r for r in rows if r.get("type") == "slot"]
+def switching_results() -> dict[str, str]:
+    """Replay the archived status bytes with the bench's predeclared glitch rule."""
+    follow = RECORDS / "fpga-follow-demo"
+    record = (follow / "records" / f"{FOLLOW}.md").read_text(encoding="utf-8")
+    current, previous = find(r"New chip: bitstream SHA-256 `([0-9a-f]{64})`.*Previous chip: bitstream `([0-9a-f]{64})`", record)
+    logs = follow / "artifacts" / FOLLOW / "logs.tar.gz"
+    digest = find(r'logs\.tar\.gz",\s*"content_hash": "sha256:([0-9a-f]{64})"', record)[0]
+    if hashlib.sha256(logs.read_bytes()).hexdigest() != digest or current == previous:
+        raise ValueError("check the archived switch logs and bitstream identities")
 
+    # Separate the earlier 256-word baseline by image and seed. Two
+    # interrupted 1,024-word runs contribute every interval they logged.
+    complete = {*range(6101, 6110), 6210}
+    partial = {6002, 6110}
+    runs = {}
+    stats = Counter()
+    times = {kind: [] for kind in NAMES}
+    with tarfile.open(logs, "r|gz") as archive:
+        for member in archive:
+            if not member.isfile():
+                continue
+            lines = archive.extractfile(member)
+            header = json.loads(next(lines))
+            seed = header["seed"]
+            baseline = seed == 5002
+            if (seed in runs or header["type"] != "header" or header["platform"] != "fpga"
+                    or header["pair"] != "pair2" or header["clock_ns"] != 20
+                    or header["bitstream_sha256"] != (previous if baseline else current)):
+                raise ValueError(f"unexpected switch run {member.name}")
+            status = None
+            ended = False
+            slots = switches = 0
+            for line in lines:
+                row = json.loads(line)
+                if row["type"] == "end" and not ended and row["slots"] == slots:
+                    ended = True
+                    continue
+                if ended or row["type"] != "slot" or row["slot"] != slots:
+                    raise ValueError(f"unexpected interval in {member.name}")
+                slots += 1
+                # The archive stores the five-byte events without the USB
+                # header and trailer. Rebuild those for the bench decoder.
+                raw = bytes.fromhex(row["log"])
+                body = (len(raw) // 5).to_bytes(2, "big") + raw
+                packet = b"\x5a\xb0" + body + bytes([reduce(xor, body)])
+                events, damaged = follow_demo.split_damaged(follow_demo.decode_log(packet))
+                kind = row["kind"]
+                result = follow_demo.analyse(kind, events, {}, status)
+                status = result["last_status"]
+                if result["between"] or result["wrong"] or result["dropped"]:
+                    raise ValueError(f"review status changes for seed {seed}, interval {slots}")
+                if kind in NAMES and kind != result["held"]:
+                    if result["first_edge_ns"] is None or result["accept_ns"] is None:
+                        raise ValueError(f"missed {kind} in {member.name}")
+                    switches += 1
+                    if not baseline:
+                        times[kind].append(result["accept_ns"])
+                elif seed == 6003 and kind in (*NAMES, "noise", "silence"):
+                    stats["held" if kind in NAMES else kind] += 1
+                else:
+                    raise ValueError(f"unexpected repeated name or quiet interval in {member.name}")
+                if not baseline:
+                    stats.update(slots=1, damaged=len(damaged), errors=row["link_errors"],
+                                 right=row["good_second_half"], failed=row["bad_second_half"])
+            if ended != (seed not in partial) or ended != (slots == header["count"]):
+                raise ValueError(f"check completion of {member.name}")
+            runs[seed] = switches
 
-def switches(rows: list[dict]) -> list[dict]:
-    """A protocol whose name Board B already held is not a switch."""
-    return [r for r in rows if r["kind"] in NAMES and r["held"] != r["kind"]]
-
-
-def pct(values: list[int], p: int) -> float:
-    ordered = sorted(values)
-    return ordered[max(0, -(-len(ordered) * p // 100) - 1)] / 100
+    if runs.keys() != complete | partial | {5002, 6003}:
+        raise ValueError("switch campaign changed")
+    # Percentiles use unrounded nanoseconds. Only the display rounds to 0.01 ms.
+    data = {k: [round(ns / 1e4) for ns in v] for k, v in times.items()}
+    table = "".join(f"<tr><td>{NAMES[k]}<td>{len(v):,}<td>{follow_demo.pct(v, 50) / 1e6:.2f}"
+                    f"<td>{follow_demo.pct(v, 95) / 1e6:.2f}<td>{max(v) / 1e6:.2f}" for k, v in times.items())
+    return {
+        "N": f"{sum(map(len, times.values())):,}", "OLD": f"{runs[5002]:,}", "SLOTS": f"{stats['slots']:,}",
+        "COMPLETE": f"{sum(runs[s] for s in complete):,}", "MIXED": f"{runs[6003]:,}",
+        "LONG": f"{runs[6002]:,}", "SHORT": f"{runs[6110]:,}", "HELD": f"{stats['held']:,}",
+        "QUIET": f"{stats['noise'] + stats['silence']:,}", "DAMAGE": f"{stats['damaged']:,}",
+        "ERRORS": f"{stats['errors']:,}", "FAILED": f"{stats['failed']:,}",
+        "REPLIES": f"{stats['right'] + stats['failed']:,}", "WORST": f"{max(map(max, times.values())) / 1e6:.2f}",
+        "TBL": table, "NAMES": json.dumps(NAMES, ensure_ascii=False), "DATA": json.dumps(data, separators=(",", ":")),
+    }
 
 
 def find(pattern: str, text: str) -> tuple[str, ...]:
@@ -75,7 +156,7 @@ def find(pattern: str, text: str) -> tuple[str, ...]:
 
 
 def entry() -> dict[str, str]:
-    """The contest sections: facts read from the README, the UART program and the sign-off summary."""
+    """The contest sections: facts read from the README, the UART program and the candidate layout and timing records."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8").replace("`", "")
     rows = {int(ln.split("|")[1]): ln for ln in readme.splitlines() if re.match(r"\| \d+ \| \*\*", ln)}
     assert set(rows) == {p[3] for p in PROTOCOLS} | {2}, "the README's protocol table changed"  # row 2 is UART receive
@@ -96,14 +177,27 @@ def entry() -> dict[str, str]:
         code.append(f'{op:<5}{args.strip():<13}<span class="dim">{cycles:>2}  {say[op]}</span>')
     assert total == 50, "the UART bit loop is no longer 50 cycles"
 
-    audit = json.loads((ROOT / "docs/data/silicon_assurance_summary.json").read_text(encoding="utf-8"))
-    signoff, head = audit["signoff_provenance"], audit["headline_summary"]
-    width, height = signoff["die_bbox_um"][2:]
+    # The older assurance summary belongs to the four-SRAM layout. Read
+    # the five-SRAM candidate from its actual flow and corner sweep instead.
+    timing = RECORDS / "librelane-corner-timing"
+    artifacts = timing / "artifacts/20261228-203000-222e0d4"
+    run = json.loads((artifacts / "gds-run-commit-id.json").read_text())
+    metrics = json.loads((artifacts / "final-metrics.json").read_text())
+    sweep = (timing / "records/20261228-203500-222e0d4.md").read_text()
+    if not run["commit"].startswith("222e0d44c") or metrics["design__instance__count__macros"] != 6:
+        raise ValueError("review candidate identity, memory count and owl macro")
+    for check in ("setup", "hold"):
+        margins = [float(v) for k, v in metrics.items() if k.startswith(f"timing__{check}__ws__corner:")]
+        if len(margins) != 3 or min(margins) <= 0:
+            raise ValueError(f"expected three positive {check} margins")
+    width, height = map(float, metrics["design__die__bbox"].split()[2:])
+    slow = find(r"^\| .slow_1p08V_125C. \| ([0-9.]+) \|", sweep)[0]
     return {
         "NP": str(len(PROTOCOLS)), "PROTO": proto, "CODE": "\n".join(code), "CYC": f"{total} cycles",
-        "RUN": f"{REPO}/actions/runs/{signoff['ci_run_id']}", "DIE": f"{width / 1000:.2f} × {height / 1000:.2f} mm",
-        "CELLS": f"{signoff['stdcell_instance_count']:,}",
-        "SLACK": f"{float(find(r'Setup WS [+]([0-9.]+) ns slow', head['track5_sta_timing'])[0]):.1f}",
+        "RUN": run["workflow_url"], "DIE": f"{width / 1000:.2f} × {height / 1000:.2f} mm",
+        "REV": run["commit"][:9], "CELLS": f"{metrics['design__instance__count__stdcell']:,}",
+        "USED": f"{metrics['design__instance__utilization']:.1%}",
+        "SLACK": slow, "MARGIN": f"{metrics['timing__setup__ws']:.4f}",
         "THM": find(r"^\| Lean 4 theorems .*\| (\d+) \|$", readme)[0],
         "LEC": find(r"^\| Equivalence against .*\| (\d+ of \d+) port bundles", readme)[0],
         "BUG": find(r"^\| Planted .*\| (\d+ of \d+) \|$", readme)[0],
@@ -122,43 +216,24 @@ def art_status(home: Path) -> str:
             else "This is a proposed color version of the owl in the layout above.")
 
 
-def page() -> str:
-    follow = RECORDS / "fpga-follow-demo"
-    with tarfile.open(follow / "artifacts" / FOLLOW / "logs.tar.gz") as archive:
-        slow, fast = (slots(archive, f) for f in ("formal-pair2.jsonl", "pairs-pair2.jsonl"))
-        hold = slots(archive, "hold-pair2.jsonl")
-    ten, one = switches(slow), switches(fast)
-    every = slow + fast + hold
-    quiet = [r for r in slow + fast if r["kind"] not in NAMES]
-    # The page's sentences are only true while these hold.
-    assert all(r["accept_ns"] is not None for r in ten + one + switches(hold)), "a switch was missed"
-    assert not any(r["wrong"] or r["dropped"] for r in every), "a wrong or dropped name"
-    assert not any(name for r in quiet for _, name in r["names"]), "noise or silence got a name"
-    data = {k: [round(r["accept_ns"] / 1e4) for r in ten + one if r["kind"] == k] for k in NAMES}
-
-    record = (follow / "records" / f"{FOLLOW}.md").read_text(encoding="utf-8")
-    can = (RECORDS / "fpga-can-handshake" / "records" / f"{CAN}.md").read_text(encoding="utf-8")
-    drop1, err1 = find(r"^\| 1 \| can \|.*\| (\d+) \| (\d+) \|$", record)
-    hours, drops, err2 = find(r"^\| 2 \| can \| \d+ \| ([\d.]+) \|.*\| (\d+) \| (\d+) \|$", record)
-    acked = find(r"^\| Second board running, acknowledged \| \d+ \| (\d+) \|", can)[0]
-    fail1, failed = find(r"^\| Second board running, failed \| (\d+) \| (\d+) \|", can)
-    try1 = find(r"^\| Rounds run \| (\d+) \|", can)[0]
-    assert (drops, failed, f"{float(hours):.0f}") == ("0", "0", "1")
-    sim = record[record.index("## Simulation of the same firmware"):]
-    rows = re.findall(r"^\| (?:uart|can|i2c|spi|ws2812) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|", sim, re.M)
-    assert len(rows) == 5 and all(r[1:] == ("0", "0", "0") for r in rows)
-
-    table = "".join(f"<tr><td>{NAMES[k]}<td>{len(v):,}<td>{pct(v, 50):.2f}<td>{pct(v, 95):.2f}<td>{max(v) / 100:.2f}"
-                    for k, v in data.items())
+def page(measured, records) -> str:
     fill = {
-        "N": f"{len(ten) + len(one):,}", "N10": f"{len(ten):,}", "N1": f"{len(one):,}", "QUIET": f"{len(quiet):,}",
-        "CAN": acked, "HOLD": "1", "SIM": str(sum(int(r[0]) for r in rows)), "E1": f"{int(err1):,}", "E2": err2,
-        "DROP1": drop1, "FAIL1": fail1, "TRY1": try1,
-        "TBL": table, "NAMES": json.dumps(NAMES, ensure_ascii=False), "DATA": json.dumps(data, separators=(",", ":")),
+        **switching_results(),
         "REPO": REPO, "WB": WORKBENCH, "REL": f"{REPO}/releases/latest", "B": f"{REPO}/blob/main/",
-        "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "CR": CAN, "TR": TRACK,
+        "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "EARLIER": EARLIER, "CR": CAN, "TR": TRACK,
         "VIEW": "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=" + quote(PAGES + "tinytapeout.oas", safe=""),
     }
+    percussion = performance.load()
+    fill["HITS"] = str(percussion["hits"])
+    fill["INSTANTS"] = str(percussion["instants"])
+    fill["LARGEST"] = str(max(percussion["words"]))
+    fill["PROGRAMS"] = "".join(
+        f'<span style="height:{100*w/max(percussion["words"]):.3f}%"></span>' for w in percussion["words"])
+    fill["FPGAPROGS"] = str(len({name.split(".")[0] for name in measured}))
+    fill["FPGACASES"] = str(len(measured))
+    traces = [r for r in records["cases"].values() if r["status"] == "ok"]
+    fill["CHANGES"] = str(sum(len(r["records"])-1 for r in traces))
+    fill["BEFORE"] = str(sum(t <= r["tick"] for r in traces for t, _, _ in r["records"][1:]))
     fill.update(entry())
     home = Path(__file__).parent
     fill["ART_STATUS"] = art_status(home)
@@ -179,7 +254,8 @@ def check(html: str) -> list[str]:
         if not (ROOT / path).is_file():
             bad.append(f"broken link to {path}")
     for name in re.findall(r'(?:href|src)="([^":#]+)"', html):
-        if name not in {*FILES, "demo/", "tinytapeout.gds"}:
+        if name not in {*FILES, "demo/", "demo/captures.html", "demo/recognition.html",
+                        "demo/identify.html", "black-page.html", "tinytapeout.gds", "protocols.html"}:
             bad.append(f"link to a file the site does not have: {name}")
     for anchor in re.findall(r'href="#([^"]+)"', html):
         if f'id="{anchor}"' not in html:
@@ -204,7 +280,30 @@ def main() -> int:
     mode.add_argument("--out", type=Path)
     mode.add_argument("--check", action="store_true")
     args = ap.parse_args()
-    html = page()
+    data = ROOT / "site/sample/icepi.json"
+    measured = explorer.regrade(data)
+    replay = ROOT / "site/sample/recognition.json"
+    records = check_recognition(replay)
+    html = page(measured, records)
+    timing = performance.render(performance.load())
+    programs = explorer.render(PROTOCOLS, REPO, measured)
+    def pack(name, contents):
+        html = (ROOT / "site" / name).read_text(encoding="utf-8")
+        slot = '<script type="application/json" id="archive">'
+        if html.count(slot + "</script>") != 1:
+            raise ValueError(f"missing recording slot in {name}")
+        return html.replace(slot, slot + contents.replace("<", "\\u003c"))
+
+    # All three instruments work from disk in the built site.
+    scope = pack("captures.html", data.read_text(encoding="utf-8"))
+    recognition = pack("recognition.html", replay.read_text(encoding="utf-8"))
+    view = report.build()
+    keys = {r["key"] for r in view["rows"]}
+    links = set(re.findall(r'href="demo/identify[.]html#([a-z0-9_.]+)"', programs))
+    links.discard("scanner")
+    if links - keys or len(links) != len(set(k.split(".")[0] for k in measured)) + len(PROTOCOLS):
+        raise ValueError("incomplete links to protocol identification")
+    identify = pack("identify.html", json.dumps(view, separators=(",", ":")))
     bad = check(html) + [f"missing {p}" for p in FILES.values() if not (ROOT / p).is_file()]
     for problem in bad:
         print(f"FAIL: {problem}", file=sys.stderr)
@@ -213,11 +312,17 @@ def main() -> int:
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "index.html").write_text(html, encoding="utf-8")
+        (args.out / "black-page.html").write_text(timing, encoding="utf-8")
+        shutil.copyfile(performance.SUMMARY, args.out / "percussion.json")
+        (args.out / "protocols.html").write_text(programs, encoding="utf-8")
         (args.out / "die-art").mkdir(exist_ok=True)
         for name, source in FILES.items():
             shutil.copyfile(ROOT / source, args.out / name)
         shutil.copytree(ROOT / "site", args.out / "demo", dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("home", "tests", "README.md"))
+        (args.out / "demo/captures.html").write_text(scope, encoding="utf-8")
+        (args.out / "demo/recognition.html").write_text(recognition, encoding="utf-8")
+        (args.out / "demo/identify.html").write_text(identify, encoding="utf-8")
     print("PASS: home page built from the committed evidence")
     return 0
 

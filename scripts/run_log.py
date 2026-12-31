@@ -80,6 +80,8 @@ DEFAULT_BROWSER_MAX_BYTES = 524_288
 GIT_COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
 DATE_UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 PM_CRC_RE = re.compile(r"^0x[0-9a-f]{4}$")
+# One engine's whole program image: four pages of 256 words (DR 0037).
+MAX_LOAD_WORDS = 1024
 
 
 class RunLogFormatError(ValueError):
@@ -429,8 +431,8 @@ class RunLogBuilder:
             "protocol": protocol,
         }
         if word_count is not None:
-            if not is_strict_int(word_count) or not (1 <= word_count <= 256):
-                raise RunLogFormatError(f"word_count must be 1..256, got {word_count!r}")
+            if not is_strict_int(word_count) or not (1 <= word_count <= MAX_LOAD_WORDS):
+                raise RunLogFormatError(f"word_count must be 1..{MAX_LOAD_WORDS}, got {word_count!r}")
             rec["word_count"] = int(word_count)
         if pm_crc is not None:
             if is_strict_int(pm_crc) and 0 <= int(pm_crc) <= 0xFFFF:

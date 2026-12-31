@@ -1,0 +1,12 @@
+nom_fast_1p32V_m40C uart_tx pass
+nom_fast_1p32V_m40C uart_rx pass
+nom_fast_1p32V_m40C spi pass
+nom_fast_1p32V_m40C i2c_sr pass
+nom_slow_1p08V_125C uart_tx pass
+nom_slow_1p08V_125C uart_rx pass
+nom_slow_1p08V_125C spi pass
+nom_slow_1p08V_125C i2c_sr pass
+nom_typ_1p20V_25C uart_tx pass
+nom_typ_1p20V_25C uart_rx pass
+nom_typ_1p20V_25C spi pass
+nom_typ_1p20V_25C i2c_sr pass

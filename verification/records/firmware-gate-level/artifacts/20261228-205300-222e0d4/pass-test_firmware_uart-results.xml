@@ -1,0 +1,8 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_committed_image_is_fresh" classname="test_firmware_uart" file="&lt;repo&gt;/verification/test_firmware_uart.py" lineno="314" time="0.0007989406585693359" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_uart_frames_pass_independent_reference_model" classname="test_firmware_uart" file="&lt;repo&gt;/verification/test_firmware_uart.py" lineno="347" time="0.5469722747802734" sim_time_ns="46681.0" ratio_time="85344.3623239449" />
+    <testcase name="test_reference_model_negative_control_still_fails" classname="test_firmware_uart" file="&lt;repo&gt;/verification/test_firmware_uart.py" lineno="443" time="7.891654968261719e-05" sim_time_ns="0.0" ratio_time="0.0" />
+  </testsuite>
+</testsuites>

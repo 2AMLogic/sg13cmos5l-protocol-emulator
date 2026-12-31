@@ -97,7 +97,8 @@
 # net `\pm_crc[0]` (bit 0 of PM_CRC, which feeds both the CRC's own feedback
 # and the uo_out readout mux) stuck at 0 the same way, on a fifth mutated copy.
 #
-# Usage:  ./flow/run-firmware-gate-level.sh [--netlist FILE] [--full] [--control-space] [--boot-rom] [--boot-spi] [--primitives] [--boot-uart] [--load-integrity]
+# Usage:  ./flow/run-firmware-gate-level.sh [--netlist FILE] [--full] [--control-space] [--boot-rom] [--boot-spi] [--primitives] [--boot-uart] [--load-integrity] [--jobs N]
+#   --jobs  simulations at a time (default 1); the results do not depend on it.
 #   --full  also runs verification/test_firmware_i2c_sr.py (the Sr/stretch
 #           sibling bench); default is the UART TX, UART RX, SPI and I2C
 #           protocol benches (the three issue-#108 benches plus the UART RX
@@ -109,20 +110,22 @@
 #   --boot-uart      also runs verification/test_boot_uart.py.
 #   --load-integrity also runs verification/test_load_integrity.py.
 # Env:    PDK_ROOT must contain ihp-sg13cmos5l/ (default ~/share/pdk).
-# Runs sims strictly one at a time. Writes flow/firmware-gate-level/
+# Writes flow/firmware-gate-level/
 # (gitignored): per-run results.xml, logs, mutated netlist, summary.json.
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRATCH="${REPO_ROOT}/flow/firmware-gate-level"
-NETLIST="${REPO_ROOT}/verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513/tt_um_2amlogic_protocol_emulator.v"
+NETLIST="${REPO_ROOT}/verification/records/post-layout-sdf-regression/artifacts/20261228-204500-222e0d4/tt_um_2amlogic_protocol_emulator.v"
+JOBS=1
 MODULES=(test_firmware_uart test_firmware_uart_rx test_firmware_spi test_firmware_i2c)
 export PDK_ROOT="${PDK_ROOT:-$HOME/share/pdk}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --netlist) NETLIST="$2"; shift 2 ;;
+    --jobs) JOBS="$2"; shift 2 ;;
     --full) MODULES+=(test_firmware_i2c_sr); shift ;;
     --control-space) MODULES+=(test_control_space); shift ;;
     --boot-rom) MODULES+=(test_boot_rom); shift ;;
@@ -130,7 +133,7 @@ while [ $# -gt 0 ]; do
     --primitives) MODULES+=(test_primitives); shift ;;
     --boot-uart) MODULES+=(test_boot_uart); shift ;;
     --load-integrity) MODULES+=(test_load_integrity); shift ;;
-    -h|--help) sed -n '2,113p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,114p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "FATAL: unknown argument $1" >&2; exit 1 ;;
   esac
 done
@@ -200,6 +203,7 @@ mutant_for() {  # the faulted netlist that must make <module> fail
 
 run_bench() {  # run_bench <tag> <netlist> <module>  -> prints counts
   local tag="$1" nl="$2" mod="$3"
+  if [ -f "${SCRATCH}/${tag}/${mod}/counts.txt" ]; then cat "${SCRATCH}/${tag}/${mod}/counts.txt"; return; fi
   local dir="${SCRATCH}/${tag}/${mod}"
   mkdir -p "$dir"
   rm -f "${dir}/results.xml"
@@ -228,6 +232,18 @@ echo "{" > "${SCRATCH}/summary.json"
 echo "  \"netlist\": \"${NETLIST}\", \"netlist_sha256\": \"$(sha256sum "$NETLIST" | cut -d' ' -f1)\"," >> "${SCRATCH}/summary.json"
 echo "  \"flow\": \"LibreLane (Tiny Tapeout gds workflow) netlist; Icarus+cocotb zero-delay simulation\"," >> "${SCRATCH}/summary.json"
 echo "  \"runs\": [" >> "${SCRATCH}/summary.json"
+if [ "$JOBS" -gt 1 ]; then      # all of them now, the loops below collect the counts
+  start() {
+    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 1; done
+    { mkdir -p "${SCRATCH}/$1/$3"; run_bench "$@" > "${SCRATCH}/$1/$3.tmp"; mv "${SCRATCH}/$1/$3.tmp" "${SCRATCH}/$1/$3/counts.txt"; } &
+  }
+  for mod in "${MODULES[@]}"; do
+    start pass "$NETLIST" "$mod"
+    start mutant "$(mutant_for "$mod")" "$mod"
+    if on_pads "$mod"; then start mutant-pad "$MUTANT_PAD" "$mod"; fi
+  done
+  wait
+fi
 sep=""
 for mod in "${MODULES[@]}"; do
   out="$(run_bench pass "$NETLIST" "$mod")"

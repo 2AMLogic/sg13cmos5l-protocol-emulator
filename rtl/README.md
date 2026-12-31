@@ -29,11 +29,12 @@ that are not themselves the Tiny Tapeout top:
   access registers and the fixed one-cycle fetch stall of the three
   2-cycle accesses. Checked by `verification/test_control_space.py`, and
   its latency table by the formal property under `verification/formal/`.
-- `protocol_program_memory.v` — the 256x16-bit program memory and serial
+- `protocol_program_memory.v` — the 1024x16-bit program memory (four 256-word
+  pages since DR 0037; 256x16 before it) and serial
   load-phase shift-in logic (target-spec row 6, issue #19, per DR 0001
   section "Program memory sizing and loading"), with its storage array
-  rebuilt on the PDK's `RM_IHPSG13_1P_256x16_c2_bm_bist` single-port SRAM
-  macro per DR 0005 — DR 0001's organisation and load protocol are unchanged;
+  rebuilt on the PDK's `RM_IHPSG13_1P_1024x16_c2_bm_bist` single-port SRAM
+  macro per DR 0005 — DR 0001's word format and load protocol are unchanged;
   only *what holds the bits* is. Verified by
   `verification/test_program_memory.py` (driven by
   `verification/request-program-memory.json`) against the module directly.
@@ -69,15 +70,19 @@ that are not themselves the Tiny Tapeout top:
   snooping `pm_wdata[7:0]`, and combinationally substitutes `OP_LDI Rd, rdata`
   for 1-cycle `RCTL` reads in `0x1A`–`0x1F` so `rtl/protocol_core.v` stays
   byte-identical.
+- `protocol_extension.v` — DR 0037: program pages, the buffer memory the engines
+  share (`u_ext.u_sram`) and the cycle counter. Checked by
+  `verification/test_memory_expansion.py`.
 - `vendor/` — the SRAM macro's behavioural model, vendored byte-for-byte from
   the PDK with provenance and licence in `vendor/README.md`. Simulation only:
   the macro is a hard block, blackboxed by LibreLane against the LEF/liberty
   in `src/config.json` and by the klt/Yosys leg against
-  `flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v`.
+  `flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v`.
 
-All four RTL modules reach the Tiny Tapeout flow through symlinks in `src/`
+All five RTL modules reach the Tiny Tapeout flow through symlinks in `src/`
 (`src/protocol_core.v`, `src/protocol_program_memory.v`,
-`src/protocol_boot_rom.v`, `src/protocol_engine_shim.v`), so the template's
+`src/protocol_boot_rom.v`, `src/protocol_engine_shim.v`,
+`src/protocol_extension.v`), so the template's
 "sources live in `./src`" rule and this file's one-copy rule above both hold
 without a second copy of anything.
 

@@ -22,10 +22,10 @@ Orchestrates the full machine-checked 8-layer formal verification spine across:
   5. 4-SRAM Gate-Level Silicon Equivalence (`gate_level_equiv`):
      - Unbounded sequential equivalence (`yosys` + `yosys-abc`) comparing 4-engine top-level
        RTL against `--gl-netlist` (or `-D__librelane__` IHP `sg13cmos5l_stdcell` synthesis
-       when pre-PnR baseline has fewer SRAM macros) across 47 pad & SRAM macro assertions.
+       when pre-PnR baseline has fewer SRAM macros) across all pad & SRAM macro assertions.
   6. Independent Second-Engine Unbounded Model Checking (`#529` / PR `#579`):
-     - `rIC3` IC3 + `ABC pdr` full-top `no_data_dependent_latency` and 4,097-edge
-       (`1 + 256*16`) `serial_load_latency` shift-in proofs.
+     - `rIC3` IC3 + `ABC pdr` full-top `no_data_dependent_latency` and 16,385-edge
+       (`1 + 1024*16`) `serial_load_latency` shift-in proofs.
   7. Negative-Control Synthetic Mutant-Kill Matrix (`--inject-fault` + 28/28 built-in sweep):
      - Verifies 100% kill rate across 28 synthetic hardware, firmware-table, Lean-proof, multi-engine, and gate-level faults.
 """
@@ -154,7 +154,7 @@ endmodule
 """
 
 def build_gl_dsec_wrapper_verilog(num_srams: int) -> str:
-    """Generate a dual-network sequential equivalence wrapper (`3 + 11*K` port bundles, `24 + 89*K` bits)."""
+    """Generate a dual-network sequential equivalence wrapper (`3 + 11*K` port bundles, `24 + 93*K` bits)."""
     in_d = ",\n".join(
         f"    input wire [15:0] in_sram{k}_A_DOUT" for k in range(num_srams)
     )
@@ -170,7 +170,7 @@ def build_gl_dsec_wrapper_verilog(num_srams: int) -> str:
         p = f"sram{k}"
         sep = "," if k + 1 < num_srams else ""
         outs.append(
-            f"    output wire [7:0] o_{p}_AA, o_{p}_BA,\n"
+            f"    output wire [9:0] o_{p}_AA, o_{p}_BA,\n"
             f"    output wire [15:0] o_{p}_AD, o_{p}_ABM, o_{p}_BD, o_{p}_BBM,\n"
             f"    output wire o_{p}_AM, o_{p}_AW, o_{p}_AR, o_{p}_ADL, "
             f"o_{p}_BC, o_{p}_BE, o_{p}_BM, o_{p}_BW, o_{p}_BR{sep}"
@@ -204,6 +204,24 @@ module gl_dsec_wrap (
   );
 endmodule
 """
+
+
+def aiger_output_count(aig: bytes) -> int:
+    """Number of outputs in a binary AIGER file (header `aig M I L O A`)."""
+    fields = aig.split(b"\n", 1)[0].split()
+    if len(fields) < 6 or fields[0] != b"aig":
+        raise SpineVerificationError(f"Unexpected AIGER header: {fields[:6]!r}")
+    return int(fields[4])
+
+
+def tie_sram_address_bit_low(cut_json: Path, out_json: Path, port: str, bit: int) -> None:
+    """Copy a boundary-cut netlist with one SRAM address bit held at 0 (negative control)."""
+    data = json.loads(cut_json.read_text(encoding="utf-8"))
+    bits = data["modules"]["tt_um_2amlogic_protocol_emulator"]["ports"][port]["bits"]
+    if len(bits) != 10 or bits[bit] == "0":
+        raise SpineVerificationError(f"Address control cannot be planted on {port}[{bit}]")
+    bits[bit] = "0"
+    out_json.write_text(json.dumps(data), encoding="utf-8")
 
 
 class SpineVerificationError(RuntimeError):
@@ -315,20 +333,20 @@ FAULT_CATALOG: Tuple[FaultSpec, ...] = (
         smt_top="protocol_core",
     ),
     FaultSpec(
-        name="load_wrap_on_256",
+        name="load_wrap_on_1024",
         layer="Layer 2",
         target="rtl/protocol_program_memory.v",
-        description="Wraps wr_addr modulo 256 instead of saturating full=1 at 256 words.",
+        description="Wraps wr_addr modulo 1,024 instead of saturating full=1 at 1,024 words.",
         kind="rtl",
         rel_path="rtl/protocol_program_memory.v",
         old_text=(
-            "              if (wr_addr == 8'd255) begin\n"
+            "              if (wr_addr == 10'd1023) begin\n"
             "                full <= 1'b1;\n"
             "              end else begin\n"
-            "                wr_addr <= wr_addr + 8'd1;\n"
+            "                wr_addr <= wr_addr + 10'd1;\n"
             "              end"
         ),
-        new_text="              wr_addr <= wr_addr + 8'd1; // FAULT: wraps on 256th word",
+        new_text="              wr_addr <= wr_addr + 10'd1; // FAULT: wraps on 1,024th word",
         smt_suite="program_memory_load",
         smt_top="protocol_program_memory",
     ),
@@ -1239,6 +1257,7 @@ def verify_cycle_table_and_reports(
     )
 
     total_report_words = 0
+    total_data_rows = 0
     total_report_sections = 0
     for cpath in cycle_files:
         lines = cpath.read_text(encoding="utf-8").splitlines()
@@ -1266,7 +1285,14 @@ def verify_cycle_table_and_reports(
                 addr = int(ma.group(1), 16)
                 word = int(ma.group(2), 16)
                 cyc = int(ma.group(3))
-                if cyc != lean_cycles[word]:
+                # check_against above ties every row to its source mnemonic.
+                # The assembler lists literal .word data with one accounting
+                # cycle regardless of the opcode that its bits resemble.
+                if assembled.instructions[addr].mnemonic == ".word":
+                    if cyc != 1:
+                        raise SpineVerificationError(f"{cpath.name} addr {addr:#04x}: .word requires cycles=1")
+                    total_data_rows += 1
+                elif cyc != lean_cycles[word]:
                     raise SpineVerificationError(
                         f"{cpath.name} addr {addr:#04x} word {word:#06x}: report cycles={cyc} != Lean={lean_cycles[word]}"
                     )
@@ -1298,7 +1324,8 @@ def verify_cycle_table_and_reports(
     return {
         "words_verified": 65536,
         "reports_verified": len(cycle_files),
-        "report_instruction_rows": total_report_words,
+        "report_instruction_rows": total_report_words - total_data_rows,
+        "report_data_rows": total_data_rows,
         "report_cycle_sections": total_report_sections,
         "elapsed_sec": round(time.perf_counter() - t0, 3),
     }
@@ -1319,7 +1346,7 @@ def _rtl_sources_for_top(
     if top == "protocol_program_memory":
         return [
             resolve_rel("rtl/protocol_program_memory.v"),
-            resolve_rel("flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v"),
+            resolve_rel("flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v"),
         ]
     if top == "protocol_boot_rom":
         return [resolve_rel("rtl/protocol_boot_rom.v")]
@@ -1329,10 +1356,12 @@ def _rtl_sources_for_top(
             resolve_rel("rtl/protocol_core.v"),
             resolve_rel("rtl/protocol_program_memory.v"),
             resolve_rel("rtl/protocol_boot_rom.v"),
-            resolve_rel("flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v"),
+            resolve_rel("flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v"),
         ]
         if (repo_root / "rtl/protocol_engine_shim.v").is_file() or "rtl/protocol_engine_shim.v" in overrides:
             srcs.insert(2, resolve_rel("rtl/protocol_engine_shim.v"))
+        if (repo_root / "rtl/protocol_extension.v").is_file() or "rtl/protocol_extension.v" in overrides:
+            srcs.insert(3, resolve_rel("rtl/protocol_extension.v"))
         if (repo_root / "art/tt_2am_owl_emblem.v").is_file() or "art/tt_2am_owl_emblem.v" in overrides:
             srcs.append(resolve_rel("art/tt_2am_owl_emblem.v"))
         return srcs
@@ -1354,7 +1383,7 @@ def build_yosys_smt2_model(
         f"hierarchy -check -top {top}; "
         f"delete t:tt_2am_owl_emblem; "
         f"proc; flatten; "
-        f"cutpoint t:RM_IHPSG13_1P_256x16_c2_bm_bist; "
+        f"cutpoint t:RM_IHPSG13_1P_1024x16_c2_bm_bist; "
         f"memory_map; async2sync; dffunmap; "
         f"write_smt2 -wires {out_smt}"
     )
@@ -1481,6 +1510,8 @@ def _sram_bank_index(cell_name: str, total_srams: int) -> int:
         return 2
     if "u_eng3_pm" in cell_name:
         return 3
+    if "u_ext." in cell_name:
+        return 4
     if "u_prog_mem" in cell_name or total_srams == 1:
         return 0
     raise SpineVerificationError(f"Unrecognized SRAM macro instance name `{cell_name}`")
@@ -1508,7 +1539,7 @@ def _promote_sram_boundary_and_check_clocks(
         raise SpineVerificationError(f"Uncollapsed CTS clock nets in {json_in.name}: {bad_clks[:5]}")
 
     sram_cells = [
-        k for k, v in mod["cells"].items() if v["type"] == "RM_IHPSG13_1P_256x16_c2_bm_bist"
+        k for k, v in mod["cells"].items() if v["type"] == "RM_IHPSG13_1P_1024x16_c2_bm_bist"
     ]
     if len(sram_cells) != expected_srams:
         raise SpineVerificationError(
@@ -1541,14 +1572,14 @@ def _promote_sram_boundary_and_check_clocks(
         raise SpineVerificationError(
             f"SRAM banks {sorted(seen_banks)} do not cover 0..{expected_srams - 1}"
         )
-    data["modules"].pop("RM_IHPSG13_1P_256x16_c2_bm_bist", None)
+    data["modules"].pop("RM_IHPSG13_1P_1024x16_c2_bm_bist", None)
     json_out.write_text(json.dumps(data), encoding="utf-8")
     return len(mod["cells"])
 
 
 def _count_expected_rtl_srams(repo_root: Path) -> int:
     top_txt = (repo_root / "src/tt_um_2amlogic_protocol_emulator.v").read_text(encoding="utf-8")
-    cnt = len(re.findall(r"\bprotocol_program_memory\s+\w+\s*\(", top_txt))
+    cnt = len(re.findall(r"\b(?:protocol_program_memory|protocol_extension)\s+\w+\s*\(", top_txt))
     return max(1, cnt)
 
 
@@ -1592,7 +1623,7 @@ def verify_gate_level_equiv(
 
     expected_srams = _count_expected_rtl_srams(repo_root)
     want_assertions = 3 + 11 * expected_srams
-    want_output_bits = 24 + 89 * expected_srams
+    want_output_bits = 24 + 93 * expected_srams
 
     rtl_rel_list = [
         "src/tt_um_2amlogic_protocol_emulator.v",
@@ -1602,9 +1633,11 @@ def verify_gate_level_equiv(
     ]
     if (repo_root / "rtl/protocol_engine_shim.v").is_file():
         rtl_rel_list.insert(2, "rtl/protocol_engine_shim.v")
+    if (repo_root / "rtl/protocol_extension.v").is_file():
+        rtl_rel_list.insert(3, "rtl/protocol_extension.v")
     rtl_files = " ".join(str(repo_root / r) for r in rtl_rel_list)
 
-    bb_list = [repo_root / "flow/blackbox-RM_IHPSG13_1P_256x16_c2_bm_bist.v"]
+    bb_list = [repo_root / "flow/blackbox-RM_IHPSG13_1P_1024x16_c2_bm_bist.v"]
     if (repo_root / "art/tt_2am_owl_emblem.v").is_file():
         bb_list.append(repo_root / "art/tt_2am_owl_emblem.v")
     bb_files = " ".join(str(p) for p in bb_list)
@@ -1626,6 +1659,7 @@ def verify_gate_level_equiv(
         wrap_v.write_text(build_gl_dsec_wrapper_verilog(expected_srams), encoding="utf-8")
         gold_aig = td_p / "gold.aig"
         gate_aig = td_p / "gate.aig"
+        gate_cut = td_p / "gate_cut.json"
 
         def build_gold_aig() -> bytes:
             if cached_artifacts and "gold_aig_bytes" in cached_artifacts:
@@ -1676,7 +1710,7 @@ def verify_gate_level_equiv(
                 lbl: str = cached_artifacts["gl_label"]
             else:
                 raw_cand = gl_netlist.read_text(encoding="utf-8")
-                cand_srams = len(re.findall(r"\bRM_IHPSG13_1P_256x16_c2_bm_bist\b", raw_cand))
+                cand_srams = len(re.findall(r"\bRM_IHPSG13_1P_1024x16_c2_bm_bist\b", raw_cand))
                 if cand_srams == expected_srams:
                     src_txt = raw_cand
                     lbl = str(
@@ -1723,7 +1757,6 @@ def verify_gate_level_equiv(
                 gl_to_read.write_text(src_txt, encoding="utf-8")
 
             gate_j = td_p / "gate.json"
-            gate_cut = td_p / "gate_cut.json"
             gt_prep = (
                 f"read_verilog {lib_v}; "
                 f"read_verilog {bb_files}; "
@@ -1742,14 +1775,17 @@ def verify_gate_level_equiv(
             if pres.returncode != 0 or not gate_j.is_file():
                 raise SpineVerificationError(f"Yosys GL elaboration failed:\n{pres.stderr}")
             _promote_sram_boundary_and_check_clocks(gate_j, gate_cut, expected_srams)
+            export_gate_aig(gate_cut, gate_aig)
+            return src_txt, lbl
 
+        def export_gate_aig(cut: Path, aig: Path) -> None:
             gt_aig_cmd = (
-                f"read_json {gate_cut}; read_verilog {wrap_v}; "
+                f"read_json {cut}; read_verilog {wrap_v}; "
                 f"hierarchy -top gl_dsec_wrap; "
                 f"proc; flatten; opt_expr; opt_merge; opt_dff; "
                 f"async2sync; zinit -all; dffunmap; opt_clean; "
                 f"setundef -zero -undriven; techmap; opt_clean; aigmap; opt_clean; "
-                f"write_aiger -zinit {gate_aig}"
+                f"write_aiger -zinit {aig}"
             )
             gta_res = subprocess.run(
                 [str(tools.yosys), "-q", "-p", gt_aig_cmd],
@@ -1757,15 +1793,23 @@ def verify_gate_level_equiv(
                 text=True,
                 check=False,
             )
-            if gta_res.returncode != 0 or not gate_aig.is_file():
+            if gta_res.returncode != 0 or not aig.is_file():
                 raise SpineVerificationError(f"Yosys GL AIGER export failed:\n{gta_res.stderr}")
-            return src_txt, lbl
 
         with ThreadPoolExecutor(max_workers=2) as sub_pool:
             fut_gold = sub_pool.submit(build_gold_aig)
             fut_gate = sub_pool.submit(build_gate_aig)
             gold_aig_bytes = fut_gold.result()
             gl_source_text, gl_label = fut_gate.result()
+
+        # Count the outputs ABC will compare instead of trusting the formula: a
+        # port that is too narrow in the wrapper drops bits from both models.
+        for label, aig_bytes in (("RTL", gold_aig_bytes), ("netlist", gate_aig.read_bytes())):
+            found = aiger_output_count(aig_bytes)
+            if found != want_output_bits:
+                raise SpineVerificationError(
+                    f"{label} model has {found} output bits, expected {want_output_bits}"
+                )
 
         abc_res = subprocess.run(
             [str(tools.yosys_abc), "-c", f"dsec -F 1 -r -m {gold_aig} {gate_aig}"],
@@ -1783,10 +1827,37 @@ def verify_gate_level_equiv(
                 f"Unexpected `yosys-abc dsec` result for {gl_label}:\n{out.strip()}"
             )
 
+        # Page-select controls: aliasing pages must be caught, in a program memory
+        # and in the shared buffer (about a minute each). The count above covers the rest.
+        def address_control(port_bit: Tuple[str, int]) -> str:
+            port, bit = port_bit
+            bad_cut = td_p / f"bad_{port}_{bit}.json"
+            bad_aig = td_p / f"bad_{port}_{bit}.aig"
+            tie_sram_address_bit_low(gate_cut, bad_cut, port, bit)
+            export_gate_aig(bad_cut, bad_aig)
+            res = subprocess.run(
+                [str(tools.yosys_abc), "-c", f"dsec -F 1 -r -m {gold_aig} {bad_aig}"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if "NOT EQUIVALENT" not in res.stdout + res.stderr:
+                raise SpineVerificationError(f"Address control survived: {port}[{bit}] tied low")
+            return f"{port}[{bit}]"
+
+        with ThreadPoolExecutor(max_workers=2) as ctl_pool:
+            address_controls = list(
+                ctl_pool.map(
+                    address_control,
+                    [(f"sram{k}_A_ADDR", 9) for k in sorted({0, expected_srams - 1})],
+                )
+            )
+
     return {
         "gl_netlist": gl_label,
         "sram_macros_verified": expected_srams,
         "output_bits_verified": want_output_bits,
+        "address_controls_caught": address_controls,
         "assertions_proved": want_assertions,
         "assertions_total": want_assertions,
         "elapsed_sec": round(time.perf_counter() - t0, 3),
@@ -1803,7 +1874,7 @@ def verify_second_engine_and_serial_load(
     tools: ToolPaths,
     repo_root: Path = REPO_ROOT,
 ) -> Dict[str, Any]:
-    """Run #529 / PR #579 independent second-engine (rIC3 + ABC PDR) and 4,097-edge serial-load proofs."""
+    """Run #529 / PR #579 independent second-engine (rIC3 + ABC PDR) and 16,385-edge serial-load proofs."""
     t0 = time.perf_counter()
     pdr_re = re.compile(
         r"Properties:\s*All\s*=\s*(\d+)\.\s*Proved\s*=\s*(\d+)\.\s*Disproved\s*=\s*(\d+)\.\s*Undecided\s*=\s*(\d+)\."
@@ -1900,7 +1971,7 @@ def verify_second_engine_and_serial_load(
                     )
             return round(time.perf_counter() - lt0, 3)
 
-        def leg_full_4097_edge_replay() -> float:
+        def leg_full_16385_edge_replay() -> float:
             lt0 = time.perf_counter()
             ys_sim = (
                 f"read_verilog -formal -sv {repo_root / 'rtl/protocol_program_memory.v'} "
@@ -1911,19 +1982,19 @@ def verify_second_engine_and_serial_load(
                 f"delete -input w:mode_pin w:serial_in; "
                 f"connect -set mode_pin 1; connect -set serial_in 1; "
                 f"chformal -cover -remove; async2sync; chformal -lower; "
-                f"sim -q -clock clk -n 4116 -assert"
+                f"sim -q -clock clk -n 16404 -assert"
             )
             r = subprocess.run([str(tools.yosys), "-Q", "-T", "-q", "-p", ys_sim], capture_output=True, text=True)
             if r.returncode != 0:
                 raise SpineVerificationError(
-                    f"4,097-edge full 256-word SRAM shift-in replay failed:\n{r.stdout}\n{r.stderr}"
+                    f"16,385-edge full 1,024-word SRAM shift-in replay failed:\n{r.stdout}\n{r.stderr}"
                 )
             return round(time.perf_counter() - lt0, 3)
 
         with ThreadPoolExecutor(max_workers=3) as pool:
             f1 = pool.submit(leg_core_second_engine)
             f2 = pool.submit(leg_serial_load_seq_and_int)
-            f3 = pool.submit(leg_full_4097_edge_replay)
+            f3 = pool.submit(leg_full_16385_edge_replay)
             dt_se = f1.result()
             dt_sl = f2.result()
             dt_rep = f3.result()
@@ -1931,7 +2002,7 @@ def verify_second_engine_and_serial_load(
     return {
         "second_engine_ic3_pdr_sec": dt_se,
         "serial_load_unbounded_pdr_ric3_sec": dt_sl,
-        "serial_load_4097_edge_replay_sec": dt_rep,
+        "serial_load_16385_edge_replay_sec": dt_rep,
         "assertions_proved": 8 + 5 + 14,
         "ric3_used": tools.ric3 is not None,
         "elapsed_sec": round(time.perf_counter() - t0, 3),
@@ -2236,7 +2307,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--skip-second-engine",
         action="store_true",
-        help="Skip the #529 rIC3/ABC second-engine and 4,097-edge serial-load scripts.",
+        help="Skip the #529 rIC3/ABC second-engine and 16,385-edge serial-load scripts.",
     )
     p.add_argument(
         "--skip-gate-level",
@@ -2360,7 +2431,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     # - Stage 1: Lean 4 cold compile + `#print axioms` + `exportSpineData` (unless `--quick`)
     # - Stage 4: Yosys `write_smt2` + Z3 across all 7 RTL SMT suites (50 checks)
     # - Stage 5: Post-route Gate-Level sequential LEC (`reference-asrouted.v`, 47 assertions)
-    # - Stage 6: Second-engine rIC3/ABC PDR + 4,097-edge serial-load shift-in
+    # - Stage 6: Second-engine rIC3/ABC PDR + 16,385-edge serial-load shift-in
     with ThreadPoolExecutor(max_workers=4) as pool:
         if args.quick:
             fut_lean = None
@@ -2475,7 +2546,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if gl_res is not None:
         print(
             f"[PASS] Stage 5 - Post-Route Gate-Level Equivalence: {gl_res['assertions_proved']}/"
-            f"{gl_res['assertions_total']} unbounded sequential assertions vs {gl_res['gl_netlist']} "
+            f"{gl_res['assertions_total']} unbounded sequential assertions, "
+            f"{gl_res['output_bits_verified']} output bits, "
+            f"{len(gl_res['address_controls_caught'])} page-select faults caught, vs {gl_res['gl_netlist']} "
             f"({gl_res['elapsed_sec']:.2f}s)"
         )
     else:
@@ -2489,12 +2562,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             else "ABC PDR; optional rIC3 not installed, skipped"
         )
         print(
-            f"[PASS] Stage 6 - Second-Engine ({ric3_label}) & 4,097-Edge Serial Load: "
+            f"[PASS] Stage 6 - Second-Engine ({ric3_label}) & 16,385-Edge Serial Load: "
             f"{se_res['assertions_proved']} assertions proved ({se_res['elapsed_sec']:.2f}s)"
         )
     else:
-        skipped_items.append("Stage 6 (second-engine PDR/IC3 & 4,097-edge serial load)")
-        print("[SKIPPED] Stage 6 - Second-Engine & 4,097-Edge Serial Load (--skip-second-engine)")
+        skipped_items.append("Stage 6 (second-engine PDR/IC3 & 16,385-edge serial load)")
+        print("[SKIPPED] Stage 6 - Second-Engine & 16,385-Edge Serial Load (--skip-second-engine)")
 
     mutant_summary: Optional[Dict[str, Any]] = None
     if not args.skip_mutants:

@@ -11,7 +11,7 @@
 # Emscripten is pinned below and installed into $EMSDK_DIR (default:
 # `<repo>/target-wasm/emsdk`, git-ignored) on first use; nothing on the host
 # outside that directory is touched. Verilator is whatever `verilator` is on
-# PATH (5.050 when this was written; the version goes into the build log).
+# PATH (5.054 for the committed build; the version goes into the build log).
 #
 # Inputs: src/tt_um_2amlogic_protocol_emulator.v, rtl/*.v, rtl/vendor/*.v,
 # site/wasm/rtl/board_pair.v, site/wasm/harness.cpp. Output: chip.js, chip.wasm.
@@ -60,12 +60,14 @@ VERILATOR_ROOT="$(cd "$(dirname "$(dirname "$(readlink -f "$(command -v verilato
 [ -f "$VERILATOR_ROOT/include/verilated.cpp" ] || { echo "build.sh: verilated.cpp not found under $VERILATOR_ROOT" >&2; exit 1; }
 
 OBJ="$OUT/obj_dir"
-RTL="$ROOT/src/tt_um_2amlogic_protocol_emulator.v $ROOT/rtl/protocol_core.v $ROOT/rtl/protocol_program_memory.v $ROOT/rtl/protocol_boot_rom.v $ROOT/rtl/protocol_engine_shim.v $ROOT/rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v $ROOT/rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
+RTL="$ROOT/src/tt_um_2amlogic_protocol_emulator.v $ROOT/rtl/protocol_core.v $ROOT/rtl/protocol_program_memory.v $ROOT/rtl/protocol_boot_rom.v $ROOT/rtl/protocol_engine_shim.v $ROOT/rtl/protocol_extension.v $ROOT/rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v $ROOT/rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
 
 echo "build.sh: $(verilator --version), Emscripten $compiler_version" >&2
 rm -rf "$OBJ"
 # --cc only: the C++ is compiled by emcc below, never by Verilator's make.
-(cd "$ROOT" && verilator --cc --top-module board_pair -DFUNCTIONAL -Wno-fatal --x-assign 0 --x-initial 0 \
+# --no-timing: the 1024x16 macro model has one zero-delay statement (`#0`) in an
+# initial block; nothing in the build depends on a delay (check_cycle.py compares it).
+(cd "$ROOT" && verilator --cc --top-module board_pair -DFUNCTIONAL -Wno-fatal --no-timing --x-assign 0 --x-initial 0 \
    -O3 --Mdir "$OBJ" $RTL "$HERE/rtl/board_pair.v")
 
 # Every generated C++ file but tracing and the DPI stubs (there are no DPI

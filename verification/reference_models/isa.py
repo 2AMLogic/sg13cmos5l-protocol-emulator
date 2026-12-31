@@ -21,7 +21,11 @@ from two records, and from nothing else:
   #208) records for P1 (CRC / LFSR step, 0x10-0x15) and P2 (NRZI + bit
   stuffing, 0x16-0x19).  The CRC and line state are internal: no trace
   field shows them, so the lockstep sees them only through `RCTL` reads
-  into a register, which it compares on every edge.
+  into a register, which it compares on every edge;
+* DR 0037, `spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md`:
+  four program pages per engine, the shared buffer and the cycle counter
+  (0x20-0x29).  The buffer is modelled by its stated timing rules, not by its
+  memory port: a program that breaks one raises `ModelError`.
 
 It imports nothing from `rtl/`, `firmware/tools/asm.py` or any other
 `verification/*.py` bench, and no Verilog was transcribed: decoding and
@@ -116,7 +120,8 @@ SUB_C_POLARITY = "borrow"  # DR 0016 Ruling 1 ('sub-c-polarity'): 'borrow' | 'ca
 # ---------------------------------------------------------------------------
 # Constants from the DRs.
 # ---------------------------------------------------------------------------
-WORDS = 256                # DR 0001: 256 x 16-bit program memory, 8-bit PC
+PAGE_WORDS = 256           # DR 0001: 8-bit PC, so a program sees one page at a time
+WORDS = 4 * PAGE_WORDS     # DR 0037: four pages per engine
 NREGS = 4                  # DR 0001: R0..R3
 HW_ID_VALUE = 0x01         # DR 0012 choice table: HW_ID reads 0x01
 BOOT_STATUS_SERIAL = 0x01  # DR 0012: bit 0 = a serial load completed; bit 1 (boot ROM) out of scope
@@ -306,7 +311,7 @@ def _w_attr(wname):
 
 def _r_pm_hi(m):
     # R: read PM[PM_ADDR], return the high byte, latch the low byte.
-    word = m.pm_read(m.pm_addr)
+    word = m.pm_read(m.pm_full_addr)
     return word >> 8, [("pm_lo", word & 0xFF)]
 
 
@@ -318,12 +323,118 @@ def _r_pm_lo(m):
 def _w_pm_lo(m, v):
     # W: commit {HI, LO} to PM[PM_ADDR], then PM_ADDR++.
     word = (m.pm_hi << 8) | v
-    return [("pm", m.pm_addr, word), ("pm_addr", (m.pm_addr + 1) & 0xFF)]
+    return [("pm", m.pm_full_addr, word), ("pm_addr", (m.pm_addr + 1) & 0xFF)]
 
 
 def _w_run(m, v):
-    # RUN: switch the fetch source to program memory, PC <- Rs.
-    return [("pc", v)]
+    # RUN: switch the fetch source to program memory, PC <- Rs, and enter the
+    # page PM_PAGE[5:4] names (DR 0037).
+    return [("pc", v), ("ext", "run", 0)]
+
+
+# ---------------------------------------------------------------------------
+# DR 0037: program pages, shared buffer, cycle counter.  One object per chip.
+# `clock()` is one edge; reads see the state before it.
+# ---------------------------------------------------------------------------
+class Extension:
+    def __init__(self, cyc=0):
+        self.t = cyc               # edges since reset; the counter is its low 16 bits
+        self.data_page = [0] * 4
+        self.run_page = [0] * 4
+        self.fetch_page = [0] * 4
+        self.held = {"w": [0] * 4, "r": [0] * 4, "c": [0] * 4}
+        self.writer = self.reader = 0
+        self.wnext = self.rptr = self.hi = 0
+        self.mem = {}              # address -> (word, edge it was stored in the memory)
+        self.pending = None        # (address, word)
+        self.moved = False         # the program set the pointer after the last store
+        self.last_store = None
+        self.rptr_edge = None      # edge on which the read pointer last moved
+
+    @property
+    def wptr(self):
+        """The write pointer a program reads: a word not yet in memory does not count."""
+        return self.pending[0] if self.pending and not self.moved else self.wnext
+
+    def word(self):
+        """The word at the read pointer, or ModelError if the timing rules do not define it."""
+        if not self.mem:
+            return 0               # nothing stored yet: the memory is not read
+        if self.rptr_edge is not None and self.t - self.rptr_edge < 4:
+            raise ModelError("BUF_HI/BUF_LO read less than 4 cycles after the read pointer moved")
+        if self.rptr not in self.mem:
+            raise ModelError(f"read of buffer word {self.rptr:#05x} that was never stored")
+        word, edge = self.mem[self.rptr]
+        if self.t - edge < 3:
+            raise ModelError("buffer word read too soon after it was stored")
+        return word
+
+    def clock(self, ops=(), running=(True,) * 4):
+        """`ops`: (engine, kind, value) of the instructions that end on this edge."""
+        writer, reader = self.writer, self.reader
+        if self.pending and self.t % 2 == 0:
+            self.mem[self.pending[0]] = (self.pending[1], self.t)
+            self.pending = None
+        clear_hi = not running[writer]
+        for eng, kind, v in ops:
+            if kind == "run":
+                self.fetch_page[eng] = self.run_page[eng]
+            elif kind == "page":
+                self.data_page[eng], self.run_page[eng] = v & 3, v >> 4 & 3
+            elif kind.startswith("hold_"):
+                self.held[kind[-1]][eng] = v
+            elif kind == "cfg":
+                if eng == 0:
+                    self.writer, self.reader, clear_hi = v & 3, v >> 4 & 3, True
+            elif kind in ("wlo", "whi", "hi", "store"):
+                if eng != writer:
+                    continue
+                if kind == "wlo":
+                    self.wnext, self.moved = (self.wnext & 0x300) | v, True
+                elif kind == "whi":
+                    self.wnext, self.moved = (self.wnext & 0xFF) | (v & 3) << 8, True
+                elif kind == "hi":
+                    self.hi = v
+                else:
+                    if self.last_store is not None and self.t - self.last_store < 2:
+                        raise ModelError("two BUF_LO writes less than 2 cycles apart")
+                    self.pending, self.moved = (self.wnext, self.hi << 8 | v), False
+                    self.wnext, self.last_store = (self.wnext + 1) & 0x3FF, self.t
+            elif eng == reader:
+                if kind == "rlo":
+                    self.rptr = (self.rptr & 0x300) | v
+                elif kind == "rhi":
+                    self.rptr = (self.rptr & 0xFF) | (v & 3) << 8
+                else:              # "next"
+                    self.rptr = (self.rptr + 1) & 0x3FF
+                self.rptr_edge = self.t
+        if clear_hi:
+            self.hi = 0
+        for eng in range(4):
+            if not running[eng]:
+                self.data_page[eng] = self.run_page[eng] = self.fetch_page[eng] = 0
+                for h in self.held.values():
+                    h[eng] = 0
+        self.t += 1
+
+
+def _w_ext(kind):
+    return lambda m, v: [("ext", kind, v)]
+
+
+def _r_held(which):
+    return lambda m: (m.ext.held[which][m.eng_id], [])
+
+
+def _r_page(m):
+    return m.ext.fetch_page[m.eng_id] << 4 | m.ext.data_page[m.eng_id], []
+
+
+def _r_ptr(attr, which):
+    def rd(m):
+        v = getattr(m.ext, attr)
+        return v & 0xFF, [("ext", "hold_" + which, v >> 8)]
+    return rd
 
 
 # ---------------------------------------------------------------------------
@@ -474,6 +585,20 @@ CONTROL = {c.k: c for c in (
     Ctl(0x1F, "SEC_PM_LO", True, True, 1, 1,
         lambda m: ((m.crc if m.cfg_target_eng == 0 else m.sec_crc[m.cfg_target_eng]) & 0xFF, []),
         lambda m, v: [("sec_pm_lo", v & 0xFF)]),
+    # DR 0037: pages, shared buffer, cycle counter (all 1 cycle).
+    Ctl(0x20, "PM_PAGE", True, True, 1, 1, _r_page, _w_ext("page")),
+    Ctl(0x21, "BUF_CFG", True, True, 1, 1,
+        lambda m: (m.ext.reader << 4 | m.ext.writer, []), _w_ext("cfg")),
+    Ctl(0x22, "BUF_WLO", True, True, 1, 1, _r_ptr("wptr", "w"), _w_ext("wlo")),
+    Ctl(0x23, "BUF_WHI", True, True, 1, 1, _r_held("w"), _w_ext("whi")),
+    Ctl(0x24, "BUF_RLO", True, True, 1, 1, _r_ptr("rptr", "r"), _w_ext("rlo")),
+    Ctl(0x25, "BUF_RHI", True, True, 1, 1, _r_held("r"), _w_ext("rhi")),
+    Ctl(0x26, "BUF_HI", True, True, 1, 1, lambda m: (m.ext.word() >> 8, []), _w_ext("hi")),
+    Ctl(0x27, "BUF_LO", True, True, 1, 1,
+        lambda m: (m.ext.word() & 0xFF, [("ext", "next", 0)]), _w_ext("store")),
+    Ctl(0x28, "CYC_LO", True, False, 1, 1,
+        lambda m: (m.ext.t & 0xFF, [("ext", "hold_c", m.ext.t >> 8 & 0xFF)]), None),
+    Ctl(0x29, "CYC_HI", True, False, 1, 1, _r_held("c"), None),
 )}
 # Every k not in CONTROL is unassigned: write = 1-cycle no-op, read = 0x00 in 1 cycle.
 
@@ -569,11 +694,13 @@ Event = namedtuple("Event", "edge pc word mnemonic cost info")
 
 class Machine:
     """State after a serial load of `image` (list of 16-bit words, address 0
-    upward).  `Machine(image)` is row 0; each `step()` is one clock edge."""
+    upward).  `Machine(image)` is row 0; each `step()` is one clock edge.
+    `cyc` is DR 0037's cycle counter at row 0: it has been counting since
+    reset, so it depends on how long the load took."""
 
-    def __init__(self, image):
+    def __init__(self, image, cyc=0):
         if not 0 < len(image) <= WORDS:
-            raise ModelError("image must be 1..256 words")
+            raise ModelError(f"image must be 1..{WORDS} words")
         self.pm = {a: w & 0xFFFF for a, w in enumerate(image)}  # known words only
         self.regs = [0] * NREGS
         self.z = 0
@@ -594,6 +721,8 @@ class Machine:
         self.crc_wm1 = self.crc_refl = self.crc_inv = self.crc_ptr = 0
         self.crc_poly = self.crc_state = 0
         self.line_cfg = self.line_lvl = self.line_prev = self.line_cnt = self.line_stuf = 0
+        self.ext = Extension(cyc)
+        self._ext_ops = []
         # DR 0027 multi-engine control state (Engine 0 default at reset).
         self.eng_id = 0
         self.eng_run_mask = 0x1
@@ -612,9 +741,13 @@ class Machine:
         self.events = []
 
     # -- program memory -----------------------------------------------------
+    @property
+    def pm_full_addr(self):
+        return self.ext.data_page[self.eng_id] << 8 | self.pm_addr
+
     def pm_read(self, addr):
         if addr not in self.pm:
-            raise ModelError(f"read of program-memory word {addr:#04x} that was never loaded or written")
+            raise ModelError(f"read of program-memory word {addr:#05x} that was never loaded or written")
         return self.pm[addr]
 
     # -- state ----------------------------------------------------------------
@@ -701,14 +834,18 @@ class Machine:
                     t = self.cfg_target_eng
                     if t != 0 and not ((self.eng_run_mask >> t) & 1):
                         word = ((self.pm_hi & 0xFF) << 8) | (w[1] & 0xFF)
-                        self.sec_pm[t][self.pm_addr] = word
+                        self.sec_pm[t][self.pm_full_addr] = word
                         self.sec_crc[t] = crc16_update_word(self.sec_crc[t], word)
+            elif kind == "ext":
+                self._ext_ops.append((self.eng_id, w[1], w[2]))
             else:
                 raise ModelError(f"unknown write {w!r}")
 
     def step(self, ui_in: int = 0, uio_in: int = 0) -> Row:
         """One clock edge; `ui_in` / `uio_in` are the pin values on that edge."""
         row = self._step(ui_in, uio_in)
+        self.ext.clock(self._ext_ops)
+        self._ext_ops = []
         self.c_src_log.append(self.c_src)
         return row
 
@@ -725,7 +862,7 @@ class Machine:
                 self._apply(self._pending)
                 self._pending = None
             return self.row
-        word = self.pm_read(self.pc)
+        word = self.pm_read(self.ext.fetch_page[self.eng_id] << 8 | self.pc)
         ins = decode(word)
         op = BY_CODE[ins.op]
         cost, writes, info = op.effect(self, ins, ui_in & 0xFF, uio_in & 0xFF)
@@ -758,14 +895,14 @@ def static_cost(word: int) -> int:
     return 1
 
 
-def run(image, inputs, max_edges: int, idle_after_halt: int = 0):
+def run(image, inputs, max_edges: int, idle_after_halt: int = 0, cyc: int = 0):
     """Run `image` until HALT (plus `idle_after_halt` hold edges).
 
     `inputs(edge) -> (ui_in, uio_in)` gives the pin values on that edge.
     Returns (rows, machine) with rows[e] = state after edge e (rows[0] is
     the reset state).  Raises ModelError if HALT is not reached within
     `max_edges` edges (a non-terminating program is a generator bug)."""
-    m = Machine(image)
+    m = Machine(image, cyc)
     rows = [m.row]
     halted_at = None
     while True:
@@ -830,10 +967,14 @@ class _EngineCoreState:
         self._remaining = 0
         self._pending = None
 
+    @property
+    def pm_full_addr(self) -> int:
+        return self.ext.data_page[self.eng_id] << 8 | self.pm_addr
+
     def pm_read(self, addr: int) -> int:
         if addr not in self.pm:
             raise ModelError(
-                f"engine {self.eng_id}: read of unwritten program-memory word {addr:#04x}"
+                f"engine {self.eng_id}: read of unwritten program-memory word {addr:#05x}"
             )
         return self.pm[addr]
 
@@ -851,7 +992,7 @@ class MultiEngineEmulator:
 
     NUM_ENGINES = 4
 
-    def __init__(self, images=None):
+    def __init__(self, images=None, cyc=0):
         if images is None:
             norm = {0: [encode("HALT")]}
         elif isinstance(images, dict):
@@ -866,6 +1007,9 @@ class MultiEngineEmulator:
         self.engines = [
             _EngineCoreState(i, norm.get(i)) for i in range(self.NUM_ENGINES)
         ]
+        self.ext = Extension(cyc)   # DR 0037, `cyc` as in `Machine`
+        for e in self.engines:
+            e.ext = self.ext
         self.edge = 0
         self.eng_run_mask = 0x1
         self.cfg_target_eng = 0
@@ -947,7 +1091,7 @@ class MultiEngineEmulator:
         pre_target = self.cfg_target_eng
         pre_run_mask = self.eng_run_mask
 
-        shared_ops = []  # (eng_id, write_tuple, pre_pm_addr, pre_pm_hi)
+        shared_ops = []  # (eng_id, write_tuple, pre_pm_addr incl. page, pre_pm_hi)
 
         for i, e in enumerate(self.engines):
             if not active[i]:
@@ -965,7 +1109,7 @@ class MultiEngineEmulator:
                 continue
 
             self._sync_shared_view(e)
-            word = e.pm_read(e.pc)
+            word = e.pm_read(self.ext.fetch_page[i] << 8 | e.pc)
             ins = decode(word)
             op = BY_CODE[ins.op]
             cost, writes, _info = op.effect(e, ins, ui_b, uio_b)
@@ -1017,6 +1161,7 @@ class MultiEngineEmulator:
                     mbox_clears.add(eng_id)
 
         self.mbox_dest = new_dest
+        self.ext.clock([(i, w[1], w[2]) for i, w, _, _ in shared_ops if w[0] == "ext"], active)
 
         # Resolve per-inbox updates (incoming write wins over simultaneous pop/clear;
         # deterministic writer priority 0 > 1 > 2 > 3).
@@ -1041,7 +1186,7 @@ class MultiEngineEmulator:
 
     @staticmethod
     def _apply_core_writes(e: _EngineCoreState, writes, shared_ops: list):
-        pre_pm_addr = e.pm_addr
+        pre_pm_addr = e.pm_full_addr
         pre_pm_hi = e.pm_hi
         for w in writes:
             kind = w[0]
@@ -1077,7 +1222,7 @@ class MultiEngineEmulator:
             elif kind == "set":
                 setattr(e, w[1], w[2])
             elif kind in ("eng_ctrl", "pin_uo_mask", "pin_uio_mask",
-                          "mbox_send", "mbox_pop", "mbox_status", "sec_pm_lo"):
+                          "mbox_send", "mbox_pop", "mbox_status", "sec_pm_lo", "ext"):
                 shared_ops.append((e.eng_id, w, pre_pm_addr, pre_pm_hi))
             else:
                 raise ModelError(f"unknown write {w!r}")

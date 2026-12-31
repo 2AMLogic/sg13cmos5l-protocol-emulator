@@ -1,0 +1,17 @@
+120 programs, 150 distinct cases
+A stock 58 cases, 58 executions
+A replay 150 cases, 160 executions
+B replay 150 cases, 160 executions
+PASS pixel 353535, median extra runtime 0.4993 s
+PASS pixel 353535, median extra runtime 0.5009 s
+uart verdict 36152 changes 28 before verdict 19
+can verdict 5507 changes 34 before verdict 25
+i2c verdict 5777 changes 98 before verdict 22
+spi verdict 2942 changes 66 before verdict 25
+ws2812 verdict 4391 changes 96 before verdict 46
+silence unknown 179495
+limit limit 10050
+per board 322 changes, 137 before verdict
+replay50 {'achieved': 50.06759262084961, 'constraint': 50} PASS
+replay60 {'achieved': 49.25137710571289, 'constraint': 60.00239944458008} FAIL (expected)
+engine60 {'achieved': 64.62035369873047, 'constraint': 60.00239944458008} PASS

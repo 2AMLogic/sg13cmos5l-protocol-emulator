@@ -1,0 +1,22 @@
+     -.--ns INFO     gpi                                ..mbed/gpi_embed.cpp:94   in _embed_init_python              Using Python 3.13.9 interpreter at /opt/homebrew/opt/python@3.13/bin/python3.13
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:79   in gpi_print_registered_impl       VPI registered
+     0.00ns INFO     cocotb                             Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb                             Seeding Python random module with supplied seed 1
+     0.00ns INFO     cocotb                             Initialized cocotb v2.0.1 from /opt/homebrew/lib/python3.13/site-packages/cocotb
+     0.00ns INFO     cocotb                             Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_classifier_replay_uart.test_non_uart_forwarding_and_fault_codes (1/1)
+                                                            Verify non-UART forwarding (SPI -> code 6) and LOST reason codes 0x01 (lap), 0x02 (race), 0x03 (stop bit).
+10432360.00ns INFO     cocotb.regression                  test_firmware_classifier_replay_uart.test_non_uart_forwarding_and_fault_codes passed
+10432360.00ns INFO     cocotb.regression                  ***************************************************************************************************************************************
+                                                          ** TEST                                                                           STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                          ***************************************************************************************************************************************
+                                                          ** test_firmware_classifier_replay_uart.test_non_uart_forwarding_and_fault_codes   PASS    10432360.00         283.30      36824.93  **
+                                                          ***************************************************************************************************************************************
+                                                          ** TESTS=1 PASS=1 FAIL=0 SKIP=0                                                            10432360.00         283.30      36824.79  **
+                                                          ***************************************************************************************************************************************
+LOCKSTEP cycles 100000 writes 4592
+LOCKSTEP cycles 200000 writes 8260
+LOCKSTEP cycles 300000 writes 11791
+LOCKSTEP cycles 400000 writes 13286
+LOCKSTEP cycles 500000 writes 16845
+LOCKSTEP END cycles 521606 writes 16845

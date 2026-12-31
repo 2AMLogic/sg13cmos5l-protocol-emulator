@@ -12,14 +12,19 @@ built for an 8×4 Tiny Tapeout slot on the open IHP SG13CMOS5L process.
 AI agents designed and verified it; [how that worked](docs/submission/ai-use.md)
 is part of the entry.
 
-**[Project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/)**: test results from FPGA boards, the datasheet, the
-programming guide and the 3D layout.
+| | |
+|---|---|
+| **[Project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/)** | Board results, the program library, the die in 3D and a signal lab in the browser |
+| **[Submission guide](docs/submission/README.md)** | What the judges ask for, and where each item is |
+| **[Latest release](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/latest)** | The tagged design with its layout files and FPGA bitstream |
+| **[Datasheet](docs/product/datasheet.pdf)** · [programming guide](docs/product/programming-guide.pdf) · [product brief](docs/product/product-brief.pdf) | The chip as a part, the 2AMPE4 |
 
 <p align="center">
-  <img src="https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/download/layout-latest/overview.png" alt="8x4 4-Engine IHP SG13CMOS5L Routed Die Layout" width="88%" />
+  <img src="docs/product/img/die.jpg" alt="Routed die with four program memories, the shared buffer between them and the owl at the lower right" width="88%" />
 </p>
 <p align="center">
-  <img src="https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/download/layout-latest/artwork-zoom.png" alt="Passive Metal2/Metal3 2AM Owl + Waveform Silicon Artwork Zoom" width="62%" />
+  <img src="site/home/die-art/owl-135.webp" alt="Color owl on a black background" width="38%" /><br />
+  <sub>The owl at the lower right of the die, as our optical model predicts it under light from one side. <a href="https://2amlogic.github.io/sg13cmos5l-protocol-emulator/#die-art">Turn the light on the site</a>.</sub>
 </p>
 
 ## What is worth a look
@@ -70,8 +75,8 @@ Simulation tests finite frames and concrete pin traces.
 |---|---|
 | Lean 4 theorems (operational model + Layer 9 firmware proofs, zero `sorry`, zero custom axioms) | `167` |
 | Unbounded RTL checks (`Yosys` + `Z3` SMT, plus `ABC pdr` SVA assertions) | `50` SMT + `27` PDR |
-| Equivalence against the committed 8×4 routed gate-level netlist (`4` SRAMs) | `47 of 47` port bundles (`380` bits) |
-| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 55` `.cycles.txt` reports, incl. boot ROM) |
+| Equivalence against the committed 8×4 routed gate-level netlist (`5` SRAMs) | `58 of 58` port bundles (`489` bits) |
+| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 56` `.cycles.txt` reports, incl. boot ROM) |
 | Planted hardware, firmware-proof, table and gate-level bugs caught | `28 of 28` |
 
 With `lean`, `yosys`, `yosys-abc` and `z3` on `$PATH` (no local PDK needed —
@@ -99,32 +104,36 @@ cross-checks).
 | Why should I believe it works? | [Verification](docs/submission/verification.md) |
 | What is not proven? | [What this does not show](docs/submission/verification.md#what-this-does-not-show) |
 | How were AI agents used? | [AI use](docs/submission/ai-use.md) |
-| What do I wire to the pins? | [Datasheet](docs/info.md) |
+| What do I wire to the pins? | [Pin and wiring guide](docs/info.md) |
 
 ## The chip
 
 | | |
 |---|---|
-| Engines | 4, each with 4 registers, 16 opcodes and 256 × 16 bits of SRAM |
-| Size | 8×4 tiles, 1,724 × 711 µm, 16,892 logic cells |
-| Clock | 50 MHz, met at all three corners after routing. Worst setup slack is +6.7 ns and worst hold slack +0.07 ns |
-| Tiny Tapeout checks | `gds`, `precheck`, `gl_test` and `viewer` pass on `main` ([`gds` workflow](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/workflows/gds.yaml)); the committed GDS is from run [48902157729](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/48902157729) |
+| Engines | 4, each with 4 registers, 16 opcodes and 1,024 × 16 bits of program memory |
+| Shared buffer | 1,024 × 16 bits |
+| Size | 8×4 tiles, 1,724 × 711 µm, 20,301 logic cells and 5 memories |
+| Clock | 50 MHz, met at all three corners after routing. Worst setup slack is +3.4 ns with 4 ns input and output delays, and worst hold slack +0.12 ns. The layout also meets 60 MHz |
+| Tiny Tapeout checks | `gds`, `precheck`, `gl_test` and `viewer` pass ([`gds` workflow](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/workflows/gds.yaml)); the committed GDS is from run [52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000) |
 
-Timing, the chip's size and the 16,892 logic cells are from the Tiny Tapeout
+Timing, the chip's size and the 20,301 logic cells are from the Tiny Tapeout
 LibreLane flow, measured after routing
-([record](verification/records/librelane-corner-timing/records/20261212-021620-420f513.md)).
+([record](verification/records/librelane-corner-timing/records/20261228-203000-222e0d4.md)).
 Our own `klt` flow cross-checks the timing
-([record](verification/records/sta-corner-sweep/records/20261212-021630-420f513.md))
-and counts 9,974 instances when it synthesizes the same design, before
+([record](verification/records/sta-corner-sweep/records/20261228-203300-222e0d4.md))
+and counts 11,055 instances when it synthesizes the same design, before
 placement
-([record](verification/records/synthesis-baseline/records/20261212-021610-420f513.md)).
+([record](verification/records/synthesis-baseline/records/20261228-205600-222e0d4.md)).
 The two counts measure different stages, so they are not expected to be equal.
 
 ## Limits
 
-- **There is no silicon yet.** Everything here is simulation, formal proof or
-  static analysis. The FPGA build produces a bitstream, but no board result is
-  recorded.
+- **There is no silicon yet.** The results here are simulation, formal proof,
+  static analysis and runs on FPGA boards. On the archived board bitstream the design named
+  6,000 of 6,000 protocol switches
+  ([record](verification/records/fpga-follow-demo/records/20261230-102548-af2eca3.md)) and two
+  boards each passed all 150 cases of the example library at 50 MHz
+  ([record](verification/records/fpga-program-library/records/20261230-102548-af2eca3.md)).
 - **Three I²C programs have too little timing margin on slow buses.** Data still
   decodes correctly, but `i2c_std`, `i2c_std_sr` and `i2c_fast_sr` can miss I²C
   minimum times when the lines rise slowly
@@ -136,7 +145,7 @@ The two counts measure different stages, so they are not expected to be equal.
 
 ## Protocols
 
-Words are out of 256. "SDF" means simulated on the routed netlist with
+Words are out of 256, one page of the 1,024-word program memory. "SDF" means simulated on the routed netlist with
 extracted delays at three corners.
 
 | # | Protocol | Firmware Image(s) | Words (`/256`) | Nominal Rate / Window (`@ 50 MHz`) | Independent Oracle | Verification Coverage |
@@ -171,7 +180,9 @@ SPI-flash loader `supervisor.asm` (`188` words), the live UART host-command
 supervisor `host_supervisor.asm` (`248` words), the passive multi-protocol bus
 classifiers `classify_rules.asm` (rules-based, `236` words) and
 `classify_learned.asm` (learned, `243` words) and the 16-opcode coverage image
-`demo_roundtrip.asm` (`27` words) bring the committed suite to `54` images (full per-image table in
+`demo_roundtrip.asm` (`27` words), the edge recorder `edge_capture.asm` (`12` words) and five
+programs of up to 1,024 words (the SWD target, the UART replay and the three classifier
+programs) bring the committed suite to `60` images (full per-image table in
 [`docs/info.md`](docs/info.md); machine-readable rate and framing specs in
 [`firmware/protocol_catalog.json`](firmware/protocol_catalog.json)).
 

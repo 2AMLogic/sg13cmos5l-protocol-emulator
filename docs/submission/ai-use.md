@@ -1,25 +1,37 @@
 # How AI was used to build this design
 
-Status: first written 2026-10-10 for issue #213 (submission deliverable D5) and
-refreshed **2026-12-12** for **Release `S.3`**. Every claim below links to a
-file in this repository, a pull request, or an issue. Where the text describes
-how the process is *meant* to work rather than what the forge record shows, it
-says so.
+## What the checks caught on the 1,024-word design
+
+On 28 December 2026 we compared the published register table with the
+assembler and the independent instruction model. The
+[architecture check](../../scripts/check_architecture.py) exposed ten missing
+controls. One test also used `0x20` as an example of an unassigned address.
+That address now selects program pages. The [table](architecture.md) and
+the test now use `0x2A` as the first reserved address after the counter.
+
+A second example comes from the [FPGA trace audit](../../verification/records/fpga-16-protocol-saleae/records/20261230-200425-dbb215d88.md).
+Counting JTAG clock edges let a corrupted bit pass. The revised checker
+also reads the shifted bits and checks the timing. The team reran it on
+the same archived traces and rejected all 92 damaged or mismatched cases
+across the protocol suite. A [separate two-board decoder](../../verification/records/fpga-twoboard-host-txn/records/20261230-200425-dbb215d88.md)
+reconstructed transactions from the pins and rejected all 37 damaged
+examples. Both endpoints used our firmware. These results leave third-party
+interoperability open.
 
 ## Summary
 
 AI agents (driven by the [Loom](https://github.com/rjwalters/loom) orchestrator
 and attended multi-agent engineering sessions) wrote the specification, the
-decision records, the RTL, the passive silicon artwork, the assembler and 23
-firmware programs, the Lean 4 + SMT/IC3/LEC formal spine, the cocotb/SDF/SPICE
-testbenches and 15 independent reference models, the Digital Twin HIL and
-Lattice ECP5 FPGA twin, the 83 CI lint checks, and the documentation, including
+decision records, the RTL, the passive silicon artwork, the assembler and
+firmware, the Lean and RTL proofs, simulation benches, independent
+reference models, the Digital Twin HIL and Lattice ECP5 FPGA twin,
+the CI checks, and the documentation, including
 this file. A human operator set the architectural and governance direction,
 adjudicated operator-reserved decisions, and held the credentials agents do not
 hold.
 
-**The entire target specification (rows 1–14) and all 23 active decision records
-(`DRs 0001–0005, 0007–0008, 0010, 0012–0018, 0020–0027`) are now Ratified** via
+**Release S.3 ratified target rows 1–14 and 23 decision records
+(`DRs 0001–0005, 0007–0008, 0010, 0012–0018, 0020–0027`)** via
 two-key (`RATIFY-KEY`) review. Early in the project, the two-key mechanism did
 not run when first claimed ([DR 0006](../../spec/decision-records/0006-two-key-ratification-never-ran.md)),
 and when first executed on PR #84 both keys refused release. Subsequent fixes
@@ -29,9 +41,9 @@ rows 1–12 and DRs 0001–0004), PR #483 ([DR 0026](../../spec/decision-records
 4-engine concurrent architecture), and Release `S.3`
 ([DR 0028](../../spec/decision-records/0028-second-two-key-ratification-act.md),
 rows 13–14 and DRs `0005, 0007–0008, 0010, 0012–0018, 0020–0025`) — bound the
-full specification. Only pure-firmware baseline worksheet DR 0011 remains
-`Proposed`, explicitly deferred past `2027-01-18`. Ratification binds a row as a
-target; it never marks a row met by fiat.
+specification at that release. [DR 0037](../../spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md)
+covers the later memory expansion and was ratified on PR #1089. Ratifying a target
+and demonstrating it are separate decisions.
 
 ## Who acted, as the forge records it
 
@@ -125,10 +137,10 @@ reports but is not a required check on `main`.
   That record supersedes the last failing one
   ([`704a3fb`](../../verification/records/post-layout-sdf-regression/records/20261010-083555-704a3fb.md) <!-- superseded-ok: history of the failed-then-fixed record chain -->),
   whose netlist it shares. That core regression used GDS run 38044212536
-  (netlist SHA-256 `027f17bd…`). The later protocol regression ran UART TX,
-  UART RX, SPI and I²C on the 8×4 4-engine + owl emblem netlist from GDS run 48902157729 (`49f333b3…`).
+  (netlist SHA-256 `027f17bd…`). The 1,024-word design ran UART TX,
+  UART RX, SPI and I²C on the final netlist from GDS run 52359005000 (`9f4a8933…`).
   All four protocols passed at all three corners. [Protocol regression
-  record](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md).
+  record](../../verification/records/post-layout-sdf-regression/records/20261230-151600-4496aa9.md).
 - **Independent references.** Protocol firmware is graded against separately
   written reference models
   ([record](../../verification/records/protocol-reference-models/records/20261127-071837-c9ac5e0.md)).
@@ -136,7 +148,7 @@ reports but is not a required check on `main`.
   simulator written from the decision records (PR #204,
   [record](../../verification/records/isa-lockstep/records/20261011-182004-080e6be.md) <!-- superseded-ok: the record live at the main this page reviews; re-minted for issue #271 when DR 0001 gained dated notes -->).
   The control space is checked with mutants
-  ([record](../../verification/records/control-space/records/20261212-023000-420f513.md)).
+  ([record](../../verification/records/control-space/records/20261230-151847-4496aa9.md)).
 - **Two flows, both named.** Every number is attributed either to the
   competition's LibreLane flow or to this program's klt flow, per
   [DR 0002](../../spec/decision-records/0002-flow-of-record.md).
@@ -202,9 +214,9 @@ design detail. Representative issues:
     macro-characterized corners) and since issue #522 post-route -- `klt
     sta` def mode (OpenSTA) over the flow-of-record routed DEF and its
     single nominal-RC extracted SPEF with timing-endpoint-complete SDC
-    boundary constraints: setup and hold both close at 20 ns at all three
-    corners
-    ([record](../../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md)).
+    boundary constraints. The current sweep closes setup and hold at 60 MHz
+    at all three corners
+    ([record](../../verification/records/sta-corner-sweep/records/20261228-203300-222e0d4.md)).
     The GDS still comes from LibreLane alone — the klt place-and-route leg
     stops at placement (#389) — and the earlier klt-vs-LibreLane hold
     disagreement is closed as a geometry-stage artifact (no CTS, no routing,
@@ -236,7 +248,7 @@ design detail. Representative issues:
   simulations now audit `sg13cmos5l_io` pad + Pmod pull-up waveforms
   ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md)), the
   cocotb protocol benches use the logical/RC-calibrated
-  [pad model](../../verification/records/uio-pad-model/records/20261212-034010-420f513.md),
+  [pad model](../../verification/records/uio-pad-model/records/20261230-151843-4496aa9.md),
   and Icarus SDF GLS simulates the four SRAM macros as zero-delay `FUNCTIONAL`
   models (relying on 3-corner post-route OpenSTA for SRAM timing arcs).
 - **Coordinated two-key dispatch.** Although all 14 target-spec rows and 23

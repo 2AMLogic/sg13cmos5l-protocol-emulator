@@ -1,0 +1,122 @@
+{
+ "seed": "chip-exam-5",
+ "listen": false,
+ "steady": false,
+ "repeated": false,
+ "signals_sha256": "1a5680226e0af377b911eb4c447ead200bb800b3443fcfea9c5f03869cb63a97",
+ "images_sha256": "115bcd2a33bda586a421c21e089e8da98fee3b01ea5e8735f02b4c767a168c25",
+ "signals": 4200,
+ "of_the_five_protocols": 3000,
+ "named_correctly_pct": 94.83,
+ "named_correctly_ci95": [
+  93.98,
+  95.57
+ ],
+ "wrong_name_pct_of_all": 0.21,
+ "wrong_name_ci95": [
+  0.11,
+  0.41
+ ],
+ "time_to_name_us": {
+  "median": 113.9,
+  "p90": 1217.4
+ },
+ "time_to_name_bits": {
+  "median": 52.3,
+  "p90": 178.0
+ },
+ "wrong": [
+  [
+   "uart/26",
+   "uart",
+   "can"
+  ],
+  [
+   "can/462",
+   "can",
+   "uart"
+  ],
+  [
+   "i2c/221",
+   "i2c",
+   "spi"
+  ],
+  [
+   "i2c/301",
+   "i2c",
+   "spi"
+  ],
+  [
+   "spi/123",
+   "spi",
+   "i2c"
+  ],
+  [
+   "noise/156",
+   "unknown",
+   "spi"
+  ],
+  [
+   "noise/185",
+   "unknown",
+   "ws2812"
+  ],
+  [
+   "noise/216",
+   "unknown",
+   "spi"
+  ],
+  [
+   "stuck/285",
+   "unknown",
+   "uart"
+  ]
+ ],
+ "protocols": {
+  "can": {
+   "signals": 600,
+   "named_correctly_pct": 94.3,
+   "wrong_names": 1,
+   "time_to_name_us": {
+    "median": 192.1,
+    "p90": 544.5
+   }
+  },
+  "i2c": {
+   "signals": 600,
+   "named_correctly_pct": 99.2,
+   "wrong_names": 2,
+   "time_to_name_us": {
+    "median": 111.6,
+    "p90": 177.1
+   }
+  },
+  "spi": {
+   "signals": 600,
+   "named_correctly_pct": 96.2,
+   "wrong_names": 1,
+   "time_to_name_us": {
+    "median": 74.8,
+    "p90": 126.1
+   }
+  },
+  "uart": {
+   "signals": 600,
+   "named_correctly_pct": 85.8,
+   "wrong_names": 1,
+   "time_to_name_us": {
+    "median": 1299.9,
+    "p90": 11147.9
+   }
+  },
+  "ws2812": {
+   "signals": 600,
+   "named_correctly_pct": 98.7,
+   "wrong_names": 0,
+   "time_to_name_us": {
+    "median": 72.0,
+    "p90": 126.0
+   }
+  }
+ }
+}

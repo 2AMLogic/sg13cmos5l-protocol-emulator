@@ -19,7 +19,7 @@ project:
   title:        "Protocol emulator ASIC (ISA core)"
   author:       "2AMLogic"
   discord:      ""
-  description:  "A firmware-programmable protocol-emulator core: a 16-opcode, 4-register pin-timing ISA with a 256x16 SRAM program memory loaded serially over two pins. UART/SPI/I2C are firmware for this core, not hardware blocks -- there is deliberately no fixed-function protocol peripheral on the die."
+  description:  "Four firmware-programmable protocol-emulator engines: a 16-opcode, 4-register pin-timing ISA, 1,024 words of SRAM program memory per engine loaded serially over two pins, and a shared 1,024-word buffer. UART/SPI/I2C are firmware for these engines, not hardware blocks -- there is deliberately no fixed-function protocol peripheral on the die."
   language:     "Verilog"
   # clock_hz is the target-spec row 4 number (>=50 MHz). It was declared here as
   # a DRAFT carried over from the README, UNCONFIRMED by STA on either flow.
@@ -142,6 +142,7 @@ project:
     - "protocol_program_memory.v"
     - "protocol_boot_rom.v"
     - "protocol_engine_shim.v"
+    - "protocol_extension.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).

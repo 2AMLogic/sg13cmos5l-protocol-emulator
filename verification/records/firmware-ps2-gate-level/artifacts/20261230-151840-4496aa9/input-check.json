@@ -1,0 +1,9 @@
+{
+  "predecessor": "verification/records/firmware-ps2-gate-level/records/20261228-205100-222e0d4.md",
+  "sha256": "sha256:05d0cb5f24346a482c256cad8db5e3f7fa0fc3b0c10f5647bbe1fe2321cde8d7",
+  "matching_input_pins": 34,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": []
+}

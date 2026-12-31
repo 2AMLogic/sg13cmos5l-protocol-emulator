@@ -38,8 +38,13 @@ class RenderDieHelpersTest(unittest.TestCase):
         self.assertFalse(render_die.is_active_logic_stdcell("sg13cmos5l_fill_1"))
         self.assertFalse(render_die.is_active_logic_stdcell("sg13cmos5l_tiehi"))
         self.assertTrue(render_die.is_active_logic_stdcell("sg13cmos5l_dfrbpq_1"))
-        self.assertTrue(render_die.is_sram_macro("RM_IHPSG13_1P_256x16_c2_bm_bist"))
+        self.assertTrue(render_die.is_sram_macro("RM_IHPSG13_1P_1024x16_c2_bm_bist"))
         self.assertFalse(render_die.is_sram_macro("RM_IHPSG13_1P_BITKIT_16x2_SRAM"))
+
+    def test_memories_are_named_from_the_placement_not_the_order(self) -> None:
+        placed = render_die._placed_srams()
+        owners = [render_die._sram_owner(placed[k], i) for i, k in enumerate(sorted(placed))]
+        self.assertEqual(owners, ["Engine 0", "Engine 1", "Shared buffer", "Engine 2", "Engine 3"])
         self.assertTrue(render_die.is_artwork_macro("tt_2am_owl_emblem"))
 
     def test_image_dimensions_and_coordinate_projection(self) -> None:
@@ -99,7 +104,7 @@ class RenderDieHelpersTest(unittest.TestCase):
             top.shapes(pr).insert(db.DBox(0, 0, 1724.16, 710.64))
             top.shapes(m4).insert(db.DBox(100.0, 10.0, 102.2, 700.0))
 
-            sram = ly.create_cell("RM_IHPSG13_1P_256x16_c2_bm_bist")
+            sram = ly.create_cell("RM_IHPSG13_1P_1024x16_c2_bm_bist")
             sram.shapes(ly.layer(25, 0)).insert(db.DBox(0, 0, 236.8, 119.0))
             top.insert(db.DCellInstArray(sram.cell_index(), db.DTrans(db.DVector(91.2, 173.65))))
 
