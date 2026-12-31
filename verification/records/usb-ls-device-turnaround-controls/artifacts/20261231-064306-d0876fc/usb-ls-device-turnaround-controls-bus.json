@@ -1,0 +1,27 @@
+{
+  "rtl": {
+    "early_ns": 1089.0,
+    "late_ns": 4569.0,
+    "bus_report_sha256": "sha256:4d604ac51f0221b99c8992c694fab3980c1b87f4f046afa6719751ce58f6b547"
+  },
+  "gates": {
+    "early_ns": 1089.0,
+    "late_ns": 4569.0,
+    "bus_report_sha256": "sha256:4d604ac51f0221b99c8992c694fab3980c1b87f4f046afa6719751ce58f6b547"
+  },
+  "typ": {
+    "early_ns": 1091.105,
+    "late_ns": 4571.105,
+    "bus_report_sha256": "sha256:1fdec6a277bf32297da1e792b9172e882b261df585b667ed1a44f4870c7e3138"
+  },
+  "slow": {
+    "early_ns": 1092.319,
+    "late_ns": 4572.319,
+    "bus_report_sha256": "sha256:9b0ee11f656bd58d53b2fd6e58b8d31720398cbf23f216bf3b548ed388ef9512"
+  },
+  "fast": {
+    "early_ns": 1090.437,
+    "late_ns": 4570.437,
+    "bus_report_sha256": "sha256:489a7a8ff005b123a1779c255c20233826c9b889fcef256293230044871c3b34"
+  }
+}
