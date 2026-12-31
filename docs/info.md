@@ -387,7 +387,7 @@ following RDBUFF read is accepted; a WAIT there leaves it unconfirmed. I2C
 reports `0x03` when a held-low line prevents the START or the STOP.
 The [RTL bench](../verification/test_firmware_host_txn.py) checks the bus,
 reply and image digests against the protocol models. The
-[RTL evidence record](../verification/records/firmware-host-txn/records/20261230-151841-4496aa9.md)
+[RTL evidence record](../verification/records/firmware-host-txn/records/20261231-063008-d0876fc.md)
 lists the image digest and result of every request.
 
 Notes, all from the cited records:
@@ -709,7 +709,7 @@ On Icepi Zero boards at 50 MHz, [16 internal traces and eight external
 captures](../verification/records/fpga-16-protocol-saleae/records/20261230-200425-dbb215d88.md)
 passed their checks. For NEC infrared the internal buffer held 30 data bits.
 The Saleae captured all 32.
-Two boards also passed [four I²C and eight SWD cases](../verification/records/fpga-twoboard-host-txn/records/20261230-200425-dbb215d88.md).
+Two boards also passed [four I²C and eight SWD cases](../verification/records/fpga-twoboard-host-txn/records/20261231-063222-d0876fc.md).
 Both endpoints used this design. The linked record regrades those archived traces;
 no board was run again for it.
 

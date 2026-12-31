@@ -1,0 +1,119 @@
+{
+  "single": {
+    "platform": "fpga_rtl_sim",
+    "transactions": [
+      {
+        "label": "stock_i2c_default",
+        "image_sha256": "3d05fae7a83b61ff6502c068e7c2204b1a28b0cacb3b361fa17b0176b7e74ffa",
+        "waveform_violations": 0
+      },
+      {
+        "label": "stock_i2c_write_4b",
+        "image_sha256": "c08c943d0cfce007f37f1bf5a03c76643f83272fb35e9f72b5e279f6e5db9626",
+        "waveform_violations": 0
+      },
+      {
+        "label": "stock_swd_read_word",
+        "image_sha256": "0eae5a7a7b9e744563a95dc0dc06873a590df5ef240e34a244fa1924b9adef9e",
+        "waveform_violations": 0
+      },
+      {
+        "label": "stock_swd_write_word",
+        "image_sha256": "d183cae6d839ce389ce1a006b6824a884e195e21c05f7123daafa4e5904412e4",
+        "waveform_violations": 0
+      }
+    ]
+  },
+  "two": {
+    "platform": "fpga_twoboard_rtl_sim",
+    "transactions": [
+      {
+        "label": "i2c_write_read_2b",
+        "image_sha256": "c8fabb897056016636f2a99379f98b49b2f2cc0d7f387f4bd40a84369505bbd1",
+        "waveform_violations": 0
+      },
+      {
+        "label": "i2c_multibyte_overwrite_3b",
+        "image_sha256": "a151340ac1ed9930f38207e6405c41eb22020559d208dedcd055273a81e7f09b",
+        "waveform_violations": 0
+      },
+      {
+        "label": "i2c_clock_stretch_513cyc",
+        "image_sha256": "ded31015c0d9bf7a32f5f1f1c7f126626052289f13bb1319735ea973e599a74c",
+        "waveform_violations": 0
+      },
+      {
+        "label": "i2c_unmapped_addr_nack",
+        "image_sha256": "4b61c55e0bfb4070771ea5d5de70004d97dc06bc305862ec4cbf61e997323f0a",
+        "waveform_violations": 0
+      }
+    ]
+  },
+  "traces": {
+    "platform": "fpga_twoboard_trace_regrade",
+    "transactions": [
+      {
+        "label": "i2c_write_read_2b",
+        "image_sha256": "c8fabb897056016636f2a99379f98b49b2f2cc0d7f387f4bd40a84369505bbd1",
+        "waveform_violations": 0
+      },
+      {
+        "label": "i2c_multibyte_overwrite_3b",
+        "image_sha256": "a151340ac1ed9930f38207e6405c41eb22020559d208dedcd055273a81e7f09b",
+        "waveform_violations": 0
+      },
+      {
+        "label": "i2c_clock_stretch_513cyc",
+        "image_sha256": "ded31015c0d9bf7a32f5f1f1c7f126626052289f13bb1319735ea973e599a74c",
+        "waveform_violations": 0
+      },
+      {
+        "label": "i2c_unmapped_addr_nack",
+        "image_sha256": "4b61c55e0bfb4070771ea5d5de70004d97dc06bc305862ec4cbf61e997323f0a",
+        "waveform_violations": 0
+      },
+      {
+        "label": "swd_write_addr04_cafebabe",
+        "image_sha256": "2fbdadf55e97ed06061d6da6821a08c08c725497a287c9c951e5c8ca2c5f6540",
+        "waveform_violations": 0
+      },
+      {
+        "label": "swd_read_addr04_cafebabe",
+        "image_sha256": "8a62f1fb18e2743024894cbc4296381aba087a92ccf974c2c72da7b30585921a",
+        "waveform_violations": 0
+      },
+      {
+        "label": "swd_write_addr08_12345678",
+        "image_sha256": "031cba041a08cf51df107a1d07cb7f8418652dc8d18a424fc0fbf371cd7668db",
+        "waveform_violations": 0
+      },
+      {
+        "label": "swd_overwrite_addr04_0ddb00da",
+        "image_sha256": "93d598e699ef54fb3c015770e1608ca9fe56a5331eb6128891974db7c8c0a582",
+        "waveform_violations": 0
+      },
+      {
+        "label": "swd_read_addr04_0ddb00da",
+        "image_sha256": "8a62f1fb18e2743024894cbc4296381aba087a92ccf974c2c72da7b30585921a",
+        "waveform_violations": 0
+      },
+      {
+        "label": "swd_verify_addr08_intact",
+        "image_sha256": "49c86be8a811739f26189c87280501aad734a9a2447c62dc2554bfa65e680873",
+        "waveform_violations": 0
+      },
+      {
+        "label": "swd_wait_aperture_addr0400",
+        "image_sha256": "c4e4a2962334198fd248460c44a9b8eeee44c5f6fc917875947c828008feaf27",
+        "waveform_violations": 0
+      },
+      {
+        "label": "swd_fault_unmapped_30000000",
+        "image_sha256": "08d521856e425d767daf351c242fb85b9a9068dee12091a1a6e1b63223f8ac38",
+        "waveform_violations": 0
+      }
+    ]
+  },
+  "unit_tests_passed": 14,
+  "held_reset_result": "REJECTED: Board B EXEC did not enter RUN (status 0x01, hardware CRC 0xa0fa)"
+}
