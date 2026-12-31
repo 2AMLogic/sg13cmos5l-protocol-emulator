@@ -11,7 +11,7 @@ against `tt_um_2amlogic_protocol_emulator` (`src/` + `rtl/` + vendored SRAM):
    `#821` that fixed-count non-polling images have finite pull-up rise-time margin
    shortfalls tracked in `#821`, while these RTL runs cover zero-delay pad resolution on
    both speed grades' clock-stretch-polling images):
-   - **UM10204 Fast-mode (400 kHz class: 80/45 core cycles = 1,600/900 ns, 125-cycle =
+   - **UM10204 Fast-mode (400 kHz class: 70/55 core cycles = 1,400/1,100 ns, 125-cycle =
      2,500 ns period at the 20 ns nominal clock)** with seeded target offset `+3,500 ppm`,
      `+-15 ns` jitter, and 3 live SCL clock stretches (`{19: 3400 ns, 29: 3100 ns, 38: 2600 ns}`);
    - **UM10204 Standard-mode (100 kHz class: 258/242 core cycles = 5,160/4,840 ns,
