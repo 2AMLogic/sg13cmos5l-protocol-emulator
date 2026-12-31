@@ -1,0 +1,4 @@
+input,board_b_minus_board_a_ppm,resolution_ppm
+pair2_1.json,-0.091,0.0077
+pair2_2.json,-0.094,0.0094
+pair2_3.json,-0.094,0.0082

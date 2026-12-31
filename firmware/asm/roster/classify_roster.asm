@@ -7,7 +7,7 @@
 ;
 ; Engine 1, passive on uio[7:4]: never writes UIO_DIR, UIO_OD or UIO_OUT.
 ; Posts one answer byte to Engine 0's mailbox, mirrors it on UO_OUT, halts.
-; It can answer all 16 roster members and unknown (0xC0). See DR 0037
+; It can answer all 16 roster members and unknown (0xC0). See DR 0038
 ; for the one-step test of this candidate.
 ;
 ; Runtime use of program memory: 0xEC..0xFE hold the edge times, then the

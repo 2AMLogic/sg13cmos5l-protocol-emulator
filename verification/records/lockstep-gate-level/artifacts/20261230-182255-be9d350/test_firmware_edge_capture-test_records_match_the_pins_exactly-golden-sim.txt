@@ -1,0 +1,19 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '$HOME/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '$HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at $HOME/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from $HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_edge_capture.test_records_match_the_pins_exactly (1/1)
+831250.00ns INFO     ..tt_um_2amlogic_protocol_emulator 246 records from 260 changes
+831250.00ns INFO     cocotb.regression                  test_firmware_edge_capture.test_records_match_the_pins_exactly passed
+831250.00ns INFO     cocotb.regression                  ************************************************************************************************************************
+                                                        ** TEST                                                            STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ************************************************************************************************************************
+                                                        ** test_firmware_edge_capture.test_records_match_the_pins_exactly   PASS      831250.00          24.86      33431.90  **
+                                                        ************************************************************************************************************************
+                                                        ** TESTS=1 PASS=1 FAIL=0 SKIP=0                                               831250.00          24.86      33430.96  **
+                                                        ************************************************************************************************************************
+LOCKSTEP END cycles 41560 writes 509

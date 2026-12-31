@@ -1,0 +1,229 @@
+{
+  "schema": "pe.post_layout_end_to_end/1",
+  "protocol": "end_to_end",
+  "mode": "routed",
+  "flow": "routed netlist, SDF and SDC: the frozen copies of Tiny Tapeout LibreLane gds run 52359005000 (post-layout-sdf-regression record 20261228-204500-222e0d4), prepared by scripts/run_silicon_assurance.py's prepare_sim_netlist / normalize_sdf_text (the transforms flow/run-post-layout-sdf.sh documents); simulation: Icarus + cocotb through klt functional-verification with options.sdf. No synthesis or STA number is produced by this harness.",
+  "testbench_module": "sdf_protocol_end_to_end",
+  "bench_module": "test_firmware_end_to_end",
+  "cases": {
+    "unknown": {
+      "test": "test_unknown_retry_traffic_loads_nothing_at_the_pins",
+      "routed": true
+    }
+  },
+  "cases_not_run": [
+    "images",
+    "can",
+    "uart",
+    "negative_control_uart_in_can_slot",
+    "counterexample_noise",
+    "negative_control_early_drive"
+  ],
+  "corners": [
+    "nom_typ_1p20V_25C"
+  ],
+  "alignment": {
+    "clock_period_ns": 20.0,
+    "drive_offset_ns": 4.0,
+    "sample_offset_ns": 16.0,
+    "output_delay_ns": 4.0
+  },
+  "split_tolerance_cycles": 0.25,
+  "prepared": {
+    "netlist": {
+      "source": "<path>/tt_um_2amlogic_protocol_emulator.v",
+      "source_sha256": "sha256:9f4a893376fe0314e8ae120edadaa84bc1fcf20d1066c692dfaa75c680018a6f",
+      "sim_netlist": "<repo>/flow/post-layout-sdf/end-to-end/routed/netlist/tt_um_2amlogic_protocol_emulator.sim.v",
+      "sim_sha256": "sha256:344e5e74b0038778bf3cd12944813b9c39905bc6eaedd007ed064999a9075738",
+      "physical_only_cells_pruned": 37495,
+      "instance_renames": 565,
+      "renames_by_kind": {
+        "antenna_diode": 15,
+        "macro": 5,
+        "stdcell": 545
+      }
+    },
+    "macro_models": [
+      "<repo>/rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
+      "<repo>/rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+      "<repo>/rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+      "<repo>/flow/post-layout-sdf/end-to-end/routed/netlist/macro-models.sim.v"
+    ],
+    "macro_types": [
+      "RM_IHPSG13_1P_1024x16_c2_bm_bist"
+    ],
+    "sdc": {
+      "source": "<path>/tt_um_2amlogic_protocol_emulator.sdc",
+      "sha256": "sha256:e9b9f8e45449a5f7697a1fd49fdcb8b5c4f133d46780dacee61e0d853241c536"
+    },
+    "transforms": "scripts/run_silicon_assurance.py prepare_sim_netlist / normalize_sdf_text (mirror flow/run-post-layout-sdf.sh)",
+    "sdf": {
+      "nom_fast_1p32V_m40C": {
+        "source": "<path>/tt_um_2amlogic_protocol_emulator__nom_fast_1p32V_m40C.sdf",
+        "source_sha256": "sha256:2326d714b3e7d81b770d77aefd01c9de5e325dae4ddeb3171ff0978e00c11f5f",
+        "normalized": "<repo>/flow/post-layout-sdf/end-to-end/routed/sdf/nom_fast_1p32V_m40C.normalized.sdf",
+        "normalized_sha256": "sha256:9047e9b8598fb1bd93964d23579a28f5add40a7b74febf0bad12933e5d21b78f",
+        "header_triplets_typ_filled": 3,
+        "zero_delay_interconnects_dropped": 9867,
+        "antenna_diode_interconnects_dropped": 15,
+        "antenna_diode_cell_blocks_dropped": 0,
+        "macro_cell_blocks_dropped": 5,
+        "renamed_instances_in_sdf": 243
+      },
+      "nom_slow_1p08V_125C": {
+        "source": "<path>/tt_um_2amlogic_protocol_emulator__nom_slow_1p08V_125C.sdf",
+        "source_sha256": "sha256:0dcd21f90eacb81f920657d352e0d0a2f32791b22134f245f8cc630766cc2c87",
+        "normalized": "<repo>/flow/post-layout-sdf/end-to-end/routed/sdf/nom_slow_1p08V_125C.normalized.sdf",
+        "normalized_sha256": "sha256:26914aedaf597f94a9591504a92bec4222bb68a6802053bf1c42c4e17656a036",
+        "header_triplets_typ_filled": 3,
+        "zero_delay_interconnects_dropped": 10425,
+        "antenna_diode_interconnects_dropped": 15,
+        "antenna_diode_cell_blocks_dropped": 0,
+        "macro_cell_blocks_dropped": 5,
+        "renamed_instances_in_sdf": 242
+      },
+      "nom_typ_1p20V_25C": {
+        "source": "<path>/tt_um_2amlogic_protocol_emulator__nom_typ_1p20V_25C.sdf",
+        "source_sha256": "sha256:9ab14b46c14ff372166f1b33660b17116b969254fbea7435dd01b605149818ed",
+        "normalized": "<repo>/flow/post-layout-sdf/end-to-end/routed/sdf/nom_typ_1p20V_25C.normalized.sdf",
+        "normalized_sha256": "sha256:c7b5cc59669110c4fa8c65395a91c08062106429ff5061efa636e0cef7353eca",
+        "header_triplets_typ_filled": 3,
+        "zero_delay_interconnects_dropped": 10159,
+        "antenna_diode_interconnects_dropped": 15,
+        "antenna_diode_cell_blocks_dropped": 0,
+        "macro_cell_blocks_dropped": 5,
+        "renamed_instances_in_sdf": 243
+      }
+    }
+  },
+  "limits": [
+    "The SRAM macro runs as the FUNCTIONAL vendor model with the SDF's clock-to-output delay on each output bit (flow/sram_output_delay.py); its setup, hold and pulse-width checks are not simulated and stay with static timing.",
+    "The uio pad model (verification/uio_pads.py) is zero-delay; the stop is the tt_um_* boundary (no Tiny Tapeout mux, pads, package or board).",
+    "Icarus implements SDF IOPATH/INTERCONNECT and drops TIMINGCHECK sections: a setup or hold violation is not reported, it can only appear as a changed pin behaviour.",
+    "Claims are made at the pins only. Not made on the routed netlist: the classifier's verdict byte (mailbox), Engine 1's start edge, Engine 2's first fetch, eng_run_mask, the pin masks, serial_loaded == 0, and the rules.classify cross-check. The RTL record's identifying / loading / joining split is therefore not reproduced; the pin-visible split (first edge -> the named slot's CS fall -> its CS rise -> the peer's first W1 drive -> its first dominant level) is held to the RTL figures of the same wrapper.",
+    "The forced-drive control of the undriven-pins monitor forces the internal uio_dir and is RTL only: forcing uio_oe at the pin under the monitor's value-change callback crashes Icarus 13.0 (vvp -11, cocotb 2.1.0).",
+    "The CAN result covers one node, one frame shape and one clock offset (+0.2 %); the UART leg shows the right program is loaded and holds the line at its idle mark, not a conversation at one rate.",
+    "Unknown traffic: a 0xC0 verdict loads nothing and drives nothing; the ground-truth unknown trace test-noise-ind-00065 is named CAN and drives W1 (pinned, not accepted). 'Unknown traffic loads nothing' is not claimed.",
+    "Partial SDF annotation in 1 cells. Icarus uses unconditional delays on affected standard-cell arcs. Conditional IOPATH expressions removed before annotation and unsupported conditional entries left unapplied lose state-dependent timing.",
+    "Dropped per partially annotated cell: iopath_cond_expression=19432, iopath_cond_unsupported=412, timingcheck=1346"
+  ],
+  "matrix": [
+    {
+      "corner": "nom_typ_1p20V_25C",
+      "case": "unknown",
+      "verdict": "pass",
+      "elapsed_s": 506.0,
+      "reasons": []
+    }
+  ],
+  "entries": [
+    {
+      "corner": "nom_typ_1p20V_25C",
+      "case": "unknown",
+      "test": "test_unknown_retry_traffic_loads_nothing_at_the_pins",
+      "testbench_module": "sdf_protocol_end_to_end",
+      "bench_module": "test_firmware_end_to_end",
+      "run_rc": 0,
+      "elapsed_s": 506.0,
+      "sdf_annotated": true,
+      "status": "pass",
+      "tests": {
+        "test_unknown_retry_traffic_loads_nothing_at_the_pins": "passed"
+      },
+      "sim_time_ns": 5490244.0,
+      "sdf_sha256": "sha256:c7b5cc59669110c4fa8c65395a91c08062106429ff5061efa636e0cef7353eca",
+      "flash_transactions": [
+        [
+          3,
+          0,
+          512
+        ],
+        [
+          3,
+          1024,
+          514
+        ]
+      ],
+      "node": {
+        "bit_ns": 8016.0,
+        "clock_offset": 0.002,
+        "sample_pct": 75.0,
+        "attempts": 8,
+        "acknowledged": 0,
+        "unacknowledged": 7,
+        "tec": 56,
+        "received": [],
+        "log_kinds": [
+          "ack_error",
+          "attempt",
+          "error_flag",
+          "started"
+        ],
+        "acknowledged_attempt": null,
+        "ack_sample_ns_from_edge0": null
+      },
+      "timing_cycles": {},
+      "reference_timing_cycles": null,
+      "timing_delta_cycles": null,
+      "uio_oe_values": [
+        "00000000",
+        "00000001",
+        "00000011",
+        "00001000",
+        "00001010",
+        "00001011",
+        "0000X000",
+        "00X0X000",
+        "00X0X00X",
+        "00X0XX0X",
+        "00X0XXXX",
+        "00XXXXXX",
+        "X0XXXXXX",
+        "XXXXXXXX"
+      ],
+      "not_made": [
+        "the classifier's verdict byte: it reaches the bench only through the mailbox (mbox_valid / mbox_data_0), an internal signal a flattened netlist does not have",
+        "Engine 1's start edge and Engine 2's first valid fetch (PC 0)",
+        "eng_run_mask and the uio_mask registers",
+        "serial_loaded == 0 on the four program memories",
+        "the bench's cross-check of the name and its edge against classifier.rules.classify (it needs Engine 1's start edge)"
+      ],
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_out": {
+          "count": 33082,
+          "zero_delay": 0,
+          "min_delay_ps": 1766,
+          "max_delay_ps": 2026
+        },
+        "uio_oe": {
+          "count": 12,
+          "zero_delay": 0,
+          "min_delay_ps": 2159,
+          "max_delay_ps": 2385
+        }
+      },
+      "captures": 1,
+      "not_run": null,
+      "sdf_partial": true,
+      "sdf_dropped": {
+        "iopath_cond_expression": 19432,
+        "iopath_cond_unsupported": 412,
+        "timingcheck": 1346
+      },
+      "row_unknown_before_reset": 7,
+      "reasons": [],
+      "verdict": "pass"
+    }
+  ],
+  "pass": true,
+  "reference": {
+    "mode": "rtl",
+    "pass": true
+  }
+}

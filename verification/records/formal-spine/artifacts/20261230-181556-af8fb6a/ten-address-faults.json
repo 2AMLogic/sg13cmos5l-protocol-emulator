@@ -1,0 +1,162 @@
+{
+  "status": "PARTIAL",
+  "partial": true,
+  "quick_mode": true,
+  "skipped": [
+    "Stage 1 (Lean 4 kernel rebuild & #print axioms)",
+    "Stage 2 (Lean Boot-ROM export cross-check)",
+    "Stage 2b (Lean Layer 9 image export cross-check)",
+    "Stage 3 (Lean 65,536-word cycle-table export cross-check)",
+    "Stage 6 (second-engine PDR/IC3 & 16,385-edge serial load)",
+    "Stage 7 (28-mutant negative-control sweep)"
+  ],
+  "total_elapsed_sec": 231.887,
+  "tools": {
+    "stdcell_source": "fetched:IHP-Open-PDK@e73adb404573",
+    "ric3_used": false
+  },
+  "lean": null,
+  "static_lean_audit": {
+    "theorem_count": 167,
+    "theorems_by_module": {
+      "lean.Layer1Isa": 16,
+      "lean.Layer2LatencyLoad": 17,
+      "lean.Layer3FetchAhead": 12,
+      "lean.Layer4Primitives": 17,
+      "lean.Layer5BootRom": 10,
+      "lean.Layer6CycleTable": 6,
+      "lean.Layer7OpenDrain": 9,
+      "lean.Layer8MultiEngine": 16,
+      "lean.Layer9Eth10btImage": 2,
+      "lean.Layer9FirmwareTiming": 26,
+      "lean.Layer9PassiveListen": 10,
+      "lean.Layer9Eth10btComplement": 20,
+      "SpineProofs": 6
+    },
+    "zero_sorry_source_scan": true
+  },
+  "boot_rom": null,
+  "eth10bt_images": null,
+  "cycle_table": null,
+  "rtl_smt": {
+    "suites_verified": 7,
+    "total_checks": 50,
+    "suites": {
+      "core_isa_semantics": {
+        "checks": 13,
+        "check_names": [
+          "core_reset_clears_all_265_bits",
+          "core_run_entry_priming_plus1_cycle_exact",
+          "core_op_nop_ldi_mov_semantics",
+          "core_op_add_exact_zc_semantics",
+          "core_op_sub_borrow_exact_zc_semantics",
+          "core_op_and_or_xor_z_only_c_preserved",
+          "core_op_shf_c_only_z_preserved",
+          "core_op_in_out_pin_ports_exact",
+          "core_op_branches_zero_bubble_exact",
+          "core_op_halt_sets_and_absorbs_forever",
+          "core_wctl_rctl_and_unassigned_space_exact",
+          "core_rom_exit_monotonic_and_run_gated",
+          "core_all_65536_words_rtl_stall_matches_lean_isaWordCycles"
+        ],
+        "elapsed_sec": 0.713
+      },
+      "core_latency_miter": {
+        "checks": 4,
+        "check_names": [
+          "miter_executing_gate_data_independent",
+          "miter_next_timing_projection_bit_identical",
+          "miter_memory_strobes_and_stall_subkind_data_independent",
+          "miter_2step_inductive_trace_timing_identical"
+        ],
+        "elapsed_sec": 0.453
+      },
+      "program_memory_load": {
+        "checks": 8,
+        "check_names": [
+          "pm_reset_clears_all_loader_state",
+          "pm_load_run_mutex_and_single_port_rw_exclusion",
+          "pm_run_phase_sticky_monotonic_no_reprogram_race",
+          "pm_commit_on_16th_bit_exact",
+          "pm_mid_word_discard_on_mode_drop",
+          "pm_banked_unselected_holds_state_steady",
+          "pm_1024_word_saturation_never_wraps",
+          "pm_crc16_xmodem_hardware_matches_lean_and_self_residue_zero"
+        ],
+        "elapsed_sec": 0.04
+      },
+      "p1_p2_primitives": {
+        "checks": 6,
+        "check_names": [
+          "p1_crc_mask_matches_lean_for_all_widths_1_to_32",
+          "p1_rctl_state_and_next_clear_upper_bits",
+          "p1_crc_bit_single_step_matches_lean_p1Step",
+          "p1_crc_byte_launch_and_8stall_step_matches_lean_p1Step",
+          "p2_stuff_run_length_bound_and_stuf_flag_exact",
+          "p2_nrzi_encode_and_differential_line_out_exact"
+        ],
+        "elapsed_sec": 0.243
+      },
+      "boot_rom_safety": {
+        "checks": 5,
+        "check_names": [
+          "boot_rom_unique_wctl_run_at_0xA7",
+          "boot_rom_outside_image_and_spi_fail_halt",
+          "boot_rom_f8_complement_algebra_and_h_comp_words_exact",
+          "boot_rom_warm_and_spi_zero_sig_and_crc_guard_words_exact",
+          "core_fetch_rom_isolates_unverified_sram_pm_fetch"
+        ],
+        "elapsed_sec": 0.045
+      },
+      "top_uio_open_drain": {
+        "checks": 5,
+        "check_names": [
+          "top_uio_od_forces_uio_out_low",
+          "top_uio_open_drain_never_drives_high",
+          "top_uio_arbitrary_2state_skew_glitch_free",
+          "top_reset_all_uio_high_z_and_uo_zero",
+          "top_uo_out_run_phase_isolation_and_load_crc_mux"
+        ],
+        "elapsed_sec": 0.374
+      },
+      "multi_engine_dr0027": {
+        "checks": 9,
+        "check_names": [
+          "dr0027_reset_postconditions_and_shim_alignment",
+          "dr0027_all_4_shims_lockstep_executing_inductive",
+          "dr0027_shim_pm_data_hi_921D_safe_and_op_ldi_1cycle_exact",
+          "dr0027_disjoint_pin_masks_inductive_invariant",
+          "dr0027_default_reset_masks_single_core_equivalence",
+          "dr0027_4engine_crossbar_per_engine_mux_equiv_and_od_skew_glitch_free",
+          "dr0027_non_supervisor_write_isolation_and_eng0_sticky_enable",
+          "dr0027_mailbox_simultaneous_pop_and_incoming_write_preserves_new_byte",
+          "dr0027_inter_engine_timing_non_interference_2copy_miter"
+        ],
+        "elapsed_sec": 5.052
+      }
+    },
+    "elapsed_sec": 7.254
+  },
+  "gate_level_equiv": {
+    "gl_netlist": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v",
+    "sram_macros_verified": 5,
+    "output_bits_verified": 489,
+    "address_controls_caught": [
+      "sram0_A_ADDR[8]",
+      "sram0_A_ADDR[9]",
+      "sram1_A_ADDR[8]",
+      "sram1_A_ADDR[9]",
+      "sram2_A_ADDR[8]",
+      "sram2_A_ADDR[9]",
+      "sram3_A_ADDR[8]",
+      "sram3_A_ADDR[9]",
+      "sram4_A_ADDR[8]",
+      "sram4_A_ADDR[9]"
+    ],
+    "assertions_proved": 58,
+    "assertions_total": 58,
+    "elapsed_sec": 231.29
+  },
+  "second_engine_529": null,
+  "mutants": null
+}

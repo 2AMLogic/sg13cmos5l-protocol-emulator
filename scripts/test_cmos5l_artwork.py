@@ -7,8 +7,8 @@ Verifies:
      `sg13cmos5l.lyp`, asserting zero shapes on `TopMetal1.drawing` (126/0),
      `TopMetal1.pin` (126/2), `TopMetal1.label` (126/1), `Via4` (66/0),
      `Metal5` (67/0), `TopMetal2` (134/0), `Metal1.*` (8/*), or `Metal4.*` (50/*).
-  2. Exact `CoreSite` (`0.48 x 3.78 um`) alignment (`288.000 x 264.600 um` =
-     `600 x 70` sites), `5 nm` manufacturing grid alignment, perimeter inset
+  2. Exact `CoreSite` (`0.48 x 3.78 um`) alignment (`86.400 x 83.160 um` =
+     `180 x 22` sites), `5 nm` manufacturing grid alignment, perimeter inset
      (`>= 2.00 um` inside `prBoundary.boundary`), LEF `OBS` restricted strictly
      to `Metal2` and `Metal3` (`Metal1` and `Metal4` clear for PDN), portless
      Verilog blackbox stub, high-resolution PNG preview, and verbatim Two AM
@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import re
 import shutil
@@ -60,8 +59,8 @@ GEN_SCRIPT = ART_DIR / "gen_cmos5l_artwork.py"
 TT_REF_JSON = REPO_ROOT / "flow" / "tt-cmos5l-reference.json"
 
 CELL_NAME = "tt_2am_owl_emblem"
-EXPECTED_W_DBU = 288000  # 600 * 480 DBU = 288.000 um
-EXPECTED_H_DBU = 264600  #  70 * 3780 DBU = 264.600 um
+EXPECTED_W_DBU = 86400   # 180 * 480 DBU = 86.400 um
+EXPECTED_H_DBU = 83160   #  22 * 3780 DBU = 83.160 um
 SITE_W_DBU = 480
 SITE_H_DBU = 3780
 GRID_DBU = 5
@@ -163,14 +162,13 @@ EXPECTED_NOTICE_TEXT = """Copyright (c) 2026 Two AM Logic, Inc.
 The owl artwork files in this repository are licensed under the Apache
 License, Version 2.0 (see LICENSE at the root of this repository):
 
+  art/gen_cmos5l_artwork.py
   art/owl/owl_mark.json
   art/tt_2am_owl_emblem.gds
   art/tt_2am_owl_emblem.lef
   art/tt_2am_owl_emblem.lib
   art/tt_2am_owl_emblem.v
   art/tt_2am_owl_emblem_preview.png
-
-This notice replaces the "All rights reserved" text inside owl_mark.json.
 
 The owl mark is a trademark of Two AM Logic, Inc. As section 6 of the Apache
 License states, the license does not grant permission to use the trademark,
@@ -479,7 +477,7 @@ class TestCmos5lArtwork(unittest.TestCase):
         macro_area_dbu2 = EXPECTED_W_DBU * EXPECTED_H_DBU
         for lname, pair in (("Metal2.drawing", (10, 0)), ("Metal3.drawing", (30, 0))):
             m_elems = [e for e in elems if (e["layer"], e["datatype"]) == pair]
-            self.assertGreater(len(m_elems), 500, f"{lname} has unexpectedly few polygons")
+            self.assertGreater(len(m_elems), 150, f"{lname} has unexpectedly few polygons")
             total_area_dbu2 = 0
             for e in m_elems:
                 self.assertEqual(e["kind"], "BOUNDARY", f"Unexpected non-polygon element {e['kind']} on {lname}")
@@ -502,6 +500,49 @@ class TestCmos5lArtwork(unittest.TestCase):
             density_pct = 100.0 * total_area_dbu2 / macro_area_dbu2
             self.assertGreaterEqual(density_pct, 35.0, f"{lname} density {density_pct:.2f}% < 35.0%")
             self.assertLessEqual(density_pct, 55.0, f"{lname} density {density_pct:.2f}% > 55.0%")
+
+    def test_05b_owl_and_wordmark_use_orthogonal_tracks(self) -> None:
+        """Check the actual stream, including on hosts without KLayout."""
+        elements = parse_gds_stream(GDS_PATH.read_bytes())["cells"][CELL_NAME]
+        owl = json.loads(OWL_JSON_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(owl["format"], "owl-track-spans-v1")
+        self.assertEqual(owl["grid_nm"], 100)
+        m3_pitches = {1100: 2100, 1300: 2500, 1400: 2800, 1700: 4200, 2000: 5000}
+        m3_seen_widths = set()
+        word_rows = set()
+        m3_field_count = 0
+        m2_field_count = 0
+        for e in elements:
+            if (e["layer"], e["datatype"]) not in {(10, 0), (30, 0)}:
+                continue
+            pts = e["xy"]
+            self.assertEqual(len(pts), 5)
+            self.assertTrue(all(x % 100 == y % 100 == 0 for x, y in pts))
+            xs, ys = zip(*pts)
+            x, y = min(xs), min(ys)
+            if e["layer"] == 30:
+                width = max(xs) - x
+                if width == 2400:
+                    self.assertEqual((x - 2100) % 4200, 0)
+                    m3_field_count += 1
+                else:
+                    self.assertIn(width, m3_pitches)
+                    self.assertEqual(x % m3_pitches[width], 0)
+                    m3_seen_widths.add(width)
+            else:
+                width = max(ys) - y
+                if width == 2400:
+                    self.assertEqual((y - 2500) % 4200, 0)
+                    m2_field_count += 1
+                    continue
+                pitch = {1100: 2100, 1300: 2500}[width]
+                self.assertEqual(y % pitch, 0)
+                self.assertEqual(width, 1100 if y < EXPECTED_H_DBU // 2 else 1300)
+                word_rows.add(width)
+        self.assertEqual(word_rows, {1100, 1300})
+        self.assertEqual(m3_seen_widths, set(m3_pitches.keys()))
+        self.assertGreater(m3_field_count, 10)
+        self.assertGreater(m2_field_count, 10)
 
     def test_06_negative_controls_catch_forbidden_layer_and_offgrid(self) -> None:
         valid_pairs = load_valid_layer_pairs(resolve_pdk_root())
@@ -586,7 +627,7 @@ gds_path = sys.argv[1]
 ly = db.Layout()
 ly.read(gds_path)
 top = ly.top_cell()
-W, H = 288000, 264600
+W, H = 86400, 83160
 report = {}
 for name, lnum in [("Metal2", 10), ("Metal3", 30)]:
     reg = db.Region(top.begin_shapes_rec(ly.layer(lnum, 0)))

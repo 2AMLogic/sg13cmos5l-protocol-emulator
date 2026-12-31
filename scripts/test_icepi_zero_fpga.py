@@ -6,13 +6,13 @@ Checks:
      all `uio_io[0..7]` open-drain/bidirectional pads, 50.0 MHz `clk_50mhz` frequency
      constraint on ball `M1`, FT231X UART balls `K15`/`K16`, and 1-to-1 port parity
      with `icepi_zero_top.v`.
-  2. `sram_256x16_ecp5.v` exact 17-port signature parity with the vendored IHP foundry
-     SRAM macro (`rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v`) plus the passive
+  2. `sram_1024x16_ecp5.v` exact 17-port signature parity with the vendored IHP foundry
+     SRAM macro (`rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v`) plus the passive
      `tt_2am_owl_emblem` no-op shim.
   3. Committed `fpga/icepi_zero/build_metrics.json` and `docs/data/icepi_zero_fpga.json`
      resource & timing gates on the DR 0027 4-engine top (`LFE5U-25F-6BG256C`,
-     `latch_count == 0`, `dp16kd_ebr == 19` covering all 4 engine SRAMs + boot ROM +
-     host-bridge staging & RLE trace EBRs + 8 16 KiB SPI flash responder EBRs,
+     `latch_count == 0`, `dp16kd_ebr == 24` covering 4 engine SRAMs, 2 shared
+     buffers, boot ROM, host-bridge staging and RLE trace, and 16 KiB SPI flash,
      `fmax_mhz >= 50.0`).
   4. `HostBridgeCodec` binary framing (including DR 0027 `CMD_STAGE_BANK`), folded
      multi-bank CRC-16/XMODEM parity, XOR checksum tamper rejection, and 24-bit RLE
@@ -20,12 +20,14 @@ Checks:
   5. Full end-to-end `iverilog` `--sim-loopback` execution over real 8N1 serial
      `usb_rx`/`usb_tx` wires (`uart_tx`, `spi_mode0`, `i2c_fast`, `usb_ls`,
      concurrent 2-engine `Engine 0 + Engine 1` banked `ui_in[3:2]` bidirectional
-     loopback + mailbox round-trip, and negative-control `PM_CRC` mismatch abort).
+     loopback + mailbox round-trip, DR 0039 dual-buffer pad capture, and
+     negative controls for `PM_CRC` mismatch and swapped timestamp data).
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -184,9 +186,9 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         self.assertEqual(top_ports, set(port_to_site.keys()))
 
     def test_sram_and_artwork_shims_match_foundry_signatures(self) -> None:
-        shim_text = (FPGA_DIR / "sram_256x16_ecp5.v").read_text(encoding="utf-8")
+        shim_text = (FPGA_DIR / "sram_1024x16_ecp5.v").read_text(encoding="utf-8")
         vendor_text = (
-            REPO_ROOT / "rtl" / "vendor" / "RM_IHPSG13_1P_256x16_c2_bm_bist.v"
+            REPO_ROOT / "rtl" / "vendor" / "RM_IHPSG13_1P_1024x16_c2_bm_bist.v"
         ).read_text(encoding="utf-8")
 
         port_re = re.compile(r"\b(A_(?:BIST_)?(?:CLK|MEN|WEN|REN|ADDR|DIN|DLY|DOUT|BM|EN))\b")
@@ -224,8 +226,8 @@ class IcepiZeroFpgaTests(unittest.TestCase):
 
         summary = metrics["summary"]
         self.assertEqual(summary["latch_count"], 0)
-        # 4 engine 256x16 SRAMs + 1 boot ROM + 1 staging BRAM + 5 RLE trace BRAMs + 8 16 KiB flash BRAMs = 19 DP16KDs
-        self.assertEqual(summary["dp16kd_ebr"], 19)
+        # 4 engine SRAMs + 2 shared buffers (DR 0039) + 1 boot ROM + 4 staging BRAMs + 5 RLE trace BRAMs + 8 16 KiB flash BRAMs
+        self.assertEqual(summary["dp16kd_ebr"], 24)
         self.assertTrue((FPGA_DIR / "pre_place.py").exists(), "missing East-wing EBR floorplan pre_place.py")
         self.assertGreater(summary["lut4"], 3000)
         self.assertGreater(summary["trellis_ff"], 1000)
@@ -235,6 +237,23 @@ class IcepiZeroFpgaTests(unittest.TestCase):
         self.assertEqual(bit["path"], "fpga/icepi_zero/build/icepi_zero.bit")
         self.assertGreater(bit["size_bytes"], 50_000)
         self.assertRegex(bit["sha256"], r"^[0-9a-f]{64}$")
+
+    @unittest.skipUnless(os.environ.get("ICEPI_CHECK_BUILD") == "1", "requires a fresh ECP5 build")
+    def test_metrics_match_placed_bitstream(self) -> None:
+        metrics = json.loads((FPGA_DIR / "build_metrics.json").read_text())
+        report = json.loads((FPGA_DIR / "build/nextpnr_report.json").read_text())
+        clock = metrics["clock"]
+        measured = report["fmax"][clock["net"]]
+        self.assertEqual(measured["constraint"], 50.0)
+        self.assertGreaterEqual(measured["achieved"], 50.0)
+        self.assertEqual(clock["fmax_mhz"], round(measured["achieved"], 3))
+        self.assertEqual(metrics["nextpnr_utilization"]["DP16KD"]["used"],
+                         report["utilization"]["DP16KD"]["used"])
+        bitstream = (REPO_ROOT / metrics["bitstream"]["path"]).read_bytes()
+        self.assertEqual(metrics["bitstream"]["sha256"], hashlib.sha256(bitstream).hexdigest())
+        self.assertEqual(metrics["bitstream"]["size_bytes"], len(bitstream))
+        self.assertEqual(metrics["placement"]["script_sha256"],
+                         hashlib.sha256((FPGA_DIR / "build.sh").read_bytes()).hexdigest())
 
     def test_host_bridge_codec_multibank_crc_and_rle(self) -> None:
         codec = runner.HostBridgeCodec
@@ -351,6 +370,81 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                 self.assertTrue(item["aborted_before_run"])
             else:
                 self.assertTrue(item["grade"]["pass"])
+
+    def test_iverilog_s6_buffer_loopback(self) -> None:
+        """Stage the DR 0039 pad fixture via UART and grade both SRAMs from RLE."""
+        if ALLOW_NO_IVERILOG and not (shutil.which("iverilog") or Path("/opt/homebrew/bin/iverilog").exists()):
+            self.skipTest("iverilog not installed in this tool-light environment")
+        import asm
+
+        source = (FPGA_DIR / "examples" / "s6_buffer_loopback.asm").read_text(encoding="utf-8")
+        protocol = "s6_buffer_loopback"
+        with tempfile.TemporaryDirectory(prefix="icepi_s6_") as tmp:
+            path = Path(tmp) / f"{protocol}.hex"
+
+            def run_fixture(text):
+                path.write_text(asm.render_hex(asm.assemble_text(text)), encoding="ascii")
+                job = runner.SimJob(label=protocol, protocol=protocol, hex_path=path,
+                                    capture_cycles=runner.DEFAULT_CAPTURE_CYCLES[protocol])
+                return runner.run_iverilog_loopback([job])["results"][0]
+
+            result = run_fixture(source)
+            self.assertEqual(result["captured_cycles"], 4097)  # initial sample + 4096 clocks
+            grade = result["grade"]
+            self.assertEqual(grade["counts"], [3, 3])
+            self.assertEqual(grade["snapshots"], [[0xEF, 0xAF], [0xAF, 0xBF], [0xAF, 0xAF]])
+            self.assertEqual(grade["b_minus_a_cycles"], [8, -16, 0])
+
+            # Stage a valid-CRC image that substitutes A's timestamp for B's.
+            # The waveform and counts still match, so only the timing check fails.
+            bad = source.replace("OUT  UO_OUT, R3", "OUT  UO_OUT, R1")
+            self.assertNotEqual(bad, source)
+            with self.assertRaisesRegex(AssertionError, "S.6 A/B timestamps"):
+                run_fixture(bad)
+
+    def test_iverilog_loads_and_runs_four_page_images(self) -> None:
+        """1,024 words per bank stage, load and check, and page 3 of bank 0 runs (DR 0037)."""
+        has_iverilog = shutil.which("iverilog") or Path("/opt/homebrew/bin/iverilog").exists()
+        if not has_iverilog and ALLOW_NO_IVERILOG:
+            self.skipTest("iverilog not installed in this tool-light environment")
+        uart = runner.parse_hex_words(REPO_ROOT / "firmware" / "build" / "uart_tx.hex")
+        image = [(k * 0x9E37 ^ 0x1234) & 0xFFFF for k in range(1024)]
+        # LDI R0, 0x30 / LDI R1, 0 / WCTL PM_PAGE, R0 / WCTL RUN, R1
+        image[:4] = [0x1030, 0x1400, 0xA020, 0xA405]
+        image[768:768 + len(uart)] = uart
+        with tempfile.TemporaryDirectory(prefix="icepi_pages_") as tmp:
+            bank0, bank3 = Path(tmp) / "b0.hex", Path(tmp) / "b3.hex"
+            bank0.write_text("".join(f"{w:04x}\n" for w in image), encoding="utf-8")
+            bank3.write_text("".join(f"{w ^ 0xA5A5:04x}\n" for w in image), encoding="utf-8")
+            res = runner.run_iverilog_loopback([
+                runner.SimJob(label="four_pages", bank_programs={0: bank0, 3: bank3},
+                              protocol="uart_tx",
+                              capture_cycles=runner.DEFAULT_CAPTURE_CYCLES["uart_tx"] + 16),
+            ])
+        self.assertTrue(res["all_passed"], res)
+        self.assertTrue(res["ping_status"] & runner.PING_CAP_1024_WORD_BANKS)
+
+    def test_iverilog_loads_every_bank_at_both_staging_depths(self) -> None:
+        """Each bank keeps its own words with 256-word and 1,024-word banks."""
+        has_iverilog = shutil.which("iverilog") or Path("/opt/homebrew/bin/iverilog").exists()
+        if not has_iverilog and ALLOW_NO_IVERILOG:
+            self.skipTest("iverilog not installed in this tool-light environment")
+        for depth in (1024, 4096):
+            with self.subTest(depth=depth), tempfile.TemporaryDirectory(prefix="icepi_depth_") as tmp:
+                full = depth // 4
+                jobs = []
+                for name, sizes in (("one_word", {0: 1, 1: 1}), ("secondary_only", {2: 3}),
+                                    ("full_banks", {0: 5, 1: full, 3: full})):
+                    banks = {}
+                    for bank, size in sizes.items():
+                        banks[bank] = Path(tmp) / f"{name}{bank}.hex"
+                        banks[bank].write_text("".join(
+                            f"{(k * 0x9E37 ^ 0x1111 * (bank + 1)) & 0xFFFF:04x}\n" for k in range(size)))
+                    jobs.append(runner.SimJob(label=name, bank_programs=banks, protocol=None,
+                                              capture_cycles=64))
+                res = runner.run_iverilog_loopback(jobs, prog_depth=depth)
+                self.assertTrue(res["all_passed"], res)
+                self.assertEqual(bool(res["ping_status"] & runner.PING_CAP_1024_WORD_BANKS), depth == 4096)
 
     def test_lpf_peer_can_and_uart_rx_pullups(self) -> None:
         lpf_text = (FPGA_DIR / "icepi_zero.lpf").read_text(encoding="utf-8")
@@ -734,6 +828,29 @@ class IcepiZeroFpgaTests(unittest.TestCase):
                 cmd = runner.build_openfpgaloader_cmd("/usr/bin/openFPGALoader", bit)
             self.assertEqual(cmd, ["/usr/bin/openFPGALoader", "-c", "ft231X", "--pins=7:3:5:6", str(bit)])
             self.assertIn("exited with status 1", err_buf.getvalue())
+
+    def test_program_staging_respects_ping_bank_capacity(self) -> None:
+        for features, size in ((0x20, 256), (0x20, 257), (0x20, 1024), (0x60, 256), (0x60, 1024)):
+            with self.subTest(features=features, size=size), tempfile.TemporaryDirectory() as tmp:
+                image = Path(tmp) / "program.hex"
+                image.write_text("a501\n" * size)
+                crc = runner.compute_pm_crc([0xa501] * size).to_bytes(2, "big")
+                with mock.patch.object(runner, "open_serial_port") as port:
+                    bridge = port.return_value.__enter__.return_value
+                    bridge.read.side_effect = [
+                        b"\x5a\x81ICP2" + bytes([3, features]), bytes.fromhex("5a820000ff"),
+                        bytes.fromhex("5a8300"), bytes.fromhex("5a9103") + size.to_bytes(2, "big") + crc,
+                        bytes.fromhex("5aa003") + crc + bytes(2), bytes.fromhex("5ab00000"), bytes(1),
+                    ]
+                    if features == 0x20 and size > 256:
+                        with self.assertRaisesRegex(ValueError, "256-word bank"):
+                            runner.run_on_serial_hardware("mock", 1_000_000, {3: image}, 0)
+                        bridge.write.assert_called_once_with(runner.HostBridgeCodec.encode_ping())
+                    else:
+                        result = runner.run_on_serial_hardware("mock", 1_000_000, {3: image}, 0)
+                        self.assertEqual(result.word_count, size)
+                        self.assertIn(mock.call(runner.HostBridgeCodec.encode_stage_bank(
+                            3, [0xa501] * size, clear_others=True)), bridge.write.call_args_list)
 
     def test_large_flash_requires_confirmed_capacity_before_writes(self) -> None:
         with mock.patch.object(runner, "open_serial_port") as port:

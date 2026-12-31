@@ -1,0 +1,57 @@
+{
+  "schema": "pe.sdf_protocol_report/1",
+  "protocol": "usb_ls_rx",
+  "bench_module": "_usb_ls_rx_impl",
+  "alignment_ps": {
+    "clock_period": 20000,
+    "drive_offset": 4000,
+    "sample_offset": 16000,
+    "observe_offset": 3000
+  },
+  "captures": 1,
+  "captured_cycles": 9596,
+  "pin_events": {
+    "uo_out": {
+      "count": 99,
+      "zero_delay": 0,
+      "min_delay_ps": 3046,
+      "max_delay_ps": 3443
+    },
+    "uio_out": {
+      "count": 41,
+      "zero_delay": 0,
+      "min_delay_ps": 3349,
+      "max_delay_ps": 3566
+    },
+    "uio_oe": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    }
+  },
+  "contract_violation_count": 140,
+  "contract_violations": [
+    "uo_out changed 3376 ps after the clk edge at 170720000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uio_out changed 3459 ps after the clk edge at 170840000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3046 ps after the clk edge at 176300000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3193 ps after the clk edge at 176300000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3236 ps after the clk edge at 176300000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3320 ps after the clk edge at 176300000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3417 ps after the clk edge at 176300000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uio_out changed 3349 ps after the clk edge at 176420000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3046 ps after the clk edge at 181640000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3210 ps after the clk edge at 181640000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uio_out changed 3459 ps after the clk edge at 181760000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3103 ps after the clk edge at 187240000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3238 ps after the clk edge at 187240000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3267 ps after the clk edge at 187240000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3376 ps after the clk edge at 187240000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3433 ps after the clk edge at 187240000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uio_out changed 3349 ps after the clk edge at 187360000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3193 ps after the clk edge at 189080000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3236 ps after the clk edge at 189080000 ps: not before the observe point (3000 ps; before the SDC sample point)",
+    "uo_out changed 3368 ps after the clk edge at 189080000 ps: not before the observe point (3000 ps; before the SDC sample point)"
+  ],
+  "timing_controls": {}
+}

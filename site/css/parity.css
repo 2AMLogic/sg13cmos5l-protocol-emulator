@@ -1,0 +1,125 @@
+/* Local to the parity experiment so it can share a page with the scope. */
+#noise {
+  --even: #60dfca;
+  --odd: #ffba68;
+  border-top: 1px solid var(--line);
+  margin-block: clamp(28px, 5vw, 64px);
+  padding-top: clamp(24px, 4vw, 46px);
+  scroll-margin-top: 16px;
+}
+#noise p { margin: 0; color: var(--dull) }
+#noise .parity-kicker {
+  color: var(--green);
+  margin: 0 0 9px;
+  font: 700 12px/1.3 system-ui, sans-serif;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+#noise .parity-intro { margin: 12px 0 22px; max-width: 80ch }
+#noise .parity-lab {
+  display: grid;
+  grid-template-columns: minmax(275px, 1fr) minmax(0, 2fr);
+  gap: clamp(16px, 3vw, 40px);
+  align-items: center;
+}
+#noise .parity-panel, #noise .parity-scope { min-width: 0 }
+#noise .parity-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: #e2e9e7;
+  padding: 4px;
+  border-radius: 9px;
+}
+#noise .parity-controls button { border-color: transparent; padding-inline: 5px }
+#noise .parity-controls [aria-pressed=true] { background: var(--green); color: white }
+#noise .parity-range { margin: 18px 0 10px }
+#noise .parity-range label, #noise .parity-sample, #noise .parity-key,
+#noise .parity-inspect, #noise .parity-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+#noise .parity-range label { font-size: 14px }
+#parity-n { font: 600 20px/1.2 var(--mono); color: var(--green) }
+#parity-size { display: block; width: 100%; height: 28px; margin: 3px 0; accent-color: var(--green); cursor: pointer }
+#parity-draw { color: var(--green) }
+#parity-total { color: var(--dull); font: 12px/1.4 var(--mono) }
+#noise .parity-tip { margin: 16px 0; font-size: 15px }
+#noise .parity-result { border-top: 1px solid var(--line); padding-top: 16px }
+#parity-verdict { display: block; color: var(--green); font-size: clamp(20px, 2vw, 26px); line-height: 1.2; letter-spacing: -.03em }
+#noise #parity-chance { font-size: 14px; margin-top: 7px }
+#noise .parity-scope {
+  background: #0c1c29;
+  color: #e2f2f9;
+  border-radius: 13px;
+  box-shadow: 0 5px 15px #0c1c2912;
+  font: 13px/1.4 var(--mono);
+  padding: clamp(11px, 1.8vw, 24px);
+}
+#noise .parity-key { font-size: 12px; color: #b4cddd; padding: 0 4px 9px }
+#noise .parity-legend { display: flex; gap: 13px }
+#noise .parity-legend span { display: flex; align-items: center; gap: 6px }
+#noise .parity-legend span::before { content: ""; width: 10px; height: 10px; background: var(--even); border-radius: 2px }
+#noise .parity-legend span + span::before { height: 3px; background: var(--odd) }
+#noise .parity-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 2em minmax(0, 1fr) 4em;
+  gap: 7px;
+  align-items: center;
+  font: inherit;
+  color: #bed2dd;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 6px 5px;
+}
+#noise .parity-row > span:last-child { text-align: right }
+#noise .parity-row.perfect { color: var(--even); font-weight: bold }
+#noise .parity-row[aria-pressed=true] { background: #243e50; border-color: #87a7b8 }
+#noise .parity-row:focus-visible { outline-offset: -1px }
+#noise .parity-cells { display: flex; align-items: center; height: 18px; gap: clamp(2px, .35vw, 5px) }
+#noise .parity-cells i {
+  flex: 1;
+  height: 100%;
+  background: var(--even);
+  border-radius: 2px;
+  opacity: .74;
+}
+#noise .parity-cells .odd { background: linear-gradient(transparent 40%, var(--odd) 40% 60%, transparent 60%) }
+#noise .perfect i, #noise .parity-row:is(:hover,[aria-pressed=true]) i { opacity: 1 }
+#noise .parity-cells .current { outline: 2px solid #fff; outline-offset: 1px }
+#noise .parity-inspect { border-top: 1px solid #344a59; margin: 13px 0 9px; padding-top: 12px }
+#noise .parity-inspect button { border-color: #617784; min-width: 36px; padding: 3px 8px; font-size: 17px }
+#parity-bits { display: flex; gap: clamp(3px, .5vw, 8px) }
+#parity-bits b {
+  display: grid;
+  place-items: center;
+  width: clamp(24px, 3.2vw, 39px);
+  height: 38px;
+  border-radius: 4px;
+  background: #203848;
+  font: 500 19px/1 var(--mono);
+}
+#parity-bits b:last-child { margin-left: 5px; border: 1px solid #9fbfcc }
+#parity-sum { font-weight: 600; color: var(--even) }
+#parity-sum.odd { color: var(--odd) }
+#noise details { margin-top: 20px }
+#noise details p { margin-top: 10px; max-width: 90ch }
+@media (max-width: 815px) {
+  #noise .parity-lab { grid-template-columns: minmax(0, 1fr) }
+  #noise .parity-range { margin-top: 12px }
+  #noise .parity-tip { margin: 12px 0 }
+  #noise .parity-result { padding-top: 12px }
+}
+@media (max-width: 460px) {
+  #noise .parity-scope { font-size: 12px }
+  #noise .parity-row { gap: 4px; grid-template-columns: 1.15em minmax(0, 1fr) 3.35em; padding-inline: 3px }
+  #noise .parity-cells { gap: 2px }
+  #noise .parity-cells .current { outline-offset: 0 }
+  #noise .parity-readout { gap: 9px }
+  #parity-bits { width: 100%; gap: 5px }
+  #parity-bits b { flex: 1 }
+}

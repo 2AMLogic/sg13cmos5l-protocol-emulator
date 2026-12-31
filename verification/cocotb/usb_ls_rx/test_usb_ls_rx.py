@@ -104,8 +104,9 @@ PINS_ONLY = False
 #: Stimulus and pin-read points after a `clk` pin edge (SDF alignment).
 DRIVE_OFFSET_NS = 0.0
 OBSERVE_OFFSET_NS = 0.0
-#: Settling time of each PM_CRC readback step on `ui_in` -> `uo_out`.
-CRC_SETTLE_NS = 1
+#: Time to wait for each byte of PM_CRC on uo_out after selecting it.
+CRC_LOW_SETTLE_NS = 1
+CRC_HIGH_SETTLE_NS = 1
 
 
 async def drive_edge(clk) -> None:
@@ -174,10 +175,10 @@ async def load_banks(dut) -> None:
             sel = 0x80 | (bank & 3) << 2
             await Timer(1, unit="ns")
             dut.ui_in.value = sel
-            await Timer(CRC_SETTLE_NS, unit="ns")
+            await Timer(CRC_LOW_SETTLE_NS, unit="ns")
             lo = int(dut.uo_out.value)
             dut.ui_in.value = sel | 0x02
-            await Timer(CRC_SETTLE_NS, unit="ns")
+            await Timer(CRC_HIGH_SETTLE_NS, unit="ns")
             hi = int(dut.uo_out.value)
             assert (hi << 8) | lo == exp, (
                 f"bank {bank} PM_CRC 0x{(hi << 8) | lo:04X} != 0x{exp:04X}")

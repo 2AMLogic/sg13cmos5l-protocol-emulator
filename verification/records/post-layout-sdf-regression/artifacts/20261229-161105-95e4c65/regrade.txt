@@ -1,0 +1,13 @@
+Identical loader AST outside the docstring, main and check_image
+Previous SHA-256 cf52854bf1d00d17aec624265e965c8fd0a44c7cd171ee15f12c2cf05f624574
+Current SHA-256 c95da00a9bd3279a0384b768b0495c55106ad78beba97ba4f8c643ac05a81544
+frame 6812 pin steps 245f37003ce3e7f8b65dd375f8a8f7abce10514fb1c89c1cc3945be14117bc17
+repeat 6812 pin steps 038efa79ef0e9d30b44690bfd93eb288695a4aa794823c6438aee85faae777f6
+payload bit flipped in TD+ only 6812 pin steps 7df181584ea2af5f84ecaeea3595a3b41947941f6c3a1994fdea2b622e602bf6
+TD- one cycle late 6828 pin steps a89d9858337b41c8d6ad31ff9a5114246e302673164454e53ec6cf0f0168db68
+short TP_IDL 6812 pin steps 1338ed94047c81c004b05324a4575077562d8f2637dd08398e759f73aea7f6b8
+wrong CRC seed 6812 pin steps bd8c14862e09c3c0137e450e8d51ee4bbebd1ba223b36d94c67c4f184e1a3f12
+wrong CRC polynomial 6812 pin steps 287cff0f23fcd2a05a354b79b75589f458b3ef8ab645bdb037956560dbded118
+nom_fast_1p32V_m40C pass 4 tests
+nom_slow_1p08V_125C pass 4 tests
+nom_typ_1p20V_25C pass 4 tests

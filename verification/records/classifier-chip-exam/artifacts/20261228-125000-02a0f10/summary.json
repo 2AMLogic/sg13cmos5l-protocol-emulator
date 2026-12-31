@@ -1,0 +1,145 @@
+{
+ "seed": "chip-exam-3",
+ "listen": false,
+ "signals_sha256": "0bfb4d5c9ded138e44f121b92378e400e17e7d28ec8072393cda4ab1842e395f",
+ "images_sha256": "115bcd2a33bda586a421c21e089e8da98fee3b01ea5e8735f02b4c767a168c25",
+ "signals": 4200,
+ "of_the_five_protocols": 3000,
+ "named_correctly_pct": 95.23,
+ "named_correctly_ci95": [
+  94.41,
+  95.94
+ ],
+ "wrong_name_pct_of_all": 0.36,
+ "wrong_name_ci95": [
+  0.22,
+  0.59
+ ],
+ "time_to_name_us": {
+  "median": 111.3,
+  "p90": 1248.8
+ },
+ "time_to_name_bits": {
+  "median": 51.1,
+  "p90": 165.1
+ },
+ "wrong": [
+  [
+   "uart/593",
+   "uart",
+   "can"
+  ],
+  [
+   "can/527",
+   "can",
+   "uart"
+  ],
+  [
+   "i2c/560",
+   "i2c",
+   "spi"
+  ],
+  [
+   "spi/343",
+   "spi",
+   "ws2812"
+  ],
+  [
+   "spi/407",
+   "spi",
+   "ws2812"
+  ],
+  [
+   "noise/10",
+   "unknown",
+   "spi"
+  ],
+  [
+   "noise/11",
+   "unknown",
+   "spi"
+  ],
+  [
+   "noise/130",
+   "unknown",
+   "spi"
+  ],
+  [
+   "noise/140",
+   "unknown",
+   "uart"
+  ],
+  [
+   "noise/170",
+   "unknown",
+   "spi"
+  ],
+  [
+   "noise/190",
+   "unknown",
+   "ws2812"
+  ],
+  [
+   "noise/210",
+   "unknown",
+   "ws2812"
+  ],
+  [
+   "noise/211",
+   "unknown",
+   "uart"
+  ],
+  [
+   "noise/280",
+   "unknown",
+   "i2c"
+  ],
+  [
+   "noise/291",
+   "unknown",
+   "i2c"
+  ]
+ ],
+ "protocols": {
+  "uart": {
+   "signals": 600,
+   "named_correctly_pct": 86.2,
+   "time_to_name_us": {
+    "median": 1375.9,
+    "p90": 15533.3
+   }
+  },
+  "can": {
+   "signals": 600,
+   "named_correctly_pct": 93.8,
+   "time_to_name_us": {
+    "median": 202.5,
+    "p90": 523.3
+   }
+  },
+  "i2c": {
+   "signals": 600,
+   "named_correctly_pct": 99.5,
+   "time_to_name_us": {
+    "median": 110.2,
+    "p90": 174.8
+   }
+  },
+  "spi": {
+   "signals": 600,
+   "named_correctly_pct": 97.8,
+   "time_to_name_us": {
+    "median": 74.7,
+    "p90": 120.6
+   }
+  },
+  "ws2812": {
+   "signals": 600,
+   "named_correctly_pct": 98.8,
+   "time_to_name_us": {
+    "median": 72.0,
+    "p90": 125.7
+   }
+  }
+ }
+}

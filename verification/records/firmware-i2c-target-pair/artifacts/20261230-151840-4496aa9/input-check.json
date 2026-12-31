@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/firmware-i2c-target-pair/records/20261228-104309-5e6693b.md",
+  "sha256": "sha256:cbce8e65b24fe0f9ada24c63b00f89bf74f908e00b5b68647b475f0d3af4ec6a",
+  "matching_input_pins": 36,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/firmware-i2c-target-pair/artifacts/20261228-104309-5e6693b/klt-functional-verification.json",
+      "sha256": "sha256:696905fe94ce939ec33f2392c240e993cbe3f3c25fe988c9fe92f4b25ac4357b",
+      "tests": 5
+    }
+  ]
+}

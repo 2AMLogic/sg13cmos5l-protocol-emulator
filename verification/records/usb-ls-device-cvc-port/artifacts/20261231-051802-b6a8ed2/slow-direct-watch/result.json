@@ -1,0 +1,73 @@
+{
+  "corner": "nom_slow_1p08V_125C",
+  "variant": "direct",
+  "simulator": "OSS CVC 7.00b",
+  "timing_checks": false,
+  "verdict": "FAIL 20375225002 packet 2 missing response",
+  "netlist_sha256": "sha256:8542c3ddfbefd2215972bd103ee2c865a39f274ae204d717a406f1e3ad016262",
+  "cells_sha256": "sha256:867bc7721aa08110f53540629ab2fe395cd2a1a0f8beac789d0c65c2b577f7d3",
+  "sdf_sha256": "sha256:59751d1d24102ba8cb7ce059408e5d11b5637b959321e0134d190e9f6ce0702e",
+  "command_sha256": "sha256:ac2ea2e6a64c07f38a6b005a657c875433a669e4bea7939d72dc3b9dc12b6665",
+  "trace_sha256": "sha256:648f255393b61e9c053de7059e2ad223031eb16d04cb618865e23cd51ceda763",
+  "adapted": {
+    "corner": "nom_slow_1p08V_125C",
+    "cell_alias_declarations": 16,
+    "timingcheck_blocks_removed": 1769,
+    "adapted_cells_sha256": "sha256:867bc7721aa08110f53540629ab2fe395cd2a1a0f8beac789d0c65c2b577f7d3",
+    "propagation_sdf_sha256": "sha256:59751d1d24102ba8cb7ce059408e5d11b5637b959321e0134d190e9f6ce0702e",
+    "iopaths": 67464,
+    "interconnects": 34191
+  },
+  "sram_writes": 871,
+  "writes_where_inner_port_differs": 54,
+  "first_differences": [
+    {
+      "ps": 3080598,
+      "sram": "u_prog_mem_u_sram",
+      "wrapper": "008:1c00",
+      "inner": "008:1e00"
+    },
+    {
+      "ps": 22280598,
+      "sram": "u_prog_mem_u_sram",
+      "wrapper": "044:1c00",
+      "inner": "044:1e00"
+    },
+    {
+      "ps": 24520598,
+      "sram": "u_prog_mem_u_sram",
+      "wrapper": "04b:7400",
+      "inner": "04b:7000"
+    },
+    {
+      "ps": 28360598,
+      "sram": "u_prog_mem_u_sram",
+      "wrapper": "057:5400",
+      "inner": "057:5000"
+    },
+    {
+      "ps": 32200598,
+      "sram": "u_prog_mem_u_sram",
+      "wrapper": "063:5400",
+      "inner": "063:5000"
+    },
+    {
+      "ps": 42120598,
+      "sram": "u_prog_mem_u_sram",
+      "wrapper": "082:4800",
+      "inner": "082:4c00"
+    },
+    {
+      "ps": 44680598,
+      "sram": "u_prog_mem_u_sram",
+      "wrapper": "08a:1c00",
+      "inner": "08a:1e00"
+    },
+    {
+      "ps": 45960598,
+      "sram": "u_prog_mem_u_sram",
+      "wrapper": "08e:1c00",
+      "inner": "08e:1e00"
+    }
+  ]
+}

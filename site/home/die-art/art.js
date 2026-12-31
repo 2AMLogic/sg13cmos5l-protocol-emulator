@@ -5,6 +5,12 @@
   const power = byId("power"), inspect = byId("inspect"), lens = byId("lens");
   const pair = byId("pair"), early = byId("early"), pictures = pair.querySelectorAll("img");
   const buttons = byId("controls").querySelectorAll("button[data-mode]");
+  const layouts = byId("controls").querySelectorAll("button[data-layout]");
+  const geometry = {
+    s6: {label: "S.6", width: 86.4, height: 83.16, lens: 15, pixels: 924, folder: "die-art/s6/"},
+    s5: {label: "S.5", width: 288, height: 264.6, lens: 50, pixels: 882, folder: "die-art/"},
+  };
+  let layout = geometry.s6;
   const modes = {
     owl: [byId("caption").textContent, frame.alt, byId("info").textContent],
     wordmark: ["Metal2 · Horizontal lines", "2AM in gold above LOGIC in cyan.",
@@ -13,14 +19,23 @@
       "With the light directly overhead, the camera sees a fine grid. The thickness of the films over the metal affects the tint."],
   };
   let mode = "owl", pending;
-  const path = (name, degrees) => "die-art/" + name + "-" + Math.round(degrees * 10) + ".webp";
+  const path = (name, degrees) => layout.folder + name + "-" + Math.round(degrees * 10) + ".webp";
 
   function update() {
     const bright = mode === "bright";
     const [caption, description, explanation] = modes[mode];
-    const covered = power.checked;
+    const compact = layout === geometry.s6;
+    const covered = !compact && power.checked;
+    stage.classList.toggle("compact", compact);
+    power.closest("label").hidden = compact;
+    frame.height = layout.pixels;
+    stage.querySelector(".art-scale").textContent = layout.lens + " µm";
+    byId("extent").textContent = layout.width + " × " + layout.height + " µm";
+    for (const button of layouts) {
+      button.setAttribute("aria-pressed", String(geometry[button.dataset.layout] === layout));
+    }
     const url = bright
-      ? "die-art/bright" + (covered ? "-covered" : "") + ".webp"
+      ? layout.folder + "bright" + (covered ? "-covered" : "") + ".webp"
       : path(mode, tilt.value);
     if (frame.getAttribute("src") !== url) frame.src = url;
     frame.alt = description + (covered ? " Twelve power straps cross the image." : "");
@@ -40,7 +55,7 @@
     }
   }
 
-  // The lens spans 50 µm. Align its centre with the corresponding point
+  // The lens spans 15 µm or 50 µm. Align its centre with the corresponding point
   // on both layout maps, including when the circle clips the edge.
   function move(x, y) {
     const clamp = v => Math.max(0, Math.min(1, v));
@@ -48,9 +63,9 @@
     y = clamp(y);
     lens.style.left = x * 100 + "%";
     lens.style.top = y * 100 + "%";
-    lens.style.backgroundPosition =
-      (x * 288 - 25) / (288 - 50) * 100 + "% " +
-      (y * 264.6 - 25) / (264.6 - 50) * 100 + "%";
+    const offset = (fraction, size) =>
+      (fraction * size - layout.lens / 2) / (size - layout.lens) * 100 + "%";
+    lens.style.backgroundPosition = offset(x, layout.width) + " " + offset(y, layout.height);
   }
 
   function toggleLens(on) {
@@ -94,14 +109,22 @@
   function compare() {
     // The earlier study has a single reference frame at the design tilt.
     const degrees = early.checked || mode === "bright" ? 13.5 : Number(tilt.value);
-    pictures[0].src = path("owl", degrees);
+    for (const picture of pictures) picture.height = early.checked ? 882 : layout.pixels;
+    pictures[0].src = early.checked ? "die-art/owl-135.webp" : path("owl", degrees);
     pictures[1].src = early.checked ? "die-art/trace-study.png" : path("wordmark", degrees);
     pictures[1].alt = early.checked ? "2AM LOGIC above the UART, SPI, I²C and USB traces." : modes.wordmark[1];
     byId("second").textContent = early.checked ? "Earlier sketch · 90°" : "Wordmark · 90°";
     byId("early-note").hidden = !early.checked;
-    byId("pair-info").textContent = "Optical simulation · " + degrees.toFixed(1) + "° tilt · Power straps hidden";
+    byId("pair-info").textContent = (early.checked ? "Early study" : layout.label) +
+      " · Optical simulation · " + degrees.toFixed(1) + "° tilt · Power straps hidden";
   }
 
+  for (const button of layouts) button.addEventListener("click", () => {
+    layout = geometry[button.dataset.layout];
+    power.checked = false;
+    toggleLens(false);
+    update();
+  });
   for (const button of buttons) button.addEventListener("click", () => {
     mode = button.dataset.mode;
     update();
@@ -121,6 +144,7 @@
   early.addEventListener("change", compare);
   byId("reset").addEventListener("click", () => {
     mode = "owl";
+    layout = geometry.s6;
     tilt.value = "13.5";
     power.checked = false;
     toggleLens(false);

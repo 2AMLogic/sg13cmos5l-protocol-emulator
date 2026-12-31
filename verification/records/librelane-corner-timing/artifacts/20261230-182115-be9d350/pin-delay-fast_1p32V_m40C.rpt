@@ -1,0 +1,65 @@
+== fast_1p32V_m40C period-16p667.sdc
+PORT uo_out[0] rise max
+max_delay/setup group clk
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+uo_out[0] (output)                     13.0834    4.5144    8.5690 (MET)
+
+PORT uo_out[0] rise min
+min_delay/hold group clk
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+uo_out[0] (output)                     -3.0833    1.1620    4.2453 (MET)
+
+PORT uo_out[0] fall max
+max_delay/setup group clk
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+uo_out[0] (output)                     13.0834    4.6212    8.4622 (MET)
+
+PORT uo_out[0] fall min
+min_delay/hold group clk
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+uo_out[0] (output)                     -3.0833    1.2130    4.2963 (MET)
+
+PORT uio_out[0] rise max
+max_delay/setup group clk
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+uio_out[0] (output)                    13.0834    2.1481   10.9353 (MET)
+
+PORT uio_out[0] rise min
+min_delay/hold group clk
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+uio_out[0] (output)                    -3.0833    1.4505    4.5338 (MET)
+
+PORT uio_out[0] fall max
+max_delay/setup group clk
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+uio_out[0] (output)                    13.0834    2.1073   10.9761 (MET)
+
+PORT uio_out[0] fall min
+min_delay/hold group clk
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+uio_out[0] (output)                    -3.0833    1.3967    4.4800 (MET)
+

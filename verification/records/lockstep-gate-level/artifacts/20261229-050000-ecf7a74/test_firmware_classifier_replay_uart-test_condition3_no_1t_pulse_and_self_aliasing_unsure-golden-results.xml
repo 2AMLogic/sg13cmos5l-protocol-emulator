@@ -1,0 +1,18 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_pages_uio_and_swapped_wire_glitch_recovery" classname="test_firmware_classifier_replay_uart" file="&lt;repo&gt;/verification/test_firmware_classifier_replay_uart.py" lineno="170" time="0" sim_time_ns="0" ratio_time="0">
+      <skipped />
+    </testcase>
+    <testcase name="test_cyc_wrap_low_baud_and_high_baud_clock_offset" classname="test_firmware_classifier_replay_uart" file="&lt;repo&gt;/verification/test_firmware_classifier_replay_uart.py" lineno="199" time="0" sim_time_ns="0" ratio_time="0">
+      <skipped />
+    </testcase>
+    <testcase name="test_condition3_no_1t_pulse_and_self_aliasing_unsure" classname="test_firmware_classifier_replay_uart" file="&lt;repo&gt;/verification/test_firmware_classifier_replay_uart.py" lineno="235" time="270.1289117336273" sim_time_ns="7578160.0" ratio_time="28053.864917179926" />
+    <testcase name="test_reader_keeps_up_across_two_ring_wraps" classname="test_firmware_classifier_replay_uart" file="&lt;repo&gt;/verification/test_firmware_classifier_replay_uart.py" lineno="290" time="0" sim_time_ns="0" ratio_time="0">
+      <skipped />
+    </testcase>
+    <testcase name="test_non_uart_forwarding_and_fault_codes" classname="test_firmware_classifier_replay_uart" file="&lt;repo&gt;/verification/test_firmware_classifier_replay_uart.py" lineno="307" time="0" sim_time_ns="0" ratio_time="0">
+      <skipped />
+    </testcase>
+  </testsuite>
+</testsuites>

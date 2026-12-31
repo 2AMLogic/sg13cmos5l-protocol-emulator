@@ -1,0 +1,9 @@
+{
+  "simulator": "OSS CVC 7.00b",
+  "timing_checks": false,
+  "result": "failure",
+  "diagnostic": "FAIL 20375225002 packet 2 missing response",
+  "command_sha256": "ac2ea2e6a64c07f38a6b005a657c875433a669e4bea7939d72dc3b9dc12b6665",
+  "trace_sha256": "8dcf92d58ba936de1ed6e0c51c181b63ea75c4ae2e12dcc8d376daddf2139838",
+  "bytes": 4420
+}

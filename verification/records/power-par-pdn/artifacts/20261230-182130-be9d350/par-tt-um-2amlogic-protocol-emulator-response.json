@@ -1,0 +1,783 @@
+{
+  "clock_roots": [
+    {
+      "port": "clk",
+      "period_ns": 20,
+      "clocked_registers": 1782
+    }
+  ],
+  "generated_clocks": [],
+  "timing_coverage": {
+    "unclocked_registers": 0,
+    "corner_sweep_excludes_unclocked_registers": false
+  },
+  "schema_version": 1,
+  "engine": "openroad",
+  "engine_version": "26Q4-4490-g51b519df38",
+  "engine_logs": [
+    {
+      "invocation_id": "d90804aa2d184a388baf156e70670635",
+      "script_name": "pnr_tt_um_2amlogic_protocol_emulator_floorplan.tcl",
+      "script_path": {
+        "path": null,
+        "scope": "external"
+      },
+      "script_sha256": "73179f57a65d79ee02ed3c7f36b922135dbf9a263f398a3c50d6ed9696c17473",
+      "metrics_path": {
+        "path": null,
+        "scope": "external"
+      },
+      "argv": [
+        "openroad",
+        "-no_init",
+        "-exit",
+        "-threads",
+        "1",
+        "-metrics",
+        "<external>",
+        "<external>"
+      ],
+      "env_overrides": {
+        "KLT_OPENROAD_INVOCATION_ID": "d90804aa2d184a388baf156e70670635",
+        "KLT_OPENROAD_CIDFILE": "<external>"
+      },
+      "outcome": "exited",
+      "returncode": 0,
+      "container_id": null,
+      "directory": {
+        "path": null,
+        "scope": "external"
+      },
+      "stdout_path": {
+        "path": null,
+        "scope": "external"
+      },
+      "stderr_path": {
+        "path": null,
+        "scope": "external"
+      },
+      "metadata_path": {
+        "path": null,
+        "scope": "external"
+      },
+      "retention_errors": []
+    },
+    {
+      "invocation_id": "61a0f9abc8b0472499186be23816c86f",
+      "script_name": "pnr_tt_um_2amlogic_protocol_emulator_place.tcl",
+      "script_path": {
+        "path": null,
+        "scope": "external"
+      },
+      "script_sha256": "7b44f3f4144e83fd8d45f35556da89765e8d8fa3b548fc790630e9c97b0ae073",
+      "metrics_path": {
+        "path": null,
+        "scope": "external"
+      },
+      "argv": [
+        "openroad",
+        "-no_init",
+        "-exit",
+        "-threads",
+        "1",
+        "-metrics",
+        "<external>",
+        "<external>"
+      ],
+      "env_overrides": {
+        "KLT_OPENROAD_INVOCATION_ID": "61a0f9abc8b0472499186be23816c86f",
+        "KLT_OPENROAD_CIDFILE": "<external>"
+      },
+      "outcome": "exited",
+      "returncode": 0,
+      "container_id": null,
+      "directory": {
+        "path": null,
+        "scope": "external"
+      },
+      "stdout_path": {
+        "path": null,
+        "scope": "external"
+      },
+      "stderr_path": {
+        "path": null,
+        "scope": "external"
+      },
+      "metadata_path": {
+        "path": null,
+        "scope": "external"
+      },
+      "retention_errors": []
+    }
+  ],
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "netlist": {
+    "path": null,
+    "scope": "external"
+  },
+  "status": "ok",
+  "stage_reached": "place",
+  "environment": {
+    "threads": 1
+  },
+  "seed": 1,
+  "power_basis": {
+    "activity_source": "engine_default",
+    "activity": null,
+    "duty": null,
+    "parasitics": "estimate_only"
+  },
+  "timing_repair": {
+    "setup_margin_ns": null,
+    "hold_margin_ns": null,
+    "parasitic_basis": "placement"
+  },
+  "applied": {
+    "placement_density": 0.6,
+    "route_congestion_iterations": null,
+    "route_allow_congestion": false,
+    "signal_layers": null
+  },
+  "coverage": {
+    "metal_density_fill": {
+      "status": "unsupported",
+      "inserted": false,
+      "reason": "no metal density fill is inserted at any stage; standard-cell gap fillers are not metal fill"
+    },
+    "density_compliance": {
+      "status": "unsupported",
+      "evaluated": false,
+      "reason": "metal density rules are not evaluated by place-and-route; a zero route_drc_violation_count does not imply density compliance"
+    }
+  },
+  "interconnect_corner": "nom",
+  "die_area_um2": 1736180.0,
+  "core_area_um2": 1721950.0,
+  "utilization_pct": 40.8146,
+  "wirelength_um": 869703,
+  "worst_slack_ns": 9.15713,
+  "total_negative_slack_ns": 0,
+  "fmax_mhz": 92.2265,
+  "setup_violation_count": 0,
+  "hold_violation_count": 0,
+  "nominal_hold_slack_ns": 0.00206,
+  "antenna_violation_count": null,
+  "route_drc_violation_count": null,
+  "estimated_power_mw": 7.889,
+  "clock_skew_ns": null,
+  "worst_setup_slack_ns": null,
+  "worst_hold_slack_ns": null,
+  "corners": null,
+  "congestion": null,
+  "max_transition_violation_count": null,
+  "max_capacitance_violation_count": null,
+  "max_transition_violation_count_vs_library": null,
+  "max_capacitance_violation_count_vs_library": null,
+  "library_limit_report_path": null,
+  "timing_status": "constrained",
+  "stages": [
+    {
+      "name": "floorplan",
+      "die_area_um2": 1736180.0,
+      "core_area_um2": 1721950.0,
+      "utilization_pct": 40.0861,
+      "worst_slack_ns": 8.53695,
+      "total_negative_slack_ns": 0,
+      "timing_status": "constrained",
+      "threads": 1,
+      "clock_roots": [
+        {
+          "port": "clk",
+          "period_ns": 20,
+          "clocked_registers": 1782
+        }
+      ],
+      "generated_clocks": [],
+      "unclocked_registers": 0
+    },
+    {
+      "name": "place",
+      "die_area_um2": 1736180.0,
+      "core_area_um2": 1721950.0,
+      "utilization_pct": 40.8146,
+      "worst_slack_ns": 9.15713,
+      "total_negative_slack_ns": 0,
+      "wirelength_um": 869703,
+      "fmax_mhz": 92.2265,
+      "estimated_power_mw": 7.889,
+      "setup_violation_count": 0,
+      "hold_violation_count": 0,
+      "nominal_hold_slack_ns": 0.00206,
+      "timing_status": "constrained",
+      "threads": 1,
+      "clock_roots": [
+        {
+          "port": "clk",
+          "period_ns": 20,
+          "clocked_registers": 1782
+        }
+      ],
+      "generated_clocks": [],
+      "unclocked_registers": 0
+    }
+  ],
+  "macros": [
+    {
+      "instance": "u_prog_mem/u_sram",
+      "lef": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x16_c2_bm_bist.lef",
+      "x_um": 7.0,
+      "y_um": 7.0,
+      "orientation": "R0",
+      "cell": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+      "lib": {
+        "default": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib",
+        "fast_1p32V_m40C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_fast_1p32V_m55C.lib",
+        "slow_1p08V_125C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_slow_1p08V_125C.lib",
+        "typ_1p20V_25C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib"
+      },
+      "halo": null,
+      "keepout": null
+    },
+    {
+      "instance": "u_eng1_pm/u_sram",
+      "lef": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x16_c2_bm_bist.lef",
+      "x_um": 260.0,
+      "y_um": 7.0,
+      "orientation": "R0",
+      "cell": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+      "lib": {
+        "default": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib",
+        "fast_1p32V_m40C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_fast_1p32V_m55C.lib",
+        "slow_1p08V_125C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_slow_1p08V_125C.lib",
+        "typ_1p20V_25C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib"
+      },
+      "halo": null,
+      "keepout": null
+    },
+    {
+      "instance": "u_ext/u_sram",
+      "lef": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x16_c2_bm_bist.lef",
+      "x_um": 513.0,
+      "y_um": 7.0,
+      "orientation": "R0",
+      "cell": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+      "lib": {
+        "default": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib",
+        "fast_1p32V_m40C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_fast_1p32V_m55C.lib",
+        "slow_1p08V_125C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_slow_1p08V_125C.lib",
+        "typ_1p20V_25C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib"
+      },
+      "halo": null,
+      "keepout": null
+    },
+    {
+      "instance": "u_eng2_pm/u_sram",
+      "lef": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x16_c2_bm_bist.lef",
+      "x_um": 7.0,
+      "y_um": 361.0,
+      "orientation": "R0",
+      "cell": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+      "lib": {
+        "default": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib",
+        "fast_1p32V_m40C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_fast_1p32V_m55C.lib",
+        "slow_1p08V_125C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_slow_1p08V_125C.lib",
+        "typ_1p20V_25C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib"
+      },
+      "halo": null,
+      "keepout": null
+    },
+    {
+      "instance": "u_eng3_pm/u_sram",
+      "lef": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x16_c2_bm_bist.lef",
+      "x_um": 260.0,
+      "y_um": 361.0,
+      "orientation": "R0",
+      "cell": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+      "lib": {
+        "default": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib",
+        "fast_1p32V_m40C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_fast_1p32V_m55C.lib",
+        "slow_1p08V_125C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_slow_1p08V_125C.lib",
+        "typ_1p20V_25C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib"
+      },
+      "halo": null,
+      "keepout": null
+    },
+    {
+      "instance": "u_ext/u_sram_b",
+      "lef": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x16_c2_bm_bist.lef",
+      "x_um": 513.0,
+      "y_um": 361.0,
+      "orientation": "R0",
+      "cell": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+      "lib": {
+        "default": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib",
+        "fast_1p32V_m40C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_fast_1p32V_m55C.lib",
+        "slow_1p08V_125C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_slow_1p08V_125C.lib",
+        "typ_1p20V_25C": "$PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib"
+      },
+      "halo": null,
+      "keepout": null
+    },
+    {
+      "instance": "u_owl_art",
+      "lef": "art/tt_2am_owl_emblem.lef",
+      "x_um": 7.0,
+      "y_um": 715.0,
+      "orientation": "R0",
+      "cell": "tt_2am_owl_emblem",
+      "lib": {
+        "default": "art/tt_2am_owl_emblem.lib",
+        "fast_1p32V_m40C": "art/tt_2am_owl_emblem.lib",
+        "slow_1p08V_125C": "art/tt_2am_owl_emblem.lib",
+        "typ_1p20V_25C": "art/tt_2am_owl_emblem.lib"
+      },
+      "halo": null,
+      "keepout": null
+    }
+  ],
+  "def_path": null,
+  "pins": [
+    {
+      "name": "VGND",
+      "edge": "east",
+      "x_um": 1310.305,
+      "y_um": 659.61,
+      "layer": "Metal4"
+    },
+    {
+      "name": "VPWR",
+      "edge": "east",
+      "x_um": 1314.405,
+      "y_um": 659.61,
+      "layer": "Metal4"
+    },
+    {
+      "name": "clk",
+      "edge": "south",
+      "x_um": 194.4,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "ena",
+      "edge": "south",
+      "x_um": 2.4,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "rst_n",
+      "edge": "south",
+      "x_um": 678.24,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "ui_in[0]",
+      "edge": "south",
+      "x_um": 669.6,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "ui_in[1]",
+      "edge": "south",
+      "x_um": 676.32,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "ui_in[2]",
+      "edge": "south",
+      "x_um": 657.12,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "ui_in[3]",
+      "edge": "south",
+      "x_um": 656.16,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "ui_in[4]",
+      "edge": "south",
+      "x_um": 660.0,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "ui_in[5]",
+      "edge": "south",
+      "x_um": 674.4,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "ui_in[6]",
+      "edge": "south",
+      "x_um": 658.08,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "ui_in[7]",
+      "edge": "south",
+      "x_um": 653.28,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_in[0]",
+      "edge": "south",
+      "x_um": 660.96,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_in[1]",
+      "edge": "south",
+      "x_um": 652.32,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_in[2]",
+      "edge": "south",
+      "x_um": 670.56,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_in[3]",
+      "edge": "south",
+      "x_um": 650.4,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_in[4]",
+      "edge": "south",
+      "x_um": 661.92,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_in[5]",
+      "edge": "south",
+      "x_um": 649.44,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_in[6]",
+      "edge": "south",
+      "x_um": 662.88,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_in[7]",
+      "edge": "south",
+      "x_um": 671.52,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_oe[0]",
+      "edge": "south",
+      "x_um": 663.84,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_oe[1]",
+      "edge": "south",
+      "x_um": 675.36,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_oe[2]",
+      "edge": "south",
+      "x_um": 646.56,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_oe[3]",
+      "edge": "south",
+      "x_um": 647.52,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_oe[4]",
+      "edge": "south",
+      "x_um": 666.72,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_oe[5]",
+      "edge": "south",
+      "x_um": 644.64,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_oe[6]",
+      "edge": "south",
+      "x_um": 651.36,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_oe[7]",
+      "edge": "south",
+      "x_um": 643.68,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_out[0]",
+      "edge": "south",
+      "x_um": 664.8,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_out[1]",
+      "edge": "south",
+      "x_um": 672.48,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_out[2]",
+      "edge": "south",
+      "x_um": 642.72,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_out[3]",
+      "edge": "south",
+      "x_um": 659.04,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_out[4]",
+      "edge": "south",
+      "x_um": 665.76,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_out[5]",
+      "edge": "south",
+      "x_um": 648.48,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_out[6]",
+      "edge": "south",
+      "x_um": 641.76,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uio_out[7]",
+      "edge": "south",
+      "x_um": 640.8,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uo_out[0]",
+      "edge": "south",
+      "x_um": 677.28,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uo_out[1]",
+      "edge": "south",
+      "x_um": 639.84,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uo_out[2]",
+      "edge": "south",
+      "x_um": 654.24,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uo_out[3]",
+      "edge": "south",
+      "x_um": 673.44,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uo_out[4]",
+      "edge": "south",
+      "x_um": 667.68,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uo_out[5]",
+      "edge": "south",
+      "x_um": 645.6,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uo_out[6]",
+      "edge": "south",
+      "x_um": 655.2,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    },
+    {
+      "name": "uo_out[7]",
+      "edge": "south",
+      "x_um": 668.64,
+      "y_um": 0.36,
+      "layer": "Metal2"
+    }
+  ],
+  "pin_abutment": [],
+  "instance_groups": [],
+  "unrouted_def_path": "flow/power-par-scratch/.klt/place-and-route/tt_um_2amlogic_protocol_emulator.place.def",
+  "gds_path": null,
+  "layer_map": null,
+  "def_net_names": null,
+  "min_area_repair": null,
+  "via_pad_trim": null,
+  "power_stack_repair": null,
+  "m4_grid_repair": null,
+  "pin_conductor": null,
+  "gds_dbu_um": null,
+  "verilog_path": null,
+  "spef_sta": null,
+  "power": {
+    "preset": null,
+    "connects_overridden": false,
+    "pdn": true,
+    "global_connect": true,
+    "power_net": "VPWR",
+    "ground_net": "VGND",
+    "tapcell_master": null,
+    "tapless": true,
+    "endcap_master": null,
+    "tapcell_distance_um": null,
+    "filler_masters": [],
+    "straps": [
+      {
+        "layer": "Metal1",
+        "spacing_um": null
+      },
+      {
+        "layer": "Metal4",
+        "spacing_um": 2.0
+      }
+    ],
+    "connects": [
+      {
+        "layers": [
+          "Metal1",
+          "Metal4"
+        ],
+        "max_columns": null,
+        "ongrid": null,
+        "split_cuts": null
+      }
+    ],
+    "row_rail": {
+      "emitted": false,
+      "layer": null,
+      "power_net": null,
+      "ground_net": null,
+      "filler_masters": []
+    },
+    "placed": {
+      "evidence": "def",
+      "def_path": "flow/power-par-scratch/.klt/place-and-route/tt_um_2amlogic_protocol_emulator.place.def",
+      "unavailable_reason": null,
+      "status": "complete",
+      "missing": [],
+      "components": 15229,
+      "tapcells": 0,
+      "endcaps": 0,
+      "fillers": 0,
+      "special_nets": [
+        {
+          "name": "VGND",
+          "use": "GROUND",
+          "followpin_segments": 441,
+          "stripe_segments": 11496,
+          "other_segments": 93,
+          "stripe_layers": [
+            "Metal4",
+            "Metal3",
+            "Metal2",
+            "Metal1"
+          ],
+          "vias": 11436
+        },
+        {
+          "name": "VPWR",
+          "use": "POWER",
+          "followpin_segments": 444,
+          "stripe_segments": 11440,
+          "other_segments": 93,
+          "stripe_layers": [
+            "Metal4",
+            "Metal3",
+            "Metal2",
+            "Metal1"
+          ],
+          "vias": 11394
+        }
+      ]
+    },
+    "split_cuts_drc": null
+  },
+  "warnings": [],
+  "provenance": {
+    "klt_version": "0.10.10",
+    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klayout_version": "0.30.14",
+    "pdk": {
+      "name": "ihp-sg13cmos5l",
+      "source": "PDK_ROOT environment variable",
+      "version": "git:e73adb4045731ddec21634146d536380057f6a26",
+      "ambiguous_sources": [
+        "search root: ~/share/pdk"
+      ],
+      "install": null,
+      "store_layout": "flat"
+    },
+    "deck": {
+      "name": "sg13cmos5l_stdcell__typ_1p20V_25C",
+      "content_hash": "sha256:34163f3e7de9f854afac57332ba06f1739b78e7ac35660a8a5ddd39c570124ad",
+      "released": false,
+      "path": {
+        "path": null,
+        "scope": "external"
+      }
+    },
+    "input": {
+      "content_hash": "sha256:3458abe643fec1f49924c0f1b820bea7b5efd17cb44994a77cea37af92613463",
+      "role": "netlist"
+    }
+  }
+}

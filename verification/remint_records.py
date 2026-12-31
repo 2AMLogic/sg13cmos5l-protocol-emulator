@@ -424,6 +424,32 @@ def _require_fields(blocks: list[list[str]], names: tuple[str, ...] = _COLLAPSE_
                          + ", ".join(f"`{n}` (x{counts.get(n, 0)})" for n in bad))
 
 
+def _follow_request_sources(inputs: list[dict]) -> None:
+    """Hash the design files the request names now, not those it named before.
+
+    A request that gains or swaps an RTL file is itself a changed input, so the
+    record is re-minted; without this the successor would leave the new file out
+    and never go stale when it changes. Adds every `rtl/` source missing from the
+    inputs and drops a vendored model no request compiles any more. Only for a
+    record that already hashes RTL.
+    """
+    known = {posixpath.normpath(i["path"]) for i in inputs}
+    requests = [p for p in sorted(known) if posixpath.basename(p).startswith("request-") and p.endswith(".json")]
+    if not requests or not any(p.startswith(("rtl/", "src/")) for p in known):
+        return
+    named = []
+    for request in requests:
+        for source in json.loads((REPO_ROOT / request).read_text(encoding="utf-8")).get("sources", []):
+            named.append(posixpath.normpath(posixpath.join(posixpath.dirname(request), source)))
+    if not any(p.startswith("rtl/vendor/") for p in named):
+        return
+    inputs[:] = [i for i in inputs if not i["path"].startswith("rtl/vendor/") or not i["path"].endswith(".v")
+                 or posixpath.normpath(i["path"]) in named]
+    for path in dict.fromkeys(named):
+        if path.startswith("rtl/") and path not in known:
+            inputs.append({"path": path, "content_hash": ""})
+
+
 def _rewrite_record(old_text: str, old_meta: dict, *, new_id: str, supersedes,
                     revision: str, replacements: dict[str, str],
                     link_notes: list[str], retarget_ids: list[str],
@@ -448,6 +474,7 @@ def _rewrite_record(old_text: str, old_meta: dict, *, new_id: str, supersedes,
     meta["git_revision"] = revision
     if klt_version:
         meta["provenance"]["klt_version"] = klt_version
+    _follow_request_sources(meta["provenance"]["inputs"])
     for item in meta["provenance"]["inputs"]:
         item["content_hash"] = sha256_of(REPO_ROOT / item["path"])
     if blocks is None:

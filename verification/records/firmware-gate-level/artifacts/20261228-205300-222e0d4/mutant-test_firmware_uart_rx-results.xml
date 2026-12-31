@@ -1,0 +1,34 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_committed_images_are_fresh" classname="test_firmware_uart_rx" file="&lt;repo&gt;/verification/test_firmware_uart_rx.py" lineno="497" time="0.004059791564941406" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_pin_timing_calibration" classname="test_firmware_uart_rx" file="&lt;repo&gt;/verification/test_firmware_uart_rx.py" lineno="520" time="0.0503079891204834" sim_time_ns="2761.0" ratio_time="54881.93919632998" />
+    <testcase name="test_uart_rx_1mbaud_class" classname="test_firmware_uart_rx" file="&lt;repo&gt;/verification/test_firmware_uart_rx.py" lineno="548" time="1.7530369758605957" sim_time_ns="195501.0" ratio_time="111521.32139370605">
+      <failure error_type="AssertionError" error_msg="nominal 0xa5: 0 sample marks, expected 9&#10;  nominal 0x5a: 0 sample marks, expected 9&#10;  nominal 0x00: 0 sample marks, expected 9&#10;  jitter10% 0xff: 0 sample marks, expected 9&#10;  jitter10% 0x80: 0 sample marks, expected 9&#10;  +2% 0x01: 0 sample marks, expected 9&#10;  +2% 0x55: 0 sample marks, expected 9&#10;  -2% 0xaa: 0 sample marks, expected 9&#10;  -2% 0x40: 0 sample marks, expected 9&#10;  +2%+jit10% 0xc3: 0 sample marks, expected 9&#10;  -2%+jit10% 0xa5: 0 sample marks, expected 9&#10;  +0.2% 0x5a: 0 sample marks, expected 9&#10;  -0.2% 0x00: 0 sample marks, expected 9&#10;assert not ['nominal 0xa5: 0 sample marks, expected 9', 'nominal 0x5a: 0 sample marks, expected 9', 'nominal 0x00: 0 sample marks...0 sample marks, expected 9', 'jitter10% 0x80: 0 sample marks, expected 9', '+2% 0x01: 0 sample marks, expected 9', ...]" />
+    </testcase>
+    <testcase name="test_uart_rx_115200_class" classname="test_firmware_uart_rx" file="&lt;repo&gt;/verification/test_firmware_uart_rx.py" lineno="554" time="12.646852016448975" sim_time_ns="1382061.0" ratio_time="109281.0288443669">
+      <failure error_type="AssertionError" error_msg="nominal 0xa5: 0 sample marks, expected 9&#10;  nominal 0x5a: 0 sample marks, expected 9&#10;  nominal 0x00: 0 sample marks, expected 9&#10;  jitter10% 0xff: 0 sample marks, expected 9&#10;  jitter10% 0x80: 0 sample marks, expected 9&#10;  +2% 0x01: 0 sample marks, expected 9&#10;  +2% 0x55: 0 sample marks, expected 9&#10;  -2% 0xaa: 0 sample marks, expected 9&#10;  -2% 0x40: 0 sample marks, expected 9&#10;  +2%+jit10% 0xc3: 0 sample marks, expected 9&#10;  -2%+jit10% 0xa5: 0 sample marks, expected 9&#10;  +0.2% 0x5a: 0 sample marks, expected 9&#10;  -0.2% 0x00: 0 sample marks, expected 9&#10;assert not ['nominal 0xa5: 0 sample marks, expected 9', 'nominal 0x5a: 0 sample marks, expected 9', 'nominal 0x00: 0 sample marks...0 sample marks, expected 9', 'jitter10% 0x80: 0 sample marks, expected 9', '+2% 0x01: 0 sample marks, expected 9', ...]" />
+    </testcase>
+    <testcase name="test_uart_rx_9600_class" classname="test_firmware_uart_rx" file="&lt;repo&gt;/verification/test_firmware_uart_rx.py" lineno="560" time="80.64905118942261" sim_time_ns="7418121.000000001" ratio_time="91980.26375507952">
+      <failure error_type="AssertionError" error_msg="nominal 0xa5: 0 sample marks, expected 9&#10;  nominal 0x5a: 0 sample marks, expected 9&#10;  jitter10% 0x00: 0 sample marks, expected 9&#10;  +2% 0xff: 0 sample marks, expected 9&#10;  -2% 0x80: 0 sample marks, expected 9&#10;  +2%+jit10% 0x01: 0 sample marks, expected 9&#10;assert not ['nominal 0xa5: 0 sample marks, expected 9', 'nominal 0x5a: 0 sample marks, expected 9', 'jitter10% 0x00: 0 sample mar...ff: 0 sample marks, expected 9', '-2% 0x80: 0 sample marks, expected 9', '+2%+jit10% 0x01: 0 sample marks, expected 9']" />
+    </testcase>
+    <testcase name="test_negative_control_rate_error_beyond_tolerance" classname="test_firmware_uart_rx" file="&lt;repo&gt;/verification/test_firmware_uart_rx.py" lineno="566" time="9.258729934692383" sim_time_ns="915501.0" ratio_time="98879.76066454055">
+      <failure error_type="AssertionError" error_msg="receiver must tolerate +-2 % (x1.02): [False, False, False, False]&#10;assert False&#10; +  where False = all([False, False, False, False])" />
+    </testcase>
+    <testcase name="test_framing_error_flag_and_recovery" classname="test_firmware_uart_rx" file="&lt;repo&gt;/verification/test_firmware_uart_rx.py" lineno="608" time="0.7949700355529785" sim_time_ns="72501.0" ratio_time="91199.66383332743">
+      <failure error_type="AssertionError" error_msg="stop-low: 0 sample marks, expected 9&#10;  good-after: 0 sample marks, expected 9&#10;assert not ['stop-low: 0 sample marks, expected 9', 'good-after: 0 sample marks, expected 9']" />
+    </testcase>
+    <testcase name="test_ui_in0_prog_ser_has_no_effect" classname="test_firmware_uart_rx" file="&lt;repo&gt;/verification/test_firmware_uart_rx.py" lineno="625" time="1.0060040950775146" sim_time_ns="93501.0" ratio_time="92942.96162163789">
+      <failure error_type="AssertionError" error_msg="held-low-a5: ['0 sample marks, expected 9']&#10;assert not ['0 sample marks, expected 9']" />
+    </testcase>
+    <testcase name="test_negative_control_spacing_checker_can_fail" classname="test_firmware_uart_rx" file="&lt;repo&gt;/verification/test_firmware_uart_rx.py" lineno="648" time="0.6280529499053955" sim_time_ns="57501.0" ratio_time="91554.38249061875">
+      <failure error_type="AssertionError" error_msg="assert 0 == (10 - 1)&#10; +  where 0 = len([])" />
+    </testcase>
+    <testcase name="test_uart_tx_9600_low_baud" classname="test_firmware_uart_rx" file="&lt;repo&gt;/verification/test_firmware_uart_rx.py" lineno="666" time="30.80862069129944" sim_time_ns="3077521.0" ratio_time="99891.55408275427">
+      <failure error_type="AssertionError" error_msg="[]&#10;assert [] == [90, 165]" />
+    </testcase>
+    <testcase name="test_uart_tx_115200_class" classname="test_firmware_uart_rx" file="&lt;repo&gt;/verification/test_firmware_uart_rx.py" lineno="675" time="3.19881272315979" sim_time_ns="308601.0" ratio_time="96473.60652459944">
+      <failure error_type="AssertionError" error_msg="[]&#10;assert [] == [90, 165]" />
+    </testcase>
+  </testsuite>
+</testsuites>

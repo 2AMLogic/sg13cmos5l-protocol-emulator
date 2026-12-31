@@ -9,6 +9,31 @@ This is the judge-facing half of [`spec/gap-to-submission.md`](../../spec/gap-to
 That file tracks spec rows and the template checklist; this one tracks the
 **package a judge will open**.
 
+## S.6 design, 30 December 2026
+
+The [architecture](architecture.md#capturing-a-stream-while-another-engine-reads-it)
+and [programming guide](../product/programming-guide.pdf) describe two shared
+buffers and the dual capture and reply controls. The [verification summary](verification.md#s6-design)
+separates the S.6 physical and board evidence from earlier revisions. The [form packet](form-answers.md) covers S.6.
+The FPGA results include [40 recorder tests and two controls](../../verification/records/fpga-s6-recorders/records/20261230-182504-eaca8b6.md).
+[Tiny Tapeout run 52719069817](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817)
+at `3df15dc0b` passed GDS generation, hosted precheck and gate-level testing
+across all six `1024x16` SRAMs and the compact corner owl. Choose the `main`
+revision for Q10 and its matching `main` build for Q21 together.
+
+## Where to start
+
+Start with [the contest answers](form-answers.md), [the architecture](architecture.md)
+and [current verification results](verification.md). Each of the four engines
+can run a 1,024-word program. Two more SRAMs let the engines exchange data
+and record pin changes.
+The [product PDFs](../product/) explain how to write and load a program.
+The [project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/) shows the results, the program library and the die.
+
+The earlier S.5 release has five SRAMs and no pin recorders. Its layout is from
+[run 52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000)
+at `222e0d44c`. It is the fallback if S.6 is not the submitted revision.
+
 ## What the organizers require
 
 Source: the organizers' update and FAQ email to registered entrants,
@@ -67,15 +92,21 @@ Two checks cover the documents in this directory:
 
 ## Deliverables
 
+The readiness states below refer to the S.6 package.
+
 | # | Deliverable | Judge-facing artifact (target) | What exists today | State |
 |---|---|---|---|---|
-| D1 | Passing GDS + precheck, Tiny Tapeout flow | `gds` workflow (`.github/workflows/gds.yaml`) green on the **final** `8×4` 4-engine + silicon-artwork top, linked from this file and from `README.md` | All four jobs (`gds`, `precheck`, `gl_test`, `viewer`) green on the `8×4` (`1724.16 × 710.64 µm`, `ttihp27a`, [DR 0026](../../spec/decision-records/0026-adopt-8x4-allocation.md)) 4-engine ([DR 0027](../../spec/decision-records/0027-multi-engine-8x4-architecture.md)) + passive `Metal2`/`Metal3` `tt_2am_owl_emblem` top ([run 48902157729](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/48902157729) and Release `S.2`/`S.3` `main` runs, linked from root [`README.md`](../../README.md) and [`layout-latest`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/layout-latest)). Sign-off evidence: [`librelane-gds-signoff-check 20261212-021600`](../../verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md), [`librelane-corner-timing 20261212-021620`](../../verification/records/librelane-corner-timing/records/20261212-021620-420f513.md), [`librelane-pdn-bridge 20261212-021625`](../../verification/records/librelane-pdn-bridge/records/20261212-021625-420f513.md). | **Ready** (2026-12-12, Release `S.3`). `0` foundry DRC, `0` Netgen/`klt` post-route LVS, `0` Antenna, `0` `max_slew`/`max_cap`/`max_fanout`, `+6.706 ns` slow setup, `+0.0691 ns` fast hold, `6.95 mV` worst `Metal4` IR drop. *(Earlier 2026-10-09 / 2026-10-11 `2×2` progression preserved in the dated notes below.)* |
-| D2 | Architecture + ISA documentation | Standalone doc [`docs/submission/architecture.md`](architecture.md), mechanically checked against the assembler and ISS (`scripts/check_architecture.py`) | [`architecture.md`](architecture.md) covers the frozen 16-opcode ISA, fetch-ahead timing, full `0x00..0x1F` control space (including P1/P2 and DR 0027's 4-engine crossbar/mailbox), open-drain tie-low (DR 0020), dual-loader boot ROM (DR 0013), and logical-vs-electrical timing boundaries. All underlying DRs (`0001, 0005, 0010, 0012, 0013, 0015–0017, 0020, 0021, 0027`) are **Ratified**. | **Ready** (2026-12-12, Release `S.3`). Linked from root `README.md`; all 5 marked tables verified in CI by `scripts/check_architecture.py`. |
-| D3 | Assembler / toolchain + example programs | `firmware/` with a cold-start quickstart, QSPI flash packager, and verified single- & multi-engine example programs | `firmware/tools/asm.py` (53 unit tests), `firmware/tools/mkflash.py`, `firmware/tools/loadseq.py`, 54 loadable images across **16 protocols** and supporting firmware, the boot ROM, and 2 multi-engine demos (`verification/cocotb/multi_engine_{bridge,loopback}/`), all verified by `firmware/tools/check_firmware.py` and linked from root `README.md` § "Try it in a minute" (the `asm.py` and `check_firmware.py` commands) and § "Read next" (the Firmware guide row). | **Ready** (2026-12-12, Release `S.3`; refreshed 2026-12-25 for #859 JTAG). |
-| D4 | Verification write-up | [`docs/submission/verification.md`](verification.md), paired with [`docs/formal-verification.md`](../formal-verification.md) and [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md), stating what is and is **not** covered | [`verification.md`](verification.md) + [`formal-verification.md`](../formal-verification.md) (`109` Lean 4 `0 sorry` theorems, unbounded `rIC3`/`ABC`/`Z3`, `47/47` post-PnR LEC, `21/21` mutant kills) + [`silicon-assurance-audit.md`](../silicon-assurance-audit.md) (across 16 single-engine protocols and 4 multi-engine workloads, `224/224` Track 1 runs passed (`168` post-route SDF corner runs and `56` 4-state RTL runs), plus the `ngspice-47` PSP103 pad audit), backed by 38 append-only record directories under `verification/records/`. | **Ready** (2026-12-12, Release `S.3`). All 14 spec rows and 23 active DRs ratified; pre-silicon boundaries stated plainly. |
-| D5 | AI-use write-up | [`docs/submission/ai-use.md`](ai-use.md): agent workflow, mechanical CI gates, append-only evidence trail, upstream `klayout-tools` issues, and complete two-key ratification history | [`ai-use.md`](ai-use.md) refreshed through Release `S.3` (covering PR #29 / DR 0006 withdrawal, refused PR #84, first act PR #242 / DR 0009, 8×4 act PR #483 / DR 0026, 4-engine act PR #826 / DR 0027, and Batch-2 act DR 0028, plus correlated-authorship and pre-silicon limits). | **Ready** (2026-12-12, Release `S.3`). |
-| D6 | Demo (post-freeze protocols + HIL & FPGA hardware twins) | Post-freeze unplanned protocols (`WS2812`, `PS/2` device, `SWD` probe) + board-level Digital Twin HIL + synthesizable Lattice ECP5 FPGA hardware twin | [`row13-ws2812.md`](row13-ws2812.md) (`ws2812.asm`), [`row13-ps2.md`](row13-ps2.md) (`ps2_device.asm`), `swd_probe.asm`, 4-engine live `UART RX -> SPI + WS2812` bridge, [`docs/digital-twin-hil.md`](../digital-twin-hil.md) (`scripts/run_digital_twin_hil.py`), and [`fpga/icepi_zero/`](../../fpga/icepi_zero/README.md) (`LFE5U-25F-6BG256C` 50 MHz bitstream + `fpga/icepi_zero/run_icepi_zero.py`, built in `.github/workflows/fpga.yaml`; two-board protocol-following demo run on physical boards, [record](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md)). | **Ready** (2026-12-12, Release `S.3`). Row 13 and DR 0018 ratified under DR 0028. |
+| D1 | GDS and precheck | Passing workflow for the judged revision | [The S.6 layout run](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817) at `3df15dc0b` passed GDS, precheck and gate-level testing. The release notes must link the `main` run for the judged commit, including the viewer. [Timing](../../verification/records/librelane-corner-timing/records/20261230-182110-be9d350.md) and [power grid](../../verification/records/librelane-pdn-bridge/records/20261230-182112-be9d350.md) cover six memories and the compact corner owl. | **Pending** until that `main` run passes |
+| D2 | Architecture and ISA | [Architecture](architecture.md) | The checked tables cover all 16 opcodes, S.5 controls through `0x29` and the S.6 extension through `0x3B`. | **Ready** |
+| D3 | Assembler and examples | [Toolchain](../../firmware/README.md) and [programming guide](../product/programming-guide.pdf) | The [linker](../../firmware/tools/pages.py) combines up to four pages. The [SWD target](../../verification/records/firmware-swd-target/records/20261230-155018-3a79f60.md) uses 1,009 words. | **Ready** |
+| D4 | Verification | [Evidence by design revision](verification.md) | FPGA, three-corner timing and delay-annotated results are available, including CAN from power-up at all three corners. On the earlier four-memory layout, 54 of the 59 firmware images passed with extracted delays at all three corners ([audit](../silicon-assurance-audit.md)). On the final S.6 six-memory layout, the post-route SDF, gate-level and formal spine (582 bits across 6 SRAMs) suites pass. USB endpoint 0 returns all 30 replies at three corners in Icarus. CVC fails with the SRAM model as published because of [a fault in that simulator](../../verification/records/usb-ls-device-cvc-port/records/20261231-051802-b6a8ed2.md), and passes with its inputs connected another way. USB has not run on hardware. | **Ready** |
+| D5 | AI use | [Workflow and limitations](ai-use.md) | Includes a case where a damaged trace exposed a weakness in a test. | **Ready** |
+| D6 | Demo | [Icepi Zero](../../fpga/icepi_zero/README.md) | [Sixteen protocol traces and eight external captures](../../verification/records/fpga-16-protocol-saleae/records/20261230-213500-4f54cc5.md) plus [12 two-board I²C and SWD cases](../../verification/records/fpga-twoboard-host-txn/records/20261230-213000-4f54cc5.md) passed. See the post-freeze examples for [WS2812](row13-ws2812.md), [PS/2](row13-ps2.md) and [SWD](row13-swd.md). | **Ready** |
 | D7 | Required external parts | Parts list in [`docs/info.md`](../info.md), aligned with Tiny Tapeout Pmod pinouts ([DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md)) and electrically audited in `ngspice` | [`docs/info.md`](../info.md) documents external I²C/1-Wire/PS/2 pull-ups, QSPI flash Pmod, USB-LS `27 Ω`/`1.5 kΩ` network, CAN/RS-485/DALI transceivers, and pin assignments on `uio[0..7]` / `uo_out[0..7]` / `ui_in[0..7]`, enforced by `scripts/check_protocol_pin_roles.py` and audited in [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md). | **Ready** (2026-12-12, Release `S.3`). DRs 0008 and 0010 ratified under DR 0028. |
+
+The dated updates below preserve the earlier design history. Use the
+candidate results above for the 1,024-word design. On its final layout,
+`224/224` Track 1 runs passed (`168` post-route SDF corner runs and `56` 4-state RTL runs); see the [silicon assurance audit](../silicon-assurance-audit.md).
 
 ### D6 dated update, 2026-12-29 (issue #875)
 
@@ -93,9 +124,10 @@ update adds the demo write-up and changes no state.
   the boards, and #875 stays open for that step. The filer's dates are a
   simulation-only cut by 2027-01-14 and the final cut by 2027-01-17.
 - **Which CAN sender a take runs.** The hardware record
-  ([`20261228-222846-a900051`](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md))
-  measured the stepped CAN sender of revision `8298d1a52`. `main` carries
-  the regenerated one from #1074, which has no hardware measurement. The
+  ([`20261228-222846-a900051`](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md)) <!-- superseded-ok: names the sender the earlier record measured -->
+  measured the stepped CAN sender of revision `8298d1a52`. The
+  S.6 run with the regenerated programs from #1074 had 6,000 of 6,000
+  switches named ([`20261230-190006-e60d64a`](../../verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md)). The
   write-up's filming check names both by SHA-256 so a take is not captioned
   with figures it did not produce.
 
@@ -105,15 +137,23 @@ The unmodified design has now run on physical FPGA boards (Icepi Zero, Lattice
 ECP5, 50 MHz). These are FPGA results, not silicon.
 
 - **Two-board demo:** Board A switches protocol at random and Board B follows.
-  Board B named 1,024 of 1,024 unattended switches, none wrongly, and dropped
-  CAN twice while it was playing, for at most 7 ms
-  ([record](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md)).
-- **CAN between boards:** 1,042 of 1,043 frames acknowledged ([record](../../verification/records/fpga-can-handshake/records/20261228-051900-a891540.md)).
-- **Tracking of held-out signals on one board:** no wrong name while a known
-  protocol was playing; 21 of 140 changes to UART missed ([record](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md)).
+  On the 1,024-word design Board B named 30,601 of 30,601 switches, none
+  wrongly, and never lost a name while its protocol played
+  ([record](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md)). <!-- superseded-ok: the longer run, made before the CAN programs were corrected -->
+  With the corrected CAN programs (#1074) and bridge receiver, S.6 named 6,000 of 6,000
+  switches at nominal rates. The link logged 329 errors. The separate
+  reply test found 231 failures in 13,216,889 checks
+  ([record](../../verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md)).
+- **CAN between boards.** On two Icepi Zero boards running S.6, the receiver
+  acknowledged [516 of 516 frames](../../verification/records/fpga-can-handshake/records/20261231-030530-373e658.md).
+  With that board held in reset, the sender saw no acknowledgment in all
+  516 controls. The boards repeated one CAN 2.0A frame at 125 kbit/s over
+  jumpers. This checks the handshake without CAN transceivers.
+- **Tracking of held-out signals on one board (earlier 256-word design):** no wrong name while a known
+  protocol was playing; 21 of 140 changes to UART missed ([record](../../verification/records/fpga-protocol-tracking/records/20261228-234600-af2423f.md)).
 
 One of the two board pairs is clearly noisier: in an added two-hour UART and CAN
-test it dropped CAN 16 times and the other pair never did. The cause was not
+test of the earlier design it dropped CAN 16 times and the other pair never did. The cause was not
 separated from the boards themselves. There is no logic analyser capture of
 both boards together, and no video. The link between the boards stretches the
 WS2812 "0" pulse from 400 to about 480 ns, so Board B did not see true WS2812
@@ -628,7 +668,7 @@ reconciling the two (evidence re-runs and re-stamp) is issue #290. What is still
 missing is a per-run record: the klt DRC report's `provenance.pdk` is `null`
 (`verification/records/librelane-gds-signoff-check/artifacts/20261027-190021-1ec5186/klt-drc.json` <!-- superseded-ok: historical klt 0.8.0 DRC envelope where provenance.pdk was null; live 8x4 klt 0.10.0 DRC is 20261211-203500-8902fe6 -->,
 klt 0.8.0, KLayout 0.30.12), so the PDK a given klt run used was not
-machine-recorded there (`klt 0.10.0` now stamps `provenance.pdk.version`, see `20261212-021600-420f513`), and nothing machine-checks that the local `PDK_ROOT` is
+machine-recorded there (`klt 0.10.0`+ now stamps `provenance.pdk.version`, see `20261230-182120-be9d350`), and nothing machine-checks that the local `PDK_ROOT` is
 `2bbec755`. The klt DRC deck is
 klt's own `sg13cmos5l` deck (content hash `sha256:5a43b8eb…` as measured by the klt that produced the cited report, `klt 0.8.0` — `klt-pin: historical`; this repo no longer pins klt, issue #371, and the deck hash has moved at every version change, see `layout/toolchain.json`), not the IHP file
 precheck runs, so the two DRC results are different evidence.
@@ -637,14 +677,14 @@ precheck runs, so the two DRC results are different evidence.
 
 "Precheck" below means `ihp-sg13cmos5l.drc` plus the structural checks above
 (TT/LibreLane CI). klt evidence is the klt flow's `klt drc` report on the 8x4 4-engine + owl emblem CI GDS,
-`verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json`
-(`klt 0.10.0`, `status: violations`, 17,936 violations = 4 x 4,484, every one inside the 4 foundry SRAM macros: `nwell.enclosing.pactiv.1` 17,408 and `nwell.space.2` 528, 0 outside the macros; see the record).
+`verification/records/librelane-gds-signoff-check/artifacts/20261230-182120-be9d350/klt-drc.json`
+(`klt 0.10.10`, `status: violations`, 105,240 violations = 6 x 17,540, every one inside the 6 foundry SRAM macros: `nwell.enclosing.pactiv.1` 104,448 and `nwell.space.2` 792, 0 outside the macros; see the record).
 
 | Layout we draw | Checked by precheck | Absent from precheck | Evidence |
 |---|---|---|---|
-| **PDN bridges** (fixed Metal4 stripes from `src/pdn_cfg.tcl`, plus the Via1-3 stacks pdngen adds) | Metal4 width, space, wide-metal spacing; Via1/2/3 size, space, enclosure; Metal1-3 rails; offgrid and angle on all those layers; `TopMetal1.drawing` forbidden (the reason the bridges are Metal4-only). | **Opposite-net shorts and opens**: DRC is net-agnostic, so a merged opposite-net overlap is not a rule violation. Antenna. Metal density. | Deck source: `rule_decks/beol/5_17_metaln.drc`, `5_20_vian.drc`; run 48902157729 log. Net-level checks are on record from **TT/LibreLane CI** and `klt lvs`: PSM "all shapes connected", `design__power_grid_violation__count` 0, LVS 0 (`librelane-pdn-bridge` record `20261212-021625-420f513`). klt also reports Metal4 width and space clean on the same layout. |
+| **PDN bridges** (fixed Metal4 stripes from `src/pdn_cfg.tcl`, plus the Via1-3 stacks pdngen adds) | Metal4 width, space, wide-metal spacing; Via1/2/3 size, space, enclosure; Metal1-3 rails; offgrid and angle on all those layers; `TopMetal1.drawing` forbidden (the reason the bridges are Metal4-only). | **Opposite-net shorts and opens**: DRC is net-agnostic, so a merged opposite-net overlap is not a rule violation. Antenna. Metal density. | Deck source: `rule_decks/beol/5_17_metaln.drc`, `5_20_vian.drc`; run 48902157729 log. Net-level checks are on record from **TT/LibreLane CI** and `klt lvs`: PSM "all shapes connected", `design__power_grid_violation__count` 0, LVS 0 (`librelane-pdn-bridge` record `20261212-021625-420f513` <!-- superseded-ok: the precheck table describes the four-memory layout of run 48902157729 -->). klt also reports Metal4 width and space clean on the same layout. |
 | **Signal routing** (Metal1-4, Via1-3, stdcell Cont/Activ/GatPoly) | The same width, space, enclosure, offgrid and angle rules, plus Cont, Activ, GatPoly, NWell, PWell-block, latch-up. | Antenna, density, and connectivity (LVS). | Same as above. In-flow antenna and LVS results are TT/LibreLane CI and klt records, not precheck. |
-| **Macro halo and boundary** (SRAM macro `RM_IHPSG13_1P_256x16_c2_bm_bist`; no `FP_MACRO_HORIZONTAL_HALO` or `ROUTING_OBSTRUCTIONS` set) | The macro is inside the hierarchy the deck processes in deep mode from the top cell, so macro-internal and macro-to-stdcell geometry (spacing, width) is checked by the same rules. Boundary check, `prBoundary` present, layer allowlist, pin check against the template DEF. | The halo is a placement keep-out, not a DRC rule, so it is **not covered**: a missing halo is only visible as a geometry violation. Macro-vs-Magic mismatch below. | `precheck.py` `boundary_check`, `layer_check`, `pin_check`. The macro is part of the 1724.16 x 710.64 um 8x4 design the deck read. |
+| **Macro halo and boundary on the earlier layout** (SRAM macro `RM_IHPSG13_1P_256x16_c2_bm_bist`; no `FP_MACRO_HORIZONTAL_HALO` or `ROUTING_OBSTRUCTIONS` set) | The macro is inside the hierarchy the deck processes in deep mode from the top cell, so macro-internal and macro-to-stdcell geometry (spacing, width) is checked by the same rules. Boundary check, `prBoundary` present, layer allowlist, pin check against the template DEF. | The halo is a placement keep-out, not a DRC rule, so it is **not covered**: a missing halo is only visible as a geometry violation. Macro-vs-Magic mismatch below. | `precheck.py` `boundary_check`, `layer_check`, `pin_check`. The macro is part of the 1724.16 x 710.64 um 8x4 design the deck read. |
 
 **Open point, not resolved here: the Magic count.** The in-flow Magic DRC
 (TT/LibreLane CI) reported **29,296** errors on run 38174354943 (the R3 row

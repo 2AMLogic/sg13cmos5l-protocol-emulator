@@ -1,0 +1,43 @@
+rm -f results.xml
+"/Applications/Xcode.app/Contents/Developer/usr/bin/make" -f <repo>/test/Makefile results.xml
+mkdir -p <repo>/flow/swd-target-gate-level/pass/sim_build
+/opt/homebrew/bin/iverilog -o <repo>/flow/swd-target-gate-level/pass/sim_build/sim.vvp -s tb -g2012 -DGL_TEST -DFUNCTIONAL -DSIM -I<repo>/test/../src -f <repo>/flow/swd-target-gate-level/pass/sim_build/cmds.f  $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v <repo>/test/../art/tt_2am_owl_emblem.v verification/records/post-layout-sdf-regression/artifacts/20261228-204500-222e0d4/tt_um_2amlogic_protocol_emulator.v <repo>/test/tb.v
+rm -f results.xml
+COCOTB_TEST_MODULES=test_firmware_swd_target COCOTB_TESTCASE= COCOTB_TEST_FILTER= COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog \
+         /opt/homebrew/bin/vvp -M /opt/homebrew/lib/python3.13/site-packages/cocotb/libs -m libcocotbvpi_icarus   <repo>/flow/swd-target-gate-level/pass/sim_build/sim.vvp -none  
+     -.--ns INFO     gpi                                ..mbed/gpi_embed.cpp:94   in _embed_init_python              Using Python 3.13.9 interpreter at /opt/homebrew/opt/python@3.13/bin/python3.13
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:79   in gpi_print_registered_impl       VPI registered
+     0.00ns INFO     cocotb                             Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb                             Seeding Python random module with supplied seed 1
+     0.00ns INFO     cocotb                             Initialized cocotb v2.0.1 from /opt/homebrew/lib/python3.13/site-packages/cocotb
+     0.00ns INFO     cocotb                             Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_swd_target.test_target_image_fresh_and_pin_clean (1/5)
+                                                            Linked 4-page image matches firmware/build/swd_target.hex and obeys DR 0030's
+     0.00ns INFO     cocotb.tb                          swd_target fresh: conn=254, dp_ap=252, wire_io=245, commit=241 (linked 1009 words)
+     0.00ns INFO     cocotb.regression                  test_firmware_swd_target.test_target_image_fresh_and_pin_clean passed
+     0.00ns INFO     cocotb.regression                  running test_firmware_swd_target.test_target_dpidr_write_posted_readback_and_multi_address (2/5)
+                                                            Golden RTL run against independent SwdHostDriver: DPIDR, CTRL/STAT, SELECT,
+4114841.00ns WARNING  py.warnings                        <repo>/verification/uio_pads.py:375: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                           task.kill()
+4114841.00ns INFO     cocotb.regression                  test_firmware_swd_target.test_target_dpidr_write_posted_readback_and_multi_address passed
+4114841.00ns INFO     cocotb.regression                  running test_firmware_swd_target.test_target_wait_and_retry_write_and_readback (3/5)
+                                                             1-wait-state aperture (0x20000404): first DRW write and first DRW read
+5861342.00ns INFO     cocotb.regression                  test_firmware_swd_target.test_target_wait_and_retry_write_and_readback passed
+5861342.00ns INFO     cocotb.regression                  running test_firmware_swd_target.test_target_fault_sticky_error_bad_parity_and_abort_recovery (4/5)
+                                                             Exercises bad request parity (silent ACK_NONE + lockout until line reset),
+10041823.00ns INFO     cocotb.regression                  test_firmware_swd_target.test_target_fault_sticky_error_bad_parity_and_abort_recovery passed
+10041823.00ns INFO     cocotb.regression                  running test_firmware_swd_target.test_target_negative_controls_must_fail (5/5)
+                                                              Six negative controls (malformed host handshakes + four mutated target
+18500744.00ns INFO     cocotb.regression                  test_firmware_swd_target.test_target_negative_controls_must_fail passed
+18500744.00ns INFO     cocotb.regression                  ***********************************************************************************************************************************************
+                                                          ** TEST                                                                                   STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                          ***********************************************************************************************************************************************
+                                                          ** test_firmware_swd_target.test_target_image_fresh_and_pin_clean                          PASS           0.00           0.01          0.00  **
+                                                          ** test_firmware_swd_target.test_target_dpidr_write_posted_readback_and_multi_address      PASS     4114841.00         195.79      21016.13  **
+                                                          ** test_firmware_swd_target.test_target_wait_and_retry_write_and_readback                  PASS     1746501.00          74.98      23293.11  **
+                                                          ** test_firmware_swd_target.test_target_fault_sticky_error_bad_parity_and_abort_recovery   PASS     4180481.00         187.25      22325.38  **
+                                                          ** test_firmware_swd_target.test_target_negative_controls_must_fail                        PASS     8458921.00         266.52      31738.50  **
+                                                          ***********************************************************************************************************************************************
+                                                          ** TESTS=5 PASS=5 FAIL=0 SKIP=0                                                                    18500744.00         724.56      25533.67  **
+                                                          ***********************************************************************************************************************************************
+VCD info: dumping is suppressed.

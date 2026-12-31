@@ -1,0 +1,1 @@
+{"seed": "steady-exam-1", "signals": 2000, "of_the_five_protocols": 2000, "named_correctly": 556, "wrong_name": 53, "per_protocol": {"uart": [556, 2000], "can": [0, 0], "i2c": [0, 0], "spi": [0, 0], "ws2812": [0, 0]}}

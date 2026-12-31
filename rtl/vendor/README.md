@@ -4,7 +4,7 @@ Files here are **copied verbatim from the IHP Open PDK** and are not this
 repo's work. They exist so every simulation leg in this repo (the
 template's `test/` harness and this program's own `klt
 functional-verification` benches) can elaborate the
-`RM_IHPSG13_1P_256x16_c2_bm_bist` SRAM macro without a `$PDK_ROOT`
+`RM_IHPSG13_1P_1024x16_c2_bm_bist` SRAM macro without a `$PDK_ROOT`
 dependency, and so the evidence records under `verification/records/` can
 hash the exact model bytes a run used (`provenance.inputs[]` only hashes
 tracked repo files — an out-of-tree PDK path is unhashable, so a model
@@ -27,13 +27,14 @@ Decision item 1 (the program-memory macro swap).
 
 | File | sha256 |
 |---|---|
-| `RM_IHPSG13_1P_256x16_c2_bm_bist.v` | `9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a` |
+| `RM_IHPSG13_1P_1024x16_c2_bm_bist.v` (this design, DR 0037) | `c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11` |
+| `RM_IHPSG13_1P_256x16_c2_bm_bist.v` (kept for records of the 256-word design) | `9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a` |
 | `RM_IHPSG13_1P_core_behavioral_bm_bist.v` | `e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787` |
 
 Re-derive with:
 
 ```bash
-sha256sum "$(klt pdk find --pdk ihp-sg13cmos5l | awk '/libs_ref/{print $2}')"/sg13cmos5l_sram/verilog/RM_IHPSG13_1P_256x16_c2_bm_bist.v
+sha256sum "$(klt pdk find --pdk ihp-sg13cmos5l | awk '/libs_ref/{print $2}')"/sg13cmos5l_sram/verilog/RM_IHPSG13_1P_{1024x16,256x16}_c2_bm_bist.v
 ```
 
 ## These files are for simulation only
@@ -43,12 +44,11 @@ therefore never reach LibreLane's `VERILOG_FILES`. The macro is a hard
 block: the LibreLane flow blackboxes it against the PDK's LEF/liberty
 (`MACROS` / `EXTRA_LEFS` / `EXTRA_LIBS` / `EXTRA_GDS_FILES` in
 `src/config.json`), and this program's own `klt`/Yosys flow does the same.
-Feeding the behavioural model to a synthesizer would infer a 4,096-flop
-array — exactly the implementation DR 0005 measured as unplaceable and
+Feeding the behavioural model to a synthesizer would infer a flip-flop
+array (4,096 flops for 256 words) — exactly the implementation DR 0005 measured as unplaceable and
 replaced.
 
-`RM_IHPSG13_1P_256x16_c2_bm_bist.v` has two elaboration modes, selected by
-the `FUNCTIONAL` define:
+Each macro model has two elaboration modes, selected by the `FUNCTIONAL` define:
 
 - **`FUNCTIONAL` defined** — a plain behavioural instance, no `specify`
   block. This is what every zero-delay simulation in this repo uses

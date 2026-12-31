@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/firmware-usb-ls-rx/records/20261230-004200-f5b1dc8.md",
+  "sha256": "sha256:b429fce07add092cf43ccb1edbb61beb4fdad7b8c2e998259250e1dc87233b40",
+  "matching_input_pins": 29,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/firmware-usb-ls-rx/artifacts/20261230-004200-f5b1dc8/klt-functional-verification.json",
+      "sha256": "sha256:dd93485e50e41e016b26584007c9c4fd943c8f4d3192b2a371344b4b622b7ff6",
+      "tests": 12
+    }
+  ]
+}

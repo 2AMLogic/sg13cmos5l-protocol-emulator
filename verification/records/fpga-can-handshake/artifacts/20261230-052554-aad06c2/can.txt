@@ -1,0 +1,1 @@
+PASS 21 logs, 1050 distinct captures redecoded from raw pins, CRC and statuses checked [525, 525]

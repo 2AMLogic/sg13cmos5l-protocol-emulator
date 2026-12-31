@@ -12,6 +12,7 @@ python3 verification/test_check_records.py
 python3 verification/test_check_docs_records.py
 python3 verification/check_docs_records.py
 python3 verification/check_docs_records.py --docs docs
+python3 verification/check_docs_records.py --docs docs/product
 python3 verification/test_remint_records.py
 python3 flow/test_post_layout_protocols.py
 python3 flow/test_post_layout_eth_10bt.py
@@ -27,6 +28,7 @@ python3 verification/test_reset_coverage.py
 python3 verification/test_firmware_templates.py
 python3 verification/test_isa_model.py
 python3 verification/test_i2c_target_cosim.py
+python3 verification/test_i2c_rise_time.py
 python3 verification/test_study_harness.py
 python3 verification/test_classifier_compress.py
 python3 verification/test_classifier_study.py
@@ -44,6 +46,7 @@ python3 verification/test_nec_ir_model.py
 python3 verification/test_ps2_model.py
 python3 verification/test_dali_model.py
 python3 verification/test_swd_model.py
+python3 verification/test_swd_host_model.py
 python3 verification/test_jtag_model.py
 python3 verification/test_modbus_rtu_model.py
 python3 verification/test_can_2a_model.py
@@ -62,16 +65,24 @@ python3 verification/test_classifier_rules.py
 python3 verification/test_classifier_learned.py
 python3 verification/classifier/train.py --check
 python3 verification/test_classifier_watch.py
+python3 verification/test_replay_uart_exam.py
 python3 verification/classifier/switch_measure.py --check-switch
 python3 verification/test_sigrok_import.py
 python3 scripts/test_render_classifier_contest.py
 python3 scripts/render_classifier_contest.py --check
 python3 firmware/tools/test_mkflash.py
+python3 fpga/icepi_zero/examples/test_flow_cases.py
+python3 fpga/icepi_zero/examples/test_recognition.py
+python3 fpga/icepi_zero/examples/test_autoscan.py
 python3 firmware/tools/test_host_link.py
 python3 firmware/tools/test_host_txn.py
 python3 verification/test_firmware_artifacts.py
 python3 firmware/tools/test_gen_boot_rom.py
 python3 firmware/tools/test_asm.py
+python3 firmware/tools/test_s6_examples.py
+python3 firmware/tools/test_pages.py
+python3 firmware/tools/pages.py firmware/build/swd_target.hex firmware/asm/swd_target/conn.asm firmware/asm/swd_target/dp_ap.asm firmware/asm/swd_target/wire_io.asm firmware/asm/swd_target/commit.asm --check
+python3 firmware/tools/gen_classifier.py --check
 python3 firmware/tools/test_proto_dsl.py
 python3 firmware/tools/test_gen_can_2a.py
 python3 firmware/tools/test_gen_can_peer.py
@@ -80,7 +91,6 @@ python3 firmware/tools/gen_classify_learned.py --check
 python3 firmware/tools/gen_classify_watch.py --check
 python3 firmware/tools/gen_can_peer.py --check
 python3 firmware/tools/check_firmware.py
-python3 firmware/tools/gen_eth_10bt.py --check
 python3 formal/tools/gen_lean_eth10bt.py --check
 python3 scripts/test_check_test_results.py
 python3 scripts/test_check_ratification_gate.py
@@ -135,7 +145,10 @@ python3 scripts/test_digital_twin_hil.py --allow-no-simulator
 python3 scripts/test_icepi_zero_fpga.py --allow-no-iverilog
 python3 scripts/test_board_a_hopper.py --allow-no-iverilog
 python3 scripts/test_follow_demo.py FirmwareTest AnalysisTest
+python3 scripts/test_chip_classifier.py
 python3 scripts/test_logic_optimization_study.py
 python3 scripts/test_check_run_log.py
+python3 scripts/test_fpga_turnkey_suites.py
+python3 scripts/test_fpga_twoboard_txn.py
 python3 scripts/check_run_log.py docs/data/run_log_sample.jsonl --max-bytes 65536
 python3 scripts/check_ratification_gate.py --base-ref origin/main

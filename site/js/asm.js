@@ -11,6 +11,7 @@
   network.
 */
 
+/* One program page (DR 0037); firmware/tools/pages.py joins four. */
 export const WORD_COUNT = 256;
 
 export class AsmError extends Error {
@@ -39,7 +40,16 @@ const CTL_REGS = new Map(Object.entries({
   CRC_NEXT: [0x15, false, true], LINE_CFG: [0x16, true, true], LINE_PUT: [0x17, true, false],
   LINE_OUT: [0x18, false, true], LINE_STUF: [0x19, false, true], ENG_CTRL: [0x1A, true, true],
   PIN_UO_MASK: [0x1B, true, true], PIN_UIO_MASK: [0x1C, true, true], MBOX_DATA: [0x1D, true, true],
-  MBOX_STATUS: [0x1E, true, true], SEC_PM_LO: [0x1F, true, true],
+  MBOX_STATUS: [0x1E, true, true], SEC_PM_LO: [0x1F, true, true], PM_PAGE: [0x20, true, true],
+  BUF_CFG: [0x21, true, true], BUF_WLO: [0x22, true, true], BUF_WHI: [0x23, true, true],
+  BUF_RLO: [0x24, true, true], BUF_RHI: [0x25, true, true], BUF_HI: [0x26, true, true],
+  BUF_LO: [0x27, true, true], CYC_LO: [0x28, false, true], CYC_HI: [0x29, false, true],
+  CAP_CFG: [0x2A, true, true], CAP_MASK: [0x2B, true, true], WATCH_CFG: [0x2C, true, true],
+  WATCH_MASK: [0x2D, true, true], WATCH_LO: [0x2E, true, true], WATCH_HI: [0x2F, true, true],
+  BUF2_CFG: [0x31, true, true], BUF2_WLO: [0x32, true, true], BUF2_WHI: [0x33, true, true],
+  BUF2_RLO: [0x34, true, true], BUF2_RHI: [0x35, true, true], BUF2_HI: [0x36, true, true],
+  BUF2_LO: [0x37, true, true], CYC_TOP: [0x38, false, true], MSG_COUNT: [0x39, true, true],
+  CAP2_CFG: [0x3A, true, true], CAP2_MASK: [0x3B, true, true],
 }));
 const CTL_BY_INDEX = new Map([...CTL_REGS].map(([name, [k]]) => [k, name]));
 
@@ -143,6 +153,11 @@ export function assemble(text) {
         if (words.length === section.start) throw new AsmError(line, `.cyclesec '${section.name}' is empty`);
         sections.add(section.name);
         section = null;
+      } else if (directive === ".word") {
+        const value = parts.length === 2 && /^(0x[0-9A-Fa-f]{1,4}|[0-9]+)$/.test(parts[1]) ? Number(parts[1]) : NaN;
+        if (!(value <= 0xFFFF)) throw new AsmError(line, "usage: .word <0..65535>");
+        if (words.length >= WORD_COUNT) throw new AsmError(line, `program exceeds ${WORD_COUNT} words`);
+        words.push(value);
       } else {
         throw new AsmError(line, `unknown directive '${parts[0]}'`);
       }

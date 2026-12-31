@@ -33,7 +33,7 @@ where DR 0001 makes a cycle claim:
 
 Fetch-ahead cycle bookkeeping (DR 0005, "Amendment to DR 0001")
 ---------------------------------------------------------------
-The program memory is the PDK's `RM_IHPSG13_1P_256x16_c2_bm_bist` macro,
+The program memory is the PDK's `RM_IHPSG13_1P_1024x16_c2_bm_bist` macro,
 whose read is synchronous with one-cycle data access, so the core
 presents the *next* instruction's address one cycle ahead. That costs
 zero cycles per instruction but a fixed **+1 cycle at run-phase entry**:

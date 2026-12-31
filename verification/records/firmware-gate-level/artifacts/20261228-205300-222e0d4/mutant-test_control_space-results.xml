@@ -1,0 +1,25 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_reset_values_and_identity" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="291" time="0.13387274742126465" sim_time_ns="4411.0" ratio_time="32949.200527868954" />
+    <testcase name="test_readback_and_pin_mode_logic" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="340" time="0.39240598678588867" sim_time_ns="14621.0" ratio_time="37259.88005371019" />
+    <testcase name="test_open_drain_pad_data_is_tied_low" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="423" time="1.002492904663086" sim_time_ns="36381.0" ratio_time="36290.531165631335" />
+    <testcase name="test_reserved_indices_and_remaining_noops" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="523" time="0.3169429302215576" sim_time_ns="12921.0" ratio_time="40767.591790003426" />
+    <testcase name="test_fixed_stall_is_exact_and_data_independent" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="618" time="0.1453688144683838" sim_time_ns="7001.0" ratio_time="48160.260683164925">
+      <failure error_type="AssertionError" error_msg="data {'addr': 240, 'hi': 0, 'lo': 0, 'misc': 0}: marker 0x02 not on edge 12 (got 0x01)&#10;assert 1 == 2" />
+    </testcase>
+    <testcase name="test_no_flag_side_effects" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="659" time="0.1343708038330078" sim_time_ns="6281.0" ratio_time="46743.78526309813">
+      <failure error_type="AssertionError" error_msg="Z=1 before the control block: branch marker 0x00, want 0xf0 (a control access changed Z)&#10;assert 0 == 240" />
+    </testcase>
+    <testcase name="test_program_memory_write_read_roundtrip" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="729" time="0.9367899894714355" sim_time_ns="42541.0" ratio_time="45411.45878811417">
+      <failure error_type="AssertionError" error_msg="PM_ADDR after the writes: uo_out after edge 56 (instruction 44) is 0x00, want 0x9a&#10;assert 0 == 154" />
+    </testcase>
+    <testcase name="test_written_code_executes_and_run_jumps" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="795" time="0.13625383377075195" sim_time_ns="6231.0" ratio_time="45730.82332849219">
+      <failure error_type="AssertionError" error_msg="the rewritten next word executed: uo_out after edge 10 (instruction 7) is 0x00, want 0x22&#10;assert 0 == 34" />
+    </testcase>
+    <testcase name="test_pm_crc_matches_binascii_crc_hqx" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="849" time="0.4414820671081543" sim_time_ns="19701.0" ratio_time="44624.689127347156">
+      <failure error_type="AssertionError" error_msg="seed 0xc2c1: PM_CRC_LO [serial+a]: uo_out after edge 37 (instruction 30) is 0x97, want 0x9d&#10;assert 151 == 157" />
+    </testcase>
+    <testcase name="test_i2c_images_open_drain_preamble" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="928" time="8.162186861038208" sim_time_ns="345481.0" ratio_time="42327.014301661766" />
+  </testsuite>
+</testsuites>

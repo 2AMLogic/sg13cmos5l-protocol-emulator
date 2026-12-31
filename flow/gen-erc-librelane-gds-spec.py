@@ -51,7 +51,24 @@ def main(gds, out):
     activ, psd = region(1, 0), region(14, 0)
     nwell, macro = region(31, 0).merged(), region(25, 0).merged()
     ntap = ((activ - psd) & nwell).merged()
-    substrate = (db.Region(nwell.bbox()) - nwell - macro).merged()
+    outline = nwell.bbox()
+    substrate = (db.Region(outline) - nwell - macro).merged()
+    # The n-well edge of the outermost rows is not perfectly level (some cells
+    # reach 10 nm further), so the bounding box cuts slivers off the substrate
+    # that surrounds the core. A sliver is not a region of its own: it is open
+    # to that substrate and too shallow to hold a tap. Drop only pieces that
+    # touch the top or bottom of the box and reach less than 1 um into it; a
+    # real strip between two rows is deeper and keeps its own tap check.
+    keep, dropped = db.Region(), 0
+    for poly in substrate.each():
+        b = poly.bbox()
+        at_edge = b.top == outline.top or b.bottom == outline.bottom
+        if at_edge and b.height() * ly.dbu < 1.0:
+            dropped += 1
+        else:
+            keep.insert(poly)
+    substrate = keep
+    print(f"substrate regions: {substrate.count()}, edge slivers dropped: {dropped}")
 
     spec = {
         "stackup": [{"name": "gatpoly", "layer": "5/0", "role": "gate", "active_layer": "1/0"}]

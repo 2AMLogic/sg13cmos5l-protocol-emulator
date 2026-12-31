@@ -23,6 +23,15 @@ def read(path):
 
 
 class ReceiveGrading(unittest.TestCase):
+    def test_clock_and_pin_offsets_are_fixed_by_the_receive_program(self):
+        sdc = (runner.FROZEN / f"{runner.TOP}.sdc").read_text()
+        with mock.patch.dict(os.environ, PE_SDF_CLOCK_NS="16.6667"):
+            self.assertEqual(runner.usb_alignment(sdc), {
+                "clock_period_ns": 20.0, "drive_offset_ns": 4.0,
+                "sample_offset_ns": 16.0, "output_delay_ns": 4.0,
+            })
+            self.assertEqual(os.environ["PE_SDF_CLOCK_NS"], "16.6667")
+
     def test_routed_corners_and_early_enable_pulse(self):
         for label, corner in zip(("typ", "slow", "fast"), runner.CORNERS):
             with self.subTest(corner=corner):
@@ -40,6 +49,20 @@ class ReceiveGrading(unittest.TestCase):
                                     runner.grade("sdf", env, 0, report, sdf)))
                 del report["pin_events"]["uio_oe"]
                 self.assertTrue(runner.grade("sdf", env, 0, report, sdf))
+
+    def test_last_transition_must_precede_the_sample_even_if_count_is_zero(self):
+        corner = runner.CORNERS[0]
+        cell = ARTIFACTS / "typ" / corner
+        env = read(cell / "klt-functional-verification.json")
+        report = read(cell / "protocol-report.json")
+        sdf = read(cell.parent / "results.json")["prepare"]["sdf"][corner]["normalized_sha256"]
+        report["alignment_ps"]["observe_offset"] = 16000
+        report["pin_events"]["uio_out"]["max_delay_ps"] = 15999
+        self.assertEqual(runner.grade("sdf", env, 0, report, sdf), [])
+        report["pin_events"]["uio_out"]["max_delay_ps"] = 16000
+        self.assertTrue(runner.grade("sdf", env, 0, report, sdf))
+        report["alignment_ps"]["observe_offset"] = 16001
+        self.assertTrue(runner.grade("sdf", env, 0, report, sdf))
 
     def test_each_control_requires_its_receive_assertion(self):
         gates = ARTIFACTS / "gates"
