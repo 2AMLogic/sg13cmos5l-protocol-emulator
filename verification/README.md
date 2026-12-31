@@ -1116,12 +1116,14 @@ produced it. `--rerun [--only EXPERIMENT] [--klt CMD]` re-runs just those
 requests with `klt functional-verification` and mints superseding records
 (new ID, `supersedes` = the stale record, artifacts under `artifacts/<new-id>/`).
 Old records are never touched. The new prose is copied from the old record
-with Record ID, Result, Run configuration, Timestamp and Supersedes rewritten
+with Record ID, Result, Run configuration, klt provenance, Timestamp and Supersedes rewritten
 and the Links block's `artifacts/<old-id>/` references retargeted to
 `artifacts/<new-id>/` (#588). **Run configuration** is generated from this
 run -- the request(s) re-run, the toolchain the envelopes report and the CPU
 count -- and never inherited, since the predecessor's may describe the worker
-it ran on (#789). The results XML is published with its `hostname` blanked
+it ran on (#789). The klt provenance bullet reports the version and commit
+from the new envelopes, using `klt --version` when an envelope omits the version.
+The results XML is published with its `hostname` blanked
 (see "Run-host names" below); review the Claim before committing. Records
 with no request file are reported and must be re-minted by hand. Self-test:
 `test_remint_records.py`.
