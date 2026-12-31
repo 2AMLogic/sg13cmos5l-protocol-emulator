@@ -15,7 +15,7 @@ on 29–30 December 2026.
 | [Icepi Zero build](../../fpga/icepi_zero/build_metrics.json) | The complete design used 24 block RAMs with zero inferred latches. ECP5 static timing gave 50.546 MHz at the board's 50 MHz constraint. |
 | [Serial bridge loopback](../../fpga/icepi_zero/README.md#test-both-recorders-through-the-fpga-bridge) | In Icarus, both recorders returned three samples. The simulated B minus A falling-edge intervals were +8, −16 and 0 clocks. Substituting a timestamp from the other recorder failed the check even with a valid program CRC. |
 | [Two FPGA boards](../../verification/records/fpga-s6-recorders/records/20261230-182504-eaca8b6.md) | Each Icepi Zero drove and read back its own two pins at 50 MHz. All 40 runs (20 per board) returned 173/181, 229/213 and 5/5 modulo 256. The grader rejected the program that reported A’s time in place of B’s on both boards. |
-| [CAN handshake](../../verification/records/fpga-can-handshake/records/20261230-194332-e60d64a.md) | Two Icepi Zero boards ran on independent 50 MHz clocks. The receiver acknowledged all 516 copies of one frame. With the receiver in reset, the sender saw no acknowledgment in 516 trials. The boards used jumpers without transceivers. |
+| [CAN handshake](../../verification/records/fpga-can-handshake/records/20261231-030530-373e658.md) | Two Icepi Zero boards ran on independent 50 MHz clocks. The receiver acknowledged all 516 copies of one frame. With the receiver in reset, the sender saw no acknowledgment in 516 trials. The boards used jumpers without transceivers. |
 
 The live FPGA measurements use the final S.6 bitstream (`58905641…`) with the
 corrected link receiver (`lane_link.v`). In the 6,000-switch test, Board B named
@@ -586,7 +586,7 @@ added four complementary verification layers:
    | Board B follows Board A's random protocol switches, 1,024-word design | 30,601 of 30,601 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20261228-232500](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md) <!-- superseded-ok: the longer run, made before the CAN programs were corrected --> |
    | Same, earlier 256-word design | 20,000 of 20,000 named | same record |
    | S.6 with the corrected CAN programs (#1074) | 6,000 of 6,000 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20261230-190006](../../verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md) |
-   | S.6 CAN 2.0A between boards, 125 kbit/s | 516 of 516 acknowledged, 0 of 516 acknowledged with the receiver in reset | [fpga-can-handshake 20261230-194332](../../verification/records/fpga-can-handshake/records/20261230-194332-e60d64a.md) |
+   | S.6 CAN 2.0A between boards, 125 kbit/s | 516 of 516 acknowledged, 0 of 516 acknowledged with the receiver in reset | [fpga-can-handshake 20261231-030530](../../verification/records/fpga-can-handshake/records/20261231-030530-373e658.md) |
    | Example protocol library at 50 MHz, S.5 chip | all 150 cases pass on each of two boards | [fpga-program-library 20261230-182504](../../verification/records/fpga-program-library/records/20261230-182504-eaca8b6.md) |
    | One board tracks held-out signals, 1,040 segments, 256-word design | 0 wrong names on known protocols; 21 of 140 changes to UART missed | [fpga-protocol-tracking 20261228-234600](../../verification/records/fpga-protocol-tracking/records/20261228-234600-af2423f.md) |
 
