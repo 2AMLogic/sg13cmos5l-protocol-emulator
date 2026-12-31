@@ -21,6 +21,11 @@ REPO = HERE.parents[4]
 sys.path[:0] = [str(REPO / d) for d in ("flow", "scripts", "verification")]
 
 
+# The gate report is byte-identical to the one already in the artifact store, so it is not committed twice.
+GATE_REPORT = "bc4ce566a9caf47125abafed21953e8338ffca1c133b3d0ad3b69d2774c08fcc"
+STORE = REPO / "manifests/artifacts/spi-burst-gate-sdf-20261230-141746-374e62de.manifest.json"
+
+
 def sha256_file(path: Path) -> str:
     return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -44,12 +49,16 @@ def check_published() -> int:
         xml_p = HERE / f"{cfg}-results_icarus.xml"
         rep_p = HERE / f"{cfg}-protocol-report.json"
         env_doc = json.loads(env_p.read_text(encoding="utf-8"))
-        rep_doc = json.loads(rep_p.read_text(encoding="utf-8"))
         assert env_doc["environment"]["results_xml"]["path"] == str(xml_p.relative_to(REPO))
         assert env_doc["environment"]["results_xml"]["sha256"] == sha256_file(xml_p)
         assert env_doc["passed_count"] == passed and env_doc["test_count"] == 5
         row = summary["runs"][cfg]
         assert row["rc"] == rc and row["contract_violation_count"] == 0
+        if cfg == "gate" and not rep_p.exists():
+            entries = json.loads(STORE.read_text(encoding="utf-8"))["entries"]
+            assert any(e["sha256"] == GATE_REPORT and e["name"] == "./gate-protocol-report.json" for e in entries)
+            continue
+        rep_doc = json.loads(rep_p.read_text(encoding="utf-8"))
         c = rep_doc["measurements"]["burst3_pin_grade"]["committed"]
         z = rep_doc["measurements"]["burst3_pin_grade"]["zero_setup"]
         assert (c["min_setup_ps"], c["min_hold_ps"]) == (setup_ps, hold_ps)
