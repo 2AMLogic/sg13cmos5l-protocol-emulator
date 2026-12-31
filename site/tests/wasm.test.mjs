@@ -476,6 +476,15 @@ test("one start at a time; an early stop claims no run and no speed", async () =
   frame();
   assert.deepEqual(boardA(), ["Board A uo_out now", "0x00"]);
   assert.deepEqual(paths, [96 * 0.42, 96 * 0.95 - 14].map((y) => [["move", 0, y], ["line", 300, y]]));
+
+  // Board B's status byte is its uo_out, bits 31..24 of the pins.
+  const statusB = () => card.facts.children.find((row) => row.children[0].textContent === "Board B status")
+    .children[1].textContent;
+  for (const [uo, text] of [[0x47, "accepted WS2812 (0x47)"], [0x43, "0x43"]]) {
+    worker.onmessage({ data: { type: "events", events: [{ cycle: 200_000, pins: BigInt(uo) << 24n, obA: 0n, obB: 0n }] } });
+    frame();
+    assert.equal(statusB(), text);
+  }
 });
 
 /* asm.py's own answer for each source: its words, or the line it rejects. */

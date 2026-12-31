@@ -11,7 +11,7 @@
   `uo_out`, and the speed the run actually had.
 */
 
-import { CUSTOM, NS_PER_CYCLE, createObserver } from "./sim-observe.js";
+import { CUSTOM, NS_PER_CYCLE, PROTOCOLS, createObserver } from "./sim-observe.js";
 import { publishRun } from "./run-source.js";
 import { CLOCK_HZ, FLASH_BYTES, PROGRAMS, WIRINGS, decode, hexBytes, hexWords, stimulus } from "./sim-stimulus.js";
 
@@ -32,7 +32,7 @@ const WINDOW_CYCLES = 100_000;      // the wires show the last 2 ms of the 50 MH
 const STATUS = {
   0x00: "nothing identified yet",
   0x80: "rejected the protocol it held",
-  0x42: "accepted UART", 0x44: "accepted CAN", 0x45: "accepted I2C", 0x46: "accepted SPI", 0x47: "accepted WS2812",
+  ...Object.fromEntries(Object.entries(PROTOCOLS).map(([code, name]) => [code, `accepted ${name.toUpperCase()}`])),
 };
 const statusText = (uo) => (STATUS[uo] ? `${STATUS[uo]} (0x${uo.toString(16).padStart(2, "0")})`
                                        : `0x${uo.toString(16).padStart(2, "0")}`);
