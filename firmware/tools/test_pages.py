@@ -82,6 +82,54 @@ def test_cli_prints_each_pages_timing_warnings():
             assert f"warning: {second}: line 5: BNZ" in err.getvalue()
 
 
+def test_pin_data_is_followed_across_pages():
+    enter = "LDI R0, page({page})\nWCTL PM_PAGE, R0\nLDI R1, at({page}.{label})\nWCTL RUN, R1\n"
+    # The reviewer's image on PR #1089: page 0 samples, page 1 branches.
+    test = "start: LDI R0, 1\nAND R2, R0\nBZ done\nWAIT 40\ndone: HALT\n"
+
+    def counts(*sources):
+        _, programs = pages.link([(f"p{i}", s) for i, s in enumerate(sources)])
+        return [len(p.warnings) for p in programs.values()]
+
+    go = enter.format(page="p1", label="start")
+    assert counts("IN R2, UI_IN\n" + go, test) == [0, 1]
+    assert counts("LDI R2, 1\n" + go, test) == [0, 0]
+    # Flags survive RUN too, and a page nobody marked on this path stays clean.
+    flags = "IN R2, UI_IN\nLDI R3, 1\nAND R2, R3\n" + go
+    assert counts(flags, "start: BZ done\nWAIT 40\ndone: HALT\n", "LDI R2, 1\n" + test) == [0, 1, 0]
+    # An address or page read from memory can reach any label of any page.
+    unknown = "IN R2, UI_IN\nRCTL R1, PM_DATA_HI\nWCTL PM_PAGE, R1\nWCTL RUN, R1\n"
+    assert counts(unknown, "HALT\n" + test, "HALT\n" + test) == [0, 1, 1]
+
+
+def test_cli_warns_about_pin_data_from_another_page():
+    import contextlib
+    import io
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        first, second, out = (Path(tmp) / n for n in ("a.asm", "b.asm", "out.hex"))
+        first.write_text("IN R2, UI_IN\nLDI R0, page(b)\nWCTL PM_PAGE, R0\nLDI R1, 0\nWCTL RUN, R1\n")
+        second.write_text("LDI R0, 1\nAND R2, R0\nBZ done\nWAIT 40\ndone: HALT\n")
+        for extra in ([], ["--check"]):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                assert pages.main([str(out), str(first), str(second), *extra]) == 0
+            assert f"warning: {second}: line 3: BZ" in err.getvalue()
+
+
+def test_global_constant_cannot_retarget_a_control_register():
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        first, second, out = (Path(tmp) / n for n in ("a.asm", "b.asm", "out.hex"))
+        first.write_text("WCTL RUN, R0\n")
+        for name in ("RUN", "run"):
+            second.write_text(f".equ {name} 2\nHALT\n")
+            for extra in ([], ["--check"]):
+                assert pages.main([str(out), str(first), str(second), *extra]) == 1
+            assert not out.exists()
+        fails([("a", ".equ Buf_Rhi 2\n")], "control register name")
+
+
 def test_cli_warns_on_pin_data_and_flags_carried_across_run():
     import contextlib
     import io
@@ -125,19 +173,6 @@ def test_dynamic_run_can_skip_a_clean_write_in_another_page():
     target = "LDI R2, 0\nAND R2, R2\nBZ 4\nWAIT 40\nHALT\n"
     _, programs = pages.link([("a", source), ("b", target)])
     assert any("line 3: BZ" in warning for warning in programs["b"].warnings)
-
-
-def test_global_constant_cannot_retarget_a_control_register():
-    import tempfile
-    with tempfile.TemporaryDirectory() as tmp:
-        first, second, out = (Path(tmp) / n for n in ("a.asm", "b.asm", "out.hex"))
-        first.write_text("WCTL RUN, R0\n")
-        for name in ("RUN", "run"):
-            second.write_text(f".equ {name} 2\nHALT\n")
-            for extra in ([], ["--check"]):
-                assert pages.main([str(out), str(first), str(second), *extra]) == 1
-            assert not out.exists()
-        fails([("a", ".equ Buf_Rhi 2\n")], "control register name")
 
 
 def test_comments_are_left_alone():

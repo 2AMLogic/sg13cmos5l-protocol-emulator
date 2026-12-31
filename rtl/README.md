@@ -68,11 +68,14 @@ that are not themselves the Tiny Tapeout top:
   `MBOX_DATA`, `MBOX_STATUS`, `SEC_PM_LO`). Tracks `protocol_core`'s
   `executing` signal cycle for cycle, emits 1-cycle `WCTL` strobes while
   snooping `pm_wdata[7:0]`, and combinationally substitutes `OP_LDI Rd, rdata`
-  for 1-cycle `RCTL` reads in `0x1A`–`0x1F` so `rtl/protocol_core.v` stays
+  for 1-cycle `RCTL` reads in `0x1A`–`0x3F` so `rtl/protocol_core.v` stays
   byte-identical.
-- `protocol_extension.v` — DR 0037: program pages, the buffer memory the engines
-  share (`u_ext.u_sram`) and the cycle counter. Checked by
-  `verification/test_memory_expansion.py`.
+- `protocol_extension.v` handles program pages and shared memory (DR 0037).
+  DR 0039 adds a second shared memory (`u_ext.u_sram_b` alongside
+  `u_ext.u_sram`), two pin-change recorders, a 24-bit cycle count and
+  one response timer. See `verification/test_memory_expansion.py`,
+  `verification/test_s6_dr0039_extensions.py` and
+  `verification/test_capture_watch_model.py`.
 - `vendor/` — the SRAM macro's behavioural model, vendored byte-for-byte from
   the PDK with provenance and licence in `vendor/README.md`. Simulation only:
   the macro is a hard block, blackboxed by LibreLane against the LEF/liberty

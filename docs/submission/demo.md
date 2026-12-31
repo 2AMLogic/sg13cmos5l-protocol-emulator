@@ -6,12 +6,16 @@ document is the script and the write-up section the video needs. Filming,
 editing and publishing need a person with the boards; until a video is
 published, nothing here links to one.
 
-**Update, 2026-12-29:** this script was written for the 256-word chip and the
-CAN sender in use before #1074. Since then the 1,024-word chip has run the same
-demo with the corrected CAN programs: 6,000 of 6,000 switches named, none wrong
-(record [`20261230-181604-af8fb6a`](../../verification/records/fpga-follow-demo/records/20261230-181604-af8fb6a.md)).
-The cards below still quote the earlier runs. Replace their figures before
-filming, or name the earlier runs on screen.
+**S.6 filming figures, 30 December 2026 UTC.** On two Icepi Zero boards at 50 MHz,
+S.6 named 6,000 of 6,000 switches across UART, CAN, I²C, SPI and WS2812. The
+longest wait was 20.46 ms. There were 329 link errors and 231 failed reply
+checks in 13,216,889 attempts in the second halves of the intervals
+([board logs and results](../../verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md)).
+Keep the build ID (`58905641…`) on screen. The switching test ran on the final
+S.6 image with the corrected link receiver (`lane_link.v`).
+These three runs used the corrected CAN programs and 0.75 to 1.25 seconds per
+interval. The cards below still describe the earlier 256-word design. Use the
+S.6 figures with S.6 footage and label earlier footage with its own results.
 
 ## What exists, and what does not
 

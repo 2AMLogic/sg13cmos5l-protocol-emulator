@@ -1,0 +1,20 @@
+--- <repo>/verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350/tt_um_2amlogic_protocol_emulator.v	2026-12-30 05:17:51
++++ <repo>/flow/firmware-gate-level/mutant-uio_oe3-stuck0.v	2026-12-30 09:18:26
+@@ -12,6 +12,8 @@
+  input [7:0] ui_in;
+  input [7:0] uio_in;
+  output [7:0] uio_oe;
++ wire pad_fault_uio_oe3_unconnected;
++ assign uio_oe[3] = 1'b0;
+  output [7:0] uio_out;
+  output [7:0] uo_out;
+ 
+@@ -125157,7 +125159,7 @@
+  sg13cmos5l_buf_2 wire5890 (.A(net5889),
+     .X(uio_oe[4]));
+  sg13cmos5l_buf_2 wire5891 (.A(net5891),
+-    .X(uio_oe[3]));
++    .X(pad_fault_uio_oe3_unconnected));
+  sg13cmos5l_buf_2 wire5892 (.A(net5890),
+     .X(net5891));
+  sg13cmos5l_buf_2 wire5893 (.A(net5893),

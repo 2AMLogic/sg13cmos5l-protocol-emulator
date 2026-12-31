@@ -193,7 +193,9 @@ class Handles:
         self.index = {name: i for i, name in enumerate(self.names)}
         srams = [c for c in up if type(c).__name__ == "HierarchyObject"
                  and getattr(c, "_def_name", None) == SRAM_CELL]
-        assert len(srams) in (1, 4, 5), f"expected 1, 4 or 5 {SRAM_CELL} instances, found {len(srams)}"
+        assert len(srams) in (1, 4, 5, 6), (
+            f"expected 1, 4, 5 or 6 {SRAM_CELL} instances, found {len(srams)}"
+        )
         primary = next((c for c in srams if c._name.strip(" \\").startswith("u_prog_mem.")), srams[0])
         ports = {c._name: c for c in primary}
         self.a_ren = ports["A_REN"]
@@ -476,6 +478,7 @@ async def test_netlist_state_elements(dut):
     assert sorted(m["cell"] for m in macros) in (
         [SRAM_CELL],
         sorted([SRAM_CELL] * 5 + ["tt_2am_owl_emblem"]),
+        sorted([SRAM_CELL] * 6 + ["tt_2am_owl_emblem"]),
     ), macros
     assert len(h.memory) == 4 * boot.PM_WORDS
     _RESULTS["netlist"] = {"path": NETLIST, "flops": len(flops),

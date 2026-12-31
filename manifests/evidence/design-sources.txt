@@ -1,6 +1,15 @@
 # T1 item 1 (Design sources), Digital column: the committed RTL sources and
 # the synthesized gate-level netlists derived from them.
 #
+# Refreshed 2026-12-30 for the S.6 release (DR 0039): four 1,024 x 16 program
+# memories, two shared 1,024 x 16 buffers (rtl/protocol_extension.v, 6 SRAMs
+# total), dual 2-FF-synchronized pin-change timestamp capture, prescaled
+# response-window / 5-cycle-stable non-OD contention watch monitor, and the
+# compact corner owl artwork. The two derived netlists of record describe the
+# official gds run 52719069817 at 3df15dc0b (LibreLane 3.1.0rc1; 0 max_slew,
+# 0 max_cap, 0 max_fanout, 0 LVS, 0 antenna) and librelane-gds-signoff-check
+# 20261230-182120-be9d350. Older notes below describe older designs.
+#
 # Refreshed 2026-12-28 for the 1,024-word design (DR 0037): four 1,024 x 16
 # program memories, one shared 1,024 x 16 buffer (rtl/protocol_extension.v)
 # and the color owl artwork. The two derived netlists of record describe the
@@ -82,15 +91,15 @@
 
 ## RTL, as the klt/Yosys synthesis request and the Tiny Tapeout template read it
 
-sha256:d0f188c9f2bcef1fb278f3cfedd5f08ac057a149c0166c02d5659fe0a6dba923  src/tt_um_2amlogic_protocol_emulator.v
+sha256:c861fdbe954cbf694954185f4008a73515376ce3e896f9dd67b2c3822a029689  src/tt_um_2amlogic_protocol_emulator.v
 sha256:d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a  rtl/protocol_core.v
 sha256:094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd  rtl/protocol_program_memory.v
 sha256:329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe  rtl/protocol_boot_rom.v
-sha256:d1c470505c5688c16bd4b1999bb9c0e5430c3cb4da57f04ae46cf737b38dd5fd  rtl/protocol_engine_shim.v
-sha256:6fef58f68c8dd9374dbc73fad962575327a9c0b30dfa46ec563a297b50966691  rtl/protocol_extension.v
+sha256:43aa290999a937aa07bf773e5074daa18cd480e174c8273ddcda1aecdda21ff3  rtl/protocol_engine_shim.v
+sha256:bcbc59bc984b15e94848f2101fe4804b2e691c8a24fe1094b5705acb924e4e6e  rtl/protocol_extension.v
 sha256:9ccbb919900e186a3c255d40e08d512a03a8b54895a66378b8c31402337eaf0d  art/tt_2am_owl_emblem.v
-sha256:93880b50223e85d4719152d98133f34b34325f9eace315c39c1ac81956dfa107  art/tt_2am_owl_emblem.gds
-sha256:5a826b9cbdb5d57024a8f8e4ec1cd9888aa4367efdcb3208568a504f1233e307  art/tt_2am_owl_emblem.lef
+sha256:807ed91b9747da704e93d906c02d97d48a3636ae792304d36c1787a5e2e1a147  art/tt_2am_owl_emblem.gds
+sha256:f49e021dcbc25d0ae4151327dbc18ff9944c2bbda6c2a6e32519aa0c6e89d8a1  art/tt_2am_owl_emblem.lef
 sha256:b6aa0426b8b49c68367580218eb4004b80c1fd83f60b5a9aeae30136b198819b  art/tt_2am_owl_emblem.lib
 
 # The template's "sources live in src/" rule is met by symlinks, so there is
@@ -127,21 +136,21 @@ sha256:bc553fbcb09be72f1187de79315d35bac91307373407b379c0f5e999f30027d1  flow/sy
 # project file and this design's LibreLane configuration. src/config.json is
 # also pinned by the GDS-check record's provenance; info.yaml and
 # src/pdn_cfg.tcl carry no logic and are listed for presence only.
-sha256:e6ec78440d2a4aeca0639596c1ffc4f254081a36401342f3b334d6c227c638fd  src/config.json
+sha256:2af45fea5246813fa046d4f40e9452052c7ccee35394664dfc976a23783e174a  src/config.json
 file  info.yaml
 file  src/pdn_cfg.tcl
 
 ## The derived gate-level netlists of record
 
 # klt/Yosys flow: `klt synthesize flow/synthesize-protocol-emulator.json`
-# frozen by librelane-gds-signoff-check record 20261228-204000-222e0d4. This is the reference T1
+# frozen by librelane-gds-signoff-check record 20261230-182120-be9d350. This is the reference T1
 # item 4's LVS compares against.
-sha256:f35dd1be6447c5321cd8846ce8cc2517b2102a0fd300acd50a1c79f4d715fe2d  verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-klt-yosys.v
+sha256:3458abe643fec1f49924c0f1b820bea7b5efd17cb44994a77cea37af92613463  verification/records/librelane-gds-signoff-check/artifacts/20261230-182120-be9d350/reference-klt-yosys.v
 
-# LibreLane flow: the post-route netlist of gds run 52359005000 at 222e0d44c
+# LibreLane flow: the post-route netlist of gds run 52719069817 at 3df15dc0b
 # (tt_submission artifact), frozen by librelane-gds-signoff-check record
-# 20261228-204000-222e0d4 and byte-identical to the one frozen by the
-# post-layout-sdf-regression record 20261228-204500-222e0d4. It is the netlist
+# 20261230-182120-be9d350 and byte-identical to the one frozen by the
+# post-layout-sdf-regression record 20261230-182240-be9d350. It is the netlist
 # the committed GDS (T1 item 2) was routed as, and the one the post-layout SDF
 # regression (T1 item 7) simulates.
-sha256:9f4a893376fe0314e8ae120edadaa84bc1fcf20d1066c692dfaa75c680018a6f  verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v
+sha256:7603db69a73324b3b388c68fd612097fef73f4ead11caa556ddfed531d49254b  verification/records/librelane-gds-signoff-check/artifacts/20261230-182120-be9d350/reference-asrouted.v

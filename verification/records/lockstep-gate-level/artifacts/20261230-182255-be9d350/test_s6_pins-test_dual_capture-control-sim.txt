@@ -1,0 +1,22 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '$HOME/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '$HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at $HOME/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from $HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_s6_pins.test_dual_capture (1/1)
+                                                            Both rings must return all six absolute timestamps, including wrap.
+ 44590.00ns WARNING  cocotb.regression                  test_s6_pins.test_dual_capture failed
+                                                        cocotb.regression.SimFailure: cocotb expected it would shut down the simulation, but the simulation ended prematurely. This could be due to an assertion failure or a call to an exit routine in the HDL, or due to the simulator running out of events to process (is your clock running?).
+ 44590.00ns INFO     cocotb.regression                  ****************************************************************************************
+                                                        ** TEST                            STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ****************************************************************************************
+                                                        ** test_s6_pins.test_dual_capture   FAIL       44590.00           0.51      87772.90  **
+                                                        ****************************************************************************************
+                                                        ** TESTS=1 PASS=0 FAIL=1 SKIP=0                44590.00           0.51      87613.49  **
+                                                        ****************************************************************************************
+LOCKSTEP DIFFERENCE u_ext.A_DIN bit 3 rtl 1110111110101011 gate 1110111100000011 at 44590000 after 2220 cycles
+<repo>/flow/lockstep-gate-level/test_s6_pins-test_dual_capture-control/shadow.v:12: $finish called at 44590000 (1ps)
+LOCKSTEP END cycles 2220 writes 74

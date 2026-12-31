@@ -21,7 +21,7 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 
 import { AsmError, WORD_COUNT, assemble } from "../js/asm.js";
-import { FLASH_BYTES, PROGRAMS, RUN_CYCLES, WIRINGS, decode, hexBytes, hexWords, stimulus } from "../js/sim-stimulus.js";
+import { FLASH_BYTES, PROGRAMS, RESET_CYCLES, RUN_CYCLES, WIRINGS, decode, hexBytes, hexWords, stimulus } from "../js/sim-stimulus.js";
 import { CUSTOM, LOADABLE, NS_PER_CYCLE, createObserver } from "../js/sim-observe.js";
 import { buildTimeline, viewAt } from "../js/timeline.js";
 import { loadChip, runStimulus } from "../wasm/run_node.mjs";
@@ -63,7 +63,9 @@ test("a cached compiler with a different version stops the build before generati
   t.after(() => rmSync(sdk, { recursive: true, force: true }));
   const bin = resolve(sdk, "upstream/emscripten");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(resolve(sdk, "emsdk_env.sh"), "");
+  // emsdk 6.0.13 clears inherited EMSDK_* variables in its environment script.
+  writeFileSync(resolve(sdk, "emsdk_env.sh"),
+    'for name in EMSDK_DIR EMSDK_VERSION; do if printenv "$name" >/dev/null; then unset "$name"; fi; done\n');
   for (const name of ["emcc", "em++"]) {
     writeFileSync(resolve(bin, name), '#!/bin/sh\ntest "$1" = -dumpversion || exit 2\necho 6.0.12\n', { mode: 0o755 });
   }
@@ -191,6 +193,78 @@ async function observed(program) {
   for (const e of events) observer.sample(decode(e.cycle, e.pins, e.obA, e.obB));
   return { message, events, observer };
 }
+
+test("DR 0039: board A archives two messages in the second buffer and reads back the first", async () => {
+  const chip = await loadChip(resolve(SITE, "wasm/chip.js"));
+  const words = hexWords(read("../firmware/examples/s6/s6_message_archive.hex"));
+  const { load, run } = stimulus("crossed", words);
+  const inputs = [...load];
+  const hold = (uiA, clocks) => inputs.push(...new Array(clocks).fill(run | uiA));
+  hold(0, 12);
+  // Drive the same two-strobe messages as test_s6_dr0039_extensions.py.
+  for (const [tag, payload] of [[1, 0x4a], [2, 0xa5]]) {
+    hold(0x80 | (tag << 4) | (payload >> 4), 14);
+    hold(0, 10);
+    hold(0x80 | (payload & 0x0f), 48);
+    hold(0, 10);
+  }
+  hold(0xf0, 40); // Query record zero after the second commit.
+  const outputs = [];
+  const { flashA, flashB } = runMessage("uart");
+  await runStimulus(chip, inputs, flashA, flashB, (cycle, pins) => {
+    if (cycle >= load.length) outputs.push(Number(pins & 0xffn));
+  });
+  const changes = outputs.filter((value, i) => i && value !== outputs[i - 1]);
+  // MSG_COUNT twice, then the first record's header, payload and CRC-8/ATM.
+  assert.deepEqual(changes.slice(0, 5), [1, 2, 0x14, 0x4a, 0xf1]);
+});
+
+test("DR 0039: the assembled loopback reports both recorders and detects a disconnected channel", async () => {
+  const original = read("../fpga/icepi_zero/examples/s6_buffer_loopback.asm");
+  // On the Icepi both pads feed back. The browser bench wires A[6] to B's transmitter.
+  // Move just the second recorder and its driver from bit 6 to the local pull-up on bit 7.
+  const local = original.replaceAll("0x50", "0x90").replaceAll("0x40", "0x80");
+  const programs = [original, local].map(assemble);
+  assert.deepEqual(programs, python([original, local]).map(result => result.words));
+  const chip = await loadChip(resolve(SITE, "wasm/chip.js"));
+  for (const [index, words] of programs.entries()) {
+    const second = index === 0 ? 0x40 : 0x80;
+    const { load, run, flashA, flashB } = message(stimulus("crossed", words));
+    const a = [], b = [], bytes = [];
+    let previous = 0xff;
+    await runStimulus(chip, [...load, ...new Array(4096).fill(run)], flashA, flashB,
+      (cycle, pins, obA, obB) => {
+        if (cycle < load.length) return;
+        const board = decode(cycle, pins, obA, obB).a;
+        assert.equal(board.uioOe & (~(0x10 | second) | board.uioOut), 0, "only pull the selected pins low");
+        // The next clock samples each pad. Two synchronizer clocks precede capture.
+        const stamp = cycle - RESET_CYCLES + 3;
+        const falling = previous & ~board.uioIn;
+        if (falling & 0x10) a.push([board.uioIn, stamp]);
+        if (falling & second) b.push([board.uioIn, stamp]);
+        previous = board.uioIn;
+        bytes.push(board.uo);
+      });
+    const start = bytes.indexOf(0xa6);
+    assert.ok(start >= 0 && start + 45 < bytes.length);
+    assert.equal(a.length, 3);
+    if (index === 0) {
+      assert.equal(b.length, 0);
+      assert.deepEqual(bytes.slice(start, start + 3), [0xa6, 3, 0]);
+      assert.equal(bytes.at(-1), 0xee, "the unmodified program must report the missing second channel");
+      continue;
+    }
+    assert.equal(b.length, 3);
+    assert.deepEqual(bytes.slice(start, start + 3), [0xa6, 3, 3]);
+    assert.deepEqual(b.map(([, t], i) => t - a[i][1]), [8, -16, 0]);
+    assert.ok((a[2][1] & 0xff) < (a[1][1] & 0xff), "the captured low byte wraps");
+    for (let i = 0; i < 3; i++) {
+      const pos = start + 12 * (i + 1);
+      assert.deepEqual(bytes.slice(pos, pos + 4), [a[i][0], a[i][1] & 0xff, b[i][0], b[i][1] & 0xff]);
+    }
+    assert.ok(bytes.slice(start + 45).every(byte => byte === 0x5a));
+  }
+});
 
 test("CAN: the worker reports what the per-cycle reference shows, and the timeline reads it", async () => {
   const { message, events, observer } = await observed("can");
@@ -402,6 +476,15 @@ test("one start at a time; an early stop claims no run and no speed", async () =
   frame();
   assert.deepEqual(boardA(), ["Board A uo_out now", "0x00"]);
   assert.deepEqual(paths, [96 * 0.42, 96 * 0.95 - 14].map((y) => [["move", 0, y], ["line", 300, y]]));
+
+  // Board B's status byte is its uo_out, bits 31..24 of the pins.
+  const statusB = () => card.facts.children.find((row) => row.children[0].textContent === "Board B status")
+    .children[1].textContent;
+  for (const [uo, text] of [[0x47, "accepted WS2812 (0x47)"], [0x43, "0x43"]]) {
+    worker.onmessage({ data: { type: "events", events: [{ cycle: 200_000, pins: BigInt(uo) << 24n, obA: 0n, obB: 0n }] } });
+    frame();
+    assert.equal(statusB(), text);
+  }
 });
 
 /* asm.py's own answer for each source: its words, or the line it rejects. */
@@ -445,13 +528,13 @@ test("the in-page assembler rejects what asm.py rejects, on the same line", () =
     "NOP R0", "SHF R0, UP", "IN R0, UO_OUT", "IN R0, UIO_OUT", "OUT UI_IN, R0", "OUT UIO_IN, R0", "IN R0, toString",
     "WCTL HW_ID, R0", "RCTL R0, RUN", "WCTL 0x0A, R0", "RCTL R0, NOPE", "a:\na: NOP", "JMP nowhere", "JMP 300",
     ".word", ".word 65536", ".word 0x12345", ".word -1", "NOP\n".repeat(WORD_COUNT) + ".word 1", "WCTL CYC_LO, R0",
-    "WCTL 0x2A, R0", ".cyclesec", ".cyclesec a\n.cyclesec b", ".endcyclesec", ".cyclesec a\n.endcyclesec",
+    "WCTL 0x30, R0", "WCTL CYC_TOP, R0", ".cyclesec", ".cyclesec a\n.cyclesec b", ".endcyclesec", ".cyclesec a\n.endcyclesec",
     ".cyclesec a\nNOP", ".cyclesec a\nNOP\n.endcyclesec\n.cyclesec a", "NOP\n".repeat(WORD_COUNT + 1),
     "NOP\n".repeat(WORD_COUNT) + "JMP end\nend:", "NOP\r\nNOP\rBAD\n",
   ];
   const accepted = [
     "", "nop ; comment", "ldi r1,0X_1f\nout uio_out , r1", "x: y : jmp y", "JMP 0x10\nBZ 007\nwctl 0x1f, r3",
-    "HALT\n.word 65535\nt: .word 0xBeEf", "RCTL R2, CYC_HI\nWCTL PM_PAGE, R1\nWCTL 0x26, R0\nRCTL R3, buf_lo",
+    "HALT\n.word 65535\nt: .word 0xBeEf", "RCTL R2, CYC_HI\nWCTL PM_PAGE, R1\nWCTL 0x26, R0\nRCTL R3, buf_lo\nWCTL CAP2_CFG, R1\nRCTL R0, CYC_TOP\nWCTL 0x37, R2",
     "NOP\n".repeat(WORD_COUNT), "\tNOP\u00a0\u2028HALT\r\n",
   ];
   const expected = python([...rejected, ...accepted]);

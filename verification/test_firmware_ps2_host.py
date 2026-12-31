@@ -100,6 +100,7 @@ US = 1000
 EXPECTED_SEQ_8 = (0x01, 0x38, 0x6F, 0xA6, 0xDD, 0x14, 0x4B, 0x82)
 
 #: Documented protocol-handshake branches on IN-sampled data (never timing loops).
+#: The last one skips the byte 0xFE: the next byte is loaded back from PM_ADDR.
 EXPECTED_WARNINGS = (
     ("BZ", "got_fall"),
     ("BNZ", "round_err"),
@@ -109,6 +110,7 @@ EXPECTED_WARNINGS = (
     ("BNZ", "got_rise"),
     ("BNZ", "rx_begin"),
     ("BNZ", "round_err"),
+    ("BNZ", "save_next"),
 )
 
 

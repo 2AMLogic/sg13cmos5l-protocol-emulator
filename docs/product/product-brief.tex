@@ -1,5 +1,5 @@
 \documentclass{twoam}
-\renewcommand{\dockind}{Product brief}\renewcommand{\docnum}{2AMPE4-PB}\renewcommand{\docrev}{0.3}
+\renewcommand{\dockind}{Product brief}\renewcommand{\docnum}{2AMPE4-PB}\renewcommand{\docrev}{0.4}
 \begin{document}
 \cover{One chip. You pick the protocol.}{2AMPE4 four-engine protocol emulator}
 
@@ -29,7 +29,7 @@ We froze the hardware first, then chose WS2812, PS/2 and Arm SWD to test it. All
 
 \begin{minipage}[t]{0.55\textwidth}\vspace{0pt}
 \includegraphics[width=\linewidth]{img/die.jpg}\par\smallskip
-{\footnotesize\color{muted}The routed die. The shared buffer is the middle memory; the owl is at the lower right.}
+{\footnotesize\color{muted}The S.6 layout: four engines, six 1,024-word SRAMs and the corner owl.}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.41\textwidth}\vspace{0pt}
 {\bfseries Speaks today}\par\smallskip{\small UART, SPI, I²C, CAN, JTAG, SWD, 1-Wire, Modbus RTU, DMX512, DALI, MIDI, I²S, WS2812, PS/2 and infrared, plus USB low-speed transmit. Experimental 10BASE-T transmit uses 60 MHz.}\par\medskip
@@ -40,15 +40,15 @@ We froze the hardware first, then chose WS2812, PS/2 and Arm SWD to test it. All
 \vspace{0.2em}
 {\small\begin{tabularx}{\textwidth}{@{}lYlY@{}}
 \hd\hc{At a glance}&&&\\
-Clock&50 MHz&Pins&8 in, 8 out, 8 bidirectional\\
-\rowcolor{zebra}Program memory&1,024 words per engine&Pin modes&Push-pull, open drain or input, per pin\\
-Hardware assists&CRC to 32 bits, NRZI, bit stuffing&Boot&UART, SPI flash or two-pin serial\\
+Clock&50 MHz (60 MHz sign-off)&Pins&8 in, 8 out, 8 bidirectional\\
+\rowcolor{zebra}Program memory&1,024 words/engine (4 $\times$ 256)&Pin modes&Push-pull, open drain or input, per pin\\
+Shared capture&Two 1,024-word buffers, reply timer&Boot&Serial (1,024w), UART/SPI (page 0)\\
 \rowcolor{zebra}Process&IHP SG13CMOS5L, 130 nm&Package&Bare die, THT or SMT module\\\bottomrule
 \end{tabularx}}
 \vspace{0.2em}
 
 \begin{tcolorbox}[enhanced,colback=night,frame hidden,boxrule=0pt,sharp corners,left=14pt,right=14pt,top=6pt,bottom=6pt]
-\color{white}{\large\bfseries Try it now.} Write a protocol in Python and run it on an FPGA. On two Icepi Zero boards, the design passed all 12 I²C and SWD transactions.\par\smallskip
+\color{white}{\large\bfseries Try it now.} Write a protocol in Python and run it on an FPGA. On two Icepi Zero boards, S.6 passed all 12 I²C and SWD transactions and named 6,000 of 6,000 switches.\par\smallskip
 \href{https://github.com/2AMLogic/sg13cmos5l-protocol-emulator}{\textcolor{cyan}{github.com/2AMLogic/sg13cmos5l-protocol-emulator}}
 \end{tcolorbox}
 \vfill

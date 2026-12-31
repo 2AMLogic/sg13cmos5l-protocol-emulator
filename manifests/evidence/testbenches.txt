@@ -2,6 +2,10 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# DR 0039 adds the second buffer, recorders and timer. The cold start
+# runs both RTL requests below. The two-board evidence also has an offline
+# check that rebuilds the firmware and regrades the captured pin changes.
+#
 # Refreshed 2026-12-28 for the memory expansion (DR 0037: 1,024-word program
 # memories, a shared 1,024-word buffer and a cycle counter; final layout gds run
 # 52359005000 at 222e0d44c). Twelve experiment lines are added at the end of this
@@ -342,6 +346,26 @@
 file  layout/toolchain.json
 file  scripts/setup-env.sh
 file  scripts/run-rtl-benches.sh
+file  fpga/icepi_zero/check_s6_record.py
+file  fpga/icepi_zero/examples/s6_buffer_loopback.asm
+file  scripts/check_capture_sync.py
+file  scripts/rtl-bench-inventory.txt
+file  verification/request-capture-watch-limits.json
+file  verification/request-capture-watch-model.json
+file  verification/request-s6-dr0039.json
+file  verification/s6_firmware_replay.py
+file  verification/test_capture_watch_limits.py
+file  verification/test_capture_watch_model.py
+file  verification/test_s6_dr0039_extensions.py
+file  verification/test_s6_pins.py
+file  verification/tb_s6_buffer_reset.v
+# Routed cold-boot checks, including the first launch edge after reset.
+file  flow/post_layout_end_to_end.py
+file  flow/run-post-layout-sdf-end-to-end.sh
+file  flow/test_post_layout_end_to_end.py
+file  verification/sdf_alignment.py
+file  verification/sdf_protocol_end_to_end.py
+file  verification/test_end_to_end_pins.py
 file  .github/workflows/ci.yml
 file  .github/workflows/gds.yaml
 
@@ -410,13 +434,13 @@ file  .github/workflows/gds.yaml
 #   post-layout-sdf-regression [PDK][LL]) and in depth by load-integrity.
 # T1 item 7, post-layout: experiment post-layout-sdf-regression [PDK][LL].
 
-## Low-speed USB endpoint-zero device (DR 0039, issue #914)
+## Low-speed USB endpoint-zero device (DR 0040, issue #914)
 
 # The serial loader installs three device banks and the existing DR 0035 line reader.
 file  flow/usb_ls_device_cvc.py
 file  flow/usb_ls_device_netlist.py
 file  flow/usb_ls_input_characterization.py
-file  spec/decision-records/sketches/0039_turnaround.py
+file  spec/decision-records/sketches/0040_turnaround.py
 file  verification/cocotb/usb_ls_device/ep0_control.asm
 file  verification/cocotb/usb_ls_device/ep0_control.cycles.txt
 file  verification/cocotb/usb_ls_device/ep0_control.hex
@@ -612,9 +636,15 @@ experiment  fpga-timing-tolerance  fpga/icepi_zero/timing_sweep.py, two Icepi Ze
 experiment  fpga-16-protocol-saleae  fpga/icepi_zero/run_fpga_host_txn.py + fpga/icepi_zero/grade_all_16_protocols.py; self-test scripts/test_fpga_turnkey_suites.py; `python3 fpga/icepi_zero/grade_all_16_protocols.py --regrade-traces <traces>`
 experiment  fpga-twoboard-host-txn  fpga/icepi_zero/run_fpga_twoboard_txn.py; self-test scripts/test_fpga_twoboard_txn.py; `python3 fpga/icepi_zero/run_fpga_twoboard_txn.py --regrade-traces <traces> --protocol all --out <report>`
 experiment  fpga-program-library  fpga/icepi_zero/examples/{flow_cases,capture_examples,recognize,bundle}.py; self-tests test_flow_cases.py and test_recognition.py; `python3 fpga/icepi_zero/examples/test_flow_cases.py; python3 fpga/icepi_zero/examples/test_recognition.py (offline); fpga/icepi_zero/examples/README.md for the boards`
+experiment  s6-dr0039  The standalone verification/tb_s6_buffer_reset.v contains the Icarus commands for checking all addresses before the first write and after another reset. verification/test_s6_dr0039_extensions.py + verification/s6_firmware_replay.py + verification/test_capture_watch_model.py. Run `python3 scripts/check_capture_sync.py`, `klt functional-verification verification/request-s6-dr0039.json --format json` and `klt functional-verification verification/request-capture-watch-model.json --format json`. Pin loopback and last reply in verification/test_s6_pins.py are also checked by flow/run_lockstep_gate_level.py.
+experiment  fpga-s6-recorders  fpga/icepi_zero/examples/s6_buffer_loopback.asm on two Icepi Zero boards at 50 MHz. Offline regrade with `python3 fpga/icepi_zero/check_s6_record.py`. For a new capture on each prepared board use `python3 verification/records/fpga-s6-recorders/artifacts/20261229-203805-c346d95/run_board.py --board <label> --port <port> --out <new-file> --repeat 20`.
 
-## Low-speed USB endpoint-zero device, more runs (DR 0039)
+## Low-speed USB endpoint-zero device, more runs (DR 0040)
 
 experiment  usb-ls-device-routed-enumeration  verification/duts/usb_ls_device_command_host.v and verification/usb_ls_device_commands.py. Run `python3 flow/usb_ls_device_netlist.py LEG --timing-controls`, then `python3 verification/records/usb-ls-device-routed-enumeration/artifacts/20261230-172234-d373491/replay_sdf.py LEG`, for each of typ, slow and fast [PDK]. flow/usb_ls_device_cvc.py is the compiled runner for the earlier layout [PDK, OSS CVC].
 experiment  usb-ls-device-turnaround-controls  verification/usb_ls_device_timing_controls.py. Run `klt functional-verification verification/request-usb-ls-device-timing-controls.json --format json` for RTL, then `python3 flow/usb_ls_device_netlist.py LEG --timing-controls` for gates, typ, slow and fast [PDK].
 experiment  usb-ls-input-characterization  flow/usb_ls_input_characterization.py. Run `OMP_NUM_THREADS=1 python3 flow/usb_ls_input_characterization.py --pdk "$IHP_PDK/ihp-sg13cmos5l" --osdi psp103.osdi --jobs 2 --out capture.json` [PDK, ngspice, OpenVAF].
+experiment  s6-capture-limits  verification/test_capture_watch_limits.py. Run `klt functional-verification verification/request-capture-watch-limits.json --format json`. It finds each published recorder, CONTEND and MSG_COUNT limit from both sides on rtl/protocol_extension.v.
+experiment  i2c-rise-time  verification/test_firmware_i2c_rise_time.py + verification/i2c_rise_time.py. Run `python3 verification/test_i2c_rise_time.py` (in `npm run lint`) and `klt functional-verification verification/request-firmware-i2c-rise-time.json --format json`. RTL sweep of the six I2C images at pull-up rise times of 0, 120 and 300 ns (Fast) or 1,000 ns (Standard) (#821).
+experiment  usb-ls-device-cvc-port  verification/records/usb-ls-device-cvc-port/artifacts/*/cvc_port.py. Run `python3 <cvc_port.py> LEG VARIANT [--watch]` for slow, typ and fast with direct and process, from the root [PDK, OSS CVC].
+experiment  usb-ls-device-full-comparison  verification/records/usb-ls-device-full-comparison/artifacts/20261231-041439-bdb84d6/check.py regrades the saved pin traces of both routed simulators. Offline.

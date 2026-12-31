@@ -16,12 +16,10 @@ the pinned runner, and the pinned self-test never sees `eth_10bt`.
 
 What `eth_10bt` adds over the other protocols:
 
-- a clock of its own: always 60 MHz, whatever clock the core-suite runs use.
-  The layout is built and signed off at 60 MHz (16.667 ns; record
-  `verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md`),
-  which makes a half-bit exactly 3 cycles. The protocol runs at the bench's
-  own even-picosecond period, 16,666 ps, with the input and output delays
-  the runner derived from the SDC (`alignment`); the run's report must say so (`grade`).
+- A clock of 60 MHz gives a half-bit of three cycles. The protocol uses
+  the bench's 16,666 ps period, the SDC output delay and the SDC input
+  delay rounded up to a whole nanosecond (`alignment`). The grader
+  checks the reported period and sample point.
 - the TD+/TD- skew measurement (`td_skew`, verification/sdf_td_skew.py): every
   clk-edge-launched pair of `uo_out[0]` / `uio_out[0]` transitions with its
   skew, the maximum of them held to the corner's STA bound, each line's edge
@@ -62,7 +60,7 @@ MEASUREMENT = "eth_10bt_td_skew"
 #: rounded down; the sample point is this period less the SDC's output delay.
 CLOCK_PERIOD_NS = 16.666
 
-STA_RECORD = "verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md"
+STA_RECORD = "verification/records/librelane-corner-timing/records/20261230-182115-be9d350.md"
 
 SPEC = {
     "testbench_module": "sdf_protocol_eth_10bt",
@@ -91,8 +89,8 @@ SPEC = {
 #: pad limits (`post_layout_protocols.limitations`).
 LIMITS = {
     "clock": (
-        "16.666 ns (60 MHz; the bench's own even-picosecond period, the STA record's "
-        "16.6667 ns rounded), the period the layout is signed off at: " + STA_RECORD
+        "16.666 ns (60 MHz). The bench rounds the period the layout is signed off at "
+        "down to an even number of picoseconds. See " + STA_RECORD
     ),
     "observe_point": (
         "no reactive peripheral: the bench samples at the SDC sample point (the "

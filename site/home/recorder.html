@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<link rel="icon" href="data:,">
+<title>Two recorders · 2AMPE4 S.6</title>
+<style>
+:root{color-scheme:light;--ink:#102e33;--accent:#006654;--quiet:#486165;--line:#c9d7ce;--bg:#f7f7ef;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--err:#923913}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+main,header,footer{margin:auto;width:min(1140px,92%)}header,header strong,.tools,.legend,.brand,.tabs,.choice,.meta,.lead,footer,.verdict,.delta{display:flex;align-items:center}header{height:78px;border-bottom:1px solid var(--line);justify-content:space-between}header strong{font-size:19px;letter-spacing:-.04em;gap:10px}
+header svg{width:49px;color:var(--accent)}header span,footer,.over,.delta span,.label,summary{font:12px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase}.delta span{text-transform:none}
+header span,.over,footer,.label{color:var(--quiet)}
+.lead{justify-content:space-between;gap:32px;margin:38px 0 30px}
+h1{font-size:clamp(38px,5vw,68px);letter-spacing:-.058em;line-height:1.03;margin:8px 0 14px;font-weight:640}
+p{margin:0}.intro{max-width:670px;font-size:18px;color:var(--quiet);line-height:1.46;text-wrap:pretty}
+.over{color:var(--accent);font-weight:600;letter-spacing:.12em}
+.score{min-width:206px;padding-left:24px;border-left:1px solid var(--line);font-size:14px;color:var(--quiet)}
+.score b{display:block;font-size:42px;letter-spacing:-.05em;line-height:1.1;color:var(--accent);margin-bottom:5px;font-variant-numeric:tabular-nums}
+.score small{display:block;margin-top:4px;font-size:13px}
+.tools{justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.tabs{border:1px solid #c1d0c8;border-radius:10px;padding:3px;background:#ebeee7;gap:3px}
+button,select{color:inherit;cursor:pointer;font-family:inherit;line-height:1.2;font-size:14px;font-weight:600;border:0;background:transparent;border-radius:7px;min-height:38px;padding:0 16px}
+button[aria-pressed=true]{background:var(--accent);color:white}#fault[aria-pressed=true]{background:var(--err)}
+button[aria-pressed=false]:hover{background:#dce6dd}
+select{padding:0 25px 0 12px;border:1px solid #b2c5bd;background:#fffefa;min-height:42px}
+select:disabled{opacity:.65;cursor:default}
+a{color:var(--accent);text-underline-offset:4px}header a{text-decoration:none}header a:hover{text-decoration:underline}
+a:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #ca7510;outline-offset:3px}
+.choice,.choice label{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:550}.choice{gap:20px}
+.scope{background:#0f2b32;color:#f1f6ee;border-radius:15px;overflow:hidden;box-shadow:0 8px 22px #071f2110}
+.legend{padding:17px 24px;gap:22px;color:#cadfdc;flex-wrap:wrap;border-bottom:1px solid #385058;font:12px/1.3 var(--mono)}
+.legend b{margin-right:auto;font-weight:500;color:#f1f6ee}.legend i{display:inline-block;width:17px;height:3px;background:currentColor;margin-right:8px;vertical-align:middle}
+.a{color:#69ebc7}.b{color:#ffbd73}.signals{display:grid;grid-template-columns:repeat(3,1fr)}
+.channel{position:relative;min-width:0;padding:20px 24px 15px}.channel+.channel{border-left:1px solid #385058}
+.delta{justify-content:space-between;gap:6px;align-items:baseline}
+.delta strong{font-size:22px;letter-spacing:-.03em;font-weight:540}.delta span{font-size:12px;color:#aec8c9}
+.channel svg{display:block;width:100%;height:auto}
+.ledger{display:grid;grid-template-columns:repeat(3,1fr);margin-top:6px;border-top:1px solid #385058;padding-top:13px;gap:8px}
+.ledger div:last-child{text-align:right}.ledger div:nth-child(2){text-align:center}
+.ledger small{display:block;color:#a9c4c6;font-size:12px;margin-bottom:2px}
+.ledger b{font:500 22px/1.25 var(--mono)}.good{color:#77ecbd}.wrong{color:#ff946d}
+.verdict{padding:16px 22px;gap:12px;background:#d8f0e3;color:#02533e;font-size:15px;line-height:1.5}
+.verdict.bad{background:#ffe2d2;color:#822d0c}.verdict .icon{font:600 18px/1.1 var(--mono);border:1.5px solid;border-radius:50%;padding:2px;min-width:26px;text-align:center}
+.meta{justify-content:space-between;gap:24px;padding:22px 0 15px;align-items:start;font-size:14px;color:var(--quiet)}
+.meta p{max-width:735px}.meta strong{color:var(--ink)}
+code{font-family:var(--mono);font-size:13px}
+details{border-block:1px solid var(--line);margin:2px 0 20px}
+summary{padding:16px 0;cursor:pointer;color:var(--accent);font-weight:600}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:right;font:13px/1.4 var(--mono);white-space:nowrap;margin-bottom:12px}
+td,th{border-bottom:1px solid var(--line);padding:7px 12px}td:first-child,th:first-child{text-align:left}th{font-weight:600;color:var(--quiet)}
+details p{font-size:14px;margin-bottom:12px;color:var(--quiet)}
+footer{justify-content:space-between;flex-wrap:wrap;padding-bottom:28px;gap:10px;font-size:11px;letter-spacing:.04em}
+@media(max-width:920px){.channel{padding:18px 12px}.delta strong{font-size:18px}.delta span,.ledger small{font-size:11px}.ledger b{font-size:18px}.legend{gap:12px}.lead{margin:28px 0}.score{min-width:176px;padding-left:18px}}
+@media(max-width:760px){
+header{height:59px}header strong{font-size:16px}header span{font-size:10px}header svg{width:36px}
+.lead{display:block;margin:24px 0 18px}.intro{font-size:16px}h1{font-size:clamp(36px,9.5vw,50px);max-width:480px}.score{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border:0;padding:0;margin-top:13px;font-size:13px}.score b{font-size:22px;margin:0}.score small{font-size:12px;margin:0}
+.tools{gap:10px}.choice{justify-content:space-between;width:100%;gap:10px}.choice label{font-size:13px}select{padding-right:18px}
+.tabs{width:100%}.tabs button{flex:1;padding:0 6px;font-size:13px}
+.legend{font-size:11px;gap:8px;padding:14px}.legend b{width:100%}
+.signals{grid-template-columns:1fr}.channel{padding:16px 18px}.channel+.channel{border-left:0;border-top:1px solid #385058}
+.channel svg{height:auto;max-height:187px}.delta strong{font-size:20px}.ledger b{font-size:19px}.ledger{padding-top:9px}
+.meta{flex-wrap:wrap;gap:10px;padding:16px 0}.verdict{padding:14px;font-size:14px}.over{font-size:11px}}
+</style>
+</head>
+<body>
+<header><a href="index.html#recorders" aria-label="Back to the S.6 results"><strong><svg viewBox="0 0 52 23" aria-hidden="true"><path d="M0 19H9V4H20V19H31V4H42V19H52" stroke="currentColor" stroke-width="3.4" fill="none"/></svg>2AMPE4</strong></a><span>S.6 &nbsp; / &nbsp; FPGA replay</span></header>
+<main>
+<div class="lead">
+<div><p class="over">Icepi Zero &nbsp; · &nbsp; 50 MHz</p><h1>Two pins. One clock.</h1>
+<p class="intro">Which pin fell first? Two recorders timestamp each falling edge in separate memories. Compare what the FPGA drove with what the program read back.</p></div>
+<div class="score"><b id="total">—</b>normal runs matched<small id="controls"></small></div>
+</div>
+<div class="tools">
+<div class="tabs" role="group" aria-label="Firmware"><button id="normal" aria-pressed="true">Original program</button><button id="fault" aria-pressed="false">Wrong timestamp</button></div>
+<div class="choice"><label>Board <select id="board"><option value="A">A</option><option value="B">B</option></select></label><label>Run <select id="run"></select></label></div>
+</div>
+<div class="scope">
+<div class="legend"><b>Pin drive &nbsp; / &nbsp; 20 ns per clock</b><span class="a"><i></i>A · UIO[4]</span><span class="b"><i></i>B · UIO[6]</span><span>Released ↑ &nbsp; Low ↓</span></div>
+<div id="signals" class="signals"></div>
+<div id="result" class="verdict" role="status"></div>
+</div>
+<div class="meta">
+<p><strong>Reading the traces.</strong> Each board drove its own pins. The three windows show the output enables, with idle gaps removed. The times below each window are the low bytes read back from memory. They wrap every 256 clocks. We use the first A edge to align the two time scales and check the spacing of all six edges.</p>
+<code id="crc"></code>
+</div>
+<details><summary>Inspect the raw run</summary>
+<p id="raw"></p>
+<div class="scroll"><table><thead><tr><th>First clock</th><th>Length</th><th>UIO enable</th><th>UIO out</th><th>UO readback</th></tr></thead><tbody id="rows"></tbody></table></div>
+</details>
+</main>
+<footer><span>2AMLogic &nbsp; / &nbsp; DR 0039 &nbsp; · &nbsp; FPGA self-test</span><span>29 Dec 2026 &nbsp; / &nbsp; <a href="@@RECORD@@">Source traces</a></span></footer>
+<script id="data" type="application/json">@@ROWS@@</script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id), hex=(n,size=2)=>"0x"+n.toString(16).padStart(size,"0").toUpperCase();
+const signed=n=>n===0?"0":n>0?"+"+n:"−"+Math.abs(n);
+function read(row) {
+  const mask=[], out=[], falls=[[],[]], wire=[16,64];
+  for(const [count,oe,drive,uo] of row.trace){
+    wire.forEach((bit,k)=>{if((oe&bit)&&!(mask.at(-1)&bit))falls[k].push(mask.length)});
+    for(let i=0;i<count;++i){mask.push(oe);out.push(uo)}
+  }
+  // Recorder and bridge clocks have different origins. Compare relative times.
+  const start=out.indexOf(166), offset=out[start+13]-falls[0][0];
+  const pairs=falls[0].map((a,i)=>{
+    const b=falls[1][i], index=start+(i+1)*12;
+    const [pa,ta,pb,tb]=out.slice(index,index+4);
+    const dt=b-a,stored=((tb-ta+128)&255)-128;
+    const ok=ta===((a+offset)&255)&&tb===((b+offset)&255)&&pa===(255^mask[a])&&pb===(255^mask[b]);
+    return {a,b,dt,ta,tb,stored,ok}
+  });
+  const ok=pairs.every(p=>p.ok)&&out[start+1]===3&&out[start+2]===3&&out[start+45]===90;
+  return {mask,pairs,ok,start,...row};
+}
+const runs=JSON.parse(el("data").textContent).map(read);
+const regular=runs.filter(r=>r.run<20), broken=runs.filter(r=>r.run===20);
+el("total").textContent=regular.filter(r=>r.ok).length+" / "+regular.length;
+el("controls").textContent=broken.filter(r=>!r.ok).length+" / "+broken.length+" controls rejected";
+let fault=false, selectedRun=0;
+function draw(pair,i,mask){
+  const {a,b,ta,tb,dt,stored,ok}=pair, origin=Math.min(a,b)-6, x=t=>26+7*(t-origin);
+  const desc=dt===0?"Together":dt>0?"A fell first":"B fell first", diff=dt===0?"Same clock":Math.abs(dt)*20+" ns apart";
+  let svg="";
+  for(let j=0;j<=40;j+=2)svg+='<path stroke="'+(j%8?"#23414a":"#34535a")+'" d="M'+(26+j*7)+' 19v110"/>';
+  for(const [key,col,bit,t,base] of [["A","#69ebc7",16,a,33],["B","#ffbd73",64,b,91]]){
+    const level=j=>base+((mask[j]&bit)?25:0);
+    let path="M26 "+level(origin);
+    for(let j=origin+1;j<=origin+40;j++)if(level(j)!==level(j-1))path+="H"+x(j)+"V"+level(j);
+    svg+='<text x="3" y="'+(base+17)+'" fill="'+col+'">'+key+'</text><path d="M'+x(t)+' 15V132" stroke="'+col+'" stroke-dasharray="2 4" opacity=".65"/><path d="'+path+'H306" fill="none" stroke="'+col+'" stroke-width="2.6"/><circle cx="'+x(t)+'" cy="'+(base+25)+'" r="4.1" fill="'+col+'"/>';
+  }
+  if(dt)svg+='<path d="M'+x(a)+' 70v8m0-4H'+x(b)+'m0-4v8" fill="none" stroke="#eaf5f2" stroke-width="1.4"/>';
+  const mid=(x(a)+x(b))/2;
+  svg+='<text x="'+mid+'" y="149" text-anchor="middle" fill="#e4f1ed" font-size="12">'+(dt?signed(dt)+" clocks":"0 clocks")+'</text>';
+  return '<section class="channel"><div class="delta"><strong>'+desc+'</strong><span>'+diff+'</span></div><svg viewBox="0 0 312 161" font-family="ui-monospace,Menlo,monospace" font-size="14" role="img" aria-label="Pulse '+(i+1)+', pin A at clock '+a+', B at '+b+'">'+svg+'</svg><div class="ledger"><div><small>A time</small><b class="a">'+ta+'</b></div><div><small>B time</small><b class="b">'+tb+'</b></div><div><small>Read B − A</small><b class="'+(ok?"good":"wrong")+'">'+signed(stored)+(ok?" ✓":" ×")+'</b></div></div></section>';
+}
+function render(){
+  el("fault").setAttribute("aria-pressed",fault);
+  el("normal").setAttribute("aria-pressed",!fault);
+  el("run").replaceChildren();
+  if(fault)el("run").add(new Option("Control","20"));
+  else for(let i=0;i<20;i++)el("run").add(new Option((i+1)+" of 20",String(i),false,i===selectedRun));
+  el("run").disabled=fault;
+  const r=runs.find(r=>r.board===el("board").value&&r.run===(fault?20:selectedRun));
+  el("signals").innerHTML=r.pairs.map((pair,i)=>draw(pair,i,r.mask)).join("");
+  el("result").className="verdict"+(r.ok?"":" bad");
+  el("result").innerHTML='<span class="icon">'+(r.ok?"✓":"×")+'</span><span>'+(r.ok?'<b>All six timestamps match.</b> Select “Wrong timestamp” to see an error that a valid program CRC can miss.':'<b>Two timestamps disagree.</b> The altered program reports A’s time for B. The simultaneous pair still looks right. The staggered pairs expose the error.')+'</span>';
+  el("crc").textContent="Program CRC "+hex(r.hw_crc,4)+(r.hw_crc===r.expected_crc?" ✓":" ×");
+  el("raw").textContent="Board "+r.board+", trace index "+r.run+" · "+r.utc.replace("T"," ").replace("+00:00"," UTC")+" · "+r.mask.length.toLocaleString("en-US")+" samples · SRAM readback starts at clock "+r.start+".";
+  let cycle=0;
+  el("rows").innerHTML=r.trace.map(([n,oe,d,u])=>{const first=cycle;cycle+=n;return "<tr>"+[first,n,hex(oe),hex(d),hex(u)].map(x=>"<td>"+x+"</td>").join("")+"</tr>"}).join("");
+}
+el("fault").onclick=()=>{fault=true;render()};
+el("normal").onclick=()=>{fault=false;render()};
+el("board").onchange=render;
+el("run").onchange=()=>{selectedRun=Number(el("run").value);render()};
+render();
+</script>
+</body>
+</html>

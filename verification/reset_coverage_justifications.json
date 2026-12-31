@@ -38,6 +38,13 @@
       "evidence": "verification/test_memory_expansion.py (test_unwritten_buffer_reads_zero) and verification/test_reset_power_up.py (gate level: secondary SRAMs hold X and random words, A_REN 0 throughout boot)."
     },
     {
+      "element": "u_ext.u_sram_b",
+      "kind": "macro",
+      "what": "The DR 0039 second shared buffer: a RM_IHPSG13_1P_1024x16_c2_bm_bist macro with no reset pin and undefined power-up contents.",
+      "justification": "The macro is not read until a word has been stored in it: A_REN is gated by the flop u_ext.stored2, which rst_n clears and only a completed write sets, so u_ext.rd2_word keeps its reset value of 0 and BUF2_HI / BUF2_LO read 0. Residual, stated rather than hidden: a program that reads a buffer address it has not written, after storing some other word, reads power-up contents. That is data in a program's own register, never an instruction fetch.",
+      "evidence": "verification/tb_s6_buffer_reset.v checks both bytes at all 1,024 addresses before the first store, verifies a nonzero write and readback, then repeats the checks after reset. At gate level, verification/test_reset_power_up.py checks that the five secondary SRAMs keep A_REN low through boot with X or randomized contents."
+    },
+    {
       "element": "u_owl_art",
       "kind": "macro",
       "what": "Passive decorative silicon artwork macro tt_2am_owl_emblem (art/tt_2am_owl_emblem.{gds,lef,v}, Metal2 + Metal3 shapes only).",

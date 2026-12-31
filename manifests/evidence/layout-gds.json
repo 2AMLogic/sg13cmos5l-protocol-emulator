@@ -3,17 +3,17 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 2,
-  "summary": "Layout (Digital): the committed 8x4 routed GDS of the LibreLane flow (official gds workflow run 52359005000 at 222e0d44c: TinyTapeout/tt-gds-action@ihp-cmos5l, ttihp27a, LibreLane 3.1.0rc1, tiles 8x4 per DR 0026), placed and routed from the netlist reference-asrouted.v by the committed flow (.github/workflows/gds.yaml, src/config.json, src/pdn_cfg.tcl, info.yaml). Four engines with 1,024 x 16 program memories, a shared 1,024 x 16 buffer (5 x RM_IHPSG13_1P_1024x16_c2_bm_bist, DR 0037) and the passive tt_2am_owl_emblem artwork; 20,301 standard cells, 65.3 % utilisation with macros. 0 max_slew, 0 max_cap, 0 max_fanout, 0 antenna and 0 LVS errors in the flow; slow-corner setup slack +0.0955 ns at 60 MHz and +3.4288 ns at 50 MHz with 4 ns I/O delays, fast-corner hold slack +0.1153 ns; worst IR drop 12.3 mV. DRC, extraction and LVS of these bytes: librelane-gds-signoff-check 20261228-204000-222e0d4.",
-  "source": "verification/records/librelane-gds-signoff-check/records/20261228-204000-222e0d4.md",
+  "summary": "Layout (Digital): the committed 8x4 routed GDS of the LibreLane flow (official gds workflow run 52719069817 at 3df15dc0b: TinyTapeout/tt-gds-action@ihp-cmos5l, ttihp27a, LibreLane 3.1.0rc1, tiles 8x4 per DR 0026), placed and routed from the netlist reference-asrouted.v by the committed flow (.github/workflows/gds.yaml, src/config.json, src/pdn_cfg.tcl, info.yaml). Four engines with 1,024 x 16 program memories, two shared 1,024 x 16 buffers (6 x RM_IHPSG13_1P_1024x16_c2_bm_bist, DR 0039) and the passive compact corner tt_2am_owl_emblem artwork; 21,801 standard cells, 66.5 % utilisation with macros. 0 max_slew, 0 max_cap, 0 max_fanout, 0 antenna and 0 LVS errors in the flow; slow-corner setup slack +0.5404 ns at 60 MHz and +3.8737 ns at 50 MHz with 4 ns I/O delays, fast-corner hold slack +0.1524 ns; worst IR drop 27.8 mV. DRC, extraction and LVS of these bytes: librelane-gds-signoff-check 20261230-182120-be9d350.",
+  "source": "verification/records/librelane-gds-signoff-check/records/20261230-182120-be9d350.md",
   "provenance": {
-    "klt_version": "0.10.13",
+    "klt_version": "0.10.15",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
     "input": {
-      "content_hash": "sha256:8a40f06b1e844f80c4403a25d16a09ca841524ab65132c42da289f10f6c873f4",
+      "content_hash": "sha256:263498124cf0e1ea368b440549a2332049e7e6704184e6d51c37e2a7ee0f38a1",
       "path": {
-        "path": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/tt_um_2amlogic_protocol_emulator.gds",
+        "path": "verification/records/librelane-gds-signoff-check/artifacts/20261230-182120-be9d350/tt_um_2amlogic_protocol_emulator.gds",
         "scope": "repo"
       }
     }

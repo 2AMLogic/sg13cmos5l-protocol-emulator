@@ -1,0 +1,24 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '$HOME/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '$HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at $HOME/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from $HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_classifier_replay_uart.test_non_uart_forwarding_and_fault_codes (1/1)
+                                                            Verify non-UART forwarding (SPI -> code 6) and LOST reason codes 0x01 (lap), 0x02 (race), 0x03 (stop bit).
+10432360.00ns INFO     cocotb.regression                  test_firmware_classifier_replay_uart.test_non_uart_forwarding_and_fault_codes passed
+10432360.00ns INFO     cocotb.regression                  ***************************************************************************************************************************************
+                                                        ** TEST                                                                           STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ***************************************************************************************************************************************
+                                                        ** test_firmware_classifier_replay_uart.test_non_uart_forwarding_and_fault_codes   PASS    10432360.00         240.49      43379.75  **
+                                                        ***************************************************************************************************************************************
+                                                        ** TESTS=1 PASS=1 FAIL=0 SKIP=0                                                            10432360.00         240.49      43379.60  **
+                                                        ***************************************************************************************************************************************
+LOCKSTEP cycles 100000 writes 4592
+LOCKSTEP cycles 200000 writes 8260
+LOCKSTEP cycles 300000 writes 11791
+LOCKSTEP cycles 400000 writes 13286
+LOCKSTEP cycles 500000 writes 16845
+LOCKSTEP END cycles 521606 writes 16845

@@ -1510,6 +1510,8 @@ def _sram_bank_index(cell_name: str, total_srams: int) -> int:
         return 2
     if "u_eng3_pm" in cell_name:
         return 3
+    if "u_ext.u_sram_b" in cell_name:
+        return 5
     if "u_ext." in cell_name:
         return 4
     if "u_prog_mem" in cell_name or total_srams == 1:
@@ -1579,8 +1581,12 @@ def _promote_sram_boundary_and_check_clocks(
 
 def _count_expected_rtl_srams(repo_root: Path) -> int:
     top_txt = (repo_root / "src/tt_um_2amlogic_protocol_emulator.v").read_text(encoding="utf-8")
-    cnt = len(re.findall(r"\b(?:protocol_program_memory|protocol_extension)\s+\w+\s*\(", top_txt))
-    return max(1, cnt)
+    pm_cnt = len(re.findall(r"\bprotocol_program_memory\s+\w+\s*\(", top_txt))
+    ext_cnt = 0
+    if re.search(r"\bprotocol_extension\s+\w+\s*\(", top_txt):
+        ext_txt = (repo_root / "rtl/protocol_extension.v").read_text(encoding="utf-8")
+        ext_cnt = len(re.findall(r"\bRM_IHPSG13_1P_1024x16_c2_bm_bist\s+\w+\s*\(", ext_txt))
+    return max(1, pm_cnt + ext_cnt)
 
 
 def _discover_ihp_typ_liberty(stdcell_v: Path) -> Path:

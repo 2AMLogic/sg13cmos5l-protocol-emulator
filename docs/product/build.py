@@ -83,7 +83,8 @@ def tables():
     small = r"\footnotesize" + "\n"
     ins = [[tex(c) for c in (r[0], r[3], r[4], r[5], r[6].replace("unchanged", "·"), r[7].replace("unchanged", "·"), r[8])] for r in arch("opcodes")]
     ins = [[c.replace("control table", "see Table 3") for c in r] for r in ins]
-    ctl = [[tex(clean(c)) for c in r] for r in arch("control")]
+    controls = arch("control")
+    ctl = [[tex(clean(c)) for c in r] for r in controls]
     lib = []
     for proto, role, images, rate in LIBRARY:
         n = [words(i) for i in images.split()]
@@ -107,9 +108,16 @@ def tables():
         small_draw.append(rf"\half{{{0 if left else 5.4}}}{{{ys}}}{{{n}}}{{{tex(name)}}}{{{colour}}}")
     rows = [[v for m in (n, n + 20) for v in (str(m), tex("`" + cm[m][0] + "`"), cm[m][1])] for n in range(1, 21)]
     ragged = r">{\raggedright\arraybackslash}"
+    # The map no longer fits a single page. Keep the core and engine
+    # registers together, then repeat the column labels for the extension.
+    def control_table(rows):
+        return table(rf"@{{}}lllll{ragged}p{{0.45in}}{ragged}p{{3.55in}}@{{}}",
+                     ["Index", "Name", "W", "R", "W cyc", "R cyc", "Function"], rows)
+
+    split = next(i for i, row in enumerate(controls) if row[0] == "`0x20`")
     return {
         "opcodes": small + r"\setlength{\tabcolsep}{3.5pt}" + "\n" + table(rf"@{{}}l{ragged}p{{1.45in}}l{ragged}p{{0.72in}}ll{ragged}p{{1.92in}}@{{}}", ["Mnemonic", "Operands", "Encoding", "Cycles", "Z", "C", "Effect"], ins),
-        "control": small + table(rf"@{{}}lllll{ragged}p{{0.45in}}{ragged}p{{3.55in}}@{{}}", ["Index", "Name", "W", "R", "W cyc", "R cyc", "Function"], ctl),
+        "control": small + control_table(ctl[:split]) + r"\tabletitle{Table 3 (continued). Memory, capture and timers}" + "\n" + control_table(ctl[split:]),
         "tht-drawing": "\n".join(draw) + "\n",
         "smt-drawing": "\n".join(small_draw) + "\n",
         "module-contacts": small + table("@{}rll@{\\hspace{0.8in}}rll@{}", ["Contact", "Name", "Type"] * 2, rows),

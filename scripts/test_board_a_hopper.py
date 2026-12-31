@@ -1072,7 +1072,10 @@ class BoardAHopperTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="icepi_bench_hop_") as tmp:
             ev_stem = Path(tmp) / "hop_rehearsal"
             buf = io.StringIO()
-            with redirect_stdout(buf):
+            with (
+                redirect_stdout(buf),
+                mock.patch.object(hopper, "parse_la_trace", wraps=hopper.parse_la_trace) as parse,
+            ):
                 rc = runner.main([
                     "--bench",
                     "hop",
@@ -1088,6 +1091,7 @@ class BoardAHopperTests(unittest.TestCase):
                 ])
             out_text = buf.getvalue()
             self.assertEqual(rc, 0, f"--bench hop failed:\n{out_text}")
+            self.assertEqual(parse.call_count, 2)
             self.assertIn("PASS [hop]", out_text)
             ev_json = Path(f"{ev_stem}.json")
             ev_md = Path(f"{ev_stem}.md")
@@ -1163,6 +1167,7 @@ class BoardAHopperTests(unittest.TestCase):
                     script.append("D 10000")
         script.extend(["D 10000", "A a5", "A 04", "a 8"])
         cur_a, cur_b, la, _ = hopper._run_twoboard_sim_with_la(script)
+        assert la is not None
         started, stopped = la.marker_rising_ns
         self.assertGreater(len(hopper._slice_signal(la.a2b[2], started, stopped).transitions), 10)
         for lane in la.a2b.values():
@@ -1348,11 +1353,15 @@ class BoardAHopperTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             stem = Path(tmp) / "hop"
-            with redirect_stdout(io.StringIO()) as output:
+            with (
+                redirect_stdout(io.StringIO()) as output,
+                mock.patch.object(hopper, "parse_la_trace", wraps=hopper.parse_la_trace) as parse,
+            ):
                 rc = runner.main(["--bench", "hop", "--sim-loopback", "--reload-mode", "host-bridge",
                                   "--seed", "2", "--slots", "2", "--evidence-out", str(stem)])
             evidence = json.loads(stem.with_suffix(".json").read_text())
             self.assertEqual(rc, 0, output.getvalue())
+            self.assertEqual(parse.call_count, 2)
             self.assertEqual([slot["slot_label"] for slot in evidence["slots"]], ["can", "noise"])
             self.assertEqual(evidence["slots"][1]["verdicts"], {"none_expected": 1})
             # The CAN mux releases its dominant low lane on the noise marker.

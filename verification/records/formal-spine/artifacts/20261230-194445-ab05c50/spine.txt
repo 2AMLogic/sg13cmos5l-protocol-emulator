@@ -1,0 +1,14 @@
+========================================================================
+  8-Layer Silicon-to-Host Formal Spine Verification (S.1 + S.2 DR 0027)
+========================================================================
+[PASS] Stage 1 - Lean 4 Formal Spine: 167 theorems, 0 sorry, 0 custom axioms (23.98s)
+[PASS] Stage 2 - Layer 5 Boot-ROM 3-Way Match: 232 shipped words / 256-word table exact (0.01s)
+[PASS] Stage 2b - Layer 9 Firmware Images: ETH10BT_P 216 shipped words / 256-word table exact, ETH10BT_N 209 shipped words / 256-word table exact, CLASSIFY_RULES 236 shipped words / 256-word table exact, SUPERVISOR 188 shipped words / 256-word table exact (0.00s)
+[PASS] Stage 3 - Layer 6 Cycle-Table & Reports: 65536/65536 words + 56 .cycles.txt reports (0.10s)
+[PASS] Stage 4 - Direct RTL Yosys+Z3 SMT Suites: 50 unbounded checks across 7 suites (6.59s)
+[PASS] Stage 5 - Post-Route Gate-Level Equivalence: 69/69 unbounded sequential assertions, 582 output bits, 2 page-select faults caught, vs verification/records/librelane-gds-signoff-check/artifacts/20261230-182120-be9d350/reference-asrouted.v (95.23s)
+[PASS] Stage 6 - Second-Engine (ABC PDR + rIC3 IC3) & 16,385-Edge Serial Load: 27 assertions proved (10.11s)
+[PASS] Stage 7 - Negative-Control Mutant Sweep: 28/28 (100%) synthetic mutants killed (16.50s)
+------------------------------------------------------------------------
+RESULT: PASS — 8-Layer Silicon-to-Host Formal Spine verified in 111.73s
+========================================================================

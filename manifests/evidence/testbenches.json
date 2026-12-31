@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 801/801 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 835/835 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 801,
-    "passed_count": 801,
+    "check_count": 835,
+    "passed_count": 835,
     "checks": [
       {
         "check": "present",
@@ -31,7 +31,7 @@
         "role": "testbench",
         "path": "firmware/tools/pages.py",
         "passed": true,
-        "content_hash": "sha256:5341baa25315af63d43b1024ee9a15d35f4e2593e57349e18d8fad8616fb72b9"
+        "content_hash": "sha256:10eabd19ad176a412277854c0916166720b1073ca3f1aeccfd033ecd74161e15"
       },
       {
         "check": "present",
@@ -52,14 +52,14 @@
         "role": "testbench",
         "path": "firmware/tools/test_loadseq.py",
         "passed": true,
-        "content_hash": "sha256:30eb870defdf8cd9d8b079ac5fa70e3ffed8f9fab171f8db2c3bda0dc5bbcfa8"
+        "content_hash": "sha256:88f733e07973218f5de3b9044b410ed15b21d1492a4ddc5d0649200bbeb0f0fa"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "firmware/tools/test_pages.py",
         "passed": true,
-        "content_hash": "sha256:f13c3b8f5b23fbaaba82a60d56cd66a287b0fbb04ae54ba65aae5f61134c0a45"
+        "content_hash": "sha256:a524a0d1f331cbed4d3c63238fc40db58831146918de0cb3f90ab65ca17c08a4"
       },
       {
         "check": "present",
@@ -73,7 +73,7 @@
         "role": "testbench",
         "path": "flow/erc-librelane-gds.json",
         "passed": true,
-        "content_hash": "sha256:ead18d1ddf2d00268ca4675f56f7e26b5c830d1ca6bde6ba336be97e4670dc37"
+        "content_hash": "sha256:b32328029e892abdc6709af5bcf7ac292cbc73ae3ce9c484c3eed8c3be24cf45"
       },
       {
         "check": "present",
@@ -81,6 +81,13 @@
         "path": "flow/gen-erc-librelane-gds-spec.py",
         "passed": true,
         "content_hash": "sha256:0b78f78c8195ec9820d0c9fe1d9553b210362a35371e71e9364389c98bbb2205"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "flow/post_layout_end_to_end.py",
+        "passed": true,
+        "content_hash": "sha256:953c52bd8744281c8bb42781ce4a31ebfd1ba5587a60d01c0a70a31d62da4025"
       },
       {
         "check": "present",
@@ -94,14 +101,21 @@
         "role": "testbench",
         "path": "flow/run-die-area-par.sh",
         "passed": true,
-        "content_hash": "sha256:dec45f656faaae42569ea2bcaacf8f7935b018bd55965c4df59ab6303f8cd4a9"
+        "content_hash": "sha256:fc13b98803a797213db5e59921d8d2453e748f9dc19344c88d4acca06b0595cd"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "flow/run-firmware-gate-level.sh",
         "passed": true,
-        "content_hash": "sha256:74a85257b68bdea325ffbe4d10d1df7b7416febbe4b8d782edcc3b01a457baed"
+        "content_hash": "sha256:8fa794131f06d0a321dc8993686650816924e35040339a62714a246569bbe0c4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "flow/run-post-layout-sdf-end-to-end.sh",
+        "passed": true,
+        "content_hash": "sha256:5b8a26b4f18cb4b4ca051f17bfbfa0a80c4da89e2c813c810a5ec54abf93d4d4"
       },
       {
         "check": "present",
@@ -122,21 +136,21 @@
         "role": "testbench",
         "path": "flow/run-power-par.sh",
         "passed": true,
-        "content_hash": "sha256:a56db187aeb83055342a74cd73e63ef56291694742112129a8d3a72fa303fe91"
+        "content_hash": "sha256:58cb942e763bbfda82b02c780188cacd9cc66f2aa42bd408832dbd362ad5de37"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "flow/run-ps2-gate-level.sh",
         "passed": true,
-        "content_hash": "sha256:97a2e7e5a880712e339da28cfd347410b8fdcead9da83ce4089114a0ec8d0aa6"
+        "content_hash": "sha256:96e7b219df95c62eb8fc65a7c5b3d83692e09e5952ce0df37ee254c9aa671b39"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "flow/run-reset-power-up-gate-level.sh",
         "passed": true,
-        "content_hash": "sha256:5cb9e47272274663fdcb756cd441262aba5a91ab8eeaebe0bd0b8fbf6dae99a6"
+        "content_hash": "sha256:312d16261f3514207395539388f141a89762d3b2b9cdb709b0081cadb3598b29"
       },
       {
         "check": "present",
@@ -164,21 +178,21 @@
         "role": "testbench",
         "path": "flow/run-swd-target-gate-level.sh",
         "passed": true,
-        "content_hash": "sha256:e744862be45605453ba3735ff22db23ccdcbd39bdbdda19c13875e8bd575d6ee"
+        "content_hash": "sha256:8327dfccc38f5ddd81d5ba6c49db7838f07b3a93ed68e9bcfeac9ac8f2401c69"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "flow/run-ws2812-gate-level.sh",
         "passed": true,
-        "content_hash": "sha256:f048cea15f4ebbfc26ce29f6c5b2327ae26ed20e5e4e347a2842757c51d70800"
+        "content_hash": "sha256:b0a7d8ed632edc3a59c2cad95457c15d49a99858b23c6c4237a7ca94703dfdee"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "flow/run_lockstep_gate_level.py",
         "passed": true,
-        "content_hash": "sha256:48fd57d78f61f70132646e9a21bb52356e8191fd01cc95f78a70eb3392d8e672"
+        "content_hash": "sha256:b0d57bf9cc02fe2a791ead1c1cae71c5eb8efd931b87583ebec523ca5c3507c2"
       },
       {
         "check": "present",
@@ -193,6 +207,13 @@
         "path": "flow/sram_output_delay.py",
         "passed": true,
         "content_hash": "sha256:001842cf7ec79a8e29bf62512e9479d636b1bdfd1a0a8fa47a2f83d6dce2b7ea"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "flow/test_post_layout_end_to_end.py",
+        "passed": true,
+        "content_hash": "sha256:639b5f0769663a253fd5d2658793b8866d4e55bc851af8e99db81fb6db818873"
       },
       {
         "check": "present",
@@ -213,7 +234,7 @@
         "role": "testbench",
         "path": "flow/usb_ls_device_cvc.py",
         "passed": true,
-        "content_hash": "sha256:013009f9cd96478f15cbccaf15294a8efb43e7189949b93635fb65d43a145dec"
+        "content_hash": "sha256:52f9dc4baef97bc68a23e9b2fb83292b4e7e687a821937a44807c2c69d6abf2a"
       },
       {
         "check": "present",
@@ -234,14 +255,21 @@
         "role": "testbench",
         "path": "flow/usb_ls_rx_netlist.py",
         "passed": true,
-        "content_hash": "sha256:cfcec1ce8feb1664bc7adff9d277b57bcb56ac2910f7da288e583f87e84b7dce"
+        "content_hash": "sha256:690286cebfffa1bd7b319d95084ef78e06e024968a27e2b282d68b1bfeb5a6bc"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "formal/verify_spine.py",
         "passed": true,
-        "content_hash": "sha256:402437a8c74c9ad6269fa168e0760ef8241753ca21fee8911c0e4b8dff40f6f8"
+        "content_hash": "sha256:1b1a811a6085081af23a138c6324e92658d20ef494781b00a1aa01f24faa4b26"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "fpga/icepi_zero/check_s6_record.py",
+        "passed": true,
+        "content_hash": "sha256:f3731a1dcc767fa791db2444ae6384869f69a332c1df61191e508f8a1a85d377"
       },
       {
         "check": "present",
@@ -400,6 +428,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "fpga/icepi_zero/examples/s6_buffer_loopback.asm",
+        "passed": true,
+        "content_hash": "sha256:4a20fd527d854b4765c20e6abadd9cbecf95ef5ae7a094ea84503a569a0e09bb"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "fpga/icepi_zero/examples/test_autoscan.py",
         "passed": true,
         "content_hash": "sha256:9d6741efe339f2392b6205aaa23e8f0446c9097f419d6b835da4da55c6fbfe42"
@@ -477,6 +512,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "scripts/check_capture_sync.py",
+        "passed": true,
+        "content_hash": "sha256:5a47a185ed1bdc51790f917c12fa90eae42781fe78e67960f02729a4ae92916e"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "scripts/check_evidence_inventories.py",
         "passed": true,
         "content_hash": "sha256:23601f7131b3ac5a1bbf2ec63e2d0782edc9e93e1df98e0df3166d47d5a6b087"
@@ -486,7 +528,14 @@
         "role": "testbench",
         "path": "scripts/render_classifier_contest.py",
         "passed": true,
-        "content_hash": "sha256:cdcb2fec4d7035949213beaff9ddadcb54c57a611860893f034cb8b168f6b832"
+        "content_hash": "sha256:fae5b373a2571baa48726b00752b9fcfb50313d5f2de08d6da5862e730558f04"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "scripts/rtl-bench-inventory.txt",
+        "passed": true,
+        "content_hash": "sha256:c01e89cea1234d9336bc45ce42f71bb7a9853c2f2841d4ec08c8f871c5dbb458"
       },
       {
         "check": "present",
@@ -507,7 +556,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:746788a83675f361c6b59b293dd6d29e7927c717f8657f5c6c8f5ec45d572d51"
+        "content_hash": "sha256:d9cb3aac720d5d648c145f09b6b89d00bd6e28c6a0dfce77153ca4a131598c6a"
       },
       {
         "check": "present",
@@ -535,7 +584,7 @@
         "role": "testbench",
         "path": "scripts/test_board_a_hopper.py",
         "passed": true,
-        "content_hash": "sha256:c2a8821ca2a12bfdf95bbd6c7679975f46958acefb1cabf84f6fdf4d8c2c4ae5"
+        "content_hash": "sha256:b28be96e63e4229f2f55eeb9be3350814cbf8823c50389007b01f5163713ac6c"
       },
       {
         "check": "present",
@@ -549,7 +598,7 @@
         "role": "testbench",
         "path": "scripts/test_cmos5l_artwork.py",
         "passed": true,
-        "content_hash": "sha256:0d955f29cef36821c43d5510b0e2c3fac4d2832dec4ca491afa7d7a93f00421d"
+        "content_hash": "sha256:e3caf729633ec48cca1f11e6b226704b51889b72028d9c6522c6a6a49fef12c5"
       },
       {
         "check": "present",
@@ -584,7 +633,7 @@
         "role": "testbench",
         "path": "scripts/test_icepi_zero_fpga.py",
         "passed": true,
-        "content_hash": "sha256:e5a77446f30f276dc01bc15c0588782d9d2d8e373902e1df219d062f404abe34"
+        "content_hash": "sha256:e3e69122cf8b8b3fa8bdfdfbc12c6d5fbc651c681be053c2f5bcc64cca8a6007"
       },
       {
         "check": "present",
@@ -598,7 +647,7 @@
         "role": "testbench",
         "path": "scripts/test_multi_engine_dr0027.py",
         "passed": true,
-        "content_hash": "sha256:b63ba641ef5878822e3f00dcee39777af6d77e9234c37bbffc27bb481cecd6b7"
+        "content_hash": "sha256:6696ddbe6a45363c4f81d0ffaaaf785a9aa87c924f7e591e2d0d74061a77c9fd"
       },
       {
         "check": "present",
@@ -631,7 +680,7 @@
       {
         "check": "present",
         "role": "testbench",
-        "path": "spec/decision-records/sketches/0039_turnaround.py",
+        "path": "spec/decision-records/sketches/0040_turnaround.py",
         "passed": true,
         "content_hash": "sha256:e45566b38f408ac60da76b2efaedf22d87327296b68a8087d440d28a9aba4017"
       },
@@ -829,7 +878,7 @@
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_device/ep0_control.cycles.txt",
         "passed": true,
-        "content_hash": "sha256:11e5f58818cb840a9f11ac0ef5ca7b9346ec7131044ee7b36e2bab42fa2d5731"
+        "content_hash": "sha256:5252a449215f51aa8dc927ec9a46fde84336995e8c6dddc04ec56f323e69ebd8"
       },
       {
         "check": "present",
@@ -850,7 +899,7 @@
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_device/ep2_bytes.cycles.txt",
         "passed": true,
-        "content_hash": "sha256:50d807d0bdb39c5ade6ccca76e5df13e73997859504522f2d34eeb1155ddb488"
+        "content_hash": "sha256:595c7a550b0e0211f920494cf49827d5b1da82374183d5b88dbe6bb811f7f332"
       },
       {
         "check": "present",
@@ -871,7 +920,7 @@
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_device/ep3_packets.cycles.txt",
         "passed": true,
-        "content_hash": "sha256:80c53722cce1252f8a3054960391b906fbcfe7771bc4599b251d22bdc4d83fc2"
+        "content_hash": "sha256:fa1acbe9c745c60db1918935d48783399da802069585e4554bf98f5e2b736e5d"
       },
       {
         "check": "present",
@@ -885,7 +934,7 @@
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/test_usb_ls_rx.py",
         "passed": true,
-        "content_hash": "sha256:3a626e3d28f65646a082e7ed0ed6ca587756f729ff53fa6e15040b092067dbf5"
+        "content_hash": "sha256:7d022fcf5055398506c54545db47c8f5e6aa90410cf6755325ce51749b2ed7f8"
       },
       {
         "check": "present",
@@ -941,7 +990,7 @@
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.cycles.txt",
         "passed": true,
-        "content_hash": "sha256:90317d78e6770c889410e564f44ecbaa94910891f0fdc6654c942d88f53a8edb"
+        "content_hash": "sha256:ff9ec37d0ec6e53aaceed22bdedced3cc93b90bdaebe4979a1612f10138cedc5"
       },
       {
         "check": "present",
@@ -962,7 +1011,7 @@
         "role": "testbench",
         "path": "verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.cycles.txt",
         "passed": true,
-        "content_hash": "sha256:4a9309b86dfba6c372816b27a30d171ddf4fbff7bda08b0d0301386ee78c45d4"
+        "content_hash": "sha256:94e35538e08e50f91082e321ef2bb976d619c312c964470d2b14394297cec1b1"
       },
       {
         "check": "present",
@@ -1249,7 +1298,7 @@
         "role": "testbench",
         "path": "verification/reference_models/isa.py",
         "passed": true,
-        "content_hash": "sha256:30c0e2d06d3c3c737980ace1087311f70a0d2f996e5b3b5f91a6e8e115c29fd2"
+        "content_hash": "sha256:ab0c4e054ddf400210ffc39394c9f44d55127c1d3367c48000ead993e9ef333c"
       },
       {
         "check": "present",
@@ -1397,6 +1446,13 @@
         "path": "verification/request-boot-uart.json",
         "passed": true,
         "content_hash": "sha256:c2f469ee8549998af9d5b036572874c1f251a1a08dcc72f10c959d0ee40143a1"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-capture-watch-model.json",
+        "passed": true,
+        "content_hash": "sha256:42cbff052a966cd3466b738432f4881b055ab26d8e67fb5a18396f8f38d6d329"
       },
       {
         "check": "present",
@@ -1891,6 +1947,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-s6-dr0039.json",
+        "passed": true,
+        "content_hash": "sha256:17ba37546e2511a66cc5231be3421f5aece79106f2613d70789a8f08090a1ca4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-uio-pads.json",
         "passed": true,
         "content_hash": "sha256:72d11a7ceda961562a6c04dac00c1f0d7d6b9561545348a7925c7658bb451a1a"
@@ -1926,9 +1989,30 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/s6_firmware_replay.py",
+        "passed": true,
+        "content_hash": "sha256:cd7e628e1324f477ac9d44a244b08f0bd05775b1aea336cbfacd0741a1c05b5c"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/sdf_alignment.py",
+        "passed": true,
+        "content_hash": "sha256:e0844acb3497c3b64dd0fc3949d285e8fbfbf7a2ac8ba31a31944b56ad4d6715"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/sdf_protocol_alignment.py",
         "passed": true,
         "content_hash": "sha256:1d6f81688f94b8ff40020a4a3ac23901f06d915967018b46d7595fcb7b57115a"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/sdf_protocol_end_to_end.py",
+        "passed": true,
+        "content_hash": "sha256:8ab305218805c029e101d92e0633c5cb782c44ba9b055984a1c5a578a681161b"
       },
       {
         "check": "present",
@@ -1989,6 +2073,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/tb_s6_buffer_reset.v",
+        "passed": true,
+        "content_hash": "sha256:89acdda529d5291df403c890c1bba1c6d9022208b2734324cb5e28e439e06084"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_boot_rom.py",
         "passed": true,
         "content_hash": "sha256:1d0a61524224871f94a813524c8a685b07cc48ca9810ed76b7c9a965dce45a56"
@@ -2045,6 +2136,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_capture_watch_model.py",
+        "passed": true,
+        "content_hash": "sha256:21825677f97fee72025eafa38757c93bfa65fae814bb3fa540aae04a7fb60cf7"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_classifier_contest_rtl.py",
         "passed": true,
         "content_hash": "sha256:cf6ca73654e237bf48be9628031be8ffffa72c9b5b43a1daf0fda69faaa67d7f"
@@ -2061,7 +2159,7 @@
         "role": "testbench",
         "path": "verification/test_control_space.py",
         "passed": true,
-        "content_hash": "sha256:8c66fb507f17bf8dbc58d4aa02edd502cc92dc5cb410406993c77ccc8b4b8e28"
+        "content_hash": "sha256:9b2211b10e001999a279773136f9d42268f9e4f7240e86a0d6cc0d28127effee"
       },
       {
         "check": "present",
@@ -2076,6 +2174,13 @@
         "path": "verification/test_dmx512_model.py",
         "passed": true,
         "content_hash": "sha256:15273957e92416140b0961029665393a4cae24514523be923fd11ed70e776704"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_end_to_end_pins.py",
+        "passed": true,
+        "content_hash": "sha256:dd48077dabc3d648369127a36630cc5389b59f16642c4c479e18e8d9dae5dbcd"
       },
       {
         "check": "present",
@@ -2313,7 +2418,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_onewire.py",
         "passed": true,
-        "content_hash": "sha256:65503812cdf6ff754e073b7f788422ea2572bc784ca839cc1455416cd60c3d5f"
+        "content_hash": "sha256:4562de6665c87ed0977e0aa6edf1f68e0112f9a3a4d0007b81615afac2ad06ef"
       },
       {
         "check": "present",
@@ -2341,7 +2446,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_ps2_host.py",
         "passed": true,
-        "content_hash": "sha256:a87a554bf0f6a54eab7425268df4e55eefefbd537d2db13c52205566918ff665"
+        "content_hash": "sha256:b8e0604a8916e4f8677babd5b9ee15dc57c23de6826f1c3820659f7642d3069d"
       },
       {
         "check": "present",
@@ -2383,14 +2488,14 @@
         "role": "testbench",
         "path": "verification/test_firmware_supervisor.py",
         "passed": true,
-        "content_hash": "sha256:486e4d43ca00e93d95da8cdbde9bd4db0217c183e83b06733168eb56712193c2"
+        "content_hash": "sha256:88f6f0722bbcaf7dd0af0f43f98cb0d24844ef407ff1c925d128e77be4e0d6bd"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/test_firmware_swd.py",
         "passed": true,
-        "content_hash": "sha256:25c9aafe9bd8212dd96b8ca97f662f01e07fe1f8c25fe0a92f3ac9ce594b09ab"
+        "content_hash": "sha256:d18ebb0eefdb1c68d64f07247df32871b73fa74e270b6ce8796798c9c6439044"
       },
       {
         "check": "present",
@@ -2523,7 +2628,7 @@
         "role": "testbench",
         "path": "verification/test_memory_expansion.py",
         "passed": true,
-        "content_hash": "sha256:a32b192e14bdd150a8cccf7563636ed9eac34addd3a281baa3f677f9e1eb726b"
+        "content_hash": "sha256:11ef2d1ac981709237b41c3851c7494a0513c1d2ae66fc2ff3ba160c918b6390"
       },
       {
         "check": "present",
@@ -2572,7 +2677,7 @@
         "role": "testbench",
         "path": "verification/test_primitives.py",
         "passed": true,
-        "content_hash": "sha256:3b04287b1676b4af11b1ad4d1c13d05f07665ca3a56f8fdcd2cf5c635c35aa4c"
+        "content_hash": "sha256:eedc7700b9bc1017963f91e08ad82f95305fda117b4423a96693daa1247bafd8"
       },
       {
         "check": "present",
@@ -2635,7 +2740,21 @@
         "role": "testbench",
         "path": "verification/test_reset_power_up.py",
         "passed": true,
-        "content_hash": "sha256:b38c80103e35da0e48dad9e56e0e4acc15ff1acda5078b6173b5466dd6e86009"
+        "content_hash": "sha256:8876b6cb0b524b65b00e824a25ea876cff0c428b7799c0c200e5af41e9f70f90"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_s6_dr0039_extensions.py",
+        "passed": true,
+        "content_hash": "sha256:f4519a79b3940c8d178ec4209e090a324f4544c2f6208dd428fb3df0c5f5aca0"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_s6_pins.py",
+        "passed": true,
+        "content_hash": "sha256:b653a0ef6d185e37de5909b4c9cf042fba4082da39c55b1aaab0f4a1cebe30db"
       },
       {
         "check": "present",
@@ -2719,7 +2838,7 @@
         "role": "testbench",
         "path": "verification/test_usb_ls_device.py",
         "passed": true,
-        "content_hash": "sha256:cb741dcc9fe312eee39dc7281e57cd2cff4ebfe89744c1e2e4ed15144fbc4a05"
+        "content_hash": "sha256:378fe1b7e5a42b6979fad3fdf352253c22bef2e571be00d201df45ece65bdd6b"
       },
       {
         "check": "present",
@@ -2768,7 +2887,7 @@
         "role": "testbench",
         "path": "verification/usb_ls_device_commands.py",
         "passed": true,
-        "content_hash": "sha256:192c5cb7c139d5e158db3eb40fb680b566981453271c1d9f56b2a122943d41b4"
+        "content_hash": "sha256:3d524164a0464b695576943c545c62a14eb7e1ebd57524dcb5a01288075d7bd8"
       },
       {
         "check": "present",
@@ -2789,7 +2908,7 @@
         "role": "testbench",
         "path": "verification/usb_ls_rx_pins.py",
         "passed": true,
-        "content_hash": "sha256:f79e79ed38e7c5d24ed9a1aa60fe9dff791e6c425d4d77bbcb94e651f4089cf4"
+        "content_hash": "sha256:1e16cdabef374ec225f19619ed7d272d7a864cf3a6959188623c320809cb62fc"
       },
       {
         "check": "present",
@@ -2889,6 +3008,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "flow/post_layout_end_to_end.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "flow/post_layout_protocols.py",
         "declared": 0,
         "passed": true
@@ -2904,6 +3030,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "flow/run-firmware-gate-level.sh",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "flow/run-post-layout-sdf-end-to-end.sh",
         "declared": 0,
         "passed": true
       },
@@ -3001,6 +3134,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "flow/test_post_layout_end_to_end.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "flow/test_post_layout_protocols.py",
         "declared": 0,
         "passed": true
@@ -3044,6 +3184,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "formal/verify_spine.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "fpga/icepi_zero/check_s6_record.py",
         "declared": 0,
         "passed": true
       },
@@ -3204,6 +3351,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "fpga/icepi_zero/examples/s6_buffer_loopback.asm",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "fpga/icepi_zero/examples/test_autoscan.py",
         "declared": 0,
         "passed": true
@@ -3281,6 +3435,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "scripts/check_capture_sync.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "scripts/check_evidence_inventories.py",
         "declared": 0,
         "passed": true
@@ -3289,6 +3450,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "scripts/render_classifier_contest.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "scripts/rtl-bench-inventory.txt",
         "declared": 0,
         "passed": true
       },
@@ -3435,7 +3603,7 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
-        "testbench": "spec/decision-records/sketches/0039_turnaround.py",
+        "testbench": "spec/decision-records/sketches/0040_turnaround.py",
         "declared": 0,
         "passed": true
       },
@@ -4205,6 +4373,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-capture-watch-model.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-classifier-contest.json",
         "declared": 0,
         "passed": true
@@ -4695,6 +4870,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-s6-dr0039.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-uio-pads.json",
         "declared": 0,
         "passed": true
@@ -4730,7 +4912,28 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/s6_firmware_replay.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/sdf_alignment.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/sdf_protocol_alignment.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/sdf_protocol_end_to_end.py",
         "declared": 0,
         "passed": true
       },
@@ -4793,6 +4996,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/tb_s6_buffer_reset.v",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_boot_rom.py",
         "declared": 0,
         "passed": true
@@ -4849,6 +5059,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_capture_watch_model.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_classifier_contest_rtl.py",
         "declared": 0,
         "passed": true
@@ -4878,6 +5095,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_dmx512_model.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_end_to_end_pins.py",
         "declared": 0,
         "passed": true
       },
@@ -5444,6 +5668,20 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_s6_dr0039_extensions.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_s6_pins.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_sdf_rx_samples.py",
         "declared": 0,
         "passed": true
@@ -5630,7 +5868,7 @@
         }
       }
     ],
-    "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
+    "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); the four-hour ceiling covers the longer classifier and NEC receiver suites on a shared machine. It is a limit on the local run, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
     "klt_version": "0.10.15",
@@ -5644,7 +5882,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:f1a74f89967785376774466b37f7dbc284dcc3047d874c418240ff237887936f"
+      "content_hash": "sha256:7740e2ec249045d34729400ee241faf2fb9eb50130f5f97c8ca20ff53e29d4d6"
     }
   }
 }

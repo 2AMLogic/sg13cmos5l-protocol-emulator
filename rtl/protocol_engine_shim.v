@@ -30,7 +30,9 @@
  *      cycle for cycle across every opcode, stall, reset, and phase edge.
  *
  * DR 0037 widens the served range to `0x1A..0x2F` with the same latencies and
- * adds `run_strobe`, which moves the fetch page on a `WCTL RUN`.
+ * adds `run_strobe`, which moves the fetch page on a `WCTL RUN`. DR 0039
+ * widens the 1-cycle range to `0x1A..0x3F` for the second shared buffer,
+ * pin-change capture, and response-window timer.
  */
 
 `default_nettype none
@@ -67,7 +69,7 @@ module protocol_engine_shim (
   localparam [7:0] CTL_CRC_BYTE   = 8'h14;
 
   localparam [7:0] CTL_EXT_MIN    = 8'h1A;
-  localparam [7:0] CTL_EXT_MAX    = 8'h2F;
+  localparam [7:0] CTL_EXT_MAX    = 8'h3F;
 
   reg       fetch_valid;
   reg       waiting;

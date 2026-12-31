@@ -93,47 +93,6 @@ def _substitute(text, page, names, labels, equ):
     return "\n".join(out) + "\n"
 
 
-def _run_entries(programs):
-    """Possible RUN destinations, including numeric and computed addresses.
-
-    An immediate load in the same straight-line block can determine the
-    destination. A jump into that block can bypass the load, so split at
-    ordinary branch targets and at each newly discovered RUN destination.
-    """
-    entries = [set() for _ in programs]
-    branches = [{i.word & 255 for i in p.instructions if i.mnemonic in ("BZ", "BNZ", "JMP")}
-                for p in programs]
-    while True:
-        counts = [len(e) for e in entries]
-        for page, program in enumerate(programs):
-            regs = [None] * 4
-            dest_page = None
-            for ins in program.instructions:
-                if ins.addr in branches[page] or ins.addr in entries[page]:
-                    regs = [None] * 4
-                    dest_page = None
-                rd = (ins.word >> 10) & 3
-                imm = ins.word & 255
-                if asm.is_run(ins):
-                    pages = range(len(programs)) if dest_page is None else (dest_page,)
-                    for dest in pages:
-                        if dest < len(programs):
-                            if regs[rd] is None:
-                                entries[dest].update(range(len(programs[dest].instructions)))
-                            else:
-                                entries[dest].add(regs[rd])
-                elif ins.mnemonic == "WCTL" and imm == asm.CTL_REGS["PM_PAGE"][0]:
-                    dest_page = None if regs[rd] is None else (regs[rd] >> 4) & 3
-                elif ins.mnemonic == "LDI":
-                    regs[rd] = imm
-                elif ins.mnemonic == "MOV":
-                    regs[rd] = regs[(ins.word >> 8) & 3]
-                elif ins.mnemonic in asm.FLAG_SETTING_OPS or ins.mnemonic in ("SHF", "IN", "RCTL"):
-                    regs[rd] = None
-        if counts == [len(e) for e in entries]:
-            return entries
-
-
 def link(pages):
     """`pages`: [(name, source text)]. Returns (words, {name: asm.Program})."""
     names = [n for n, _ in pages]
@@ -147,10 +106,9 @@ def link(pages):
 
     programs = assemble(None)
     programs = assemble({n: p.labels for n, p in programs.items()})
-    ordered = list(programs.values())
-    for program, entries in zip(ordered, _run_entries(ordered)):
-        if entries:
-            asm.lint_data_dependent_branches(program, entries)
+    for p in programs.values():  # lint the pages as one program: registers and flags survive RUN
+        p.warnings.clear()
+    asm.lint_data_dependent_branches(list(programs.values()))
     words = []
     for i, n in enumerate(names):
         w = programs[n].words

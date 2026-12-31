@@ -1,23 +1,20 @@
 \documentclass{twoam}
-\renewcommand{\dockind}{Datasheet}\renewcommand{\docrev}{0.3}\renewcommand{\docnum}{2AMPE4-DS}
+\renewcommand{\dockind}{Datasheet}\renewcommand{\docrev}{0.4}\renewcommand{\docnum}{2AMPE4-DS}
 \begin{document}
 \cover{2AMPE4}{Four-engine protocol emulator with fixed-cycle timing}
 
 \begin{multicols}{2}\raggedcolumns
 \section{Features}
 \begin{itemize}
-\item Four independent 8-bit engines, one instruction per clock cycle, 50~MHz
-\item Every protocol is a program: UART, SPI, I²C, CAN, JTAG, SWD, 1-Wire, USB low-speed transmit and more
-\item Instruction timing never depends on data
-  \begin{itemize}\item 20~ns timing resolution\item Cycle counts reported by the assembler\item Formally proved\end{itemize}
-\item 1,024~$\times$~16-bit program memory per engine
-\item 24 digital signals: 8 in, 8 out, 8 bidirectional
-  \begin{itemize}\item Push-pull or open drain, set per pin by the program\item Each output belongs to one engine at a time\end{itemize}
-\item Neutral hardware assists: programmable CRC up to 32~bits, NRZI coding and bit stuffing
-\item Loads over UART, SPI flash or two pins; images are CRC-16 checked before the boot ROM runs them
-\item Programs can be swapped while other engines run
-\item Bare die, through-hole or surface-mount
-\item Open design: RTL, tools and tests under Apache~2.0
+\item Four independent 8-bit engines, one instruction per cycle at 50~MHz (60~MHz layout sign-off)
+\item Every protocol is a program: UART, SPI, I²C, CAN, JTAG, SWD, 1-Wire, USB low-speed and more
+\item Fixed instruction timing: 20~ns resolution (1.6--2.7$\times$ coarser than 80--133~MHz PIO MCUs), assembler-reported and formally proved
+\item 1,024~$\times$~16-bit memory per engine: four 256-word pages with page-local branches (\texttt{PM\_PAGE}\,+\,\texttt{RUN})
+\item Two 1,024-word shared buffers (one writer and reader each), dual pin capture and reply timer
+\item 24 digital signals: 8 in, 8 out, 8 bidirectional (per-pin push-pull or open drain, one owning engine)
+\item Neutral assists: programmable CRC up to 32~bits, NRZI coding and bit stuffing
+\item Two-pin serial load (1,024 words), UART (256) or SPI flash (255\,+\,CRC); CRC-16 checked boot
+\item Swap programs while other engines run; bare die, THT or SMT; Apache~2.0 open design
 \end{itemize}
 \columnbreak
 \section{Applications}
@@ -30,9 +27,9 @@
 \item Teaching digital interfaces
 \end{itemize}
 \section{Description}
-The 2AMPE4 is a serial-interface chip with no fixed peripherals. It has four small processors whose only job is to read and write pins at exact clock cycles. A protocol is a program of up to 1,024 words. Load another program and the same pins speak another protocol.
+The 2AMPE4 is a serial-interface chip with no fixed peripherals: four small processors read and write pins at exact clock cycles. A protocol is a program of up to 1,024 words in four 256-word pages (branches are page-local; \texttt{PM\_PAGE}\,+\,\texttt{RUN} switches pages; serial loads 1,024 words, boot loads page~0).
 
-Each instruction takes a fixed number of cycles, whatever the data. A designer can therefore read the time of every pin change from the source code, with no simulation and no logic analyzer.
+Each instruction takes a fixed cycle count whatever the data. At 50~MHz (20~ns resolution, vs.\ 7.5--12.5~ns on 80--133~MHz PIO MCUs), pin timing is readable straight from the source code.
 \end{multicols}
 
 \tabletitle{Device information}
@@ -43,7 +40,7 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Product preview\\
 
 \begin{figblock}\begin{center}\begin{tikzpicture}[font=\footnotesize,>={Latex[length=5pt]},b/.style={draw=ink,fill=white,minimum height=0.6cm,align=center},e/.style={b,fill=zebra,minimum width=3.05cm,minimum height=1.75cm}]
 \foreach \i in {0,...,3}{\node[e] (e\i) at (\i*3.35,0) {\textbf{Engine \i}\\[2pt]4 registers, 16 opcodes\\CRC and line coding\\[1pt]\textcolor{teal}{1,024 $\times$ 16 SRAM}};}
-\node[b,minimum width=13.1cm] (mb) at (5.025,-1.75) {Engine control, mailboxes, 1,024-word shared buffer and cycle counter};
+\node[b,minimum width=13.1cm] (mb) at (5.025,-1.75) {Engine control, mailboxes, two 1,024-word buffers, capture and timers};
 \foreach \i in {0,...,3}{\draw[<->] (e\i.south)--(e\i.south|-mb.north);}
 \node[b,minimum width=13.1cm,fill=orange!14] (xb) at (5.025,1.95) {Pin ownership and pin mode: each output pin follows exactly one engine};
 \foreach \i in {0,...,3}{\draw[<->] (e\i.north)--(e\i.north|-xb.south);}
@@ -59,7 +56,7 @@ IHP SG13CMOS5L, 130 nm&1.724 mm $\times$ 0.711 mm&50 MHz&3.3 V&Product preview\\
 
 \section{Revision history}
 \begin{tabularx}{\textwidth}{@{}YYY@{}}
-\hd\hc{Revision}&\hc{Date}&\hc{Change}\\ 0.1&December 2026&First release, product preview\\ \rowcolor{zebra}0.2&December 2026&Added FPGA evaluation results (Table 19)\\ 0.3&December 2026&Paged memory, shared buffer, timing and FPGA tests\\\bottomrule\end{tabularx}
+\hd\hc{Revision}&\hc{Date}&\hc{Change}\\ 0.1&December 2026&First release, product preview\\ \rowcolor{zebra}0.2&December 2026&Added FPGA evaluation results (Table 19)\\ 0.3&December 2026&Paged memory, shared buffer, timing and FPGA tests\\ \rowcolor{zebra}0.4&December 2026&S.6 routed layout with two buffers, capture and timers\\\bottomrule\end{tabularx}
 
 \clearpage
 \section{Pin configuration and functions}
@@ -128,7 +125,7 @@ Supply current&&&\tbd&&mA\\
 \bottomrule\end{tabularx}}
 
 \subsection{Timing characteristics}
-Cycle counts are exact. Times assume 50~MHz. *Limits inside the pads, needed for serial load.
+Cycle counts are exact. Times assume 50~MHz (20~ns per cycle). A 16-bit timestamp (\texttt{CYC\_LO}/\texttt{CYC\_HI} or two-word capture) wraps every 1.31072~ms---shorter than the 3.28~ms USB low-speed reset threshold---so firmware must count wraps for longer intervals; reading through \texttt{CYC\_TOP} gives a 24-bit snapshot that wraps every 335.54~ms. *Measured inside the pads at the tile boundary (excluding shuttle mux, I/O pads and board); not for board-level timing design.
 \tabletitle{Table 5. Timing}
 {\small\begin{tabularx}{\textwidth}{@{}YZZl@{}}
 \hd\hc{Parameter}&\hc{Cycles}&\hc{At 50 MHz}&\hc{Unit}\\
@@ -140,15 +137,14 @@ Table read, computed jump&2&40&ns\\
 \rowcolor{zebra}UART boot bit, host --5 to +4~\%&434&115.2&kbaud\\
 Setup / hold at \sig{clk} rising, MIN*&&16 / 4&ns\\
 \rowcolor{zebra}Output valid after \sig{clk} rising, MAX*&&16&ns\\
-Shared cycle counter, wrap period&65,536&1.31072&ms\\
 \bottomrule\end{tabularx}}
 
-\tabletitle{Table 6. Clock closure after routing (LibreLane flow, static timing analysis)}
+\tabletitle{Table 6. S.6 layout 3df15dc0b, LibreLane static timing after routing}
 {\small\begin{tabularx}{\textwidth}{@{}YZZl@{}}
 \hd\hc{Parameter}&\hc{Worst corner}&\hc{Value}&\hc{Unit}\\
-Setup slack at 50 MHz&Slow&+3.4288&ns\\
-\rowcolor{zebra}Setup slack at 60 MHz&Slow&+0.0955&ns\\
-Hold slack at both clocks&Fast&+0.1153&ns\\
+Setup slack at 50 MHz&Slow&+3.8737&ns\\
+\rowcolor{zebra}Setup slack at 60 MHz&Slow&+0.5404&ns\\
+Hold slack at both clocks&Fast&+0.1524&ns\\
 \bottomrule\end{tabularx}}
 
 \begin{figblock}\begin{center}\begin{tikzpicture}[x=0.92cm,y=0.62cm,font=\footnotesize]
@@ -207,7 +203,7 @@ Engine~0 assigns each output pin to one engine. Giving a pin to one engine takes
 \subsection{Sharing data}
 Each engine has a one-byte inbox. A write takes one cycle and sets the receiver's valid flag. A second write before the first is read replaces it, so programs check the flag before sending.
 
-Engine~0 selects a writer and a reader for a shared 1,024-word, 16-bit buffer. They use alternate cycles. All four engines can read the same free-running 16-bit cycle counter. See the programming guide for access timing.
+Two shared buffers hold 1,024 words (2~KiB) each. For each buffer, Engine~0 selects one writer and one reader at a time, which use alternate cycles (leave at least two cycles between stores, and wait four cycles after moving the read pointer). In the 800-message UART replay test, one 2~KiB buffer replayed 431 of 800 undamaged variable-rate messages in full from byte~0 with zero wrong bytes and 239 explicit overflows. Either buffer can record pin changes while its reader runs. All engines share a 24-bit cycle count (16-bit timestamps wrap every 1.31072~ms, so firmware counts wraps for multi-millisecond windows) and one reply timer. See the programming guide for access timing.
 
 \subsection{CRC and line-coding assists}
 Two small units save cycles without knowing any protocol. The first computes a CRC with any polynomial from 1 to 32~bits. The second handles NRZI coding and bit stuffing. Programs build the frames.
@@ -225,6 +221,19 @@ Two small units save cycles without knowing any protocol. The first computes a C
 \smallskip
 The boot ROM runs an image only if its CRC-16 matches. With the supplied supervisor program, Engine~0 can load a new program from flash into a stopped engine while the others keep running.
 
+\subsection{Pin-change capture and reply timer}
+Each recorder samples one input bank and can watch any subset of its eight pins. A change on several selected pins in the same clock produces one record. The two recorders can run at the same time while the engines continue executing.
+
+\tabletitle{Capture capacity per buffer at 50 MHz (S.6 design)}
+{\small\begin{tabularx}{\textwidth}{@{}Ylll@{}}
+\hd\hc{Record format}&\hc{Records}&\hc{Sustained spacing}&\hc{Timestamp period}\\
+Pins and 8-bit time&1,024&40 ns&5.12 µs\\
+\rowcolor{zebra}Pins, change mask and 16-bit time&512&80 ns&1.31072 ms\\
+\bottomrule\end{tabularx}}
+
+Read the overflow flag after stopping the recorder. It flags lost changes and delayed timestamps. Programs must track ring wrap and 1.31072~ms 16-bit timestamp wraps separately. The timer can watch for a transition or a low level for up to 65,535 ticks, with 1, 16 or 256 clocks per tick.
+
+\clearpage
 \section{Program library}
 \tabletitle{Table 10. Supplied programs}
 {\input{gen/library}}
@@ -317,7 +326,7 @@ An open-drain bus needs external pull-ups to 3.3~V. For 400~kHz I²C, choose a c
 On a slow bus use \texttt{i2c\_fast}, \texttt{i2c\_fast\_sr\_poll} or \texttt{i2c\_std\_sr\_poll}. See Section~\ref{sec:limits}.
 
 \subsection{Asynchronous inputs}
-Inputs reach the registers without a synchronizer. A signal that changes near the clock edge can be read as either level. Sample away from expected edges, and confirm a level with a second read before you act on it.
+\texttt{IN} samples pins directly. The capture and reply logic uses a two-stage synchronizer. A signal that changes near the clock edge can be read as either level. Sample away from expected edges, and confirm a level with a second read before you act on it.
 
 \subsection{Voltage levels}
 The I/O is 3.3~V. Use a level shifter for other voltages, a transceiver for CAN, RS-485 and DALI, and magnetics for Ethernet.
@@ -497,27 +506,29 @@ Cleaning&\tbd&\tbd&Do not use ultrasonic cleaning, which can damage bond wires\\
 Ship and store in a sealed waffle pack, in dry nitrogen or a dry cabinet. Handle only in a clean area with a vacuum tool. Storage life is \tbd.
 
 \section{FPGA evaluation results}
-These tests ran the design on Icepi Zero FPGA boards at 50 MHz.
+Icepi Zero boards ran the six-memory S.6 design at 50 MHz. A logic analyzer checked eight of the 16 firmware traces at 100 MS/s.
 
 \tabletitle{Table 19. Results on FPGA boards}
 {\small\begin{tabularx}{\textwidth}{@{}YlY@{}}
 \hd\hc{Test}&\hc{Result}&\hc{Conditions}\\
-Firmware traces&16 of 16 passed&8 checked on a 100 MS/s Saleae, including all 32 NEC IR bits (30 internally)\\
+Firmware traces&16 of 16 passed&All 32 NEC IR bits checked externally, 30 internally\\
 \rowcolor{zebra}Two-board transactions&12 of 12 passed&4 I²C and 8 SWD, no contention\\
-Protocol recognition, random switches&30,601 of 30,601 named&UART, CAN, I²C, SPI and WS2812, about 1 s each\\
-\rowcolor{zebra}Time to name UART or CAN&10 ms typical, 22 ms worst&From the first edge of the new protocol\\
-Time to name I²C, SPI or WS2812&0.7 ms typical, 3.8 ms worst&From the first edge of the new protocol\\
-\rowcolor{zebra}CAN frames acknowledged&511 of 511&125 kbit/s, no transceivers\\
+Dual pin recorders&40 of 40 passed&Both boards rejected an incorrect timing program\\
+\rowcolor{zebra}Random protocol switches&6,000 of 6,000 named&UART, CAN, I²C, SPI and WS2812 at fixed rates\\
+Time to name UART or CAN&20.46 ms worst&Median 10.81 ms for UART, 9.67 ms for CAN\\
+\rowcolor{zebra}Time to name the other three&3.77 ms worst&Median under 1 ms each\\
+CAN acknowledgments&516 of 516&One frame repeated at 125 kbit/s over jumpers\\
+\rowcolor{zebra}Receiver held in reset&0 of 516 acknowledged&Same frame and wiring\\
 \bottomrule\end{tabularx}}
 
-The tests between two boards used the pair with the cleaner wiring. On the other pair, with an earlier 256-word design, the receiving board dropped CAN 16 times in an hour and found it again within 15 ms. The link between the boards lengthens the 400 ns WS2812 pulse to about 480 ns.
+The sender changed protocols every 0.75 to 1.25 s. The receiver timed recognition from the first edge. We excluded one status change that reversed within 20 µs. The link logged 329 errors. In the second half of each interval we checked replies separately. Of 13,216,889 checks, 231 failed. WS2812 is one-way.
 
 \section{Known limitations}\label{sec:limits}
 \begin{itemize}
 \item \textbf{I²C on slow buses.} \texttt{i2c\_std}, \texttt{i2c\_std\_sr} and \texttt{i2c\_fast\_sr} can miss minimum times when the lines rise slowly. Use the programs named in the pull-up section.
-\item \textbf{USB is transmit only.} The supplied program sends packets. It is not a complete USB device.
+\item \textbf{Low-speed USB.} \texttt{usb\_ls\_tx} sends packets, separate receive tests cover packet decoding, and a four-engine endpoint-0 demo answers control transfers across reset and enumeration in simulation. It is not a general USB device controller and has not run on a USB bus.
 \item \textbf{Ethernet is transmit only.} It needs a 60 MHz clock and leaves out link pulses.
-\item \textbf{Pads and carrier.} The timing in Table~6 stops at the design boundary. It leaves out the shuttle's pin multiplexer and the board.
+\item \textbf{Pads and carrier.} The timing in Tables~5 and~6 stops at the design boundary inside the pads. It leaves out the shuttle's pin multiplexer, the 3.3~V I/O pads and the board, so do not budget board-level timing margins from Table~5 alone.
 \end{itemize}
 
 \clearpage

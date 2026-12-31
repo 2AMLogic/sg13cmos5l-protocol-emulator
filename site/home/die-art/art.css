@@ -6,7 +6,7 @@
 .die-entry a:is(:hover,:focus-visible) .die-photo::after {
   content: "";
   position: absolute;
-  inset: 56.4% 1.2% 6.4% 82.1%;
+  inset: 3.2% 1.4% 85.1% 93.5%;
   outline: 2px solid var(--cy);
   box-shadow: 0 0 12px #0009;
 }
@@ -51,6 +51,7 @@
   isolation: isolate;
   scroll-margin: 58px 0 12px;
 }
+#art-stage.compact { aspect-ratio: 960/924 }
 #art-stage::before, #art-stage::after {
   position: absolute;
   pointer-events: none;
@@ -93,6 +94,10 @@
   box-shadow: 0 4px 32px #000b;
   background: #111f2a url("metal.svg") no-repeat;
   background-size: 576% 529.2%;
+}
+#art-stage.compact #art-lens {
+  background-image: url("s6/metal.svg");
+  background-size: 576% 554.4%;
 }
 #art-lens.covered::after {
   content: "";
@@ -139,6 +144,7 @@
   border: 1px solid var(--line);
   background: var(--up);
 }
+.art-layouts { grid-template-columns: 1fr 1fr; margin-bottom: 10px }
 #die-art .art-modes button { color: var(--dim) }
 #die-art .art-modes [aria-pressed=true] { background: var(--cy); color: var(--bg) }
 #die-art [data-mode=wordmark][aria-pressed=true] { background: var(--or) }

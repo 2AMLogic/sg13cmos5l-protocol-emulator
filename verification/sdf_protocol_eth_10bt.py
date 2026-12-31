@@ -4,18 +4,14 @@ plus the TD+/TD- skew and edge-error measurement.
 Runs `test_multi_engine_eth_10bt.py`'s tests, byte-unchanged, against the
 routed netlist with SDF back-annotated delays: both images
 (`eth_10bt_{p,n}.asm`) in lockstep on Engines 0 and 1, the frame decoded by
-the independent receiver, the five mutants rejected. Named only by
-`flow/run-post-layout-sdf.sh --suite protocols`; no RTL request names it.
+the independent receiver, the five mutants rejected. The runner is
+`flow/run-post-layout-sdf-eth-10bt.sh`.
 
-Clock. This protocol does not run at the SDC's period. The gds run's SDC
-says 20 ns; the shipped layout was closed at 16.667 ns (60 MHz) in post-route
-STA without re-routing (`verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md`),
-which makes a half-bit exactly 3 cycles. `flow/run-post-layout-sdf-eth-10bt.sh`
-therefore hands this protocol the period `flow/post_layout_eth_10bt.py`
-declares for it (the bench's own even-picosecond 16,666 ps) with the SDC's
-4 ns input and output delays unchanged, and this wrapper fails if the period
-is anything else. Drive/sample alignment is otherwise the shared one
-(`sdf_protocol_alignment`).
+Clock. At 60 MHz a Manchester half-bit takes three cycles. The runner
+uses the bench's even-picosecond period of 16,666 ps, preserves the
+SDC output delay and rounds the input delay up to a whole nanosecond.
+This wrapper checks the period and uses the shared drive/sample
+alignment (`sdf_protocol_alignment`).
 
 Patched when `PE_ALIGN_*` is set:
 
@@ -25,11 +21,8 @@ Patched when `PE_ALIGN_*` is set:
 - the bench's `next_burst`, to `aligned_next_burst` below: the same loop,
   read at the SDC *sample point* (`period - output delay`) instead of in the
   clk edge's own step, where a routed output still carries the previous
-  cycle. The bench has no reactive peripheral, so unlike the other protocol
-  benches it owes the earlier observe point (input delay - 1 ns) nothing:
-  STA lets `uo_out[0]` take 6.86 ns at the slow corner. The contract it does
-  owe is that every transition has reached the pin by the sample point it is
-  read at, and a `PinDelayMonitor` fails the capture on any that has not.
+  cycle. The bench has no reactive peripheral. A `PinDelayMonitor` checks
+  that every transition reaches its pin before the sample point.
 
 Skew. The monitor retains the raw transition time and launching clk pin edge
 of every `uo_out`, `uio_out` and `uio_oe` change. The raw times are never
@@ -48,8 +41,9 @@ disagree), recorded in the report before the assertion fails.
 
 Stated limits: inside the `tt_um_*` boundary only -- no Tiny Tapeout mux,
 pads, package, board, transformer or link partner; no edge rate, jitter or
-analog level. The SRAM macro is the zero-delay FUNCTIONAL model and the uio
-pad model is zero-delay, as for every protocol in this suite.
+analog level. Each SRAM uses the FUNCTIONAL model with its SDF
+clock-to-output delay on every output bit. Static timing covers setup
+and hold.
 """
 
 import os
@@ -73,11 +67,11 @@ PROTOCOL = "eth_10bt"
 #: both edges) at the 16.667 ns period this bench runs. An upper bound, not
 #: a prediction. It stops at the tile boundary.
 STA_SKEW_BOUND_PS = {
-    "nom_slow_1p08V_125C": 4_570,
-    "nom_typ_1p20V_25C": 3_490,
-    "nom_fast_1p32V_m40C": 3_410,
+    "nom_slow_1p08V_125C": 3_130,
+    "nom_typ_1p20V_25C": 3_210,
+    "nom_fast_1p32V_m40C": 3_240,
 }
-STA_RECORD = "verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md"
+STA_RECORD = "verification/records/librelane-corner-timing/records/20261230-182115-be9d350.md"
 
 #: The SDF corner the runner exported for this run (`PE_SDF_CORNER`); it
 #: selects the STA bound. Unset, no bound is named and none is claimed.
@@ -90,7 +84,7 @@ if _align.ALIGNMENT is not None and _align.ALIGNMENT[0] != bench.CLK_PS:
     raise RuntimeError(
         f"sdf_protocol_eth_10bt: the alignment period is {_align.ALIGNMENT[0]} ps but the bench's "
         f"clock is {bench.CLK_PS} ps: this protocol runs at 60 MHz (the period flow/"
-        "post_layout_eth_10bt.py declares for it), not at the SDC's 20 ns default"
+        "post_layout_eth_10bt.py declares for it)"
     )
 
 REPORT = _align.install(PROTOCOL, bench, ())

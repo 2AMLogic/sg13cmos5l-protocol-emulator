@@ -47,33 +47,46 @@ VERILOG_SRCS=(
   "../../src/tt_um_2amlogic_protocol_emulator.v"
 )
 
-# Keep wrapper edits out of the chip's ABC9 mapping. Flatten the mapped
-# netlist for nextpnr so the RAM floorplan can see every instance.
-echo "==> [1/4] Yosys ECP5 synthesis (isolated DUT and wrapper ABC9 cones)"
+echo "==> [1/4] Yosys ECP5 synthesis (synth_ecp5 -noccu2 with isolated wrapper ABC9 cones + flow3 delay mapping)"
 "${YOSYS}" -l build/yosys.log \
-  -p "read_verilog ${VERILOG_SRCS[*]}; setattr -mod -set keep_hierarchy 1 spi_flash_bram host_bridge tt_um_2amlogic_protocol_emulator; synth_ecp5 -noccu2 -run begin:coarse -top icepi_zero_top; proc -latches error; flatten; tribuf -logic; deminout; opt_expr; opt_clean; opt -nodffe -nosdff; fsm; opt; wreduce; peepopt; opt_clean; techmap -map +/cmp2lut.v -D LUT_WIDTH=4; opt_expr; opt_clean; alumacc; opt; memory -nomap; opt_clean; scratchpad -set abc9.D 1000; synth_ecp5 -noccu2 -run map_ram:check; setattr -mod -unset keep_hierarchy *; flatten; opt_clean; hierarchy -check; blackbox =A:whitebox; delete t:tt_2am_owl_emblem; write_json build/icepi_zero.json; tee -o build/yosys_stat.json stat -json"
+  -p "read_verilog ${VERILOG_SRCS[*]}; setattr -mod -set keep_hierarchy 1 spi_flash_bram host_bridge; synth_ecp5 -noccu2 -run begin:coarse -top icepi_zero_top; proc -latches error; flatten; tribuf -logic; deminout; opt_expr; opt_clean; opt -nodffe -nosdff; fsm; opt; wreduce; peepopt; opt_clean; alumacc; opt; memory -nomap; opt_clean; scratchpad -set abc9.D 1000; scratchpad -copy abc9.script.flow3 abc9.script; synth_ecp5 -noccu2 -run map_ram:check; setattr -mod -unset keep_hierarchy *; flatten; opt_clean; hierarchy -check; blackbox =A:whitebox; delete t:tt_2am_owl_emblem; write_json build/icepi_zero.json; tee -o build/yosys_stat.json stat -json"
 
-echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz, fixed EBR floorplan)"
-# The LPF constrains clk_50mhz to 50 MHz. The higher placer target
-# encourages shorter routes through the single-cycle program fetch path.
-PNR_SEED=101
-TIMING_WEIGHT=90
+echo "==> [2/4] nextpnr-ecp5 place-and-route (LFE5U-25F-6BG256C @ 50.0 MHz, East-wing wrapper + West-wing local EBR floorplan)"
+PNR_OK=0
+# seed:timing weight. 83:120 closes the six-SRAM design (24 EBRs) on macOS with the pinned OSS CAD Suite.
+PNR_TRIES="83:120 59:120 13:120 17:120 4:120 102:90 104:90 23:120"
+# The same tool release places the design differently on Linux. 4:120 closes there.
+if [[ "$(uname)" == Linux ]]; then
+  PNR_TRIES="4:120 ${PNR_TRIES}"
+fi
 CRITICALITY_EXPONENT=4
-if ! "${NEXTPNR}" \
-  --25k \
-  --package CABGA256 \
-  --speed 6 \
-  --seed "${PNR_SEED}" \
-  --placer-heap-timingweight "${TIMING_WEIGHT}" \
-  --placer-heap-critexp "${CRITICALITY_EXPONENT}" \
-  --pre-place pre_place.py \
-  --json build/icepi_zero.json \
-  --lpf icepi_zero.lpf \
-  --textcfg build/icepi_zero.config \
-  --freq 60 \
-  --report build/nextpnr_report.json \
-  > build/nextpnr.log 2>&1; then
-  tail -n 60 build/nextpnr.log >&2
+for PNR_TRY in ${PNR_TRIES}; do
+  PNR_SEED="${PNR_TRY%%:*}"
+  TIMING_WEIGHT="${PNR_TRY##*:}"
+  if "${NEXTPNR}" \
+    --25k \
+    --package CABGA256 \
+    --speed 6 \
+    --seed "${PNR_SEED}" \
+    --placer-heap-timingweight "${TIMING_WEIGHT}" \
+    --placer-heap-critexp "${CRITICALITY_EXPONENT}" \
+    --pre-place pre_place.py \
+    --json build/icepi_zero.json \
+    --lpf icepi_zero.lpf \
+    --textcfg build/icepi_zero.config \
+    --freq 60 \
+    --report build/nextpnr_report.json \
+    > build/nextpnr.log 2>&1; then
+    echo "    nextpnr-ecp5 closed >= 50.0 MHz on seed ${PNR_SEED}"
+    PNR_OK=1
+    break
+  fi
+  SEED_MHZ="$(grep -Eo 'Max frequency for clock[^:]+: [0-9.]+ MHz' build/nextpnr.log | tail -n 1 || true)"
+  echo "    seed ${PNR_SEED} did not meet 50.0 MHz (${SEED_MHZ:-see build/nextpnr.log}); retrying next seed..."
+done
+if [[ "${PNR_OK}" -ne 1 ]]; then
+  echo "ERROR: nextpnr-ecp5 failed to close >= 50.0 MHz across candidate seeds; last log tail:" >&2
+  tail -n 60 build/nextpnr.log >&2 || true
   exit 1
 fi
 
@@ -157,7 +170,7 @@ metrics = {
     "speed_grade": 6,
     "top_module": "icepi_zero_top",
     "dut_module": "tt_um_2amlogic_protocol_emulator",
-    "architecture": "DR 0037 4-engine concurrent protocol emulator (5 x 1024x16 SRAM)",
+    "architecture": "DR 0027 + DR 0037 + DR 0039 4-engine concurrent protocol emulator (6 x 1024x16 SRAM)",
     "engine_count": 4,
     "clock": {
         "port": "clk_50mhz",

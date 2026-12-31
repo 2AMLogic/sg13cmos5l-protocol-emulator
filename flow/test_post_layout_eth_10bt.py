@@ -319,14 +319,13 @@ class InventoryTests(unittest.TestCase):
 
     def test_wrapper_holds_the_records_sta_bounds_and_corner_variable(self):
         wrapper = REPO / "verification" / "sdf_protocol_eth_10bt.py"
-        # the "Largest possible skew" column of record 20261228-203500-222e0d4
+        # the "Largest possible skew" column of record 20261230-182115-be9d350
         self.assertEqual(self.literal(wrapper, "STA_SKEW_BOUND_PS"),
-                         {"nom_slow_1p08V_125C": 4570, "nom_typ_1p20V_25C": 3490,
-                          "nom_fast_1p32V_m40C": 3410})
+                         {"nom_slow_1p08V_125C": 3130, "nom_typ_1p20V_25C": 3210, "nom_fast_1p32V_m40C": 3240})
         self.assertEqual(self.literal(wrapper, "ENV_CORNER"), "PE_SDF_CORNER")
-        record = REPO / "verification/records/librelane-corner-timing/records/20261228-203500-222e0d4.md"
-        self.assertIn("| `slow_1p08V_125C` | 2.86 to 7.22 | 2.65 to 4.94 | 4.57 |", record.read_text())
-        self.assertIn("| `fast_1p32V_m40C` | 1.24 to 4.57 | 1.16 to 2.10 | 3.41 |", record.read_text())
+        record = REPO / "verification/records/librelane-corner-timing/records/20261230-182115-be9d350.md"
+        self.assertIn("| `slow_1p08V_125C` | 2.77 to 6.47 | 3.34 to 5.13 | 3.13 |", record.read_text())
+        self.assertIn("| `fast_1p32V_m40C` | 1.16 to 4.63 | 1.39 to 2.15 | 3.24 |", record.read_text())
 
     def test_runner_goes_through_the_pinned_runner_and_exports_the_corner(self):
         text = (FLOW / "run-post-layout-sdf-eth-10bt.sh").read_text(encoding="utf-8")

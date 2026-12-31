@@ -1,0 +1,208 @@
+=== BASE
+worst slack max 6.380391
+=== READ
+named_nets 66
+Startpoint: _24343_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: uo_out[1] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+      Delay        Time   Description
+-----------------------------------------------------------------
+   0.000000    0.000000   clock clk (rise edge)
+   0.000000    0.000000   clock source latency
+   0.105483    0.105483 ^ clk (in)
+   0.133339    0.238822 ^ delaybuf_0_clk/X (sg13cmos5l_buf_8)
+   0.086529    0.325351 ^ delaybuf_1_clk/X (sg13cmos5l_buf_8)
+   0.117534    0.442885 ^ delaybuf_2_clk/X (sg13cmos5l_buf_4)
+   0.106691    0.549576 ^ delaybuf_3_clk/X (sg13cmos5l_buf_8)
+   0.079251    0.628827 ^ clkbuf_regs_0_clk/X (sg13cmos5l_buf_16)
+   0.081921    0.710748 ^ clkbuf_0_clk_regs/X (sg13cmos5l_buf_16)
+   0.155248    0.865996 ^ clkbuf_2_0_0_clk_regs/X (sg13cmos5l_buf_8)
+   0.197579    1.063575 ^ clkbuf_5_6_0_clk_regs/X (sg13cmos5l_buf_8)
+   0.115809    1.179384 ^ clkbuf_leaf_192_clk_regs/X (sg13cmos5l_buf_8)
+   0.002568    1.181952 ^ _24343_/CLK (sg13cmos5l_dfrbpq_1)
+   0.209485    1.391437 ^ _24343_/Q (sg13cmos5l_dfrbpq_1)
+   0.163476    1.554913 ^ wire6788/X (sg13cmos5l_buf_2)
+   0.182669    1.737582 ^ wire6787/X (sg13cmos5l_buf_2)
+   0.193172    1.930754 ^ wire6786/X (sg13cmos5l_buf_2)
+   0.202696    2.133449 ^ wire6785/X (sg13cmos5l_buf_4)
+   0.207216    2.340665 ^ fanout1697/X (sg13cmos5l_buf_2)
+   0.349812    2.690477 v _18859_/X (sg13cmos5l_mux4_1)
+   0.189430    2.879908 v wire6151/X (sg13cmos5l_buf_2)
+   0.201593    3.081501 v wire6150/X (sg13cmos5l_buf_2)
+   0.124798    3.206298 v wire6149/X (sg13cmos5l_buf_8)
+   0.116266    3.322564 ^ _18863_/Y (sg13cmos5l_o21ai_1)
+   0.193686    3.516250 v _18867_/Y (sg13cmos5l_o21ai_1)
+   0.552709    4.068960 ^ _18872_/Y (sg13cmos5l_o21ai_1)
+   0.280978    4.349938 ^ wire5803/X (sg13cmos5l_buf_2)
+   0.074016    4.423954 v _18873_/Y (sg13cmos5l_inv_1)
+   0.000465    4.424419 v uo_out[1] (out)
+               4.424419   data arrival time
+
+  16.666700   16.666700   clock clk (rise edge)
+   0.000000   16.666700   clock network delay (propagated)
+  -0.250000   16.416702   clock uncertainty
+   0.000000   16.416702   clock reconvergence pessimism
+  -3.333300   13.083402   output external delay
+              13.083402   data required time
+-----------------------------------------------------------------
+              13.083402   data required time
+              -4.424419   data arrival time
+-----------------------------------------------------------------
+               8.658983   slack (MET)
+
+
+=== MUX
+Startpoint: ui_in[1] (input port clocked by clk)
+Endpoint: uo_out[4] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+      Delay        Time   Description
+-----------------------------------------------------------------
+   0.000000    0.000000   clock clk (rise edge)
+   0.000000    0.000000   clock network delay (propagated)
+   3.333300    3.333300 ^ input external delay
+   0.003243    3.336543 ^ ui_in[1] (in)
+   0.114240    3.450783 ^ input3/X (sg13cmos5l_buf_2)
+   0.151121    3.601904 ^ wire6986/X (sg13cmos5l_buf_2)
+   0.180766    3.782670 ^ fanout1744/X (sg13cmos5l_buf_2)
+   0.190059    3.972729 ^ wire6925/X (sg13cmos5l_buf_2)
+   0.187289    4.160018 ^ wire6924/X (sg13cmos5l_buf_2)
+   0.196158    4.356176 ^ wire6923/X (sg13cmos5l_buf_2)
+   0.183695    4.539871 ^ wire6922/X (sg13cmos5l_buf_2)
+   0.127797    4.667669 ^ wire6921/X (sg13cmos5l_buf_8)
+   0.264081    4.931749 v _21884_/X (sg13cmos5l_mux4_1)
+   0.172214    5.103964 v wire6140/X (sg13cmos5l_buf_2)
+   0.182858    5.286821 v wire6139/X (sg13cmos5l_buf_2)
+   0.190923    5.477745 v wire6138/X (sg13cmos5l_buf_2)
+   0.173690    5.651434 v wire6137/X (sg13cmos5l_buf_2)
+   0.132789    5.784224 ^ _21889_/Y (sg13cmos5l_o21ai_1)
+   0.207009    5.991232 v _21892_/Y (sg13cmos5l_o21ai_1)
+   0.248389    6.239622 ^ _21898_/Y (sg13cmos5l_o21ai_1)
+   0.216598    6.456220 ^ wire5791/X (sg13cmos5l_buf_2)
+   0.181041    6.637261 ^ wire5790/X (sg13cmos5l_buf_2)
+   0.065285    6.702546 v _21899_/Y (sg13cmos5l_inv_1)
+   0.000465    6.703011 v uo_out[4] (out)
+               6.703011   data arrival time
+
+  16.666700   16.666700   clock clk (rise edge)
+   0.000000   16.666700   clock network delay (propagated)
+  -0.250000   16.416702   clock uncertainty
+   0.000000   16.416702   clock reconvergence pessimism
+  -3.333300   13.083402   output external delay
+              13.083402   data required time
+-----------------------------------------------------------------
+              13.083402   data required time
+              -6.703011   data arrival time
+-----------------------------------------------------------------
+               6.380391   slack (MET)
+
+
+=== INPUT
+Startpoint: ui_in[7] (input port clocked by clk)
+Endpoint: _24978_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+      Delay        Time   Description
+-----------------------------------------------------------------
+   0.000000    0.000000   clock clk (rise edge)
+   0.000000    0.000000   clock network delay (propagated)
+   3.333300    3.333300 ^ input external delay
+   0.003240    3.336540 ^ ui_in[7] (in)
+   0.080276    3.416816 ^ input9/X (sg13cmos5l_buf_2)
+   0.136457    3.553273 ^ wire6949/X (sg13cmos5l_buf_2)
+   0.172153    3.725426 ^ fanout1737/X (sg13cmos5l_buf_2)
+   0.190933    3.916359 ^ wire6948/X (sg13cmos5l_buf_2)
+   0.169039    4.085397 ^ wire6947/X (sg13cmos5l_buf_2)
+   0.171819    4.257216 ^ wire6946/X (sg13cmos5l_buf_2)
+   0.214252    4.471468 ^ wire6945/X (sg13cmos5l_buf_2)
+   0.192316    4.663784 ^ wire6944/X (sg13cmos5l_buf_2)
+   0.200127    4.863911 ^ wire6943/X (sg13cmos5l_buf_2)
+   0.201227    5.065138 ^ wire6942/X (sg13cmos5l_buf_2)
+   0.233560    5.298698 ^ fanout1736/X (sg13cmos5l_buf_2)
+   0.398678    5.697376 v _15860_/Y (sg13cmos5l_nand4_1)
+   0.289128    5.986504 ^ _17174_/Y (sg13cmos5l_nor2_1)
+   0.260177    6.246680 ^ fanout1117/X (sg13cmos5l_buf_2)
+   0.126629    6.373309 v _17177_/Y (sg13cmos5l_nand2b_1)
+   0.168521    6.541831 ^ _17178_/Y (sg13cmos5l_nor2_1)
+   0.131206    6.673036 v _17185_/Y (sg13cmos5l_nand2_1)
+   0.180518    6.853554 ^ _17187_/Y (sg13cmos5l_nor2_1)
+   0.164746    7.018301 v _17188_/Y (sg13cmos5l_nand2_1)
+   0.364143    7.382443 ^ _17200_/Y (sg13cmos5l_nor3_1)
+   0.120264    7.502707 v _17201_/Y (sg13cmos5l_nand2_1)
+   0.422109    7.924817 v hold2617/X (sg13cmos5l_dlygate4sd3_1)
+   0.084386    8.009202 ^ _19300_/Y (sg13cmos5l_a22oi_1)
+   0.393430    8.402633 ^ hold2618/X (sg13cmos5l_dlygate4sd3_1)
+   0.000070    8.402702 ^ _24978_/D (sg13cmos5l_dfrbpq_1)
+               8.402702   data arrival time
+
+  16.666700   16.666700   clock clk (rise edge)
+   0.000000   16.666700   clock source latency
+   0.093467   16.760166 ^ clk (in)
+   0.119091   16.879257 ^ delaybuf_0_clk/X (sg13cmos5l_buf_8)
+   0.077403   16.956661 ^ delaybuf_1_clk/X (sg13cmos5l_buf_8)
+   0.105365   17.062025 ^ delaybuf_2_clk/X (sg13cmos5l_buf_4)
+   0.094644   17.156670 ^ delaybuf_3_clk/X (sg13cmos5l_buf_8)
+   0.070038   17.226707 ^ clkbuf_regs_0_clk/X (sg13cmos5l_buf_16)
+   0.073285   17.299994 ^ clkbuf_0_clk_regs/X (sg13cmos5l_buf_16)
+   0.133474   17.433466 ^ clkbuf_2_2_0_clk_regs/X (sg13cmos5l_buf_8)
+   0.161839   17.595304 ^ clkbuf_5_21_0_clk_regs/X (sg13cmos5l_buf_8)
+   0.105329   17.700634 ^ clkbuf_leaf_157_clk_regs/X (sg13cmos5l_buf_8)
+   0.001210   17.701843 ^ _24978_/CLK (sg13cmos5l_dfrbpq_1)
+  -0.250000   17.451845   clock uncertainty
+   0.000000   17.451845   clock reconvergence pessimism
+  -0.113895   17.337950   library setup time
+              17.337950   data required time
+-----------------------------------------------------------------
+              17.337950   data required time
+              -8.402702   data arrival time
+-----------------------------------------------------------------
+               8.935247   slack (MET)
+
+
+=== EARLY
+Startpoint: ui_in[7] (input port clocked by clk)
+Endpoint: _24549_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+      Delay        Time   Description
+-----------------------------------------------------------------
+   0.000000    0.000000   clock clk (rise edge)
+   0.000000    0.000000   clock network delay (propagated)
+   3.333300    3.333300 v input external delay
+   0.002201    3.335501 v ui_in[7] (in)
+   0.072922    3.408424 v input9/X (sg13cmos5l_buf_2)
+   0.115893    3.524317 v wire6949/X (sg13cmos5l_buf_2)
+   0.143161    3.667477 v fanout1737/X (sg13cmos5l_buf_2)
+   0.155541    3.823018 v wire6948/X (sg13cmos5l_buf_2)
+   0.086509    3.909527 ^ _23588_/Y (sg13cmos5l_nor2_1)
+   0.037143    3.946670 v _23589_/Y (sg13cmos5l_a21oi_1)
+   0.000179    3.946849 v _24549_/D (sg13cmos5l_dfrbpq_1)
+               3.946849   data arrival time
+
+   0.000000    0.000000   clock clk (rise edge)
+   0.000000    0.000000   clock source latency
+   0.105483    0.105483 ^ clk (in)
+   0.133339    0.238822 ^ delaybuf_0_clk/X (sg13cmos5l_buf_8)
+   0.086529    0.325351 ^ delaybuf_1_clk/X (sg13cmos5l_buf_8)
+   0.117534    0.442885 ^ delaybuf_2_clk/X (sg13cmos5l_buf_4)
+   0.106691    0.549576 ^ delaybuf_3_clk/X (sg13cmos5l_buf_8)
+   0.079251    0.628827 ^ clkbuf_regs_0_clk/X (sg13cmos5l_buf_16)
+   0.081921    0.710748 ^ clkbuf_0_clk_regs/X (sg13cmos5l_buf_16)
+   0.155248    0.865996 ^ clkbuf_2_0_0_clk_regs/X (sg13cmos5l_buf_8)
+   0.196449    1.062444 ^ clkbuf_5_1_0_clk_regs/X (sg13cmos5l_buf_8)
+   0.124538    1.186982 ^ clkbuf_leaf_213_clk_regs/X (sg13cmos5l_buf_8)
+   0.002032    1.189014 ^ _24549_/CLK (sg13cmos5l_dfrbpq_1)
+   0.250000    1.439014   clock uncertainty
+   0.000000    1.439014   clock reconvergence pessimism
+  -0.032448    1.406566   library hold time
+               1.406566   data required time
+-----------------------------------------------------------------
+               1.406566   data required time
+              -3.946849   data arrival time
+-----------------------------------------------------------------
+               2.540283   slack (MET)

@@ -1,35 +1,42 @@
-# Constraints for place and route: LibreLane's own base.sdc, plus one clock-tree change.
+# Use LibreLane's base constraints unchanged at every stage.
 source $::env(SCRIPTS_DIR)/base.sdc
 
-# TritonCTS builds a separate small clock tree for the five memories and puts a chain of delay
-# buffers in front of it, so that their clock arrives with the registers' clock. The longest paths
-# all start at a memory output, so that delay (about 0.6 ns at the slow corner) is lost time.
-# LibreLane's CTS_DELAY_BUFFER_DERATE_PCT has no effect in OpenROAD 26.4, and -no_insertion_delay
-# merges the two trees. So this takes the chain out again, right after the tree is built and
-# before any timing repair. All later steps and the final timing check see the real tree.
-if { [llength [info commands ::clock_tree_synthesis]] && ![llength [info commands ::cts_with_delay_chain]] } {
+# TritonCTS inserts a delay chain on the SRAM branch to match the longer
+# register clock tree. Give the six SRAMs the early clock instead, moving
+# the existing delay chain to the register branch before timing repair.
+# All later checks use the resulting physical tree and propagated clocks.
+if {[llength [info commands ::clock_tree_synthesis]] && ![llength [info commands ::cts_with_delay_chain]]} {
     rename ::clock_tree_synthesis ::cts_with_delay_chain
-    proc ::clock_tree_synthesis { args } {
+    proc ::clock_tree_synthesis {args} {
         ::cts_with_delay_chain {*}$args
         set block [[[ord::get_db] getChip] getBlock]
-        set root [$block findNet $::env(CLOCK_NET)]
-        set removed 0
-        foreach inst [$block getInsts] {
-            if { ![string match "delaybuf_*" [$inst getName]] } { continue }
-            set out ""
-            foreach pin [$inst getITerms] {
-                if { [$pin isOutputSignal] } { set out [$pin getNet] }
+        set clock $::env(CLOCK_NET)
+        set root [$block findNet $clock]
+        set reg [$block findInst clkbuf_regs_0_${clock}]
+        set mem [$block findInst clkbuf_0_${clock}]
+        if {$reg eq "NULL" || $mem eq "NULL"} {error "Need two separate clock trees"}
+        set rpin [$reg findITerm A]
+        set mpin [$mem findITerm A]
+        set delayed [$mpin getNet]
+        if {[[$rpin getNet] getName] ne $clock} {error "Unexpected register clock driver"}
+        set net $delayed
+        set n 0
+        while {[$net getName] ne $clock} {
+            set driver ""
+            foreach pin [$net getITerms] {
+                if {[$pin isOutputSignal]} {set driver [$pin getInst]}
             }
-            foreach pin [$out getITerms] {
-                if { [$pin isInputSignal] && ![string match "delaybuf_*" [[$pin getInst] getName]] } {
-                    $pin disconnect
-                    $pin connect $root
-                }
+            if {$driver eq "" || ![string match "delaybuf_*" [$driver getName]] ||
+                [llength [$net getITerms]] != 2 || [incr n] > 16} {
+                error "Unexpected CTS delay chain on [$net getName]"
             }
-            odb::dbInst_destroy $inst
-            odb::dbNet_destroy $out
-            incr removed
+            set net [[$driver findITerm A] getNet]
         }
-        puts "\[INFO\] pnr.sdc: removed $removed delay buffers from the memories' clock"
+        if {!$n} {error "Expected CTS delay buffers before the SRAM tree"}
+        $mpin disconnect
+        $rpin disconnect
+        $mpin connect $root
+        $rpin connect $delayed
+        puts "\[INFO\] pnr.sdc: moved $n clock buffers from the SRAM tree to the register tree"
     }
 }

@@ -21,6 +21,7 @@ browsers ignore whatever follows it. Standard library only.
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import re
@@ -39,14 +40,23 @@ import performance
 ROOT = Path(__file__).resolve().parents[2]
 RECORDS = ROOT / "verification" / "records"
 sys.path.insert(0, str(ROOT / "fpga/icepi_zero"))
+import check_s6_record  # noqa: E402
 import follow_demo  # noqa: E402
 from bundle import check as check_recognition  # noqa: E402
 from autoscan import report  # noqa: E402
 
-FOLLOW = "20261228-232500-af2423f"
-EARLIER = "20261227-211016-b43805c"
-CAN = "20261229-003712-10fbb5c"
+# Evidence links point at the current regrades. Read switch events, CAN
+# traces and sweep data from the hash-checked acquisition records.
+RECOUNT = "20261230-182504-eaca8b6"
+SALEAE = "20261230-213500-4f54cc5"
+HOST_TXN = "20261230-213000-4f54cc5"
+FOLLOW = "20261230-190006-e60d64a"
+EARLIER = "20261229-043000-ba2e5e0"
+CAN_LINK = "20261231-030530-373e658"
+CAN = "20261230-194332-e60d64a"
 TRACK = "20261227-053900-582146c"
+TOLERANCE = "20261230-171928-e60d64a"
+CLASSIFIER_DATA = "20261230-155132-e60d64a"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 WORKBENCH = "https://github.com/2AMLogic/workbench-io"
 PAGES = "https://2amlogic.github.io/sg13cmos5l-protocol-emulator/"
@@ -63,85 +73,86 @@ PROTOCOLS = [
 END = "\n<!-- Anything appended below is ignored; see site/home/build.py."
 
 
+def analyse_slot(row: dict, status: int | None) -> tuple[dict, list]:
+    """Restore the USB framing of a slot and replay the recorded status events."""
+    raw = bytes.fromhex(row["log"])
+    if len(raw) % 5:
+        raise ValueError("incomplete five-byte status event")
+    body = (len(raw) // 5).to_bytes(2, "big") + raw
+    packet = b"\x5a\xb0" + body + bytes([reduce(xor, body)])
+    events, damaged = follow_demo.split_damaged(follow_demo.decode_log(packet))
+    return follow_demo.analyse(row["kind"], events, {}, status), damaged
+
+
 def switching_results() -> dict[str, str]:
     """Replay the archived status bytes with the bench's predeclared glitch rule."""
     follow = RECORDS / "fpga-follow-demo"
     record = (follow / "records" / f"{FOLLOW}.md").read_text(encoding="utf-8")
-    current, previous = find(r"New chip: bitstream SHA-256 `([0-9a-f]{64})`.*Previous chip: bitstream `([0-9a-f]{64})`", record)
-    logs = follow / "artifacts" / FOLLOW / "logs.tar.gz"
-    digest = find(r'logs\.tar\.gz",\s*"content_hash": "sha256:([0-9a-f]{64})"', record)[0]
-    if hashlib.sha256(logs.read_bytes()).hexdigest() != digest or current == previous:
-        raise ValueError("check the archived switch logs and bitstream identities")
-
-    # Separate the earlier 256-word baseline by image and seed. Two
-    # interrupted 1,024-word runs contribute every interval they logged.
-    complete = {*range(6101, 6110), 6210}
-    partial = {6002, 6110}
-    runs = {}
+    meta = json.JSONDecoder().raw_decode(record.split("<!-- record-meta", 1)[1].lstrip())[0]
+    seeds = {7601, 7602, 7603}
+    log_files = [follow / "artifacts" / FOLLOW / f"{seed}.jsonl.gz" for seed in sorted(seeds)]
+    hashes = {i["path"]: i["content_hash"] for i in meta["provenance"]["inputs"]}
+    metrics = ROOT / "fpga/icepi_zero/build_metrics.json"
+    for path in (*log_files, metrics):
+        digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+        if hashes[path.relative_to(ROOT).as_posix()] != digest:
+            raise ValueError(f"switch test input changed: {path.name}")
+    build = json.loads(metrics.read_bytes())
+    image = build["bitstream"]["sha256"]
+    clock = build["clock"]
+    if build["engine_count"] != 4 or clock["target_mhz"] != 50 or not clock["meets_50mhz"]:
+        raise ValueError("expected the four-engine 50 MHz FPGA image")
+    runs = set()
+    transitions = set()
     stats = Counter()
     times = {kind: [] for kind in NAMES}
-    with tarfile.open(logs, "r|gz") as archive:
-        for member in archive:
-            if not member.isfile():
-                continue
-            lines = archive.extractfile(member)
+    for log_path in log_files:
+        with gzip.open(log_path, "rt", encoding="utf-8") as lines:
             header = json.loads(next(lines))
             seed = header["seed"]
-            baseline = seed == 5002
-            if (seed in runs or header["type"] != "header" or header["platform"] != "fpga"
+            if (seed not in seeds or seed in runs or header["type"] != "header"
+                    or header["platform"] != "fpga" or header["is_silicon"] is not False
                     or header["pair"] != "pair2" or header["clock_ns"] != 20
-                    or header["bitstream_sha256"] != (previous if baseline else current)):
-                raise ValueError(f"unexpected switch run {member.name}")
+                    or header["link_ns"] != follow_demo.LINK_NS or header["kinds"] != list(NAMES)
+                    or header["count"] != 2000 or header["mean_slot_s"] != 1
+                    or header["bitstream_sha256"] != image
+                    or (header["commit"] != meta["git_revision"]
+                        and not header["commit"].startswith(FOLLOW.rsplit("-", 1)[1]))):
+                raise ValueError(f"unexpected switch run {log_path.name}")
+            order = follow_demo.choose(seed, header["count"], header["kinds"])
+            values = follow_demo.values(seed, header["count"])
             status = None
-            ended = False
-            slots = switches = 0
-            for line in lines:
-                row = json.loads(line)
-                if row["type"] == "end" and not ended and row["slots"] == slots:
-                    ended = True
-                    continue
-                if ended or row["type"] != "slot" or row["slot"] != slots:
-                    raise ValueError(f"unexpected interval in {member.name}")
-                slots += 1
-                # The archive stores the five-byte events without the USB
-                # header and trailer. Rebuild those for the bench decoder.
-                raw = bytes.fromhex(row["log"])
-                body = (len(raw) // 5).to_bytes(2, "big") + raw
-                packet = b"\x5a\xb0" + body + bytes([reduce(xor, body)])
-                events, damaged = follow_demo.split_damaged(follow_demo.decode_log(packet))
-                kind = row["kind"]
-                result = follow_demo.analyse(kind, events, {}, status)
+            for slot, kind in enumerate(order):
+                row = json.loads(next(lines))
+                if (row["type"] != "slot" or row["slot"] != slot or row["kind"] != kind
+                        or row["first_value"] != values[slot]):
+                    raise ValueError(f"unexpected interval in {log_path.name}, slot {slot}")
+                result, damaged = analyse_slot(row, status)
                 status = result["last_status"]
-                if result["between"] or result["wrong"] or result["dropped"]:
-                    raise ValueError(f"review status changes for seed {seed}, interval {slots}")
-                if kind in NAMES and kind != result["held"]:
-                    if result["first_edge_ns"] is None or result["accept_ns"] is None:
-                        raise ValueError(f"missed {kind} in {member.name}")
-                    switches += 1
-                    if not baseline:
-                        times[kind].append(result["accept_ns"])
-                elif seed == 6003 and kind in (*NAMES, "noise", "silence"):
-                    stats["held" if kind in NAMES else kind] += 1
-                else:
-                    raise ValueError(f"unexpected repeated name or quiet interval in {member.name}")
-                if not baseline:
-                    stats.update(slots=1, damaged=len(damaged), errors=row["link_errors"],
-                                 right=row["good_second_half"], failed=row["bad_second_half"])
-            if ended != (seed not in partial) or ended != (slots == header["count"]):
-                raise ValueError(f"check completion of {member.name}")
-            runs[seed] = switches
+                if (result["between"] or result["wrong"] or result["dropped"]
+                        or result["held"] == kind or result["first_edge_ns"] is None
+                        or result["accept_ns"] is None or result["accept_ns"] <= 0):
+                    raise ValueError(f"review status changes for seed {seed}, slot {slot}")
+                if result["held"] is not None:
+                    transitions.add((result["held"], kind))
+                times[kind].append(result["accept_ns"])
+                stats.update(damaged=len(damaged), errors=row["link_errors"],
+                             right=row["good_second_half"], failed=row["bad_second_half"])
+            end = json.loads(next(lines))
+            if end["type"] != "end" or end["slots"] != len(order) or next(lines, None) is not None:
+                raise ValueError(f"check completion of {log_path.name}")
+            runs.add(seed)
 
-    if runs.keys() != complete | partial | {5002, 6003}:
+    if runs != seeds or transitions != {(a, b) for a in NAMES for b in NAMES if a != b}:
         raise ValueError("switch campaign changed")
     # Percentiles use unrounded nanoseconds. Only the display rounds to 0.01 ms.
     data = {k: [round(ns / 1e4) for ns in v] for k, v in times.items()}
     table = "".join(f"<tr><td>{NAMES[k]}<td>{len(v):,}<td>{follow_demo.pct(v, 50) / 1e6:.2f}"
                     f"<td>{follow_demo.pct(v, 95) / 1e6:.2f}<td>{max(v) / 1e6:.2f}" for k, v in times.items())
+    damaged = "one status reading" if stats["damaged"] == 1 else f"{stats['damaged']:,} status readings"
     return {
-        "N": f"{sum(map(len, times.values())):,}", "OLD": f"{runs[5002]:,}", "SLOTS": f"{stats['slots']:,}",
-        "COMPLETE": f"{sum(runs[s] for s in complete):,}", "MIXED": f"{runs[6003]:,}",
-        "LONG": f"{runs[6002]:,}", "SHORT": f"{runs[6110]:,}", "HELD": f"{stats['held']:,}",
-        "QUIET": f"{stats['noise'] + stats['silence']:,}", "DAMAGE": f"{stats['damaged']:,}",
+        "N": f"{sum(map(len, times.values())):,}", "PAIRS": str(len(transitions)),
+        "RUNS": str(len(runs)), "DAMAGE": damaged, "FMAX": f"{clock['fmax_mhz']:.3f}",
         "ERRORS": f"{stats['errors']:,}", "FAILED": f"{stats['failed']:,}",
         "REPLIES": f"{stats['right'] + stats['failed']:,}", "WORST": f"{max(map(max, times.values())) / 1e6:.2f}",
         "TBL": table, "NAMES": json.dumps(NAMES, ensure_ascii=False), "DATA": json.dumps(data, separators=(",", ":")),
@@ -178,13 +189,13 @@ def entry() -> dict[str, str]:
     assert total == 50, "the UART bit loop is no longer 50 cycles"
 
     # The older assurance summary belongs to the four-SRAM layout. Read
-    # the five-SRAM candidate from its actual flow and corner sweep instead.
+    # the six-SRAM S.6 layout from its actual flow and corner sweep instead.
     timing = RECORDS / "librelane-corner-timing"
-    artifacts = timing / "artifacts/20261228-203000-222e0d4"
+    artifacts = timing / "artifacts/20261230-182110-be9d350"
     run = json.loads((artifacts / "gds-run-commit-id.json").read_text())
     metrics = json.loads((artifacts / "final-metrics.json").read_text())
-    sweep = (timing / "records/20261228-203500-222e0d4.md").read_text()
-    if not run["commit"].startswith("222e0d44c") or metrics["design__instance__count__macros"] != 6:
+    sweep = (timing / "records/20261230-182115-be9d350.md").read_text()
+    if not run["commit"].startswith("3df15dc0b") or metrics["design__instance__count__macros"] != 7:
         raise ValueError("review candidate identity, memory count and owl macro")
     for check in ("setup", "hold"):
         margins = [float(v) for k, v in metrics.items() if k.startswith(f"timing__{check}__ws__corner:")]
@@ -204,23 +215,57 @@ def entry() -> dict[str, str]:
     }
 
 
+# S.5 reference artwork in the routed die image at 222e0d44c.
+REFERENCE_ART = "93880b50223e85d4719152d98133f34b34325f9eace315c39c1ac81956dfa107"
+
+
 def art_status(home: Path) -> str:
-    """What the page says about the color images. The reference die image and the
-    color study can be from different revisions."""
-    record = home / "die-art/layout.sha256"
-    expected = record.read_text(encoding="ascii").strip() if record.is_file() else ""
-    if not re.fullmatch("[a-f0-9]{64}", expected):
-        raise SystemExit("Missing or invalid die-art/layout.sha256: rerun site/home/render_art.py")
+    """Require both simulations to identify the exact layout they depict."""
     actual = hashlib.sha256((ROOT / "art/tt_2am_owl_emblem.gds").read_bytes()).hexdigest()
-    return ("The grating pattern matches the chip’s artwork file." if expected == actual
-            else "This is a proposed color version of the owl in the layout above.")
+    for folder, digest in (("die-art", REFERENCE_ART), ("die-art/s6", actual)):
+        record = home / folder / "layout.sha256"
+        if not record.is_file() or record.read_text(encoding="ascii").strip() != digest:
+            raise SystemExit(f"Missing or stale {folder}/layout.sha256. Rerun site/home/render_art.py.")
+    return "Both previews use the metal patterns from their respective layouts."
+
+
+def can_handshake() -> dict[str, str]:
+    """Count the two conditions separately from the captured board statuses."""
+    root = RECORDS / "fpga-can-handshake"
+    record = (root / "records" / f"{CAN}.md").read_text(encoding="utf-8")
+    log = root / "artifacts" / CAN / "run_logs.tar.gz"
+    digest, = find(re.escape(log.relative_to(ROOT).as_posix()) +
+                   r'",\s*"content_hash": "sha256:([0-9a-f]{64})"', record)
+    if hashlib.sha256(log.read_bytes()).hexdigest() != digest:
+        raise ValueError("CAN handshake archive changed")
+    ack = solo = rounds = 0
+    with tarfile.open(log, "r:gz") as traces:
+        # The excluded start before the board run left only empty trace files.
+        files = sorted(m.name for m in traces if m.size and m.name.endswith(".traces.jsonl"))
+        if files != [f"campaign_s6/pair2_{batch:02d}.traces.jsonl" for batch in range(1, 22)]:
+            raise ValueError("Expected the 21 S.6 CAN batches")
+        for name in files:
+            rows = [json.loads(line) for line in traces.extractfile(name)]
+            r = len(rows) // 3
+            if not r or len(rows) % 3 or [row["kind"] for row in rows] != ["trace", "trace", "board_b"] * r:
+                raise ValueError(f"Incomplete CAN trial in {name}")
+            for reset, active, receiver in zip(rows[::3], rows[1::3], rows[2::3]):
+                solo += reset["records"][-1][3] == 0x61 and reset["grade"]["pass"] is True
+                ack += (active["records"][-1][3] == 0x41 and receiver["uo_out"] == 0xC1
+                        and active["grade"]["pass"] is True)
+                rounds += 1
+    if (ack, solo) != (rounds, rounds):
+        raise ValueError("Unexpected S.6 CAN handshake result")
+    return {"CAN_ROUNDS": str(rounds)}
 
 
 def page(measured, records) -> str:
     fill = {
         **switching_results(),
+        **can_handshake(),
         "REPO": REPO, "WB": WORKBENCH, "REL": f"{REPO}/releases/latest", "B": f"{REPO}/blob/main/",
-        "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "EARLIER": EARLIER, "CR": CAN, "TR": TRACK,
+        "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "EARLIER": EARLIER, "RECOUNT": RECOUNT,
+        "SALEAE": SALEAE, "HOST_TXN": HOST_TXN, "CAN_LINK": CAN_LINK, "TR": TRACK,
         "VIEW": "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=" + quote(PAGES + "tinytapeout.oas", safe=""),
     }
     percussion = performance.load()
@@ -235,12 +280,142 @@ def page(measured, records) -> str:
     fill["CHANGES"] = str(sum(len(r["records"])-1 for r in traces))
     fill["BEFORE"] = str(sum(t <= r["tick"] for r in traces for t, _, _ in r["records"][1:]))
     fill.update(entry())
+    fill["SPEED_TABLE"] = speed_table()
+    fill["PULSEPAIRS"] = recorder_preview()
+    fill["SCORES"] = recognition_scores()
     home = Path(__file__).parent
     fill["ART_STATUS"] = art_status(home)
     html = (home / "template.html").read_text(encoding="utf-8")
     html = html.replace("@@ART@@", (home / "die-art.html").read_text(encoding="utf-8"))
     html = re.sub(r"@@([A-Z0-9_]+)@@", lambda m: fill[m[1]], html)
     return html.rstrip() + END + "\n"
+
+
+def speed_table() -> str:
+    """Count actual changes of protocol, excluding names held across slots."""
+    root = RECORDS / "fpga-timing-tolerance"
+    record = (root / "records" / f"{TOLERANCE}.md").read_text(encoding="utf-8")
+    log = root / "artifacts" / TOLERANCE / "sweep.jsonl.gz"
+    digest = find(r'sweep[.]jsonl[.]gz",\s*"content_hash": "sha256:([0-9a-f]{64})"', record)[0]
+    if hashlib.sha256(log.read_bytes()).hexdigest() != digest:
+        raise ValueError("timing sweep log changed")
+    counts = {name: Counter() for name in NAMES}
+    cells = Counter()
+    link_errors = damaged_readings = 0
+    status = None
+    with gzip.open(log, "rt", encoding="utf-8") as lines:
+        header = json.loads(next(lines))
+        if header["platform"] != "fpga" or header["clock_ns"] != 20 or header["seed"] != 6021:
+            raise ValueError("unexpected sweep")
+        for index in range(header["count"]):
+            row = json.loads(next(lines))
+            if row["type"] != "slot" or row["slot"] != index:
+                raise ValueError("missing timing sweep slot")
+            cells[row["cell"]] += 1
+            kind = row["kind"]
+            result, damaged = analyse_slot(row, status)
+            link_errors += row["link_errors"]
+            damaged_readings += len(damaged)
+            status = result["last_status"]
+            if kind == result["held"]:
+                counts[kind]["held"] += 1
+            elif result["accept_ns"] is not None:
+                if result["wrong"]:
+                    raise ValueError("an interval contains both a right and a wrong name")
+                counts[kind]["correct"] += 1
+            elif result["wrong"]:
+                if kind != "ws2812" or result["wrong"] != ["can"]:
+                    raise ValueError("review the WS2812 confusion example")
+                counts[kind]["wrong"] += 1
+            else:
+                counts[kind]["unknown"] += 1
+        end = json.loads(next(lines))
+        if end["type"] != "end" or end["slots"] != header["count"] or next(lines, None):
+            raise ValueError("incomplete timing sweep")
+    totals = sum(counts.values(), Counter())
+    if (len(cells) != 87 or set(cells.values()) != {30}
+            or (link_errors, damaged_readings) != (217, 0)
+            or totals != Counter(correct=2497, held=23, wrong=56, unknown=34)):
+        raise ValueError("review the bit-time sweep totals")
+    return "".join(
+        f"<tr><td>{NAMES[k]}<td>{r['correct'] + r['wrong'] + r['unknown']}"
+        f"<td>{r['correct']}<td>{r['wrong']}<td>{r['unknown']}" for k, r in counts.items()
+    )
+
+
+def recorder_preview() -> str:
+    """Render three equal-scale windows from the first recorded output enables."""
+    source = check_s6_record.ARTIFACTS / "board-A.jsonl"
+    first = json.loads(source.read_text(encoding="utf-8").splitlines()[0])
+    levels = [oe for length, oe, _, _ in first["trace"] for _ in range(length)]
+    starts = [i for i, oe in enumerate(levels) if oe and not levels[i - 1]]
+    if len(starts) != 3:
+        raise ValueError("expected three isolated pulse pairs")
+    svg = ['<svg viewBox="0 0 428 96" role="img" aria-label="Pin drive with idle gaps removed, 20 ns per clock">']
+    for j, start in enumerate(starts):
+        x = 21 + j * 139
+        points = []
+        for label, bit, y, color in (("A", 16, 8, "var(--cy)"), ("B", 64, 39, "var(--or)")):
+            path = f"M{x} {y}"
+            for i in range(36):
+                t = start - 4 + i
+                if levels[t] & bit and not levels[t - 1] & bit:
+                    points.append(t)
+                if (levels[t] ^ levels[t - 1]) & bit:
+                    path += f"H{x + 3.5 * i}V{y + (17 if levels[t] & bit else 0)}"
+            if j == 0:
+                svg.append(f'<text x="0" y="{y + 14}" fill="{color}">{label}</text>')
+            svg.append(f'<path d="{path}H{x + 126}" stroke="{color}" stroke-width="2.3" fill="none"/>')
+        a, b = points
+        caption = f"+{b - a}" if b > a else str(b - a).replace("-", "−")
+        svg.append(f'<text x="{x + 63}" y="84" text-anchor="middle" fill="currentColor">{caption} clocks</text>')
+    return "".join(svg) + "</svg>"
+
+
+def recognition_scores() -> str:
+    """Show all trials, including unknowns and transport errors."""
+    root = RECORDS / "fpga-chip-classifier"
+    directory = root / "artifacts" / CLASSIFIER_DATA
+    record = (root / "records" / f"{CLASSIFIER_DATA}.md").read_text(encoding="utf-8")
+    meta = json.JSONDecoder().raw_decode(record.split("<!-- record-meta", 1)[1].lstrip())[0]
+    hashes = {item["path"]: item["content_hash"] for item in meta["provenance"]["inputs"]}
+    cards = []
+    for run, title in (("framed", "Framed signals"), ("gapless", "UART without pauses")):
+        path = directory / f"{run}-report.md"
+        raw = path.read_bytes()
+        if hashes.get(path.relative_to(ROOT).as_posix()) != "sha256:" + hashlib.sha256(raw).hexdigest():
+            raise ValueError(f"classifier report changed: {run}")
+        text = raw.decode("utf-8")
+        counts = find(r"^Signals (\d+), named (\d+), wrong name (\d+), unknown (\d+), no answer (\d+)(?:, no edge \d+)?;.*link errors (\d+)$", text)
+        total, good, wrong, unknown, missing, errors = map(int, counts)
+        if good + wrong + unknown != total or not total or missing:
+            raise ValueError(f"review signal counts for {run}")
+        cards.append(
+            f'<div class="scoreline"><strong>{title}</strong><span>{good:,} / {total:,} correct</span></div>'
+            f'<div class="scale" aria-hidden="true"><span style="width:{100 * good / total:.3f}%"></span></div>'
+            f'<p class="dim">{unknown} unknown · {wrong} wrong · {errors} link error{"s" if errors != 1 else ""}</p>'
+        )
+    return "".join(cards)
+
+
+def recorder_page() -> str:
+    """Regrade the two boards, then embed only the public trace fields."""
+    check_s6_record.main()
+    folder = check_s6_record.ARTIFACTS
+    record = folder.parent.parent / "records" / f"{folder.name}.md"
+    if not record.is_file():
+        raise ValueError(f"missing recorder evidence {record}")
+    rows = []
+    for board in "AB":
+        for line in (folder / f"board-{board}.jsonl").read_text(encoding="utf-8").splitlines():
+            row = json.loads(line)
+            rows.append({key: row[key] for key in ("run", "board", "trace", "expected_crc", "hw_crc", "utc")})
+    template = Path(__file__).with_name("recorder.html").read_text(encoding="utf-8")
+    if template.count("@@ROWS@@") != 1 or template.count("@@RECORD@@") != 1:
+        raise ValueError("recorder replay needs its trace data and evidence link")
+    url = f"{REPO}/blob/main/{record.relative_to(ROOT).as_posix()}"
+    data = json.dumps(rows, separators=(",", ":")).replace("<", "\\u003c")
+    return template.replace("@@RECORD@@", url).replace("@@ROWS@@", data)
 
 
 def check(html: str) -> list[str]:
@@ -255,7 +430,7 @@ def check(html: str) -> list[str]:
             bad.append(f"broken link to {path}")
     for name in re.findall(r'(?:href|src)="([^":#]+)"', html):
         if name not in {*FILES, "demo/", "demo/captures.html", "demo/recognition.html",
-                        "demo/identify.html", "black-page.html", "tinytapeout.gds", "protocols.html"}:
+                        "demo/identify.html", "recorder.html", "black-page.html", "tinytapeout.gds", "protocols.html"}:
             bad.append(f"link to a file the site does not have: {name}")
     for anchor in re.findall(r'href="#([^"]+)"', html):
         if f'id="{anchor}"' not in html:
@@ -270,7 +445,9 @@ FILES = {"die.jpg": "docs/product/img/die.jpg", "instrument.jpg": "site/home/ins
 # Explicit list so --check covers frames referenced only from controls.
 ART_FILES = {"art.js", "art.css", "metal.svg", "straps.svg", "bright.webp",
              "bright-covered.webp", "trace-study.png"}
-ART_FILES.update(f"{mode}-{angle}.webp" for mode in ("owl", "wordmark") for angle in range(120, 151))
+FRAMES = {f"{mode}-{angle}.webp" for mode in ("owl", "wordmark") for angle in range(120, 151)}
+ART_FILES.update(FRAMES)
+ART_FILES.update("s6/" + name for name in FRAMES | {"bright.webp", "metal.svg"})
 FILES.update({f"die-art/{name}": f"site/home/die-art/{name}" for name in sorted(ART_FILES)})
 
 
@@ -285,6 +462,7 @@ def main() -> int:
     replay = ROOT / "site/sample/recognition.json"
     records = check_recognition(replay)
     html = page(measured, records)
+    recorder = recorder_page()
     timing = performance.render(performance.load())
     programs = explorer.render(PROTOCOLS, REPO, measured)
     def pack(name, contents):
@@ -312,10 +490,11 @@ def main() -> int:
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "index.html").write_text(html, encoding="utf-8")
+        (args.out / "recorder.html").write_text(recorder, encoding="utf-8")
         (args.out / "black-page.html").write_text(timing, encoding="utf-8")
         shutil.copyfile(performance.SUMMARY, args.out / "percussion.json")
         (args.out / "protocols.html").write_text(programs, encoding="utf-8")
-        (args.out / "die-art").mkdir(exist_ok=True)
+        (args.out / "die-art/s6").mkdir(parents=True, exist_ok=True)
         for name, source in FILES.items():
             shutil.copyfile(ROOT / source, args.out / name)
         shutil.copytree(ROOT / "site", args.out / "demo", dirs_exist_ok=True,

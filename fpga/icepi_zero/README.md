@@ -6,13 +6,13 @@ targeting the open-source [**Icepi Zero**](https://github.com/cheyao/icepi-zero)
 (v1.3 / v1.4) board for Deliverable D6 bench demonstration and single-cable
 hardware-in-the-loop verification.
 
-Results from two boards are on the [project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/#results) and in the
+Earlier two-board results for S.5 are on the [project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/#results) and in the
 [verification report](../../docs/submission/verification.md).
 
 ## Architecture Overview
 
 - **Zero ASIC RTL changes:** `src/tt_um_2amlogic_protocol_emulator.v` and
-  `rtl/protocol_{core,engine_shim,program_memory,boot_rom}.v` are synthesized
+  `rtl/protocol_{core,engine_shim,program_memory,boot_rom,extension}.v` are synthesized
   **100% unmodified**.
 - **Optional Two-Board Bench Stand-Ins Outside the Chip (`icepi_zero_top.v`,
   `spi_flash_bram.v`, [`BENCH.md`](BENCH.md)):** Disabled at reset (`bench_cfg =
@@ -47,13 +47,13 @@ Results from two boards are on the [project site](https://2amlogic.github.io/sg1
 - **1:1 50 MHz ASIC Clock:** The Icepi Zero's onboard `50.000 MHz` oscillator
   (`clk_50mhz`, CABGA256 ball `M1`) drives `tt_um_2amlogic_protocol_emulator.clk`
   directly (`20.0 ns` period, zero PLL jitter or time-base scaling).
-- **5× Synchronous 1024×16 ECP5 EBR SRAM Shims + Artwork No-Op
+- **6× Synchronous 1024×16 ECP5 EBR SRAM Shims + Artwork No-Op
   (`sram_1024x16_ecp5.v`):** Implements `RM_IHPSG13_1P_1024x16_c2_bm_bist` with the
   exact 17-port foundry signature, 1-cycle synchronous read, bit-masked write,
   and write-through semantics (plus an empty `tt_2am_owl_emblem` shim for the
   passive silicon artwork macro). `yosys synth_ecp5` maps the four engine SRAMs
   (`u_prog_mem.u_sram`, `u_eng1_pm.u_sram`, `u_eng2_pm.u_sram`,
-  `u_eng3_pm.u_sram`) and the shared buffer (`u_ext.u_sram`) directly onto **5 ECP5
+  `u_eng3_pm.u_sram`) and both buffers (`u_ext.u_sram` and `u_ext.u_sram_b`) onto **6 ECP5
   `DP16KD` EBR block RAMs** with
   **zero latches**.
 - **Single-Cable Multi-Bank USB-UART Host Control & 24-Channel RLE Logic Analyzer
@@ -82,54 +82,80 @@ Results from two boards are on the [project site](https://2amlogic.github.io/sg1
 
 ## 4-Engine ECP5 Synthesis, Place-and-Route & Timing Summary
 
-The Linux x64 build uses OSS CAD Suite 20261009 and the 50 MHz clock
-constraint in `icepi_zero.lpf`. Yosys maps the chip separately from the
-host bridge and SPI flash. The floorplan in `pre_place.py` keeps the 17
-wrapper RAMs in the east wing and fixes the six chip memories near the
-engines. This shortens the single-cycle path from a program RAM through
-instruction decode back to its address inputs.
+The S.6 candidate uses six SRAMs and the ICP2 v3 bridge. The numbers
+below describe the image that `bash fpga/icepi_zero/build.sh` builds from
+this source, including the raw receive fix in `lane_link.v`. The
+[metrics file](build_metrics.json) includes tool versions and the compressed
+bitstream hash. The copy in [docs/data](../../docs/data/icepi_zero_fpga.json)
+comes from the same build. The board tests of 29 December 2026 used an
+earlier image without that fix. Each board record names the hash of the image
+it ran.
 
-With seed 101 and timing weight 90, the Linux build reached **50.08 MHz**
-with 0.031 ns of slack, 9,849 LUT4s, 2,547 flip-flops and zero latches.
-The [build metrics](build_metrics.json) and [documentation copy](../../docs/data/icepi_zero_fpga.json)
-give the measured frequency, placement settings, resource counts and
-bitstream digest for the current build. The FPGA workflow runs `build.sh`
-directly and uploads both files with the bitstream, timing report and
-synthesis statistics. Check a fresh local build with
+| Metric | S.6 result | Available | Utilization |
+|---|---:|---:|---:|
+| Yosys `LUT4` | 12,710 | 24,288 | 52.33% |
+| nextpnr `TRELLIS_COMB` | 12,712 | 24,288 | 52.34% |
+| `TRELLIS_FF` | 2,970 | 24,288 | 12.23% |
+| `DP16KD` | 24 | 56 | 42.86% |
+| `TRELLIS_IO` | 38 | 197 | 19.29% |
+| `DCCA` | 1 | 56 | 1.79% |
+| Inferred latches | 0 | | |
+| Compressed bitstream | 340,064 bytes | | |
 
-```bash
-ICEPI_CHECK_BUILD=1 python3 -m unittest scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_metrics_match_placed_bitstream
+The chip uses seven EBRs for the four program memories, two buffers
+and boot ROM. The bridge uses four for staging, five for the RLE trace
+and eight for the 16 KiB flash responder. The placement script groups
+the 17 wrapper EBRs in the east and the seven chip EBRs in the west.
+
+The onboard oscillator and the LPF set **50 MHz**. The reported routed
+maximum is **50.546 MHz** with +0.216 ns slack (seed 83, heap timing weight
+120). The `--freq 60` option alone does not change this clock's explicit
+LPF constraint. These figures describe ECP5 static timing on the
+S.6 RTL. ASIC corner timing and physical board operation need
+separate checks.
+
+### Test both recorders through the FPGA bridge
+
+This fixture loads [a 73-word program](examples/s6_buffer_loopback.asm)
+through the bridge's UART. It pulls two released pins low in three
+different orders. Each recorder watches one pin. Firmware then reads
+both SRAMs and reports each pin snapshot and timestamp on `UO`. The
+host independently checks those bytes against the bridge's output-enable
+trace. The firmware stops capture before releasing the pins, so the test
+measures falling-edge timing only.
+
+Start with the Icarus loopback from the repository root.
+
+```sh
+out=$(mktemp -d)
+python3 firmware/tools/asm.py fpga/icepi_zero/examples/s6_buffer_loopback.asm --out-dir "$out"
+python3 fpga/icepi_zero/run_icepi_zero.py --sim-loopback \
+  --program "$out/s6_buffer_loopback.hex" --grade s6_buffer_loopback
 ```
 
-The DR 0037 build uses 23 `DP16KD` blocks. Four hold the 1,024-word
-programs, one holds the shared buffer, one holds the boot ROM, and the
-wrapper uses four for staging, five for the trace and eight for SPI flash.
-The board measurements in the evidence records refer to the bitstreams
-tested there. The earlier macOS image reached 50.66 MHz on seed 104,
-before the raw receiver correction.
+For a physical run, use a board with the matching S.6 bitstream, follow
+[the bench setup](BENCH.md#0-stacked-pi-header-contention-and-the-usb-only-setup)
+and verify the pad levels before loading firmware. Keep the peer idle,
+disable lane mode and leave all eight UIO pins pulled high with no
+external drivers. Check the Pi pull settings when stacked. A pull-down
+can change a recorded byte even if the GPIO is an input. Only `UIO[4]`
+(A, header pin 38) and `UIO[6]` (B, header pin 15) drive, both open drain.
+Use the same command with `--port "$PORT"` in place of `--sim-loopback`
+on the verified fixture.
 
-The table below is a historical snapshot of the 256-word chip before the
-Board A hopper. With the hopper that design reached 50.80 MHz on seed 3
-with 8,276 LUT4s, 2,177 flip-flops and 19 RAM blocks.
+**Pass criteria at 50 MHz**
 
-| Metric | Value | Device Available | Utilization |
-|---|---:|---:|---:|
-| Yosys `LUT4` | `8,752` | `24,288` | `36.03%` |
-| nextpnr `TRELLIS_COMB` | `8,754` | `24,288` | `36.04%` |
-| `TRELLIS_FF` | `2,159` | `24,288` | `8.89%` |
-| `DP16KD` (18 Kb EBR Block RAM) | `19` | `56` | `33.93%` |
-| `TRELLIS_IO` (Constrained Pads) | `38` | `197` | `19.29%` |
-| `DCCA` (Global Clock Buffers) | `1` | `56` | `1.79%` |
-| Inferred Latches | `0` | — | `0` |
-| **`clk_50mhz` Target / Achieved `fmax`** | **`52.27 MHz`** | `50.00 MHz` target | **`PASS (+0.87 ns slack, Seed 1)`** |
-| Compressed Bitstream (`icepi_zero.bit`) | `270,486 B` | — | — |
-
-`DP16KD` breakdown (`19` total): `4` DUT engine `256×16` program SRAMs
-(`u_prog_mem.u_sram`, `u_eng1_pm.u_sram`, `u_eng2_pm.u_sram`,
-`u_eng3_pm.u_sram`), `1` DUT boot ROM (`protocol_boot_rom.v`), `1` host-bridge
-`1024×16` (`4×256×16`) multi-bank staging BRAM, `5` host-bridge `2048×40`
-RLE waveform trace BRAMs, and `8` wrapper `16,384`-byte (`16384×1`) SPI Mode 0
-`0x03`-READ flash responder BRAMs (`spi_flash_bram.v`).
+- The bridge accepts the program CRC `0x13C9` and runs without trace
+  overflow. The measurement spans 4,096 clocks plus its initial sample.
+- Both pins start released. Each falls three times and both release
+  together after each pair. At least 1,024 clocks elapse before each
+  pair. The intervals B minus A are +8, −16 and 0 clocks in order.
+- The response begins with `0xA6`, gives counts 3 and 3, then returns
+  A/B pin bytes `EF/AF`, `AF/BF`, `AF/AF` in order and ends in `0x5A`.
+  All six low timestamp bytes match the falling-edge times modulo 256
+  after subtracting one common offset. A fault code of `0xEE` fails.
+- The regression also stages a second image with a valid CRC that
+  substitutes A's timestamp for B's. The grader must reject it.
 
 ## 40-Pin GPIO Header & Onboard Pinout (`icepi_zero.lpf`)
 
