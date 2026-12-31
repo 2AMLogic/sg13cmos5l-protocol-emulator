@@ -12,7 +12,8 @@
 import { CLOCK_HZ, RESET_CYCLES } from "./sim-stimulus.js";
 
 export const NS_PER_CYCLE = 1e9 / CLOCK_HZ;
-const PROTOCOLS = { 0x42: "uart", 0x44: "can", 0x45: "i2c", 0x46: "spi", 0x47: "ws2812" };
+/* The status bytes by which board B says it accepted a protocol (DR 0034). */
+export const PROTOCOLS = Object.freeze({ 0x42: "uart", 0x44: "can", 0x45: "i2c", 0x46: "spi", 0x47: "ws2812" });
 
 /* The program name of a visitor's own source. Nothing is known about what it
    sends, so none of the two sender programs' conventions apply to it. */
