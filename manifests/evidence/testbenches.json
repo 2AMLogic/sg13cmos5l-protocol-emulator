@@ -535,7 +535,7 @@
         "role": "testbench",
         "path": "scripts/rtl-bench-inventory.txt",
         "passed": true,
-        "content_hash": "sha256:dbc3ac58479d655a608f5a409dff3e4f88abfe629cfd5a11031add42e0de6fc7"
+        "content_hash": "sha256:611ce928c3087d4e0de35cffda9ff143f6778b2479e60789a200f9e5bc29e646"
       },
       {
         "check": "present",
