@@ -1,0 +1,107 @@
+{
+  "original": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/rtl-results.jsonl",
+  "shards": [
+    {
+      "shard": "0/16",
+      "rows_matched": 63,
+      "rows_sha256": "1ef75d5a3244d4c08e9775cd890d586462ce9422d146f243e493d1779b51b7b4",
+      "passing_tests": 1
+    },
+    {
+      "shard": "1/16",
+      "rows_matched": 63,
+      "rows_sha256": "1d41c20f1736cc9b649da09a3350ae003d3962ca9a0356b919800ef19ff3786f",
+      "passing_tests": 1
+    },
+    {
+      "shard": "2/16",
+      "rows_matched": 63,
+      "rows_sha256": "c0c90ec271a18511f40c2f0df010abebb390d7d94248b2dc068dd727c3803cad",
+      "passing_tests": 1
+    },
+    {
+      "shard": "3/16",
+      "rows_matched": 63,
+      "rows_sha256": "28cf160795a0b86630683238b9b1be9d8b8d9a70ebbafcfbd0a0036d1c95e94b",
+      "passing_tests": 1
+    },
+    {
+      "shard": "4/16",
+      "rows_matched": 63,
+      "rows_sha256": "a2e917688dd433cf6bff0c9ff2dc99f894cae8b46304eb9127445d9f9d2c7eee",
+      "passing_tests": 1
+    },
+    {
+      "shard": "5/16",
+      "rows_matched": 63,
+      "rows_sha256": "8cf2d611c35a86e108f292f370ccf57154863c0ddb69862f4d4b2e0871ee4272",
+      "passing_tests": 1
+    },
+    {
+      "shard": "6/16",
+      "rows_matched": 63,
+      "rows_sha256": "f553330af587b1b821e61ae9d8ea35c91173a38cc433235d9aea4937f6225bb3",
+      "passing_tests": 1
+    },
+    {
+      "shard": "7/16",
+      "rows_matched": 63,
+      "rows_sha256": "df33295a2f7ffbea0a359eb08fbec47757cfd49301ff3bd11998cfa04290aab0",
+      "passing_tests": 1
+    },
+    {
+      "shard": "8/16",
+      "rows_matched": 62,
+      "rows_sha256": "8dfd67af6e38668e53028805fa375661e730c7272343998489cc7ce53318893f",
+      "passing_tests": 1
+    },
+    {
+      "shard": "9/16",
+      "rows_matched": 62,
+      "rows_sha256": "189db7b9805783553ccb69ba3750901bc7f89d652dbd4a55474aa7a85c6c2097",
+      "passing_tests": 1
+    },
+    {
+      "shard": "10/16",
+      "rows_matched": 62,
+      "rows_sha256": "c92948b9954aab5d91a517b481cbe97a5d2d203899e72b4777b38c821d6fe6a3",
+      "passing_tests": 1
+    },
+    {
+      "shard": "11/16",
+      "rows_matched": 62,
+      "rows_sha256": "0e04f2bd68f0ea667bd7ce45387ae3735343dacde432b8355862f7c504775ea2",
+      "passing_tests": 1
+    },
+    {
+      "shard": "12/16",
+      "rows_matched": 62,
+      "rows_sha256": "ab2e66f499a90e5e4fb4a9c113e93fa56676f3c6bfd3d07e8664acb82eaeb332",
+      "passing_tests": 1
+    },
+    {
+      "shard": "13/16",
+      "rows_matched": 62,
+      "rows_sha256": "92ba32eb9c88fa2c674730f85a3beae04f60cf7c982d87cb4d140416f183892a",
+      "passing_tests": 1
+    },
+    {
+      "shard": "14/16",
+      "rows_matched": 62,
+      "rows_sha256": "2847e60e5ed8218a2fcff3f35908e89927f8a56a84acd56243009b90a306dad5",
+      "passing_tests": 1
+    },
+    {
+      "shard": "15/16",
+      "rows_matched": 62,
+      "rows_sha256": "71d072a6ad2e63c9f38524aa5aedb51598de4437124e9768155339232678f384",
+      "passing_tests": 1
+    },
+    {
+      "shard": "702/1000",
+      "rows_matched": 1,
+      "rows_sha256": "80f5165213ec217ece38ce8526fbea02b251f1ccfc6a11cbefa0819d1142f582",
+      "passing_tests": 1
+    }
+  ]
+}
