@@ -8,7 +8,7 @@ number on the same day, and the RTL cites the
 records written before the change still call this one DR 0039.
 
 In RTL simulation, a directly connected digital host enumerates the four-engine
-tile as a low-speed device. The two routed simulators disagree on S.6. Its external interface is endpoint zero, one
+tile as a low-speed device. Its external interface is endpoint zero, one
 configuration, one vendor-specific interface, and eight-byte maximum packets.
 The electrical interface and board clock are assumptions. This proposal extends
 the DR 0035 receive demonstration to replies on the same pair. Ratification of
@@ -335,5 +335,11 @@ The [full-duration comparison](../../verification/records/usb-ls-device-full-com
 with both resets in both simulators. Icarus returned all 30 replies in order
 at each corner. After the host retried the first eight bytes, it received the
 next eight bytes and the final two bytes. CVC still failed at all three
-corners. The cause remains open. This endpoint-zero proposal stays separate
+corners.
+
+That failure is [in the simulator, not in the chip](../../verification/records/usb-ls-device-cvc-port/records/20261231-051802-b6a8ed2.md).
+The netlist presents the right word at each SRAM, but CVC loses some of the bit
+changes between the SRAM wrapper and its inner model, so programs load wrongly.
+With those inputs passed through a process and nothing else changed, CVC returns
+all 30 replies at all three corners. We did not find the cause in CVC's code. This endpoint-zero proposal stays separate
 from the recorder and timer decisions in DR 0039.

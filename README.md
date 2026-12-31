@@ -155,7 +155,7 @@ The routed S.6 count also includes cells added during physical design.
   ([#821](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/issues/821)).
   On a slow bus use `i2c_std_sr_poll.asm`, `i2c_fast_sr_poll.asm` or
   `i2c_fast.asm` instead. There is no polling version of plain `i2c_std`.
-- **Low-speed USB scope.** `usb_ls_tx` transmits packets, `usb_ls_rx_*` decodes packets (DR 0035), and the four-engine `usb_ls_ep0_*` demo answers control transfers on endpoint 0 across reset and enumeration (DR 0040), in simulation only. It has not run on a board or a real USB bus, and [one of two simulators disagrees](docs/submission/verification.md). It is not a full-function USB peripheral.
+- **Low-speed USB scope.** `usb_ls_tx` transmits packets, `usb_ls_rx_*` decodes packets (DR 0035), and the four-engine `usb_ls_ep0_*` demo answers control transfers on endpoint 0 across reset and enumeration (DR 0040), in simulation only. It has not run on a board or a real USB bus. It is not a full-function USB peripheral.
 - No independent human engineer has reviewed the design.
 
 ## Protocols
