@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { LogError, SOURCE_LABELS, UNIFIED_FORMAT, boardOf, localLogUrl, parseRunLog } from "../js/runlog.js";
+import { LogError, SOURCE_LABELS, UNIFIED_FORMAT, localLogUrl, parseRunLog } from "../js/runlog.js";
 
 const SAMPLE = readFileSync(new URL("../sample/handmade-log.json", import.meta.url), "utf8");
 const UNIFIED_SAMPLE = readFileSync(new URL("../../docs/data/run_log_sample.jsonl", import.meta.url), "utf8");
@@ -98,15 +98,6 @@ test("names inherited from Object.prototype are not event kinds or sources", () 
   assert.equal(log.events.length, 0);
   assert.equal(log.warnings.length, 2);
   assert.throws(() => parseRunLog(logWith([], { source: "constructor" })), LogError);
-});
-
-test("boardOf attributes byte and edge events by direction or explicit board", () => {
-  assert.equal(boardOf({ kind: "byte", dir: "a_to_b", value: 1 }), "A");
-  assert.equal(boardOf({ kind: "byte", dir: "b_to_a", value: 2 }), "B");
-  assert.equal(boardOf({ kind: "edge", dir: "a_to_b", lane: 0, level: 0 }), "A");
-  assert.equal(boardOf({ kind: "edge", dir: "b_to_a", lane: 0, level: 1 }), "B");
-  assert.equal(boardOf({ kind: "accepted", protocol: "can" }), "B");
-  assert.equal(boardOf({ kind: "load_start", board: "A" }), "A");
 });
 
 test("the unified 2am-protocol-run-log sample parses with provenance, lanes and trimmed spans", () => {

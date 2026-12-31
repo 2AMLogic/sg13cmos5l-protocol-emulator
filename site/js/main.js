@@ -109,8 +109,9 @@ function mountViewer(source) {
   let scrubbing = false;
   let following = !source.logUrl;  // follow a selected run until the visitor moves the playhead
   let lastKey = "";
+  let view;  // Startup and source changes render before the next animation frame.
   const render = (time) => {
-    const view = viewAt(timeline, time);
+    view = viewAt(timeline, time);
     document.body.dataset.state = view.bState;
     elements.stateName.textContent = STATE_TEXT[view.bState];
     if (view.aLoad?.loading) elements.aLine.textContent = loadText(view.aLoad);
@@ -199,7 +200,7 @@ function mountViewer(source) {
   };
   const frame = () => {
     playback.tick(performance.now());
-    if (!playback.playing) scene?.update(viewAt(timeline, playback.time), clock(), dt());
+    if (!playback.playing) scene?.update(view, clock(), dt());
     if (scene && elements.guided.getAttribute("aria-pressed") !== String(scene.guided)) showGuided();
     if (scene) {
       for (const label of document.querySelectorAll("#labels .label")) {
