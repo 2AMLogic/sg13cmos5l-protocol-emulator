@@ -77,10 +77,11 @@ Date: 2026-12-29
      `cyc[7:0]`, inter-edge gaps exceeding `255` cycles (`5.10 us` at 50 MHz)
      wrap modulo `256` and require Mode `01` (or external framing) to
      disambiguate.
-   - **Why DR 0021 does not cover `CAP_*` / `WATCH_*`:** DR 0021 permits raw
-     pin sampling for `OP_IN` only because each pin bit feeds a single
-     destination register bit with zero control fan-out. In `protocol_extension`,
-     one pin bit drives pointer increments (`wnext`), write strobes, previous-pin
+   - **Why DR 0021 does not cover `CAP_*` / `WATCH_*`:** [DR 0021](0021-async-input-sampling.md)
+     keeps `OP_IN` sampling raw pins because a synchronizer would add latency to
+     every read and reopen the frozen design. It calls the synchronizer the
+     right answer, deferred. There, the pin first lands in one register bit.
+     In `protocol_extension`, one pin bit drives pointer increments (`wnext`), write strobes, previous-pin
      snapshots, and `WATCH_*` state; without the 2-FF synchronizer, an edge
      inside the setup aperture could update `cap_prev` without writing a record
      or corrupt `wnext`. The synchronizer adds a constant `+2`-cycle pipeline
@@ -172,6 +173,10 @@ formatting, protocol probing, and channel bridging remain firmware on
 | `0x3A` | `CAP2_CFG` | Engine 0: Buffer-2 hardware capture mode & source | `[7]` busy, `[6]` coalesced overflow, `[2]` src, `[1:0]` mode |
 | `0x3B` | `CAP2_MASK` | Engine 0: 8-bit pin mask for Buffer-2 capture | the same |
 
+The four engines share the one watch timer. Give it one software owner. If two
+engines write the same `WATCH_*` register in one clock, the lowest engine number
+wins.
+
 `0x30` and `0x3C..0x3F` stay unassigned: writes do nothing and reads return `0`.
 All registers reset to `0`.
 
@@ -219,5 +224,5 @@ Layout results are for gds run 52719069817 at `3df15dc0b`.
 | Do the new registers behave as specified? | [RTL benches](../../verification/records/s6-dr0039/records/20261229-231506-a45fe0b.md): 12 of 12 directed and 7 of 7 random model checks pass, and all six deliberately damaged copies fail |
 | What are the recorder and contention limits? | [Limit bench](../../verification/records/s6-capture-limits/records/20261231-042738-df0aa6c.md): 6 of 6 tests, RTL simulation of `protocol_extension` |
 | Does the formal proof hold? | [Formal spine](../../verification/records/formal-spine/records/20261230-194445-ab05c50.md): 69 of 69 equivalence bundles, 582 output bits. The Lean loader and concurrency models cover 256 words, and the integrated loader and core proof covers eight |
-| Do the recorders work on hardware? | [Two FPGA boards](../../verification/records/fpga-s6-recorders/records/20261230-182504-eaca8b6.md): 40 of 40 runs. FPGA, not silicon |
+| Do the recorders work on hardware? | [Two FPGA boards](../../verification/records/fpga-s6-recorders/records/20261230-154007-e60d64a.md): 40 of 40 runs. The final sources [build the same FPGA design](../../verification/records/fpga-s6-recorders/records/20261230-182504-eaca8b6.md). FPGA, not silicon |
 | Do the S.5 functions still work on hardware? | FPGA, not silicon: [6,000 of 6,000 protocol switches named](../../verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md) and [516 of 516 CAN frames acknowledged](../../verification/records/fpga-can-handshake/records/20261231-030530-373e658.md) |
