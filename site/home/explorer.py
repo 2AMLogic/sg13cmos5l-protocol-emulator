@@ -58,7 +58,7 @@ def render(protocols, repo, measured):
         raise ValueError("update the explorer descriptions for the home page programs")
     root = f"{repo}/blob/main/firmware"
     suite = f"{root}/examples/protocols"
-    assets, rows = {}, []
+    assets, rows, catalog = {}, [], {}
     profiles = {name: label for label, name in ORIGINAL.items()}
 
     def add(key, name, rate, role, group, source, firmware, content, assembly, records=None, pins=""):
@@ -68,6 +68,7 @@ def render(protocols, repo, measured):
             raise ValueError(f"missing reference for {key}")
         assets[key] = {"hex": content, "assembly": assembly, "records": records}
         label = GROUPS.get(group, "Contest programs")
+        catalog.setdefault(label, []).append((key, name, rate))
         on_board = [n for n in records or () if n in measured]
         evidence = "FPGA + RTL" if on_board else "RTL" if records else "RTL + layout"
         proof = "fpga" if on_board else "rtl" if records else "layout"
@@ -104,6 +105,7 @@ def render(protocols, repo, measured):
         content = asm.render_hex(asm.assemble_file(file))
         if content != (ROOT / "firmware/build" / f"{key}.hex").read_text(encoding="ascii"):
             raise ValueError(f"{key}: regenerated program differs from the released image")
+        rate += {"nec_ir": " carrier", "i2s_tx": " bit clock"}.get(key, "")
         add(key, name, rate, ROUTED[key], "contest", repo, f"{root}/{path}",
             content, {file.name: file.read_text(encoding="utf-8")})
     if len(assets) != len(examples) + len(protocols):
@@ -121,4 +123,4 @@ def render(protocols, repo, measured):
         raise ValueError("unknown featured program")
     if re.search(r'<(?:script|link|img)\b[^>]*(?:src|href)="https?://', page):
         raise ValueError("the explorer must load locally")
-    return page
+    return page, catalog

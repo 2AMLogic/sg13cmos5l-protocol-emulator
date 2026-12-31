@@ -6,10 +6,58 @@ From the repository root, build the same static page as the Pages workflow.
 python3 site/home/build.py --check
 python3 site/home/build.py --out site/home/preview
 node --test site/tests/*.test.mjs
+python3 -B -m unittest discover -s site/tests -p 'test_*.py'
 python3 -m http.server 8080 --bind 127.0.0.1 --directory site/home/preview
 ```
 
 Open [the die art](http://127.0.0.1:8080/#die-art). The HTML and its controls also work from disk. The separate three.js demo uses ES modules and needs the server. The Tiny Tapeout workflow adds the downloadable routed design to the final deployment.
+
+## Contest domain
+
+[2ampe4.2amlogic.com](https://2ampe4.2amlogic.com/) serves a static copy of the contest site.
+The [browser simulator](https://2ampe4.2amlogic.com/demo/#sim-card) runs the two-board RTL in
+WebAssembly. The CAN sender gets five replies. The spaced UART frames leave the receiver
+unidentified. The [cycle check](../wasm/README.md) explains both results.
+
+GitHub Pages publishes from `main` after the layout job finishes. Cloudflare uses a separate deployment.
+Use a fresh checkout of S.6 with the reviewed presentation files from this branch.
+Keep the firmware, simulator, evidence and die images at the tagged commit.
+The [release workflow](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52986189525)
+passed at 1464d0db7. The viewer uses the earlier layout archive from the timing run below.
+
+```sh
+source=$(git rev-parse 'refs/tags/S.6^{commit}')
+presentation=$(git rev-parse HEAD)
+preview=.loom/worktrees/contest-preview
+git worktree add --detach "$preview" "$source"
+cd "$preview"
+git restore --source="$presentation" -- site/home site/recognition.html
+scratch=$(mktemp -d)
+run=52719069817
+gh run download "$run" -n tt_submission --dir "$scratch/layout"
+python3 site/home/cloudflare/stage.py --source "$source" \
+  --layout "$scratch/layout/tt_submission" --out "$scratch/web"
+wrangler dev --local --config "$scratch/web/wrangler.toml" --port 8787
+```
+
+Staging checks the layout digest and workflow identity, pins source links, and
+checks the browser firmware and WebAssembly digests. It uses a fresh build and
+includes only public web assets. Keep private playback files outside that build.
+For the hosted performance, pass `--recording "$approved_wav"` to `stage.py`.
+Use the original bench recording outside the checkout. The stager compares its
+SHA-256 digest with `percussion.json`, then uses FFmpeg to make a 192 kbit/s
+MP3 for this deployment. This option publishes only the listening copy. It
+leaves the WAV, timing CSV, sheet music and per-bar firmware outside the site.
+Omit the option for the summary and local player.
+
+Check the preview, publish the staged directory, then compare the live pages.
+The verifier checks the MP3’s media type, ETag and any reported size with a HEAD request.
+
+```sh
+python3 site/home/cloudflare/verify.py "$scratch/web" --base http://127.0.0.1:8787/
+wrangler deploy --config "$scratch/web/wrangler.toml"
+python3 site/home/cloudflare/verify.py "$scratch/web"
+```
 
 ## The protocol library
 
@@ -18,6 +66,14 @@ Open [the library](http://127.0.0.1:8080/protocols.html) or link directly to a p
 The source template is `protocols.html`. Open the copy under `preview/` after building. Use `python3 firmware/examples/protocols/lab.py audit` for a fresh comparison with the instruction model and the generated Markdown index.
 
 ## Hardware demos
+
+The [clock comparison](http://127.0.0.1:8080/#checks) separates the full S.6
+Icepi build at 50 MHz, the single-engine ROM at 60 MHz and the routed ASIC
+simulation at 60 MHz. The [Ethernet packet](http://127.0.0.1:8080/#ethernet)
+uses the [three simulation reports](../../verification/records/post-layout-sdf-regression/records/20261230-182242-be9d350.md).
+The builder verifies each digest, decodes the frame using each output's edge times
+and checks the payload against the saved receiver result. Choose a character and
+timing corner to see both simulated output lines for that byte.
 
 [Replay both S.6 recorders](http://127.0.0.1:8080/recorder.html) to see the
 output enables and the timestamp bytes returned from memory. The page builder
@@ -30,7 +86,7 @@ The [FPGA scope](http://127.0.0.1:8080/demo/captures.html) lets visitors switch 
 
 ## What visitors see
 
-The die image shows S.5. The viewer opens on the compact S.6 crest (86.4 × 83.16 µm). Switch to S.5 to compare the original 288 × 264.6 µm cell. Both draw the owl in vertical Metal3 gratings and the wordmark in horizontal Metal2 gratings. The magnifier shows the GDS rectangles. The comparison dialog also offers the first four-trace sketch at 13.5°. Those traces are decorative.
+The die image shows S.6. The viewer opens on the compact S.6 crest (86.4 × 83.16 µm). Switch to S.5 to compare the original 288 × 264.6 µm cell. Both draw the owl in vertical Metal3 gratings and the wordmark in horizontal Metal2 gratings. The magnifier shows the GDS rectangles. The comparison dialog also offers the first four-trace sketch at 13.5°. Those traces are decorative.
 
 The simulation looks down at the artwork with a numerical aperture of 0.016. It averages over nearby tracks and uses one exposure per layout for both directions across 31 tilts from 12° to 15°. Bright field uses overhead light. The colors and brightness await measurements on fabricated silicon. Only the original view offers a Metal4 overlay, from the reference route in `routing.json`.
 
@@ -64,10 +120,20 @@ interactive parity example runs in the browser on freshly generated bits.
 The [percussion study](http://127.0.0.1:8080/black-page.html) uses the
 aggregate word counts and trigger totals in `percussion.json`. One isolated
 Icepi ran 30 separate programs. Its private reference is the purchased
-Jeff Tincher arrangement of *The Black Page #1*. The public build checks the
-summary and ships the timing experiment and player without the music.
+Jeff Tincher arrangement of *The Black Page #1*. The default build checks the
+summary and ships the timing experiment and local player. The Cloudflare
+deployment can also sync the approved recording with the 30 program bars.
 The player can open the owner's timing and WAV files locally. It compares
 their SHA-256 digests with the summary before playback.
+
+The [assembly walkthrough](http://127.0.0.1:8080/black-page.html#assembly)
+runs the project assembler and instruction model at build time. It includes
+two isolated eight-clock triggers, the DShot600 motor-stop example and two
+passes through the pulse train loop. The page shows the state after each
+instruction and offers the complete source of each example. The single-hit
+examples end in HALT. The bar programs continue to the next event. Local
+verification checks their trigger instructions against the FPGA readback.
+No arrangement, bar firmware or event schedule goes into the walkthrough.
 
 To recheck a demonstration folder containing the original bridge replies,
 program images, timing CSV and render, use

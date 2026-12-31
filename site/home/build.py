@@ -30,10 +30,12 @@ import sys
 import tarfile
 from collections import Counter
 from functools import reduce
+from html import escape
 from operator import xor
 from pathlib import Path
 from urllib.parse import quote
 
+import ethernet
 import explorer
 import performance
 
@@ -173,9 +175,6 @@ def entry() -> dict[str, str]:
     assert set(rows) == {p[3] for p in PROTOCOLS} | {2}, "the README's protocol table changed"  # row 2 is UART receive
     for name, rate, program, row in PROTOCOLS:
         assert all(x in rows[row] for x in (rate, f"{program}.asm", "SDF")), f"{name}: the README row no longer matches"
-    proto = "".join(f'<a href="{REPO}/blob/main/firmware/asm/{p}.asm"><b>{n}</b><span>{r}{" carrier" if n.startswith("NEC") else ""}'
-                    f'{" bit clock" if "I²S" in n else ""}</span></a>' for n, r, p, _ in PROTOCOLS)
-
     source = (ROOT / "firmware/asm/uart_tx.asm").read_text(encoding="utf-8")
     loop = find(r"^f1_bit:\n\.cyclesec \w+\n([\s\S]*?)\.endcyclesec", source)[0]
     say = {"MOV": "copy the byte", "AND": "keep one bit", "OUT": "drive the pin", "SHF": "next bit into place",
@@ -204,7 +203,7 @@ def entry() -> dict[str, str]:
     width, height = map(float, metrics["design__die__bbox"].split()[2:])
     slow = find(r"^\| .slow_1p08V_125C. \| ([0-9.]+) \|", sweep)[0]
     return {
-        "NP": str(len(PROTOCOLS)), "PROTO": proto, "CODE": "\n".join(code), "CYC": f"{total} cycles",
+        "NP": str(len(PROTOCOLS)), "CODE": "\n".join(code), "CYC": f"{total} cycles",
         "RUN": run["workflow_url"], "DIE": f"{width / 1000:.2f} × {height / 1000:.2f} mm",
         "REV": run["commit"][:9], "CELLS": f"{metrics['design__instance__count__stdcell']:,}",
         "USED": f"{metrics['design__instance__utilization']:.1%}",
@@ -259,33 +258,76 @@ def can_handshake() -> dict[str, str]:
     return {"CAN_ROUNDS": str(rounds)}
 
 
-def page(measured, records) -> str:
+def bridge_overlap(summary: dict) -> str:
+    """Quote the S.5 post-route bridge test only when all timing runs agree."""
+    track = summary["tracks"]["track1_post_pnr_sdf_protocols"]["multi_engine_sdf"]
+    demos = {d["demo_id"]: d for d in track["demos"]}
+    for key, engines in (("multi_engine_bridge", [0, 1, 2]), ("multi_engine_loopback", [0, 1])):
+        demo = demos[key]
+        if (summary["signoff_provenance"]["ci_run_id"] != "52359005000"
+                or demo["engines_exercised"] != engines or demo["clock_freq_mhz"] != 50
+                or demo["logger_resolution_ps"] != 1 or not demo["all_3_corners_pass"]
+                or len(demo["corners"]) != 3 or not all(c["pass"] for c in demo["corners"].values())):
+            raise ValueError("check the S.5 multi-engine test records before publishing")
+    checks = [c["multi_engine_check"] for c in demos["multi_engine_bridge"]["corners"].values()]
+    counts = {c["all_three_engines_simultaneous_cycles"] for c in checks}
+    if len(counts) != 1 or min(counts) <= 0 or any(c["violations"] or c["sdf_sclk_period_spread_ps"] != 0 for c in checks):
+        raise ValueError("inconsistent bridge overlap or SPI timing")
+    return f"{counts.pop():,}"
+
+
+def program_index(catalog) -> str:
+    """Link every program to the same row that supplies its name and timing."""
+    groups = []
+    for label, programs in catalog.items():
+        sample = " · ".join(escape(name) for _, name, _ in programs[:3])
+        links = "".join(
+            f'<a href="protocols.html#{key}"><b>{escape(name)}</b><span>{escape(rate)}</span></a>'
+            for key, name, rate in programs
+        )
+        groups.append(
+            f'<details><summary><b>{escape(label)}</b><span class="qty">{len(programs)}</span>'
+            f'<span class="sample">{sample}</span></summary><div class="list">{links}</div></details>'
+        )
+    return "\n".join(groups)
+
+
+def page(measured, records, catalog) -> str:
     fill = {
         **switching_results(),
         **can_handshake(),
-        "REPO": REPO, "WB": WORKBENCH, "REL": f"{REPO}/releases/latest", "B": f"{REPO}/blob/main/",
+        "REPO": REPO, "WB": WORKBENCH, "REL": f"{REPO}/releases/tag/S.6", "B": f"{REPO}/blob/main/",
         "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "EARLIER": EARLIER, "RECOUNT": RECOUNT,
         "SALEAE": SALEAE, "HOST_TXN": HOST_TXN, "CAN_LINK": CAN_LINK, "TR": TRACK,
         "VIEW": "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=" + quote(PAGES + "tinytapeout.oas", safe=""),
     }
     percussion = performance.load()
+    fill["OVERLAP"] = bridge_overlap(json.loads((ROOT / "docs/data/silicon_assurance_summary.json").read_text()))
     fill["HITS"] = str(percussion["hits"])
     fill["INSTANTS"] = str(percussion["instants"])
     fill["LARGEST"] = str(max(percussion["words"]))
     fill["PROGRAMS"] = "".join(
         f'<span style="height:{100*w/max(percussion["words"]):.3f}%"></span>' for w in percussion["words"])
+    fill["TOTAL"] = str(sum(map(len, catalog.values())))
+    fill["GROUPS"] = str(len(catalog))
+    fill["CATALOG"] = program_index(catalog)
     fill["FPGAPROGS"] = str(len({name.split(".")[0] for name in measured}))
     fill["FPGACASES"] = str(len(measured))
     traces = [r for r in records["cases"].values() if r["status"] == "ok"]
     fill["CHANGES"] = str(sum(len(r["records"])-1 for r in traces))
     fill["BEFORE"] = str(sum(t <= r["tick"] for r in traces for t, _, _ in r["records"][1:]))
     fill.update(entry())
+    traces = ethernet.load()
+    fill["ETH_RECORD"] = ethernet.RECORD
+    fill["ETH_MESSAGE"] = escape(traces[0]["message"])
+    fill["ETH_DATA"] = json.dumps(traces, separators=(",", ":")).replace("<", "\\u003c")
     fill["SPEED_TABLE"] = speed_table()
     fill["PULSEPAIRS"] = recorder_preview()
     fill["SCORES"] = recognition_scores()
     home = Path(__file__).parent
     fill["ART_STATUS"] = art_status(home)
     html = (home / "template.html").read_text(encoding="utf-8")
+    html = html.replace("@@ETHERNET@@", (home / "ethernet.html").read_text(encoding="utf-8"))
     html = html.replace("@@ART@@", (home / "die-art.html").read_text(encoding="utf-8"))
     html = re.sub(r"@@([A-Z0-9_]+)@@", lambda m: fill[m[1]], html)
     return html.rstrip() + END + "\n"
@@ -428,7 +470,7 @@ def check(html: str) -> list[str]:
     for path in re.findall(re.escape(f"{REPO}/blob/main/") + r"([^\"#]+)", html):
         if not (ROOT / path).is_file():
             bad.append(f"broken link to {path}")
-    for name in re.findall(r'(?:href|src)="([^":#]+)"', html):
+    for name in re.findall(r'(?:href|src)="([^":#]+)(?:#[^"]*)?"', html):
         if name not in {*FILES, "demo/", "demo/captures.html", "demo/recognition.html",
                         "demo/identify.html", "recorder.html", "black-page.html", "tinytapeout.gds", "protocols.html"}:
             bad.append(f"link to a file the site does not have: {name}")
@@ -461,10 +503,14 @@ def main() -> int:
     measured = explorer.regrade(data)
     replay = ROOT / "site/sample/recognition.json"
     records = check_recognition(replay)
-    html = page(measured, records)
     recorder = recorder_page()
     timing = performance.render(performance.load())
-    programs = explorer.render(PROTOCOLS, REPO, measured)
+    programs, catalog = explorer.render(PROTOCOLS, REPO, measured)
+    html = page(measured, records, catalog)
+    index = re.findall(r'href="protocols[.]html#([a-z0-9_]+)"', html)
+    rows = re.findall(r'<details class="item" id="([a-z0-9_]+)"', programs)
+    if not rows or index != rows or len(set(rows)) != len(rows):
+        raise ValueError("home page and protocol library have different programs")
     def pack(name, contents):
         html = (ROOT / "site" / name).read_text(encoding="utf-8")
         slot = '<script type="application/json" id="archive">'
