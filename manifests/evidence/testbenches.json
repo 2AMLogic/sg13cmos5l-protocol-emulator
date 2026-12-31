@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 797/797 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 801/801 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 797,
-    "passed_count": 797,
+    "check_count": 801,
+    "passed_count": 801,
     "checks": [
       {
         "check": "present",
@@ -556,7 +556,7 @@
         "role": "testbench",
         "path": "scripts/test_digital_twin_hil.py",
         "passed": true,
-        "content_hash": "sha256:544e9adcd1ce9b194e557759889cb62b832292e7688c7ac6ec614610b311c6c2"
+        "content_hash": "sha256:1c65b667fc756984ccd3a7e1d8b9140c0bc220a3853805bf47727772a1e07e9b"
       },
       {
         "check": "present",
@@ -1151,7 +1151,7 @@
         "role": "testbench",
         "path": "verification/i2c_ack_schedule_mutants.py",
         "passed": true,
-        "content_hash": "sha256:4c08458ccfa73d37904b2fa68663847287622800d91a88b18f2564ae81d2f112"
+        "content_hash": "sha256:b1733f9293d890c917e844a42d5a51ed0b109243ce527d30aa826267a379952e"
       },
       {
         "check": "present",
@@ -1779,6 +1779,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-i2c-fast-write-timing.json",
+        "passed": true,
+        "content_hash": "sha256:6bb67bb45bbc9e28851286988b379b67e122db1f194143d0f537c015063ba6d4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-isa-lockstep.json",
         "passed": true,
         "content_hash": "sha256:7b5163d23e76c59bec9a20bfa77637ea35d0be1e530c24fde07bd6de3a99c10b"
@@ -2215,14 +2222,14 @@
         "role": "testbench",
         "path": "verification/test_firmware_i2c.py",
         "passed": true,
-        "content_hash": "sha256:c13990f72f3d62c71f50d833eeaba45987c3b1c68b7309149b5eea36c295afe1"
+        "content_hash": "sha256:3d9641fa2235a6480d624bcaecf16b855675f2edd518b9927da833cb85a9f96c"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/test_firmware_i2c_ack.py",
         "passed": true,
-        "content_hash": "sha256:afcb314d6c51fa0d893eac3a8a66ccd92a3c4ec94dfb428f64fc31ebbacd536f"
+        "content_hash": "sha256:724d7f3f3f67f3c333e40455b87d23fd74427557a571a8a9e0279a0639f3bec4"
       },
       {
         "check": "present",
@@ -2447,6 +2454,13 @@
         "path": "verification/test_formal_529_gates.py",
         "passed": true,
         "content_hash": "sha256:f83340326229966e7d83fda5c70968ee79fc02eb7fe1263b29ddff47715afb45"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_i2c_fast_write_timing.py",
+        "passed": true,
+        "content_hash": "sha256:66b57856200dc1f455c1c7f4e95479b77349a8bfa56e246295244e02a3e83c47"
       },
       {
         "check": "present",
@@ -4569,6 +4583,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-i2c-fast-write-timing.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-isa-lockstep.json",
         "declared": 0,
         "passed": true
@@ -5241,6 +5262,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_i2c_fast_write_timing.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_i2c_target_cosim.py",
         "declared": 0,
         "passed": true
@@ -5605,9 +5633,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); it is a ceiling on a local re-attest, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.14",
-    "klt_git_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
-    "klt_reinstall_spec": "klayout-tools==0.10.14",
+    "klt_version": "0.10.15",
+    "klt_git_commit": "1b91a1d15f443eec46f0f42506c2b3ff4dcd9fcf",
+    "klt_reinstall_spec": "klayout-tools==0.10.15",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -5616,7 +5644,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:540f752ba1532beafea60a0b0d296abec15cbaaabd57db7cc294cb4e9c82a0fa"
+      "content_hash": "sha256:f1a74f89967785376774466b37f7dbc284dcc3047d874c418240ff237887936f"
     }
   }
 }
