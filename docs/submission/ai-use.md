@@ -148,7 +148,7 @@ reports but is not a required check on `main`.
   simulator written from the decision records (PR #204,
   [record](../../verification/records/isa-lockstep/records/20261011-182004-080e6be.md) <!-- superseded-ok: the record live at the main this page reviews; re-minted for issue #271 when DR 0001 gained dated notes -->).
   The control space is checked with mutants
-  ([record](../../verification/records/control-space/records/20261230-151847-4496aa9.md)).
+  ([record](../../verification/records/control-space/records/20261231-060631-d0876fc.md)).
 - **Two flows, both named.** Every number is attributed either to the
   competition's LibreLane flow or to this program's klt flow, per
   [DR 0002](../../spec/decision-records/0002-flow-of-record.md).
@@ -248,7 +248,7 @@ design detail. Representative issues:
   simulations now audit `sg13cmos5l_io` pad + Pmod pull-up waveforms
   ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md)), the
   cocotb protocol benches use the logical/RC-calibrated
-  [pad model](../../verification/records/uio-pad-model/records/20261230-151843-4496aa9.md),
+  [pad model](../../verification/records/uio-pad-model/records/20261231-060745-d0876fc.md),
   and Icarus SDF GLS simulates the four SRAM macros as zero-delay `FUNCTIONAL`
   models (relying on 3-corner post-route OpenSTA for SRAM timing arcs).
 - **Coordinated two-key dispatch.** Although all 14 target-spec rows and 23

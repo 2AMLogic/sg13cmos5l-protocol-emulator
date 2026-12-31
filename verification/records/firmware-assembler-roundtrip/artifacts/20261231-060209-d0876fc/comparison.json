@@ -1,0 +1,9 @@
+{
+  "base": "d104658cf48196d97395e827de8bb5a6a06a33b6",
+  "assembler_hash": "sha256:697fc580a1567c243563eb6cfbe4438b8fa8c66297fa39c01040ec0f180e56ca",
+  "tracked_assembly_files": 2239,
+  "archived_images_matched": 100,
+  "distinct_sources": 453,
+  "distinct_assembled": 439,
+  "distinct_rejected_identically": 14
+}

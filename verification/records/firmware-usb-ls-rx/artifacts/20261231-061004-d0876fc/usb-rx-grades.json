@@ -1,0 +1,32 @@
+[
+  [
+    "golden",
+    12,
+    "pass"
+  ],
+  [
+    "mutant-eng1-wait_cnt0-stuck0",
+    1,
+    "fail"
+  ],
+  [
+    "mutant-uio_oe3-stuck0",
+    1,
+    "fail"
+  ],
+  [
+    "nom_slow_1p08V_125C",
+    1,
+    "pass"
+  ],
+  [
+    "nom_fast_1p32V_m40C",
+    1,
+    "pass"
+  ],
+  [
+    "nom_typ_1p20V_25C",
+    1,
+    "pass"
+  ]
+]

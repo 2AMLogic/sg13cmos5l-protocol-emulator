@@ -1,0 +1,9 @@
+{
+  "archive": "verification/records/reset-power-up/artifacts/20261230-151840-4496aa9/coverage.json",
+  "archive_sha256": "sha256:222b65b24981d8cd262dd1076201b8cf9fea79c6475cbdc713f569b8d465125c",
+  "netlist": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v",
+  "elements": 1352,
+  "justified": 108,
+  "errors": [],
+  "stdcell_sha256": "sha256:485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735"
+}

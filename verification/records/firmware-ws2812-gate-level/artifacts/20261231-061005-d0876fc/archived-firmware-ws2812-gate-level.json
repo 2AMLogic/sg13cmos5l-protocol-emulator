@@ -1,0 +1,16 @@
+[
+  {
+    "file": "verification/records/firmware-ws2812-gate-level/artifacts/20261228-205000-222e0d4/pass-test_firmware_ws2812-results.xml",
+    "sha256": "sha256:379118d1b7a85531388ea5389efdcba3c683865a8a27fc4ee99da206be48ad40",
+    "kind": "golden",
+    "tests": 6,
+    "failures": 0
+  },
+  {
+    "file": "verification/records/firmware-ws2812-gate-level/artifacts/20261228-205000-222e0d4/mutant-test_firmware_ws2812-results.xml",
+    "sha256": "sha256:c4f818f44f25ca8cfc10dd09b393b75aa1fdb4f78678f19e6c701a7c80ad6489",
+    "kind": "negative-control",
+    "tests": 6,
+    "failures": 5
+  }
+]

@@ -1,0 +1,16 @@
+[
+  {
+    "file": "verification/records/firmware-ps2-gate-level/artifacts/20261228-205100-222e0d4/pass-test_firmware_ps2-results.xml",
+    "sha256": "sha256:0c69057a3a2ab41a1ea082f1a9ee60ae25ee8fd4bae8d3160cbfd16644074b8f",
+    "kind": "golden",
+    "tests": 18,
+    "failures": 0
+  },
+  {
+    "file": "verification/records/firmware-ps2-gate-level/artifacts/20261228-205100-222e0d4/mutant-test_firmware_ps2-results.xml",
+    "sha256": "sha256:f834657dbd0e941c3bd90fc4e098d9e688537353ffff6be5bb4d06217cff2851",
+    "kind": "negative-control",
+    "tests": 18,
+    "failures": 14
+  }
+]

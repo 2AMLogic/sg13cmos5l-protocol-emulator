@@ -1,0 +1,1 @@
+firmware/build/swd_target.hex: conn 254, dp_ap 252, wire_io 245, commit 241 words; image 1009
