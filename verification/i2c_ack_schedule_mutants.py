@@ -14,8 +14,8 @@ does, and that it does so by asserting, not by crashing.
 Method (the tree-copying of `_mutant_runner.py`): copy the sources
 into a scratch tree; in the copy, replace ONE ACK slot of ONE grade's
 committed program with its low-phase schedule from `ORIGINAL_REV`.
-For Fast mode, transfer five idle cycles from the high to the low phase
-after the sample to retain the 70/55 phase budgets from #272. Re-assemble
+For Fast mode, transfer fifteen idle cycles from the high to the low phase
+after the sample to retain the 80/45 phase budgets from #1132. Re-assemble
 that program with the copy's own assembler into
 the copy's `firmware/build/` (a fresh, self-consistent image and cycle
 report); run the benches unmodified through `klt functional-verification`.
@@ -110,15 +110,15 @@ def original_source(program: str) -> str:
 def match_fast_budget(slot_text: str, slot: str) -> str:
     """Keep the historical IN offset while fitting the current ninth clock."""
     high_wait = 50 if slot == "addr" else 56
-    for old, new in ((39, 44), (high_wait, high_wait - 5)):
+    for old, new in ((39, 54), (high_wait, high_wait - 15)):
         pattern = rf"^(        WAIT  ){old} +;[^\n]*"
         slot_text, count = re.subn(pattern, rf"\g<1>{new}              ; {new + 1} cycles",
                                   slot_text, flags=re.M)
         if count != 1:
             raise ValueError(f"{slot}: expected one historical Fast WAIT {old}, got {count}")
-    return (slot_text.replace("t_LOW = 65", "t_LOW = 70")
-            .replace("t_HIGH = 60", "t_HIGH = 55")
-            .replace("fall to exactly 60", "fall to exactly 55"))
+    return (slot_text.replace("t_LOW = 65", "t_LOW = 80")
+            .replace("t_HIGH = 60", "t_HIGH = 45")
+            .replace("fall to exactly 60", "fall to exactly 45"))
 
 
 def low_phase_in_offsets(tree: Path, program: str, section: str) -> list:

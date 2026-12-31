@@ -210,6 +210,22 @@ coverage.
   the pre-DR-0012 `uio_oe = 8'h00`), each of which the I2C benches must
   fail on. None of them changes `uio_out`, so none could change the
   verdict of the old bench-composed bus.
+- `test_i2c_fast_write_timing.py` checks the shipped Fast write on the
+  four-engine RTL with a 20 ns clock. Replay with
+  `klt functional-verification verification/request-i2c-fast-write-timing.json`.
+  It also loads the frozen 70/55 image as a failing control. The pad model uses
+  one fixed rise time and one fixed fall time on both pulled-up lines per run,
+  with an unstretched clock and a reactive open-drain target. The sweep crosses
+  20, 120 and 300 ns independently and includes a sub-cycle timing point.
+  Each data, ACK/NACK and pre-STOP low lasts 80 cycles from pull to release.
+  The 0.3 VDD falling crossing is delayed by the bus fall time and the 0.3 VDD
+  rising crossing occurs at release. Thus the lower bound throughout the modeled
+  range is 1,600 − 300 = 1,300 ns. At 0.7 VDD the shortest high is
+  900 − 300 = 600 ns. The low/high split preserves the 2,500 ns period.
+  The bench checks START hold, STOP setup and data setup at their respective
+  Table 11 thresholds and verifies the controller's ACK sample. This envelope
+  describes the finite-slew RTL pad model at the nominal clock. The separate
+  transistor-level RC sweep is recorded in `docs/data/spice_pad_audit.json`.
 - `test_firmware_i2c_ack.py` — the I2C write programs' ACK slots (issue
   #258), on the pad model like its sibling `test_firmware_i2c.py` (which
   it imports and leaves unchanged): statically, each ACK `IN` sits

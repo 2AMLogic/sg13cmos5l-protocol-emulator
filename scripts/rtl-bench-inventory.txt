@@ -59,6 +59,7 @@ include usb-ls-device-timing-controls
 include firmware-i2s
 include firmware-i2s-rx
 include firmware-spi-miso-delay
+include i2c-fast-write-timing
 include firmware-i2c-ack
 include firmware-i2c
 include load-integrity
