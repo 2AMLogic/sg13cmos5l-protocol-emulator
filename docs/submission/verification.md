@@ -303,6 +303,9 @@ by side; a mismatch is a finding, not a figure to choose between.
   matches the RTL at every sample. Its SDF measurements use digital pins.
   [Silicon-assurance results](../data/silicon_assurance_summary.json).
   [Fast-write timing record](../../verification/records/firmware-i2c/records/20261231-130336-0657ac45d.md).
+  The separate transistor-level pad audit used the earlier 70/55 split. All
+  nine rise-time-qualified RC loads passed at each of its three corners.
+  [SPICE pad measurements](../data/spice_pad_audit.json).
 
 ## 5. Delay annotation on the earlier layout
 
