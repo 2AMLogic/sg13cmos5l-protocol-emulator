@@ -332,7 +332,7 @@ body[data-state="loading"] .state-chip { color: var(--metal4); border-color: var
 }
 #still[hidden] { display: none; }
 
-#run-record { color: inherit; }
+#run-record { color: inherit; pointer-events: auto; }   /* #title lets clicks through to the scene */
 #labels[hidden] { display: none; }
 #still:not([hidden]) ~ #fallback { top: auto; bottom: 90px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); }
 #run-record-line { margin: 0; font-size: 14px; }

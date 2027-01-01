@@ -12,13 +12,19 @@ Every record comes from a probed signal:
 
 - wire edges: the lanes as each board receives them, after the board-to-board link;
 - protocol switches: board A's marker, with the protocol the script told it to play;
+- bytes: decoded from the lanes, each at the moment its last bit is there: the middle of a UART
+  stop bit, CS rising for SPI, the acknowledge clock for I2C. That time does not depend on
+  which other signal made the probe write a line;
 - board B's names: its status pins; its program load: the write strobe of engine 2 to the
   "program running" status pin;
 - round trips: board A's right/wrong result pins. The senders change their byte after every
   attempt, so the bytes of each attempt are decoded here from the lanes during that attempt.
   None are worked out from the script's first value. The export fails if a "right" result has
   no decoded bytes or does not fit them. Two kinds of failed attempt have no byte to show and
-  get no round trip; `header.notes` counts them.
+  get no round trip; `header.notes` counts them. A result just before a switch or the end of the
+  trace is settled with the lanes up to there; the export fails if its exchange is still open.
+
+Nothing probed shows which engine board A's program runs in, so the log has no load of board A.
 
 Every captured edge is in the log. Nothing is trimmed, so the log holds no `dropped_edge_span`;
 a run too long for the browser's size limit fails instead.
@@ -102,13 +108,14 @@ class Uart:
         self.lane, self.level, self.start, self.bits = lane, 1, None, []
 
     def step(self, t: int, lanes: int):
-        """Frames that ended before `t`; `lanes` holds from `t` on."""
+        """(start, middle of the stop bit, byte) of the frames that ended before `t`; `lanes` holds from `t` on."""
         done = []
         while self.start is not None and self.start + (len(self.bits) + 1.5) * UART_BIT_NS < t:
             self.bits.append(self.level)
             if len(self.bits) == 9:
                 if self.bits[8]:
-                    done.append((self.start, sum(b << i for i, b in enumerate(self.bits[:8]))))
+                    done.append((self.start, round(self.start + 9.5 * UART_BIT_NS),
+                                 sum(b << i for i, b in enumerate(self.bits[:8]))))
                 self.start, self.bits = None, []
         level = bit(lanes, self.lane)
         if self.start is None and self.level and not level:
@@ -146,6 +153,7 @@ class I2c:
         self.scl, self.sda, self.bits, self.bytes, self.open = 1, 1, [], [], None
 
     def step(self, t: int, ab: int, ba: int):
+        """(start, ((byte, acknowledged, time of the acknowledge clock), ...)) at a STOP."""
         scl, sda = bit(ab & ba, 2), bit(ab & ba, 3)
         done = []
         if scl and self.scl and self.sda and not sda:            # START or repeated START
@@ -158,7 +166,7 @@ class I2c:
         elif scl and not self.scl and self.open is not None:
             self.bits.append(sda)
             if len(self.bits) == 9:
-                self.bytes.append((int("".join(map(str, self.bits[:8])), 2), not self.bits[8]))
+                self.bytes.append((int("".join(map(str, self.bits[:8])), 2), not self.bits[8], t))
                 self.bits = []
         self.scl, self.sda = scl, sda
         return done
@@ -190,12 +198,12 @@ def build(rows, slots, *, seed: int, git_commit: str, date_utc: str, uart_reply_
 
     def decode(t):
         if kind == "uart":
-            for start, value in a_uart.step(t, ab):
+            for start, end, value in a_uart.step(t, ab):
                 frames_a.append((start, value))
-                moved("tx", value, t)
-            for start, value in b_uart.step(t, ba):
+                moved("tx", value, end)
+            for start, end, value in b_uart.step(t, ba):
                 frames_b.append((start, value))
-                moved("rx", value, t)
+                moved("rx", value, end)
         elif kind == "spi":
             for start, mosi, miso in spi.step(t, ab, ba):
                 frames_a.append((start, mosi))
@@ -203,11 +211,22 @@ def build(rows, slots, *, seed: int, git_commit: str, date_utc: str, uart_reply_
                 moved("tx", mosi, t)
                 moved("rx", miso, t)
         elif kind == "i2c":
-            i2c_frames.extend(i2c.step(t, ab, ba))
+            for start, octets in i2c.step(t, ab, ba):         # address+W, value, address+R, read
+                i2c_frames.append((start, octets))
+                if len(octets) >= 2:
+                    moved("tx", octets[1][0], octets[1][2])
+                if len(octets) == 4 and octets[2][1]:
+                    moved("rx", octets[3][0], octets[3][2])
 
-    def judge(t, good):
-        """Board A's verdict at `t`, with the bytes its exchange put on the lanes."""
-        decode(t + SETTLE_NS)
+    def judge(t, good, now):
+        """Board A's verdict at `t`, with the bytes its exchange put on the lanes.
+
+        `now` is when the next line, switch or end of the trace comes. If that is before the
+        lanes have settled, the exchange must be complete by then."""
+        decode(min(now, t + SETTLE_NS))
+        if now < t + SETTLE_NS and (kind == "uart" and b_uart.start is not None or kind == "spi" and not spi.cs
+                                    or kind == "i2c" and i2c.open is not None):
+            raise ValueError(f"slot {slot} {kind} at {t} ns: the trace or slot ends inside the exchange of this result")
         sent = reply = None
         octets = ()
         if kind == "uart" and frames_a:
@@ -220,23 +239,19 @@ def build(rows, slots, *, seed: int, git_commit: str, date_utc: str, uart_reply_
             reply = frames_b[-1][1]
             expect = sent ^ 0x5A
         elif kind == "i2c" and i2c_frames:
-            sent_at, octets = i2c_frames.pop()                # address+W, value, address+R, read
+            sent_at, octets = i2c_frames.pop()
             if len(octets) >= 2:
                 sent = octets[1][0]
                 reply = octets[3][0] if len(octets) == 4 and octets[2][1] else None
                 expect = sent ^ 0xFF
         if sent is None:
-            unanswered = kind == "i2c" and [ack for _, ack in octets] == [False]
+            unanswered = kind == "i2c" and [ack for _, ack, _ in octets] == [False]
             if good or not (unanswered or kind == "spi" and len(frames_a) == 1):
                 raise ValueError(f"slot {slot} {kind} at {t} ns: a result with no decoded bytes")
             no_byte[kind] += 1
             return
         if good and reply != expect:
             raise ValueError(f"slot {slot} {kind} at {t} ns: result is right, decoded {sent:#04x} -> {reply}")
-        if kind == "i2c":
-            moved("tx", sent, t)
-            if reply is not None:
-                moved("rx", reply, t)
         verdict = "ok" if good else ("timeout" if reply is None else "wrong_reply")
         builder.add_round_trip(t, protocol=kind, sent_bytes=[sent], reply_bytes=None if reply is None else [reply],
                                verdict=verdict, sent_t_ns=max(0, sent_at))
@@ -244,23 +259,26 @@ def build(rows, slots, *, seed: int, git_commit: str, date_utc: str, uart_reply_
 
     for t_abs, n_ab, n_ba, n_marker, running, n_result, n_status, n_write in rows:
         t = t_abs - origin
-        if n_marker and not marker:
+        switch = n_marker and not marker
+        if pending is not None and (switch or t >= pending[0] + SETTLE_NS):
+            judge(*pending, t)          # before this row's lane levels, which are later
+            pending = None
+        if switch:
+            if slot >= 0:
+                decode(t)               # bytes that ended before the switch
             slot += 1
             kind = slots[slot][0]
             builder.add_protocol_switch(t, slot=slot, protocol=kind,
                                         interaction="one_way" if kind == "ws2812" else "round_trip")
             builder.add_marker_pulse(t, slot=slot, lane="sw_marker", observed_by="sim_internal")
             a_uart, b_uart, spi, i2c = Uart(2), Uart(uart_reply_lane), Spi(), I2c()
-            frames_a, frames_b, i2c_frames, pending = [], [], [], None
+            frames_a, frames_b, i2c_frames = [], [], []
         marker = n_marker
         if slot < 0:
             ab, ba, result, status, write = n_ab, n_ba, n_result, n_status, n_write
             held = follow_demo.NAMES.get(status & 7)
             continue
 
-        if pending is not None and t >= pending[0] + SETTLE_NS:
-            judge(*pending)             # before this row's lane levels, which are later
-            pending = None
         for n in range(4):
             for name, old, new in (("a_to_b", ab, n_ab), ("b_to_a", ba, n_ba)):
                 if bit(old, n) != bit(new, n):
@@ -272,6 +290,8 @@ def build(rows, slots, *, seed: int, git_commit: str, date_utc: str, uart_reply_
         rose = n_result & ~result
         result = n_result
         if running and rose:
+            if pending is not None:
+                raise ValueError(f"slot {slot} {kind} at {t} ns: a second result before the lanes settled")
             pending = (t, bool(rose & 2))
 
         new_name = follow_demo.NAMES.get(n_status & 7)
@@ -289,6 +309,8 @@ def build(rows, slots, *, seed: int, git_commit: str, date_utc: str, uart_reply_
             loading = None
         status, write = n_status, n_write
 
+    if pending is not None:
+        judge(*pending, t)
     if slot != len(slots) - 1:
         raise ValueError(f"the trace holds {slot + 1} switches, expected {len(slots)}")
     records = builder.build_records()

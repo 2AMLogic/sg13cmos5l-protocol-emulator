@@ -84,7 +84,8 @@ story is scripted. It has no classifier scores, because there are none to show.
 - **Wires** carry the last 40 µs of each lane as logged, newest at the sending end. Boxes are the
   `byte` events. The source label from the header is always in the badge.
 - **Loading** fills the engine named by the board's `load_start`/`load_end` events. The browser
-  simulation loads board A's sender into E0 and highlights that engine when it starts running.
+  simulation loads board A's sender into E0 and highlights that engine when it starts running. Without a
+  load event for board A, as in the recorded run, none of its engines is highlighted.
 
 Controls: play/pause (Space), scrub, speed ×0.25 to ×256 around 1 s = 20 µs (it starts at the slowest
 speed from ×1 up that plays the whole log within a minute), next switch (N, with a

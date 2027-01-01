@@ -120,7 +120,7 @@ function mountViewer(source) {
     document.body.dataset.state = view.bState;
     elements.stateName.textContent = STATE_TEXT[view.bState];
     if (view.aLoad?.loading) elements.aLine.textContent = loadText(view.aLoad);
-    else if (view.aSenderEngine === null) elements.aLine.textContent = view.bState === "reset" ? "in reset" : "waiting for sender";
+    else if (!view.aLoad && timeline.log.startsInReset) elements.aLine.textContent = view.bState === "reset" ? "in reset" : "waiting for sender";
     else elements.aLine.textContent = `${timeline.log.custom ? "runs" : "speaks"} ${view.aProtocol}` + (view.aLoad ? ` on E${view.aSenderEngine}` : "");
     elements.bLine.textContent = {
       reset: "in reset",
@@ -145,11 +145,11 @@ function mountViewer(source) {
       elements.switchDetail.textContent = "Board A runs the program you typed. Its replies and board B's answer are not judged.";
     } else if (episode.marker === null) {
       elements.switchTitle.textContent = timeline.log.startsInReset ? "Board startup" : "Opening conversation";
-      elements.switchDetail.textContent = `${episode.roundTrips.ok} correct replies, ${episode.roundTrips.failed} failed, before the first switch.`;
+      elements.switchDetail.textContent = `Round trips in the log before the first switch: ${episode.roundTrips.ok} correct, ${episode.roundTrips.failed} failed.`;
     } else {
       const lead = episode.tFirstEdge !== null ? formatDuration(episode.tFirstEdge - episode.marker) : "no new edge";
       elements.switchTitle.textContent = `Switch ${episode.index} of ${timeline.episodes.length - 1}: ${episode.from.toUpperCase()} → ${episode.to.toUpperCase()} at ${formatDuration(episode.marker)}`;
-      elements.switchDetail.textContent = `First new edge ${lead} after A's marker. Replies so far: ${view.seen.ok} correct, ${view.seen.failed} failed. Wrong names so far: ${view.seen.wrongNames.length ? view.seen.wrongNames.join(", ") : "none"}.`;
+      elements.switchDetail.textContent = `First new edge ${lead} after A's marker. Round trips in the log so far: ${view.seen.ok} correct, ${view.seen.failed} failed. Wrong names so far: ${view.seen.wrongNames.length ? view.seen.wrongNames.join(", ") : "none"}.`;
     }
     const key = `${view.bState}:${view.scores.map((entry) => `${entry.protocol}=${entry.score}`).join(",")}`;
     if (key !== lastKey) {

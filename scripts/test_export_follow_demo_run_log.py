@@ -77,6 +77,49 @@ class DemoRunTest(unittest.TestCase):
         counts = [int(n) for n in re.findall(r"(\d+) (?:I2C|SPI) \(", self.saved[0]["notes"])]
         self.assertEqual(sum(counts), missing)
 
+    def export(self, rows, slots=export.SLOTS):
+        header = self.saved[0]
+        return export.build(rows, slots, seed=header["seed"], git_commit=header["git_commit"], date_utc=header["date_utc"])
+
+    def test_samples_without_a_change_do_not_move_anything(self):
+        """The probe writes a line when any signal changes. A byte's time must come from its own lane."""
+        extra = []
+        for row, after in zip(self.rows, self.rows[1:]):
+            extra += [row, ((row[0] + after[0]) // 2, *row[1:])] if after[0] - row[0] > 1 else [row]
+        self.assertEqual(self.export([*extra, self.rows[-1]]), self.export(self.rows))
+
+    def test_a_uart_byte_is_timed_at_its_stop_bit(self):
+        falls = {r["t_ns"] for r in self.saved if r["type"] == "wire_edge" and r["level"] == 0}
+        times = [r["t_ns"] for r in self.saved if r["type"] == "byte_transfer" and r["protocol"] == "uart"]
+        self.assertEqual(times[0], 11_486_950 + 247_380)        # 9.5 bits of 26,040 ns after the first start bit
+        for t in times:
+            self.assertIn(t - 247_380, falls)
+
+    def last_result(self):
+        """(index of the row with the last right result, index of the next row where CS is high)"""
+        marks = [i for i, (a, b) in enumerate(zip(self.rows, self.rows[1:]), 1) if b[5] & ~a[5] & 2]
+        return marks[-1], next(i for i in range(marks[-1], len(self.rows)) if self.rows[i][1] & 1)
+
+    def test_a_result_at_the_end_of_the_trace_or_slot_is_kept(self):
+        result, done = self.last_result()
+        t = self.rows[result][0] - next(r[0] for r in self.rows if r[3]) + 1000
+        self.assertLess(self.rows[done][0] - self.rows[result][0], export.SETTLE_NS)
+        cut = self.rows[:done + 1]
+        switch = (cut[-1][0] + 20, *cut[-1][1:3], 1, 0, 0, *cut[-1][6:])
+        for name, rows, slots in (("end", cut, export.SLOTS), ("switch", [*cut, switch], (*export.SLOTS, ("uart", 1.0)))):
+            with self.subTest(name):
+                trips = [r for r in self.export(rows, slots) if r["type"] == "round_trip"]
+                self.assertEqual(trips, [r for r in self.saved if r["type"] == "round_trip" and r["t_ns"] <= t])
+                self.assertEqual(trips[-1]["t_ns"], t)
+
+    def test_a_result_whose_exchange_is_cut_off_is_refused(self):
+        result, done = self.last_result()
+        cut = self.rows[:done]
+        switch = (cut[-1][0] + 20, *cut[-1][1:3], 1, 0, 0, *cut[-1][6:])
+        for name, rows, slots in (("end", cut, export.SLOTS), ("switch", [*cut, switch], (*export.SLOTS, ("uart", 1.0)))):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "ends inside the exchange"):
+                self.export(rows, slots)
+
     def test_a_right_result_without_bytes_is_refused(self):
         idle = (15, 15)
         for kind in ("uart", "i2c", "spi"):

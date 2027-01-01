@@ -208,19 +208,19 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <div><h2>Which pin fell first?</h2>
 <p>Two S.6 recorders on one Icepi Zero timestamped the same three pairs of pulses in separate memories. Each clock took 20 ns.</p>
 @@PULSEPAIRS@@
-<p>Pin A led by 160 ns, then B led by 320 ns. Both fell together on the last pair. All 40 runs across two boards matched. Try the wrong program to see the error a valid CRC can miss.</p>
+<p>Pin A led by @@LEADA@@ ns, then B led by @@LEADB@@ ns. Both fell together on the last pair. All @@RECRUNS@@ runs across @@RECBOARDS@@ boards matched. Try the wrong program to see the error a valid CRC can miss.</p>
 <div class="go"><a href="recorder.html">Replay the two pins →</a></div></div>
 <div><h2>Can it name the signal?</h2>
 <p>One board played UART, CAN, I²C and SPI. A second board running S.6 had to name each signal. UART got harder when we removed the pauses between bytes.</p>
 @@SCORES@@
-<p class="dim">These S.6 board logs keep every full reply and checksum across all 76 framed settings and eight gapless UART speeds.</p>
+<p class="dim">These S.6 board logs keep every full reply and checksum across all @@FRAMEDSET@@ framed settings and @@GAPSET@@ gapless UART speeds.</p>
 <p><a href="@@V@@fpga-chip-classifier/records/@@RECOUNT@@.md">See the results by signal and rate</a></p></div>
 </div></section>
 
 <section><div class="two"><div><h2>A word travels between two boards</h2>
-<p>One Icepi Zero wrote <code>0xCAFEBABE</code> to the other board’s shared memory and read it back. A 156.25 kHz SWD probe program sent the signals through a three-wire serial link. Both boards ran S.6 with 1,024 program words per engine.</p>
-<p><a href="@@V@@fpga-twoboard-host-txn/records/@@HOST_TXN@@.md">See the four I²C and eight SWD tests</a></p></div>
-<div><h2>What reached the pins</h2><p>On a single board, all 16 internal traces passed their checks, including one partial capture. A separate logic analyzer recorded eight of those signals at 100 million samples per second. It caught all 32 bits of the infrared command when the internal trace memory filled after 30.</p>
+<p>One Icepi Zero wrote <code>@@SWDWORD@@</code> to the other board’s shared memory and read it back. A @@SWDKHZ@@ kHz SWD probe program sent the signals through a three-wire serial link. Both boards ran S.6 with 1,024 program words per engine.</p>
+<p><a href="@@V@@fpga-twoboard-host-txn/records/@@HOST_TXN@@.md">See the @@HOSTI2C@@ I²C and @@HOSTSWD@@ SWD tests</a></p></div>
+<div><h2>What reached the pins</h2><p>On a single board, all @@TRACES@@ internal traces passed their checks, including @@PARTIAL@@ partial capture. A separate logic analyzer recorded @@ANALYZED@@ of those signals at 100 million samples per second. It caught all @@IRBITS@@ bits of the infrared command when the internal trace memory filled after @@IRTRACE@@.</p>
 <p><a href="@@V@@fpga-16-protocol-saleae/records/@@SALEAE@@.md">Inspect the board and analyzer traces</a></p></div></div></section>
 
 <section class="up" id="results"><h2>S.6 recognized all @@N@@ protocol switches</h2>
@@ -233,8 +233,8 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <section><h2>How fast can the receiver switch?</h2><div class="grid">
 <div><b>@@WORST@@ ms</b>was the longest wait for a correct name, measured from the first edge.</div>
 <div><b>@@PAIRS@@</b>ordered pairs tested. UART to CAN and CAN to UART count separately.</div>
-<div><b>0</b>missed switches, wrong names or names lost while a protocol was playing.</div>
-<div><b>@@ERRORS@@</b>link errors across @@RUNS@@ runs. Each run finished all 2,000 intervals.</div>
+<div><b>@@MISSED@@</b>missed switches, wrong names or names lost while a protocol was playing.</div>
+<div><b>@@ERRORS@@</b>link errors across @@RUNS@@ runs. Each run finished all @@PERRUN@@ intervals.</div>
 </div>
 <div class="wide" style="margin-top:32px"><h3>What the receiver got right</h3>
 <p>Board A changed protocols every 0.75 to 1.25 seconds. We replayed the status bytes for every interval. Under a rule set before testing, we excluded @@DAMAGE@@ that reverted within 20 µs. Board B needs four consecutive matching answers to accept a name.</p>
@@ -259,21 +259,21 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 
 <section id="timing-sweep"><h2>When does it mistake a lamp for a CAN bus?</h2>
 <div class="two"><div>
-<p>We varied the bit time across 87 settings on two S.6 boards. The receiver got 2,497 of 2,587 switches right. All 90 misses came from stretching WS2812 pulses to at least 2.6 times their nominal duration, well outside normal LED timing.</p>
-<p>It called 56 of those signals CAN. The other 34 got no name. Even with a correct name, the firmware needs a closer clock match to send a valid reply.</p>
+<p>We varied the bit time across @@SWSET@@ settings on two S.6 boards. The receiver got @@SWOK@@ of @@SWN@@ switches right. All @@SWMISS@@ misses came from stretching WS2812 pulses to at least @@SWSTRETCH@@ times their nominal duration, well outside normal LED timing.</p>
+<p>It called @@SWRONG@@ of those signals CAN. The other @@SWNONE@@ got no name. Even with a correct name, the firmware needs a closer clock match to send a valid reply.</p>
 </div><div>
 <div style="overflow-x:auto"><table aria-label="S.6 switches at varied speeds"><thead><tr><th>Signal<th>Switches<th>Right<th>Wrong<th>Unnamed</thead><tbody>@@SPEED_TABLE@@</tbody></table></div>
-<p class="dim">The receiver already held the right name in 23 more intervals. We excluded those from the switch count. The link logged 217 errors and zero damaged status samples.</p>
-<p><a href="@@V@@fpga-timing-tolerance/records/@@RECOUNT@@.md">See all 87 settings and reply timing</a></p></div>
+<p class="dim">The receiver already held the right name in @@SWHELD@@ more intervals. We excluded those from the switch count. The link logged @@SWERR@@ errors and @@SWDAMAGE@@ damaged status samples.</p>
+<p><a href="@@V@@fpga-timing-tolerance/records/@@RECOUNT@@.md">See all @@SWSET@@ settings and reply timing</a></p></div>
 </div></section>
 
 <section class="up" id="replay"><div class="two">
 <div><h2>Can it recover the first byte?</h2>
-<p>In this FPGA trace, the chip recognized UART after 19 of the 28 changes on the wire. A second engine had been recording since the start. The chip read the buffer from the beginning and the host decoded all four bytes.</p>
+<p>In this FPGA trace, the chip recognized UART after @@UBEFORE@@ of the @@UCHANGES@@ changes on the wire. A second engine had been recording since the start. The chip read the buffer from the beginning and the host decoded all @@UBYTES@@ bytes.</p>
 <p><a href="demo/recognition.html">Pause at the verdict and follow the first edge →</a></p>
-<p>In a separate <a href="@@V@@firmware-classifier-replay-uart/records/20261230-162548-7ca6295.md">S.6 simulation of 800 UART messages</a>, the firmware recovered 431 in full. It flagged 239 as lost and missed the UART identification on 130. Every payload byte it returned matched the input.</p></div>
+<p>In a separate <a href="@@V@@firmware-classifier-replay-uart/records/@@UREC@@.md">S.6 simulation of @@UMSG@@ UART messages</a>, the firmware recovered @@UFULL@@ in full. It flagged @@ULOST@@ as lost and missed the UART identification on @@UNONAME@@. Every payload byte it returned matched the input.</p></div>
 <div><h3>@@BEFORE@@ changes before identification</h3>
-<p>In five tests on each S.5 board, the chip returned all @@CHANGES@@ changes in order, including those @@BEFORE@@ early ones. We checked the first message for UART, CAN, I²C, SPI and WS2812. Very short pulses can escape sampling. A guard stops long bursts before the buffer wraps.</p>
+<p>In @@TRIALS@@ tests on each S.5 board, the chip returned all @@CHANGES@@ changes in order, including those @@BEFORE@@ early ones. We checked the first message for UART, CAN, I²C, SPI and WS2812. Very short pulses can escape sampling. A guard stops long bursts before the buffer wraps.</p>
 <p><a href="@@B@@docs/classifier-flowchart.md">Decision rules and limits</a> · <a href="@@V@@fpga-program-library/records/@@RECOUNT@@.md">S.5 board captures and S.6 simulation</a></p></div>
 </div></section>
 
@@ -308,7 +308,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <a href="black-page.html">Explore the 30-bar timing study →</a><br>
 <a href="black-page.html#assembly">Switch programs and step through the assembly →</a></div>
 <a href="black-page.html" class="bar-link"><div class="bar-plot" aria-hidden="true">@@PROGRAMS@@</div>
-<small>Program size by bar · Bar 29 used @@LARGEST@@ of 1,024 words</small></a></div></section>
+<small>Program size by bar · Bar @@LARGESTBAR@@ used @@LARGEST@@ of 1,024 words</small></a></div></section>
 <section class="up"><div class="two"><div><h2>You can count the cycles yourself</h2>
 <p>This is the loop that sends each data bit of a UART byte. Every line takes a fixed number of clock cycles, so the loop takes exactly @@CYC@@, whether the bit is a 0 or a 1.</p>
 <p>That is 1 Mbaud at 50 MHz. To change the speed, change the waits.</p>

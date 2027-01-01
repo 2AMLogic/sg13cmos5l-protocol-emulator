@@ -224,7 +224,9 @@ the follow demo's firmware, saves a trace of the probed signals
 (`fpga/icepi_zero/tb_follow_probe.v`) and turns that trace into a run log. Its
 docstring says which signal each record type comes from. Board A's senders
 change their byte after every attempt, so each `round_trip` shows the bytes
-decoded from the lanes during that attempt. A failed attempt that put no byte on
+decoded from the lanes during that attempt. A byte's time is the moment its last
+bit is on its own lane. The trace does not show which engine runs Board A's
+program, so there is no `engine_load` for Board A. A failed attempt that put no byte on
 the lanes has no `round_trip`, and `header.notes` counts those. The log holds
 every captured edge and no `dropped_edge_span`. The site's
 `site/recorded/follow-sim.jsonl` is that export, saved with its trace under
