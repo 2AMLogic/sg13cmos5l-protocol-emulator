@@ -1,0 +1,9 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_i2c_write_rise_time_sweep" classname="test_firmware_i2c_rise_time" file="&lt;repo&gt;/verification/test_firmware_i2c_rise_time.py" lineno="212" time="100.50914764404297" sim_time_ns="2760681.0" ratio_time="27466.962606996316" />
+    <testcase name="test_i2c_sr_rise_time_sweep" classname="test_firmware_i2c_rise_time" file="&lt;repo&gt;/verification/test_firmware_i2c_rise_time.py" lineno="294" time="97.50124049186707" sim_time_ns="6605981.0" ratio_time="67752.78926375331" />
+    <testcase name="test_i2c_ack_rise_time_sweep" classname="test_firmware_i2c_rise_time" file="&lt;repo&gt;/verification/test_firmware_i2c_rise_time.py" lineno="391" time="64.92619323730469" sim_time_ns="5521361.0" ratio_time="85040.57799630224" />
+    <testcase name="test_i2c_rise_time_negative_controls" classname="test_firmware_i2c_rise_time" file="&lt;repo&gt;/verification/test_firmware_i2c_rise_time.py" lineno="485" time="6.8960161209106445" sim_time_ns="628161.0" ratio_time="91090.41930677056" />
+  </testsuite>
+</testsuites>
