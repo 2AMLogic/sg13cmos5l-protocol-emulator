@@ -159,17 +159,30 @@ class Images(unittest.TestCase):
         self.assertEqual(replies(peer, uart_request(0x80)), [0xDA])
 
     def test_shipped_sender_recovers_from_a_disturbed_stop_bit(self):
-        """RXD held low across the end of a request's stop bit and the start
-        of the reply, at the sender's own retry cadence: once, then on two
-        exchanges in a row (which strikes the peer out until its bounded
-        wait ends)."""
-        for disturbed, allowed in (((17,), 2), ((17, 18), 140)):
-            good, failed = sender_against_watch_peer(600_000, False, disturbed)
-            late_good, late_failed = sender_against_watch_peer(900_000, False, disturbed)
-            self.assertGreater(failed, 0, disturbed)
-            self.assertLessEqual(failed, allowed, disturbed)
-            self.assertEqual(late_failed, failed, disturbed)          # no further failures
-            self.assertGreater(late_good, good + 256, disturbed)
+        """Disturb a request and its immediate retry, not two different bytes."""
+        for disturbed, misses in (((17,), 1), ((17, 18), 3)):
+            with self.subTest(disturbed=disturbed):
+                good, failed = sender_against_watch_peer(600_000, False, disturbed)
+                self.assertEqual(failed, misses)
+                self.assertGreater(good, 256)
+
+    def test_bounded_retry_on_a_can_length_uart_pulse(self):
+        """Attempt 39 is 0x80. Its 8 us low could also be a 125 kbit/s CAN bit.
+        Disable the count-based retry in a copy of the image to prove the
+        consecutive disturbance actually exercises that path."""
+        import asm
+        src = Path(__file__).resolve().parent.parent / "firmware/asm/watch/uart_peer_watch.asm"
+        program = asm.assemble_file(src)
+        branch, = [i for i in program.instructions if i.text == "BZ retry"]
+        mutant = list(program.words)
+        mutant[branch.addr] = branch.word & 0xFF00 | (branch.addr + 1)
+        good, failed = sender_against_watch_peer(600_000, False, (39, 40))
+        self.assertGreater(good, 256)
+        self.assertGreaterEqual(failed, 128)
+        self.assertLessEqual(failed, 130)
+        stuck, losses = sender_against_watch_peer(600_000, False, (39, 40), peer_words=mutant)
+        self.assertEqual(stuck, 38)
+        self.assertGreater(losses, 130)
 
     def test_supervisor_stream_and_crc_check_match_the_frozen_loader(self):
         root = Path(__file__).resolve().parent.parent / "firmware" / "asm"
@@ -179,18 +192,19 @@ class Images(unittest.TestCase):
         self.assertEqual(stream(root / "supervisor.asm"), stream(root / "watch" / "supervisor_watch.asm"))
 
 
-def sender_against_watch_peer(clocks, lose_first_0x80_reply, disturbed=()):
+def sender_against_watch_peer(clocks, lose_first_0x80_reply, disturbed=(), *, peer_words=None):
     """`(good, failed)` exchanges of `uart_sender.asm` against the watch peer."""
     from firmware_artifacts import parse_hex_image
     from reference_models import isa
     root = Path(__file__).resolve().parent.parent / "firmware"
     sender = isa.Machine(parse_hex_image(root / "build" / "uart_sender.hex"))
-    peer = isa.Machine(parse_hex_image(root / "watch" / "uart_peer_watch.hex"))
+    if peer_words is None:
+        peer_words = parse_hex_image(root / "watch" / "uart_peer_watch.hex")
+    peer = isa.Machine(peer_words)
     txd = lambda m: (m.uio >> 5) & 1 if m.uio_dir & 0x20 else 1
     good = failed = status = starts = mute_until = 0
     last_reply, frame_end = 1, 0
     last_request, request_end, requests, noise = 1, 0, 0, range(0)
-    pending = list(disturbed)                   # successful-exchange counts
     for clock in range(clocks):
         to_peer, reply = txd(sender), txd(peer)
         if last_reply and not reply and clock >= frame_end:
@@ -201,8 +215,8 @@ def sender_against_watch_peer(clocks, lose_first_0x80_reply, disturbed=()):
         last_reply = reply
         if last_request and not to_peer and clock >= request_end:
             request_end = clock + 500
-            if pending and good >= pending[0] - 1:
-                pending.pop(0)                  # 9.75 to 10.95 us into this request
+            requests += 1                       # count attempts, including retries
+            if requests in disturbed:
                 noise = range(clock + 488, clock + 548)
         last_request = to_peer
         sender.step(0, (1 if clock < mute_until else reply) << 6)

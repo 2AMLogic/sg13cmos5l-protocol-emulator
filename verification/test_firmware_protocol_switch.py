@@ -73,8 +73,12 @@ TOLERANCE_NS = CLK_PERIOD_NS
 UART_BIT_PS = 50 * CLK_PERIOD_NS * 1000    # uart_peer.asm: 50 clocks per bit
 UART_BAUD = 1_000_000_000_000 // UART_BIT_PS
 SEED = 886_011
-# Dropping the 0xFC replies after 0x80 made the supervisor falsely accept CAN.
-UART_REQUESTS = (0x80,) + (0xFC,) * 48 + (0xA6, 0x00, 0x55, 0xE7)
+# Reproduce the UART-only false CAN grant, then repeat the original
+# isolated disturbance on 0x80 and check a mix of clean bytes.
+UART_RETRIES = (0xFC,) * 180
+UART_REQUESTS = UART_RETRIES + (0x80,) + (0xFC,) * 48 + (0xA6, 0x00, 0x55, 0xE7)
+UART_NOISE = (0, 1, len(UART_RETRIES))
+UART_SPACING_NS = 50_000
 
 
 def build_switch_flash() -> bytes:
@@ -407,26 +411,31 @@ async def test_hear_can_talk_switch_to_uart_and_back(dut):
         request_start = float(get_sim_time("ns")) + 100
 
         async def noise(t0: float) -> None:
-            """W2 low from the tail of the first request's stop bit into the
-            reply's START: that reply is dropped, the next ones are not."""
+            """Drive W2 low from the tail of STOP into the reply's START."""
             await traffic.drive(t0 + 9_750, 0)
             await traffic.drive(t0 + 10_950, 1)
 
         for index, request in enumerate(UART_REQUESTS):
             # one exchange at a time: a 10 us request, a 10 us reply, idle
-            if index == 0:
-                cocotb.start_soon(noise(request_start))
-            await traffic.uart(request_start + index * 50_000, 10e-6, byte=request)
+            start = request_start + index * UART_SPACING_NS
+            if index in UART_NOISE:
+                cocotb.start_soon(noise(start))
+            await traffic.uart(start, 10e-6, byte=request)
         await ClockCycles(dut.clk, 2_000)
         reply = Signal(1)
         for ev in board.events:
             if ev["t_ns"] >= request_start:
                 reply.add(ev["t_ns"], line_level(ev["uio_out"], ev["uio_oe"], TX_BIT))
-        replies = [frame.data for frame in uart.UartDecoder(UART_BAUD).decode(reply)]
-        # the disturbed exchange decodes as 0xFF: the aborted START pulse
-        assert replies == [0xFF] + [b ^ 0x5A for b in UART_REQUESTS[1:]], replies
-        assert all(ev["uo_out"] == 0x42 for ev in board.events if ev["t_ns"] >= request_start), (
-            "UART status changed while only the UART sender was connected")
+        replies = [(int((frame.t_start - request_start) // UART_SPACING_NS), frame.data)
+                   for frame in uart.UartDecoder(UART_BAUD).decode(reply)]
+        changes = [(ev["t_ns"], hex(ev["uo_out"])) for ev in board.events
+                   if ev["t_ns"] >= request_start and ev["uo_out"] != 0x42]
+        assert not changes, f"UART-only retries changed status: {changes[:3]}, {len(replies)} replies"
+        # Two aborted starts, one silent request, then normal replies. The
+        # isolated disturbance at 0x80 must still cost just one reply.
+        expected = [(i, 0xFF if i in UART_NOISE else b ^ 0x5A)
+                    for i, b in enumerate(UART_REQUESTS) if i != 2]
+        assert replies == expected, replies
         # 5. CAN again while the UART peer is loaded.
         acked_before, received_before = node.acknowledged, len(node.received)
         traffic.can_connected = True
@@ -478,7 +487,9 @@ async def test_hear_can_talk_switch_to_uart_and_back(dut):
             f"acceptance {(accepted_ns - first_edge) / 1000:.1f} us (1 observation each)")
     dut._log.info(
         f"SWITCH (klt-flow Icarus RTL, 20 ns clock): classifier start edge {cs}; status "
-        f"{[(t, f'{s:#04x}') for t, s in fw]} (absolute simulation ns); UART replies {[hex(b) for b in replies]}; "
+        f"{[(t, f'{s:#04x}') for t, s in fw]} (absolute simulation ns); "
+        f"UART {len(replies)} decoded replies for {len(UART_REQUESTS)} requests, "
+        f"first four (slot, byte) {replies[:4]}, noise on slots {UART_NOISE}; "
         f"node acknowledged {node.acknowledged}, received {len(node.received)}; "
         f"CAN traffic restarted at {can_again_ns} ns; flash {tx}")
 

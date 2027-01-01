@@ -74,9 +74,9 @@
 ; Watch layout (DR 0034 section 7). The UART sender waits for the reply
 ; with RXD idle high. A CAN transceiver instead echoes our dominant START
 ; on RXD. Sample RXD halfway through START, while even a 0xFF reply is
-; still low. On a low sample, return TXD to recessive and listen until
-; the line is quiet. Data and inter-request spacing play no part in this
-; decision. No protocol is named here: Engine 1 keeps judging the wires.
+; still low. On a low sample, return TXD to recessive. After two strikes
+; listen for a short low pulse or a quiet bus before trying again.
+; Engine 1 keeps judging the wires. This peer does not name a protocol.
 
         LDI   R1, 0x40          ; RXD mask, loop-decrement share: see the register note
         LDI   R3, 0x01          ; the constant 1 (no SUBI in the ISA)
@@ -237,12 +237,12 @@ rearm_l:
 
 ; Struck twice: listen until the line has been quiet for 32 bit times at
 ; 125 kbit/s, longer than the gaps between the bench node's error-passive
-; retries. A UART sender retries far sooner than that, so the wait is also
-; bounded: after 128 low episodes the peer tries one reply again. The strike
-; stays set, so on a transceiver that try costs one short pulse.
+; retries. A low shorter than one CAN bit can end the wait early. Retain
+; the 128-episode bound for ambiguous pulses (notably the UART byte 0x80).
 deaf:
         LDI   R2, 128
         WCTL  PM_ADDR, R2       ; 128 counts up to 0
+        JMP   busy_l            ; discard the tail of our own START echo
 quiet:
         LDI   R0, 0             ; 256 consecutive high samples at 1 us spacing
 quiet_sample:
@@ -258,6 +258,17 @@ busy:
         ADD   R2, R3            ; one more low episode
         BZ    retry
         WCTL  PM_ADDR, R2
+; We saw high before this low. Detection lags the falling edge by at
+; most 50 clocks. The last test below is 8 + 59*5 clocks after detection,
+; still inside a 400-clock dominant bit at 125 kbit/s. A short low can
+; be part of a UART byte: require a whole idle frame before receiving.
+        LDI   R0, 60
+short_low:
+        IN    R2, UIO_IN
+        AND   R2, R1
+        BNZ   idle
+        SUB   R0, R3
+        BNZ   short_low
 busy_l:
         IN    R2, UIO_IN
         AND   R2, R1
