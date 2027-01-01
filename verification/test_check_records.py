@@ -442,6 +442,22 @@ def case_new_record_is_a_pure_addition(repo: Path) -> None:
     _commit_record(repo, "20260105-000000-abc1234", msg="fixture: add a new record")
 
 
+def case_unstored_regression(repo: Path) -> None:
+    # No manifest exists for this run, so checking manifest entries alone
+    # would miss every one of these files.
+    raw = repo / "verification/records/random-regression/artifacts" / NEW_ID
+    raw.mkdir(parents=True)
+    for name in ("seed-20261009.tar.gz", "results_icarus.xml", "klt-functional-verification.json"):
+        (raw / name).write_bytes(b"raw output")
+    _commit(repo, "fixture: publish raw regression without a manifest")
+
+
+def case_historical_regression(repo: Path) -> None:
+    case_unstored_regression(repo)
+    _git(repo, "update-ref", BASE_REF, "HEAD")
+    case_new_record_is_a_pure_addition(repo)
+
+
 # --- #183 second review: symlinks, degenerate inputs, crash cases ----------
 
 
@@ -971,6 +987,18 @@ CASES = [
                      msg="fixture: supersedes a nonexistent record"),
         1,
         "which has no record",
+    ),
+    (
+        "new regression outputs without a manifest fail",
+        case_unstored_regression,
+        1,
+        "new random-regression outputs belong in the artifact store",
+    ),
+    (
+        "the base branch's regression outputs are grandfathered",
+        case_historical_regression,
+        0,
+        "no append-only violations",
     ),
     (
         "adding a new record is allowed",

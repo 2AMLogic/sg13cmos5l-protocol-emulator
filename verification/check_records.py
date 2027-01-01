@@ -54,7 +54,8 @@ Checks, per record `verification/records/<experiment>/records/<record-id>.md`:
 5. **Append-only** -- every path under `verification/records/` must be
    either untracked-before (a pure addition) or unchanged, relative to the
    merge-base with `origin/main` (or `--base-ref`). Any modification,
-   rename, or deletion fails. If the base cannot be resolved, this
+   rename, or deletion fails. New random-regression outputs must go through
+   the artifact store (DR 0022). If the base cannot be resolved, this
    check prints SKIP unless `--require-append-only` is given, in which
    case it fails.
 6. **No symlinks** -- no tracked entry under `verification/records/` may
@@ -776,7 +777,15 @@ def check_append_only(
         parts = line.split("\t")
         status = parts[0]
         if status.startswith("A"):
-            continue  # pure addition -- allowed
+            # A hand-minted run might omit its manifest entirely. Check the
+            # addition here so the rule also covers that case, while leaving
+            # pre-existing evidence on the base branch untouched (DR 0022).
+            if parts[1].lstrip('"').startswith("verification/records/random-regression/artifacts/"):
+                errors.append(
+                    f"{parts[1]}: new random-regression outputs belong in the artifact "
+                    "store (DR 0022). Commit only the manifest and record summary."
+                )
+            continue
         paths = parts[1:]
         errors.append(
             f"append-only violation: `{status}` on {', '.join(paths)} "

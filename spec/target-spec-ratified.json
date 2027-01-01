@@ -2,7 +2,7 @@
   "schema_version": 1,
   "status": "ratified",
   "source": "spec/target-spec.md",
-  "source_content_hash": "sha256:1a01419c624f72e8c19963a95f1b0ba497d87306fca67e792d6c370f20659b51",
+  "source_content_hash": "sha256:e19e3bd55beb13c2c9cf2149d1cbebf4c270f27f6b92b762ce24ad2467a22ddb",
   "note": "Machine spec companion for the T1 item 6 not_applicable citation (issue #348), summarizing spec/target-spec.md for the klt signoff grader, which reads JSON only. 'rows' lists all fourteen ratified spec rows (1-12 bound by DR 0009 / PR #242, with row 7's 8x4 target bound by DR 0026 / PR #483; 13-14 bound on 2026-12-12 by DR 0028 on the Release S.3 carrying PR). Rows are ids only, never titles -- the grader's conservative statistical scan refuses a spec row that mentions accuracy, matching, offset, yield, sigma or Monte Carlo, and row 10 is titled 'UART bit-timing accuracy'. source_content_hash freezes the markdown this file summarizes; scripts/check_statistical_claims_na.py fails if it drifts.",
   "rows": [
     {
