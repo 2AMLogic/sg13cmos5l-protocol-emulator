@@ -1341,6 +1341,17 @@ store-held report is restored there first with `--restore`; without it Track
 rejected by its `provenance.input.content_hash`. A restored file sits
 untracked at its tree path; committing it is rejected as duplicate bytes.
 
+**The first stored layout.** Nothing is in the store under this convention
+yet: the layout of record is still tracked, and preparing the checks
+uploaded nothing. The change that first stores a layout also (issue #1140)
+publishes its GDS as a GitHub release asset (the asset may be compressed),
+states the matching **uncompressed** SHA-256, links `README.md` directly to
+that asset (a README edit, so item 10 is re-attested with it) and uses the
+asset, or a `--restore`d copy, for any preview that read the layout from
+the tree (`scripts/render_die.py` takes the GDS path as its argument). It
+mints the signoff-baseline record with both reports, as `manifests/README.md`
+(2027-01-01) describes.
+
 ## Append-only rule
 
 `records/*.md` and `artifacts/**` are never edited or deleted after
