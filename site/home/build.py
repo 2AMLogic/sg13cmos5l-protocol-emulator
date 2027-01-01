@@ -228,6 +228,29 @@ def art_status(home: Path) -> str:
     return "Both previews use the metal patterns from their respective layouts."
 
 
+def track_frames(home: Path) -> dict[str, str]:
+    """Expand the two sets of GDS bands and their angle palettes into local SVGs."""
+    data = json.loads((home / "track-art.json").read_text(encoding="ascii"))
+    if data["layout"] != (home / "die-art/s6/layout.sha256").read_text(encoding="ascii").strip():
+        raise SystemExit("Stale S.6 track data. Rerun site/home/render_art.py.")
+    frames = {}
+    for mode in ("owl", "wordmark"):
+        paths = data[mode]["paths"]
+        if not paths or not all(re.fullmatch(r"[Mhvz0-9 -]+", d) for d in paths):
+            raise ValueError(f"Invalid {mode} track geometry")
+        for angle in range(120, 151):
+            colors = data[mode]["colors"].get(str(angle), [])
+            if len(colors) != len(paths) or not all(re.fullmatch(r"#[0-9a-f]{6}", c) for c in colors):
+                raise ValueError(f"Invalid {mode} track colors at {angle / 10:.1f}°")
+            frames[f"die-art/s6/{mode}-{angle}.svg"] = (
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 86400 83160" shape-rendering="crispEdges">\n'
+                '<rect width="100%" height="100%"/>\n'
+                + "".join(f'<path fill="{c}" d="{d}"/>\n' for c, d in zip(colors, paths))
+                + "</svg>\n"
+            )
+    return frames
+
+
 def can_handshake() -> dict[str, str]:
     """Count the two conditions separately from the captured board statuses."""
     root = RECORDS / "fpga-can-handshake"
@@ -465,13 +488,13 @@ def check(html: str) -> list[str]:
     bad = []
     if "-->" in html or html.count("<!--") != 1:
         bad.append("the page must hold one comment, the unclosed one at its end")
-    if re.search(r"""(?:src=|url\(|@import|<link[^>]*href=)["']?\s*(?:https?:)?//""", html):
+    if re.search(r"""(?:src=|srcset=|url\(|@import|<link[^>]*href=)["']?\s*(?:https?:)?//""", html):
         bad.append("the page loads something from another server")
     for path in re.findall(re.escape(f"{REPO}/blob/main/") + r"([^\"#]+)", html):
         if not (ROOT / path).is_file():
             bad.append(f"broken link to {path}")
-    for name in re.findall(r'(?:href|src)="([^":#]+)(?:#[^"]*)?"', html):
-        if name not in {*FILES, "demo/", "demo/captures.html", "demo/recognition.html",
+    for name in re.findall(r'(?:href|src|srcset)="([^":#]+)(?:#[^"]*)?"', html):
+        if name not in {*FILES, *TRACK_FILES, "demo/", "demo/captures.html", "demo/recognition.html",
                         "demo/identify.html", "recorder.html", "black-page.html", "tinytapeout.gds", "protocols.html"}:
             bad.append(f"link to a file the site does not have: {name}")
     for anchor in re.findall(r'href="#([^"]+)"', html):
@@ -488,6 +511,7 @@ FILES = {"die.jpg": "docs/product/img/die.jpg", "instrument.jpg": "site/home/ins
 ART_FILES = {"art.js", "art.css", "metal.svg", "straps.svg", "bright.webp",
              "bright-covered.webp", "trace-study.png"}
 FRAMES = {f"{mode}-{angle}.webp" for mode in ("owl", "wordmark") for angle in range(120, 151)}
+TRACK_FILES = {f"die-art/s6/{Path(frame).stem}.svg" for frame in FRAMES}
 ART_FILES.update(FRAMES)
 ART_FILES.update("s6/" + name for name in FRAMES | {"bright.webp", "metal.svg"})
 FILES.update({f"die-art/{name}": f"site/home/die-art/{name}" for name in sorted(ART_FILES)})
@@ -507,6 +531,7 @@ def main() -> int:
     timing = performance.render(performance.load())
     programs, catalog = explorer.render(PROTOCOLS, REPO, measured)
     html = page(measured, records, catalog)
+    tracks = track_frames(ROOT / "site/home")
     index = re.findall(r'href="protocols[.]html#([a-z0-9_]+)"', html)
     rows = re.findall(r'<details class="item" id="([a-z0-9_]+)"', programs)
     if not rows or index != rows or len(set(rows)) != len(rows):
@@ -541,6 +566,8 @@ def main() -> int:
         shutil.copyfile(performance.SUMMARY, args.out / "percussion.json")
         (args.out / "protocols.html").write_text(programs, encoding="utf-8")
         (args.out / "die-art/s6").mkdir(parents=True, exist_ok=True)
+        for name, frame in tracks.items():
+            (args.out / name).write_text(frame, encoding="ascii")
         for name, source in FILES.items():
             shutil.copyfile(ROOT / source, args.out / name)
         shutil.copytree(ROOT / "site", args.out / "demo", dirs_exist_ok=True,

@@ -54,15 +54,16 @@ def svg(paths, grid):
     )
 
 
+def rectangle(box, grid):
+    return f"M{box.left} {grid.height - box.top}h{box.width()}v{box.height()}h{-box.width()}z"
+
+
 def rectangles(region, grid):
     path = []
     for polygon in region.each():
         if not polygon.is_box():
             raise ValueError("The artwork metal holds a shape that is not a rectangle")
-        box = polygon.bbox()
-        path.append(
-            f"M{box.left} {grid.height - box.top}h{box.width()}v{box.height()}h{-box.width()}z"
-        )
+        path.append(rectangle(polygon.bbox(), grid))
     return "".join(path)
 
 
@@ -109,12 +110,47 @@ def response(stack, key, view, lines):
     return optics.spectrum_to_xyz((total - (1 - duty) * field) / duty)
 
 
-def save_frame(out, name, xyz, gain):
+def srgb_bytes(xyz, gain):
     # Vector form of chip-art's xyz_to_srgb, keeping the hue on saturation.
     rgb = np.maximum(0, xyz @ optics._M.astype(np.float32).T * gain)
     rgb /= np.maximum(1, rgb.max(-1, keepdims=True))
     srgb = np.where(rgb <= 0.0031308, 12.92 * rgb, 1.055 * rgb ** (1 / 2.4) - 0.055)
-    image = Image.fromarray(np.uint8(np.round(srgb * 255)))
+    return np.uint8(np.round(srgb * 255))
+
+
+def track_art(groups, lines, gain):
+    """Map each S.6 grating period to a flat band of its predicted color."""
+    stack = optics.Stack(Process.load("sg13cmos5l"))
+    above = db.Region()
+    result = {}
+    for plane, name, direction in (("Metal3", "owl", 0), ("Metal2", "wordmark", 90)):
+        bands = {}
+        # The generator places foreground strokes first. Paint the field first
+        # so it cannot cover a foreground band where different pitches meet.
+        for ink, region in reversed(groups[plane].items()):
+            pitch, width = lines[ink]
+            margin = (pitch - width) // 2
+            for polygon in region.each():
+                box = polygon.bbox()
+                if not polygon.is_box() or (box.width() if plane == "Metal3" else box.height()) != width:
+                    raise ValueError(f"Unexpected {plane} {ink} grating geometry")
+                band = box.enlarged(margin, 0) if plane == "Metal3" else box.enlarged(0, margin)
+                # Only exposed metal contributes, even for a partially hidden letter.
+                fraction = (db.Region(box) - above).area() / band.area()
+                bands.setdefault((ink, fraction), []).append(rectangle(band, CREST))
+        colors = {}
+        for tenths in range(120, 151):
+            view = optics.View("oblique", tenths / 10, direction, na=NA)
+            xyz = {ink: response(stack, (plane, ink), view, lines) for ink in groups[plane]}
+            samples = np.array([xyz[ink] * fraction for ink, fraction in bands], dtype=np.float32)
+            colors[tenths] = ["#%02x%02x%02x" % tuple(rgb) for rgb in srgb_bytes(samples, gain)]
+        result[name] = {"paths": ["".join(parts) for parts in bands.values()], "colors": colors}
+        above += sum(groups[plane].values(), db.Region())
+    return result
+
+
+def save_frame(out, name, xyz, gain):
+    image = Image.fromarray(srgb_bytes(xyz, gain))
     image.save(
         out / f"{name}.webp",
         lossless=name.startswith("bright"),
@@ -173,9 +209,10 @@ def render(areas, lines, out, grid):
         for tenths in range(120, 151):
             view = optics.View("oblique", tenths / 10, direction, na=NA)
             save_frame(out, f"{name}-{tenths}", predict(averaged, view), gain)
+    return gain
 
 
-def publish(staged, digest, output):
+def publish(staged, digest, output, tracks=None):
     """Replace the checked-in images with a finished set.
 
     The digest is withdrawn first and recorded last, so the site build rejects a
@@ -185,6 +222,11 @@ def publish(staged, digest, output):
     record.unlink(missing_ok=True)
     for asset in sorted(staged.iterdir()):
         shutil.copyfile(asset, output / asset.name)
+    if tracks is not None:
+        # The presentation data lives outside the release's pinned die-art directory.
+        (output.parents[1] / "track-art.json").write_text(
+            json.dumps({"layout": digest, **tracks}, separators=(",", ":")) + "\n", encoding="ascii"
+        )
     record.write_text(digest + "\n", encoding="ascii")
 
 
@@ -212,9 +254,11 @@ def main():
         # Nothing checked in changes until every image has been rendered.
         staged = Path(scratch) / "die-art"
         staged.mkdir()
-        masks = visible_metal(snapshot, art.artwork_groups(owl), staged, grid)
-        render(masks, art.LINES, staged, grid)
-        publish(staged, hashlib.sha256(data).hexdigest(), output)
+        groups = art.artwork_groups(owl)
+        masks = visible_metal(snapshot, groups, staged, grid)
+        gain = render(masks, art.LINES, staged, grid)
+        tracks = track_art(groups, art.LINES, gain) if grid == CREST else None
+        publish(staged, hashlib.sha256(data).hexdigest(), output, tracks)
 
 
 if __name__ == "__main__":

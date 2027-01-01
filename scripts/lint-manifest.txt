@@ -114,6 +114,7 @@ python3 site/home/build.py --check
 python3 site/tests/test_engine_examples.py
 python3 site/tests/test_ethernet.py
 python3 site/tests/test_hosted_performance.py
+python3 site/tests/test_track_art.py
 python3 site/wasm/check_images.py
 python3 scripts/test_check_home_paths.py
 python3 scripts/check_home_paths.py
