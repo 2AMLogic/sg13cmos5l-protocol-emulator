@@ -577,7 +577,7 @@
         "role": "testbench",
         "path": "scripts/signoff-report.sh",
         "passed": true,
-        "content_hash": "sha256:65bdecd2d6b4d1b534ee5d751252eab5d21313e5a4f31041da8a0d603a4dd10a"
+        "content_hash": "sha256:655fdccc8b88cd9f211d8d256ea59f9dd3660e3792011610f81e7f1a31ce387a"
       },
       {
         "check": "present",
@@ -661,7 +661,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:267aba6848e6e287ca99159c9f7e2c4bb17aded058b638057ab88fb02f41b287"
+        "content_hash": "sha256:aab0335474d82bfd56820fe4644e34c330ac87fd4a45745501a499850a381aec"
       },
       {
         "check": "present",
