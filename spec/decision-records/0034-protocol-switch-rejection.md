@@ -339,7 +339,7 @@ rejections. Its measured wrong-name rate exceeds the DR 0033 1% gate.
 The classifier, supervisor and host model are those of `612753fde`. The host model has no conversation peer. Section 5.6
 measures the peer on the RTL.
 Word counts: `classify_watch` 236 of 256, `supervisor_watch` 254 of 255,
-`uart_peer_watch` 143.
+`uart_peer_watch` 154.
 
 **Host model**, 120 seeded switches per ordered pair. "Held" counts the
 switches at which the old name was on the pins, the only ones a rejection
@@ -385,23 +385,29 @@ explain the CAN drop observed on the boards in #1055.
 
 One observation per direction, from the first edge of the new protocol on
 W2, `klt functional-verification` with Icarus 13.0 at the 20 ns clock
-(S.6, commit `d994f5d`):
+(S.6, commit `cbfd683d5`):
 
 | Switch | Rejection µs | Acceptance µs |
 |---|---:|---:|
 | CAN to UART | 197.9 | 373.6 |
-| UART to CAN | 1436.3 | 2005.2 |
+| UART to CAN | 3096.1 | 3665.1 |
 
-With CAN disconnected, the bench sent 413 requests: 180 of `0x00` in groups
-of ten, 180 of `0xFC`, and 53 more. It held W2 low across the start of the
-first two replies in each run of 180 and of one later reply. A reply
-disturbed before its start bit was skipped; one disturbed during it was
-aborted and read as `0xFF`. All 408 clean requests got the correct XOR byte.
-The status pins held UART until CAN traffic resumed. With the previous peer
-the same bench fails: UART is rejected 37 requests into the first run.
+With CAN disconnected, the bench sent 573 requests: 340 of `0x00` in groups
+of ten, 180 of `0xFC`, and 53 more. It disturbed eight replies on W2. Three
+were skipped (W2 low before the start bit) and two aborted (W2 low during it,
+read as `0xFF`). In the other three, two 0.5 µs lows covered exactly the samples of
+the peer's own probe pulses, so the peer took them for an echo and the reply
+read as `0xFE`. One of these stood alone and cost nothing more. The other two
+were consecutive, and the peer also left the next request unanswered (section 7).
+The remaining 564 clean requests got the correct XOR byte, and the status pins
+held UART until CAN traffic resumed. With the previous peer, silent for 128
+low episodes after one echo, the same bench fails: nothing is answered
+after the first echo, and UART is rejected.
+The handoff to CAN is slower than with that peer (1436.3 and 2005.2 µs),
+because the silence now has to build up.
 Across both handoffs the pins showed `0x44, 0x80, 0x42, 0x80, 0x44`.
 Each transition was within one clock of the model on the captured wires.
-[Cold-boot record](../../verification/records/firmware-end-to-end/records/20270101-123506-d994f5d.md)
+[Cold-boot record](../../verification/records/firmware-end-to-end/records/20270101-164313-cbfd683.md)
 
 The CAN node sends three frames per step. A probe with twelve queued frames
 from cold boot, with no switch, ended in repeated node bit errors after
@@ -454,10 +460,15 @@ same clock as `uart_peer.asm`. It asks the wire two questions:
    high, low once more and high again, and samples W2 25 clocks
    after each edge. Only if W2 follows every edge is it a transceiver.
 
-If W2 follows, the peer holds W1 high and listens. If not, the low was noise:
-after 5 µs of idle the peer receives again, so the sender's retry is
-answered. Nothing is remembered from one reply to the next, and no decision
-depends on the width of a received pulse.
+If W2 does not follow, the low was noise: after 5 µs of idle the peer receives
+again, so the sender's retry is answered. If W2 does follow, it was either a
+transceiver or noise that happened to match, and one exchange cannot tell
+them apart. So the silence builds up. The peer holds W1 high and listens for
+0 low episodes after the first echo, then 1, 3, 7, 15, 31, 63 and
+127 after each further one. A start bit that reads back high proves that no transceiver is
+connected, and resets the count. On CAN every probe is echoed, so the peer
+soon leaves the classifier clean traffic. On UART one matching disturbance
+costs one reply. No decision depends on the width of a received pulse.
 
 The two probe pulses are 0.58 and 0.54 µs long. Counting from the start bit,
 W1 changes at clocks 0, 29, 58 and 85, so its last edge is at 1.70 µs. The
@@ -469,31 +480,38 @@ when the supervisor stops the engine. The 25-clock spacing (0.5 µs) allows for 
 transceiver loop delay of up to 0.255 µs.
 
 While quiet, the peer returns to receiving after 256 consecutive high
-samples spaced 1 µs apart, or after 128 low episodes. The bench's CAN node
-leaves shorter gaps between attempts, giving the classifier clean CAN traffic
-on W2. The episode count, kept in the engine's `PM_ADDR`, lets UART that
-returns to the same wires without a long idle be answered again. The
-supervisor still requires two contrary verdicts to reject.
+samples spaced 1 µs apart, or after the low episodes above, never more than
+127. The bench's CAN node leaves shorter gaps between attempts, giving the
+classifier clean CAN traffic on W2. The bound lets UART that returns to the
+same wires without a long idle be answered again. The level is kept in the
+engine's `PM_ADDR` and the episodes left in `LINE_CFG`, neither of which the
+peer uses otherwise. The supervisor still requires two contrary verdicts to
+reject.
 
 The ISA tests compare the transmit edges for all 256 byte values to the
 original peer and run the shipped sender through a full cycle of values,
-including lost replies and disturbed retries: each disturbance costs one
-exchange. They move the noise across all the samples, and run grouped
-retries of `0x00`, `0x80` and `0xFC` with the watch chain judging the peer's
-own pins. An image that goes quiet without a complete echo fails that test,
-and one without the episode count never answers again. On 20 seeded
-three-frame CAN traces with transceiver feedback, W1 carries just the two
-probe pulses.
+including lost replies and disturbed retries. They move the noise across all
+the samples. With UART already accepted, they run grouped retries of `0x00`,
+`0x80` and `0xFC` while the watch chain judges the peer's own pins, and UART
+stays selected throughout. Ten matching disturbances in a row cost at most
+15 of 80 exchanges. An image that is silent for 127 low episodes after the
+first echo loses UART in the same check, and one without the episode bound
+never answers again. On 20 seeded three-frame CAN traces with transceiver
+feedback, W1 carries only probe pulses, at most seven probes a trace.
 
 **Limits.** The check depends on transceiver feedback reaching W2 within
 the 25-clock sampling interval. Noise that is high, low, high, low and high
-at the five samples would be taken for an echo. Each disturbed reply costs
-the sender one retry, so noise on every reply still stops the conversation.
+at the five samples is taken for an echo. Each disturbed reply costs the sender
+one retry. Matching ones in a row cost more, in the tests up to 3 exchanges for
+two and 15 for ten, and noise on every reply still stops the conversation.
 On the host model a long unbroken run of such noise can also end it: with no
 replies on W1, some request bytes look like CAN, and the chip drops UART and
 may then name CAN. The review of #1075 found this.
-A CAN bus that stays busy draws another two-pulse probe after every 128 low
-episodes, and one returning after a long idle may see one too. The reverse
+A CAN bus sees up to eight two-pulse probes while the silence builds up, more
+than with the previous peer, and the handoff takes longer. A bus that stays
+busy draws another probe after every 127 low episodes, and one returning
+after a long idle may see one too. W1 is driven high from the peer's first
+instructions, before it has checked the line, as in `uart_peer.asm`. The reverse
 handoff measurement covers the 125 kbit/s transceiver configuration of
 section 5.6.
 
@@ -510,8 +528,11 @@ and repeated `0xFC` requests, that wait still let the supervisor reject
 UART while CAN was disconnected. The first 2027-01-01 revision added a
 short-pulse check. A `0x00` request holds W2 low for 9 µs, longer than a CAN
 bit, so grouped `0x00` retries still lost UART the same way. The second
-2027-01-01 revision stops inferring the bus from pulse widths and tests for
-the echo itself.
+2027-01-01 revision stopped inferring the bus from pulse widths and tested for
+the echo itself. It went silent for 128 low episodes after one echo, so two
+0.5 µs lows placed on one reply's samples made the chip reject UART and accept
+CAN (found in the review of #1075). The third 2027-01-01 revision builds the
+silence up instead.
 
 ## Not decided here
 
