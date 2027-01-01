@@ -1,0 +1,148 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_boot_uart",
+  "status": "pass",
+  "test_count": 8,
+  "passed_count": 1,
+  "failed_count": 0,
+  "skipped_count": 7,
+  "tests": [
+    {
+      "name": "test_boot_image_chain_and_host_agreement",
+      "status": "passed",
+      "sim_time_ns": 20.0,
+      "real_time_s": 0.01080012321472168
+    },
+    {
+      "name": "test_nominal_load_runs_the_image",
+      "status": "skipped",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_row10_tolerance_edges",
+      "status": "skipped",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_bad_images_never_run",
+      "status": "skipped",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_garbage_before_the_magic_is_ignored",
+      "status": "skipped",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_end_to_end_protocol_program_over_uart",
+      "status": "skipped",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_full_image_and_warm_start",
+      "status": "skipped",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0
+    },
+    {
+      "name": "test_fallthroughs_into_the_uart_load",
+      "status": "skipped",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.0
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.0.1",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:e4f903f050c5c1a31e4110204a8d79cf41bc6b6a79c2bdb3a664ce9b395d2a9d"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:3623a04b2c103f1361e14fd0283411e2a9d2426522c7ef038f13e54a8ade3199"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "public": "all",
+    "initial_state": null,
+    "runs": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "src/tt_um_2amlogic_protocol_emulator.v",
+        "scope": "repo",
+        "sha256": "c861fdbe954cbf694954185f4008a73515376ce3e896f9dd67b2c3822a029689"
+      },
+      {
+        "path": "rtl/protocol_core.v",
+        "scope": "repo",
+        "sha256": "d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a"
+      },
+      {
+        "path": "rtl/protocol_boot_rom.v",
+        "scope": "repo",
+        "sha256": "329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe"
+      },
+      {
+        "path": "rtl/protocol_program_memory.v",
+        "scope": "repo",
+        "sha256": "094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd"
+      },
+      {
+        "path": "rtl/protocol_engine_shim.v",
+        "scope": "repo",
+        "sha256": "43aa290999a937aa07bf773e5074daa18cd480e174c8273ddcda1aecdda21ff3"
+      },
+      {
+        "path": "rtl/protocol_extension.v",
+        "scope": "repo",
+        "sha256": "bcbc59bc984b15e94848f2101fe4804b2e691c8a24fe1094b5705acb924e4e6e"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
+        "scope": "repo",
+        "sha256": "c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        "scope": "repo",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.19.dev32+g2d77ee8b4f8d",
+    "klt_git_commit": "2d77ee8b4f8d0f8c070244269664779ecfccd897",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@2d77ee8b4f8d0f8c070244269664779ecfccd897",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:90a036272203fbd999e23e927ba5579b498e69f55c2b26af539af01fdb1fa821"
+    },
+    "request_sha256": "5837e597da8c3ef5614c17293029f6e93750e820cae6374afd7f33e5455eec6b"
+  }
+}

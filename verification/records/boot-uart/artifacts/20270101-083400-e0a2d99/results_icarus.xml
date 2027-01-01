@@ -1,0 +1,6 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_count_corruption_is_rejected" classname="test_boot_uart_count_alias" file="&lt;home&gt;/GitHub/.loom-step-tmp/sg13cmos5l-protocol-emulator/1309723-1798791590/t/clone-c/verification/test_boot_uart_count_alias.py" lineno="86" time="616.5292325019836" sim_time_ns="21062360.0" ratio_time="34162.79211048153" />
+  </testsuite>
+</testsuites>

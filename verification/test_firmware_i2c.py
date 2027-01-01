@@ -22,14 +22,13 @@ come from the model.
 What is measured, and in what units
 -----------------------------------
 **Cycles.** The phase budgets these programs implement are exactly
-**70/55 core cycles** (Fast) and **258/242 core cycles** (Standard) per
+**80/55 core cycles** (Fast) and **258/242 core cycles** (Standard) per
 SCL clock, which is what the model's ns measurements map onto at the
-nominal 20 ns simulation clock: 1400/1100 ns and 5160/4840 ns. Fast clears
-Table 10's t_LOW floor (1300 ns) by 100 ns (issue #272; it was 65/60,
-exactly on the floor); Standard's low and high both clear
-their floors (4700/4000 ns), and each grade's complete clock is exactly the
-f_SCL period -- 125 cycles = 2500 ns (400 kHz) and 500 cycles = 10000 ns
-(100 kHz) at the nominal clock (issue #125; Standard was 235/200 = 435
+nominal 20 ns simulation clock: 1600/1100 ns and 5160/4840 ns. Fast clears
+Table 10's t_LOW floor (1300 ns) by 300 ns before pad slew; Standard's low and high both clear
+their floors (4700/4000 ns). The complete clocks are 135 cycles = 2700 ns
+(about 370 kHz, under the 400 kHz maximum) and 500 cycles = 10000 ns
+(exactly 100 kHz) at the nominal clock (issue #125; Standard was 235/200 = 435
 cycles, over the 100 kHz ceiling, until then). The cycle counts are the claim; any
 kHz figure is arithmetic at target-spec row 4's **unconfirmed** clock
 (same stance as `test_firmware_uart.py`; see
@@ -82,11 +81,10 @@ Negative controls (a suite that cannot fail cannot cite its passes)
    setup is half the Table 10 t_SU;STO minimum) -- must FAIL
    `check_transfer` while still decoding, with the t_SU;STO violation
    the only one flagged.
-2. The **DUT's own captured waveforms**, time-compressed by 0.9, must
-   also FAIL `check_transfer` in both modes: a uniform 0.9x compression
-   drives t_LOW under its floor (Fast paces it at 1400 ns, 1260 ns compressed;
-   Standard's 5160 ns becomes 4644 ns < 4700 ns) and the period under
-   f_SCL, while leaving the transfer's structure -- and therefore the
+2. The **DUT's own captured waveforms** must fail the period check at
+   0.9x time compression. At 0.8x on Fast (1600 ns becomes 1280 ns)
+   or 0.9x on Standard (5160 ns becomes 4644 ns), both t_LOW and
+   the period fail, while leaving the transfer's structure -- and therefore the
    model's decode -- intact. This is the stronger control: it proves this
    bench's capture-and-grade path can fail, not merely that a synthetic
    waveform can.
@@ -170,10 +168,10 @@ class _Mode:
         return (self.t_low + self.t_high) * CLK_PERIOD_NS
 
 
-#: Fast-mode (400 kHz class): 70/55 (issue #272; DR 0001's sketch had 65/60). Both
-#: floors of UM10204 Table 10's Fast column are met: t_LOW 1400 ns vs 1300
-#: (+7.7 %), t_HIGH 1100 ns vs 600 (1.8x). The 125-cycle period is kept.
-FAST = _Mode("i2c_fast", True, t_low=70, t_high=55, t_hd_sta=65, t_su_sto=60)
+#: Fast write, 135 cycles at the nominal clock (#1132). The low phase has
+#: 300 ns over its Table 11 floor for the bus fall. The high phase has 500 ns,
+#: because an RC release takes 1.42 rise times to reach 0.7 VDD.
+FAST = _Mode("i2c_fast", True, t_low=80, t_high=55, t_hd_sta=65, t_su_sto=60)
 
 #: Standard-mode (100 kHz class): 258/242 (issue #125), so the complete
 #: clock is the 500-cycle f_SCL period; both phases clear the floors of
@@ -225,9 +223,7 @@ def i2c_pads(dut):
 #: Trailing capture margin past the program's static end, in cycles.
 CAPTURE_MARGIN_CYCLES = 300
 
-#: The DUT-waveform negative control's compression factor. Both programs
-#: pace t_LOW exactly at the Table 10 floor, so any uniform compression
-#: violates it; 0.9 also drives Standard t_HIGH under its floor.
+#: Time compression for the overspeed control.
 NEGATIVE_CONTROL_SCALE = 0.9
 
 
@@ -371,7 +367,7 @@ async def drive_peripheral(dut, pads, ack_falls: set) -> None:
     which bytes to acknowledge is the peripheral's own, and that is what
     `ack_falls` encodes (fall 9 = the address byte's ACK clock, fall 18 =
     the data byte's). The pull lands two cycles after the SCL fall it
-    answers, well inside the 70/258-cycle low phase and long before both
+    answers, well inside the 80/258-cycle low phase and long before both
     the controller's `IN` sample and the SCL rise the model samples on;
     the release lands on the next fall, i.e. inside the following low
     phase, which is the only place I2C lets SDA change.
@@ -459,7 +455,8 @@ def assert_measured_budgets(dut, mode: _Mode, report, scl: Signal) -> None:
     checked against the programs' committed budgets. Relative
     measurements between same-edge samples carry no clock-rate
     assumption; /20 ns is the named nominal of the module docstring."""
-    m = report.measurements
+    # Edge times are float ns. Drop the representation error, far below the 1 ps timescale.
+    m = {key: round(value, 6) for key, value in report.measurements.items()}
     assert m["t_LOW(min)"] == mode.low_ns, (
         f"{mode.name}: model measured t_LOW(min) {m['t_LOW(min)']} ns, the "
         f"committed budget is {mode.t_low} cycles = {mode.low_ns} ns"
@@ -486,12 +483,6 @@ def assert_measured_budgets(dut, mode: _Mode, report, scl: Signal) -> None:
     )
     assert mode.low_ns >= minimum_ns("t_LOW", mode.fast_mode)
     assert mode.high_ns >= minimum_ns("t_HIGH", mode.fast_mode)
-    assert mode.low_ns * NEGATIVE_CONTROL_SCALE < minimum_ns(
-        "t_LOW", mode.fast_mode
-    ), (
-        f"{mode.name}: the 0.9x negative control no longer drives t_LOW "
-        "under its floor"
-    )
     dut._log.info(
         f"{mode.name}: measured t_LOW(min) {m['t_LOW(min)']} ns "
         f"({mode.t_low} cy), t_HIGH(min) {m['t_HIGH(min)']} ns "
@@ -550,8 +541,8 @@ async def test_i2c_both_grades_pass_independent_reference_model(dut):
     load-phase pins and executed by the core, drives a write transfer to
     0x50 that the independent `check_transfer` decodes byte-exactly and
     grades inside every UM10204 Table 10 minimum for its speed grade,
-    with the phase budgets measuring exactly 70/55 (Fast) and 258/242
-    (Standard) core cycles -- complete clocks of 125 and 500 cycles, the
+    with the phase budgets measuring exactly 80/55 (Fast) and 258/242
+    (Standard) core cycles -- complete clocks of 135 and 500 cycles, the
     f_SCL periods at the nominal clock. The address-ACK branch is exercised in both
     directions: run A (ACK -> data byte transmitted) and run B (NACK ->
     address-only transfer), same committed program.
@@ -625,51 +616,22 @@ async def test_i2c_both_grades_pass_independent_reference_model(dut):
         assert report_b.acks == [False]
         assert_measured_budgets(dut, mode, report_b, scl_b)
 
-        # ---- negative control on the DUT's OWN captured waveform: a
-        # uniform 0.9x time compression keeps the transfer's structure
-        # (the model still decodes it) but must break the timing floor
-        # the program paces at -- t_LOW and the full period in both
-        # grades. A capture path that could only ever pass
-        # fails here.
+        # Keep the 0.9x overspeed control for both grades. The repaired Fast
+        # low phase crosses its own floor at 0.8x.
+        scales = (NEGATIVE_CONTROL_SCALE, 0.8) if mode.fast_mode else (NEGATIVE_CONTROL_SCALE,)
         for run, run_scl, run_sda, run_report in (
             ("A", scl, sda, report),
             ("B", scl_b, sda_b, report_b),
         ):
-            squeezed = check_transfer(
-                scale_signal(run_scl, NEGATIVE_CONTROL_SCALE),
-                scale_signal(run_sda, NEGATIVE_CONTROL_SCALE),
-                fast_mode=mode.fast_mode,
-            )
-            assert not squeezed.ok, (
-                f"NEGATIVE CONTROL FAILED TO FAIL ({mode.name} run {run}): "
-                f"a {NEGATIVE_CONTROL_SCALE}x-compressed copy of the DUT's "
-                f"own waveform still passed check_transfer with violations "
-                f"{squeezed.violations!r}"
-            )
-            period_violations = [
-                v for v in squeezed.violations if v.startswith("t_SCL period")
-            ]
-            assert period_violations, (
-                f"{mode.name} run {run}: the compressed waveform must "
-                f"violate the f_SCL period bound, got {squeezed.violations!r}"
-            )
-            low_violations = [
-                v for v in squeezed.violations if v.startswith("t_LOW")
-            ]
-            assert low_violations, (
-                f"{mode.name} run {run}: the compressed waveform must "
-                f"violate t_LOW, got "
-                f"{squeezed.violations!r}"
-            )
-            assert squeezed.data_bytes == run_report.data_bytes, (
-                f"{mode.name} run {run}: the negative control must only "
-                "mistime the transfer, not change what it decodes"
-            )
-            dut._log.info(
-                f"negative control ({mode.name} run {run} x"
-                f"{NEGATIVE_CONTROL_SCALE}): {len(squeezed.violations)} "
-                f"violation(s), first {squeezed.violations[0]!r}"
-            )
+            for scale in scales:
+                squeezed = check_transfer(scale_signal(run_scl, scale), scale_signal(run_sda, scale),
+                                          fast_mode=mode.fast_mode)
+                violations = squeezed.violations
+                assert any(v.startswith("t_SCL period") for v in violations), violations
+                expect_short_low = not mode.fast_mode or scale == 0.8
+                assert any(v.startswith("t_LOW") for v in violations) == expect_short_low, violations
+                assert squeezed.data_bytes == run_report.data_bytes
+                dut._log.info(f"negative control ({mode.name} run {run} x{scale}): {violations[0]}")
 
 
 #: `WCTL k, Rs` is `OUT` to port 00 with imm8 = k (DR 0012 section 1);

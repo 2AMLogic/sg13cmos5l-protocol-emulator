@@ -1,0 +1,1 @@
+48 CRC/status controls, 10 missing-channel controls, 8 external passes

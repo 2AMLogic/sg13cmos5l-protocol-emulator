@@ -11,7 +11,8 @@ from the simulated time-domain vectors, and writes structured results to
 `docs/data/spice_pad_audit.json` (issue #304, S.1 Track 3).
 
 Four transient protocol electrical suites are simulated with zero mocks:
-  1. Open-drain I2C Fast-Mode (400 kHz: 70/55 vs legacy 62/63 at 50 MHz),
+  1. Open-drain I2C Fast-Mode at 50 MHz (80/55, the controller write; 70/55,
+     the repeated-START images; 80/45 and legacy 62/63, rejected splits),
      Standard-Mode (100 kHz: 258/242), and 1-Wire standard speed (15.4 kbps)
      across R_pu in {1.5, 2.2, 4.7} kOhm and C_bus in {15, 50, 100, 200, 400} pF.
   2. Open-drain release glitch-freedom confirmation (DR 0020: `c2p = 0` hardware
@@ -142,7 +143,7 @@ def sha256_file(path: Path) -> str:
 
 
 def discover_toolchain(pdk_prefix: Path | None = None) -> ToolchainPaths:
-    prefix = pdk_prefix
+    prefix = pdk_prefix.resolve() if pdk_prefix else None
     if prefix is None:
         env_root = os.environ.get("PDK_ROOT")
         prefix = Path(env_root) if env_root else (Path.home() / "pdks")
@@ -396,8 +397,24 @@ def round_f(val: float | None, digits: int = 4) -> float | None:
 
 
 # ---------------------------------------------------------------------------
-# Suite 1: Open-Drain I2C (Fast 70/55 vs 62/63, Standard 258/242) & 1-Wire
+# Suite 1: Open-Drain I2C (Fast splits below, Standard 258/242) & 1-Wire
 # ---------------------------------------------------------------------------
+
+
+#: Fast-mode SCL splits, key -> (low, high) core cycles. Each deck pulls low at
+#: 200 ns and captures one complete clock that starts from a settled low.
+FAST_SPLITS: dict[str, tuple[int, int]] = {
+    "80_55": (80, 55),
+    "70_55": (70, 55),
+    "80_45": (80, 45),
+    "legacy_62_63": (62, 63),
+}
+
+
+def fast_split_times_ns(low_cycles: int, high_cycles: int) -> tuple[int, int, int, int]:
+    """(first release, measured fall, measured release, next fall) in ns at 50 MHz."""
+    low, high = 20 * low_cycles, 20 * high_cycles
+    return 200 + low, 200 + low + high, 200 + 2 * low + high, 200 + 2 * (low + high)
 
 
 def _run_suite1_corner(
@@ -462,59 +479,37 @@ def _run_suite1_corner(
     ctrl_cmp.extend(["quit", ".endc", ".end", ""])
     futs_a.append(pool.submit(run_ngspice_deck, tc, "\n".join(lines_cmp + ctrl_cmp), tuple(wr_cmp)))
 
-    futs_70 = []
-    futs_62 = []
+    futs_fast = []
     for r_pu in R_PU_OHMS:
-        lines_70 = [
-            spice_header(tc, corner, f"Suite 1B-70/55 (Rpu={r_pu})"),
-            "Vc2p c2p 0 0",
-            (
-                f"Ven70 en70 0 PWL(0 0 200n 0 200.1n {vdd} 1600n {vdd} 1600.1n 0 "
-                f"2700n 0 2700.1n {vdd} 4100n {vdd} 4100.1n 0 5200n 0 5200.1n {vdd} 5500n {vdd})"
-            ),
-        ]
-        wr_70: list[str] = []
-        ctrl_70 = [".control", "set wr_singlescale", "tran 0.5n 5500n"]
-
-        lines_62 = [
-            spice_header(tc, corner, f"Suite 1B-62/63 (Rpu={r_pu})"),
-            "Vc2p c2p 0 0",
-            (
-                f"Ven62 en62 0 PWL(0 0 200n 0 200.1n {vdd} 1440n {vdd} 1440.1n 0 "
-                f"2700n 0 2700.1n {vdd} 3940n {vdd} 3940.1n 0 5200n 0 5200.1n {vdd} 5500n {vdd})"
-            ),
-        ]
-        wr_62: list[str] = []
-        ctrl_62 = [".control", "set wr_singlescale", "tran 0.5n 5500n"]
-
-        for c_bus in C_BUS_PF:
-            tag = f"r{r_pu}_c{c_bus}"
-            lines_70.extend(
-                [
-                    f"Xp70_{tag} p70_{tag} c2p y70_{tag} en70 vdd vss iovdd iovss sg13cmos5l_IOPadInOut30mA",
-                    f"R70_{tag} iovdd p70_{tag} {r_pu}",
-                    f"C70_{tag} p70_{tag} 0 {c_bus}p",
-                ]
+        for split, (low, high) in FAST_SPLITS.items():
+            rel1, fall, rel2, fall2 = fast_split_times_ns(low, high)
+            lines_f = [
+                spice_header(tc, corner, f"Suite 1B-{low}/{high} (Rpu={r_pu})"),
+                "Vc2p c2p 0 0",
+                (
+                    f"Ven en 0 PWL(0 0 200n 0 200.1n {vdd} {rel1}n {vdd} {rel1}.1n 0 "
+                    f"{fall}n 0 {fall}.1n {vdd} {rel2}n {vdd} {rel2}.1n 0 "
+                    f"{fall2}n 0 {fall2}.1n {vdd} {fall2 + 300}n {vdd})"
+                ),
+            ]
+            wr_f: list[str] = []
+            ctrl_f = [".control", "set wr_singlescale", f"tran 0.5n {fall2 + 300}n"]
+            for c_bus in C_BUS_PF:
+                tag = f"r{r_pu}_c{c_bus}"
+                lines_f.extend(
+                    [
+                        f"Xp_{tag} p_{tag} c2p y_{tag} en vdd vss iovdd iovss sg13cmos5l_IOPadInOut30mA",
+                        f"R_{tag} iovdd p_{tag} {r_pu}",
+                        f"C_{tag} p_{tag} 0 {c_bus}p",
+                    ]
+                )
+                fname = f"fm_{split}_{tag}.dat"
+                wr_f.append(fname)
+                ctrl_f.append(f"wrdata {fname} v(p_{tag}) v(y_{tag})")
+            ctrl_f.extend(["quit", ".endc", ".end", ""])
+            futs_fast.append(
+                pool.submit(run_ngspice_deck, tc, "\n".join(lines_f + ctrl_f), tuple(wr_f))
             )
-            f70 = f"fm70_{tag}.dat"
-            wr_70.append(f70)
-            ctrl_70.append(f"wrdata {f70} v(p70_{tag}) v(y70_{tag})")
-
-            lines_62.extend(
-                [
-                    f"Xp62_{tag} p62_{tag} c2p y62_{tag} en62 vdd vss iovdd iovss sg13cmos5l_IOPadInOut30mA",
-                    f"R62_{tag} iovdd p62_{tag} {r_pu}",
-                    f"C62_{tag} p62_{tag} 0 {c_bus}p",
-                ]
-            )
-            f62 = f"fm62_{tag}.dat"
-            wr_62.append(f62)
-            ctrl_62.append(f"wrdata {f62} v(p62_{tag}) v(y62_{tag})")
-
-        ctrl_70.extend(["quit", ".endc", ".end", ""])
-        ctrl_62.extend(["quit", ".endc", ".end", ""])
-        futs_70.append(pool.submit(run_ngspice_deck, tc, "\n".join(lines_70 + ctrl_70), tuple(wr_70)))
-        futs_62.append(pool.submit(run_ngspice_deck, tc, "\n".join(lines_62 + ctrl_62), tuple(wr_62)))
 
     futs_c = []
     for r_pu in R_PU_OHMS:
@@ -546,12 +541,9 @@ def _run_suite1_corner(
     tables_a: dict[str, list[list[float]]] = {}
     for f in futs_a:
         tables_a.update(f.result())
-    tables_b70: dict[str, list[list[float]]] = {}
-    for f in futs_70:
-        tables_b70.update(f.result())
-    tables_b62: dict[str, list[list[float]]] = {}
-    for f in futs_62:
-        tables_b62.update(f.result())
+    tables_b: dict[str, list[list[float]]] = {}
+    for f in futs_fast:
+        tables_b.update(f.result())
     tables_c: dict[str, list[list[float]]] = {}
     for f in futs_c:
         tables_c.update(f.result())
@@ -677,11 +669,6 @@ def _run_suite1_corner(
         for c_bus in C_BUS_PF:
             tag = f"r{r_pu}_c{c_bus}"
             step_m = measure_step_file(f"step_{tag}.dat")
-            ts_b70, (p70, y70) = parse_wrdata(tables_b70[f"fm70_{tag}.dat"], 2)
-            ts_b62, (p62, y62) = parse_wrdata(tables_b62[f"fm62_{tag}.dat"], 2)
-            fm_70_55 = measure_periodic_cycle(ts_b70, p70, y70, 2700e-9, 4100e-9, 5200e-9)
-            fm_62_63 = measure_periodic_cycle(ts_b62, p62, y62, 2700e-9, 3940e-9, 5200e-9)
-
             ts_c, (pstd, ystd) = parse_wrdata(tables_c[f"sm_{tag}.dat"], 2)
             sm_258_242 = measure_periodic_cycle(ts_c, pstd, ystd, 10200e-9, 15360e-9, 20200e-9)
 
@@ -689,22 +676,23 @@ def _run_suite1_corner(
             tf_ns = step_m["t_f_ns"]
             vol_v = step_m["v_ol_v"]
 
-            fm70_pass = bool(
-                vol_v <= 0.4
-                and tr_ns <= 300.0
-                and tf_ns <= 300.0
-                and fm_70_55["reaches_vih"]
-                and (fm_70_55["t_low_bus_ns"] or 0.0) >= 1300.0
-                and (fm_70_55["t_high_bus_ns"] or 0.0) >= 600.0
-            )
-            fm62_pass = bool(
-                vol_v <= 0.4
-                and tr_ns <= 300.0
-                and tf_ns <= 300.0
-                and fm_62_63["reaches_vih"]
-                and (fm_62_63["t_low_bus_ns"] or 0.0) >= 1300.0
-                and (fm_62_63["t_high_bus_ns"] or 0.0) >= 600.0
-            )
+            fast_modes: dict[str, dict[str, Any]] = {}
+            for split, (low, high) in FAST_SPLITS.items():
+                ts_f, (v_bus, v_core) = parse_wrdata(tables_b[f"fm_{split}_{tag}.dat"], 2)
+                _, fall, rel2, fall2 = fast_split_times_ns(low, high)
+                fm = measure_periodic_cycle(ts_f, v_bus, v_core, fall * 1e-9, rel2 * 1e-9, fall2 * 1e-9)
+                t_low, t_high = fm["t_low_bus_ns"] or 0.0, fm["t_high_bus_ns"] or 0.0
+                fm["t_low_margin_ns"] = round_f(t_low - 1300.0, 3)
+                fm["t_high_margin_ns"] = round_f(t_high - 600.0, 3)
+                fm["um10204_fast_mode_pass"] = bool(
+                    vol_v <= 0.4
+                    and tr_ns <= 300.0
+                    and tf_ns <= 300.0
+                    and fm["reaches_vih"]
+                    and t_low >= 1300.0
+                    and t_high >= 600.0
+                )
+                fast_modes[f"i2c_fast_{split}"] = fm
             sm_pass = bool(
                 vol_v <= 0.4
                 and tr_ns <= 1000.0
@@ -713,14 +701,6 @@ def _run_suite1_corner(
                 and (sm_258_242["t_low_bus_ns"] or 0.0) >= 4700.0
                 and (sm_258_242["t_high_bus_ns"] or 0.0) >= 4000.0
             )
-
-            fm_70_55["t_low_margin_ns"] = round_f((fm_70_55["t_low_bus_ns"] or 0.0) - 1300.0, 3)
-            fm_70_55["t_high_margin_ns"] = round_f((fm_70_55["t_high_bus_ns"] or 0.0) - 600.0, 3)
-            fm_70_55["um10204_fast_mode_pass"] = fm70_pass
-
-            fm_62_63["t_low_margin_ns"] = round_f((fm_62_63["t_low_bus_ns"] or 0.0) - 1300.0, 3)
-            fm_62_63["t_high_margin_ns"] = round_f((fm_62_63["t_high_bus_ns"] or 0.0) - 600.0, 3)
-            fm_62_63["um10204_fast_mode_pass"] = fm62_pass
 
             sm_258_242["t_low_margin_ns"] = round_f((sm_258_242["t_low_bus_ns"] or 0.0) - 4700.0, 3)
             sm_258_242["t_high_margin_ns"] = round_f((sm_258_242["t_high_bus_ns"] or 0.0) - 4000.0, 3)
@@ -733,8 +713,7 @@ def _run_suite1_corner(
                     "r_pu_ohm": r_pu,
                     "c_bus_pf": c_bus,
                     **step_m,
-                    "i2c_fast_70_55": fm_70_55,
-                    "i2c_fast_legacy_62_63": fm_62_63,
+                    **fast_modes,
                     "i2c_std_258_242": sm_258_242,
                 }
             )
@@ -1343,13 +1322,16 @@ def build_audit_document(tc: ToolchainPaths, jobs: int) -> dict[str, Any]:
             max_tf = max(p["t_f_ns"] for p in pts)
             max_vol = max(p["v_ol_v"] for p in pts)
 
-            min_tlow_70 = min(p["i2c_fast_70_55"]["t_low_bus_ns"] for p in pts)
-            min_thigh_70 = min(p["i2c_fast_70_55"]["t_high_bus_ns"] for p in pts)
-            all_fm70 = all(p["i2c_fast_70_55"]["um10204_fast_mode_pass"] for p in pts)
-
-            min_tlow_62 = min(p["i2c_fast_legacy_62_63"]["t_low_bus_ns"] for p in pts)
-            min_thigh_62 = min(p["i2c_fast_legacy_62_63"]["t_high_bus_ns"] for p in pts)
-            all_fm62 = all(p["i2c_fast_legacy_62_63"]["um10204_fast_mode_pass"] for p in pts)
+            fast_env: dict[str, Any] = {}
+            for split in FAST_SPLITS:
+                fms = [p[f"i2c_fast_{split}"] for p in pts]
+                fast_env[f"fast_mode_{split}_all_corners_pass"] = all(
+                    m["um10204_fast_mode_pass"] for m in fms
+                )
+                for key in ("t_low", "t_high"):
+                    fast_env[f"fast_mode_{split}_min_{key}_ns"] = round_f(
+                        min(m[f"{key}_bus_ns"] for m in fms), 3
+                    )
 
             all_sm = all(p["i2c_std_258_242"]["um10204_std_mode_pass"] for p in pts)
             all_ow = all(p["onewire_15p4kbps"]["pass"] for p in pts)
@@ -1361,12 +1343,7 @@ def build_audit_document(tc: ToolchainPaths, jobs: int) -> dict[str, Any]:
                     "worst_v_ol_v": round_f(max_vol, 5),
                     "worst_t_r_ns": round_f(max_tr, 4),
                     "worst_t_f_ns": round_f(max_tf, 4),
-                    "fast_mode_70_55_all_corners_pass": all_fm70,
-                    "fast_mode_70_55_min_t_low_ns": round_f(min_tlow_70, 3),
-                    "fast_mode_70_55_min_t_high_ns": round_f(min_thigh_70, 3),
-                    "fast_mode_legacy_62_63_all_corners_pass": all_fm62,
-                    "fast_mode_legacy_62_63_min_t_low_ns": round_f(min_tlow_62, 3),
-                    "fast_mode_legacy_62_63_min_t_high_ns": round_f(min_thigh_62, 3),
+                    **fast_env,
                     "std_mode_258_242_all_corners_pass": all_sm,
                     "onewire_15p4kbps_all_corners_pass": all_ow,
                 }
@@ -1377,16 +1354,15 @@ def build_audit_document(tc: ToolchainPaths, jobs: int) -> dict[str, Any]:
     s3_rx = [row for c in CORNERS for row in s3_by_corner[c.name]["rx"]]
     s4_rows = [row for c in CORNERS for row in s4_by_corner[c.name]]
 
-    fm70_passing_pairs = [
-        {"r_pu_ohm": e["r_pu_ohm"], "c_bus_pf": e["c_bus_pf"]}
-        for e in i2c_envelope
-        if e["fast_mode_70_55_all_corners_pass"]
-    ]
-    fm62_passing_pairs = [
-        {"r_pu_ohm": e["r_pu_ohm"], "c_bus_pf": e["c_bus_pf"]}
-        for e in i2c_envelope
-        if e["fast_mode_legacy_62_63_all_corners_pass"]
-    ]
+    fast_summary: dict[str, Any] = {}
+    for split in FAST_SPLITS:
+        pairs = [
+            {"r_pu_ohm": e["r_pu_ohm"], "c_bus_pf": e["c_bus_pf"]}
+            for e in i2c_envelope
+            if e[f"fast_mode_{split}_all_corners_pass"]
+        ]
+        fast_summary[f"fast_mode_{split}_passing_pairs"] = pairs
+        fast_summary[f"fast_mode_{split}_pass_count"] = len(pairs)
     sm_passing_pairs = [
         {"r_pu_ohm": e["r_pu_ohm"], "c_bus_pf": e["c_bus_pf"]}
         for e in i2c_envelope
@@ -1519,10 +1495,7 @@ def build_audit_document(tc: ToolchainPaths, jobs: int) -> dict[str, Any]:
                 },
                 "operating_envelope_3corner": i2c_envelope,
                 "envelope_summary": {
-                    "fast_mode_70_55_passing_pairs": fm70_passing_pairs,
-                    "fast_mode_70_55_pass_count": len(fm70_passing_pairs),
-                    "fast_mode_legacy_62_63_passing_pairs": fm62_passing_pairs,
-                    "fast_mode_legacy_62_63_pass_count": len(fm62_passing_pairs),
+                    **fast_summary,
                     "standard_mode_258_242_passing_pairs": sm_passing_pairs,
                     "standard_mode_258_242_pass_count": len(sm_passing_pairs),
                     "onewire_15p4kbps_passing_pairs": ow_passing_pairs,
@@ -1694,8 +1667,9 @@ def main(argv: list[str] | None = None) -> int:
         f"({tc.ngspice_version}, PDK {tc.pdk_commit[:12]})"
     )
     print(
-        f"  Suite 1 (I2C/1-Wire): Fast-Mode 70/55 passes {s1['fast_mode_70_55_pass_count']}/15 "
-        f"(vs legacy 62/63 {s1['fast_mode_legacy_62_63_pass_count']}/15); "
+        f"  Suite 1 (I2C/1-Wire): Fast-Mode 80/55 passes {s1['fast_mode_80_55_pass_count']}/15 "
+        f"(70/55 {s1['fast_mode_70_55_pass_count']}/15, 80/45 {s1['fast_mode_80_45_pass_count']}/15, "
+        f"legacy 62/63 {s1['fast_mode_legacy_62_63_pass_count']}/15); "
         f"Std-Mode {s1['standard_mode_258_242_pass_count']}/15; "
         f"1-Wire {s1['onewire_15p4kbps_pass_count']}/15"
     )
