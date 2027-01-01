@@ -1,13 +1,16 @@
 <section id="die-art" aria-labelledby="art-title">
   <div class="art-panel">
     <div class="art-heading">
-      <div class="art-label">Silicon artwork <span>Optical simulation</span></div>
+      <div class="art-label">Silicon artwork <span id="art-view">Simulated colors</span></div>
       <h2 id="art-title">One owl. <span>Two layers.</span></h2>
       <p>Turn the light 90° to reveal the 2AM Logic name beneath the owl. We shrank the artwork by 90.6% in area to fit a sixth memory on S.6.</p>
     </div>
     <figure>
       <div id="art-stage" class="compact">
-        <img id="art-frame" loading="lazy" decoding="async" width="960" height="924" src="die-art/s6/owl-135.webp" alt="The 2AM Logic owl with a cyan crest, gold face and red eyes.">
+        <picture>
+          <source srcset="die-art/s6/owl-135.svg" type="image/svg+xml">
+          <img id="art-frame" loading="lazy" decoding="async" width="960" height="924" src="die-art/s6/owl-135.webp" alt="The 2AM Logic owl with a cyan crest, gold face and red eyes.">
+        </picture>
         <img id="art-rails" loading="lazy" width="960" height="882" src="die-art/straps.svg" alt="" hidden>
         <span class="art-scale">15 µm</span>
         <div id="art-lens" hidden></div>
@@ -34,6 +37,10 @@
           <input id="art-tilt" type="range" min="12" max="15" step="0.1" value="13.5">
           <div class="art-row" aria-hidden="true"><span>12°</span><span>13.5°</span><span>15°</span></div>
         </div>
+        <div id="art-views" class="art-modes art-layouts" role="group" aria-label="S.6 rendering" hidden>
+          <button type="button" id="art-track" aria-pressed="true">Track detail</button>
+          <button type="button" id="art-optical" aria-pressed="false">Optical simulation</button>
+        </div>
         <label class="art-row art-switch" hidden>Show Metal4 power straps<input type="checkbox" role="switch" id="art-power"></label>
         <div class="art-row art-links">
           <button type="button" id="art-inspect" aria-pressed="false">Inspect metal</button>
@@ -41,10 +48,10 @@
           <button type="button" id="art-reset">Reset</button>
         </div>
       </div>
-      <noscript><p><a href="die-art/s6/wordmark-135.webp">See the 2AM LOGIC wordmark</a> · <a href="die-art/s6/bright.webp">See the overhead view</a></p></noscript>
+      <noscript><p><a href="die-art/s6/wordmark-135.svg">See the 2AM LOGIC wordmark</a> · <a href="die-art/s6/owl-135.webp">See the optical simulation</a> · <a href="die-art/s6/bright.webp">See the overhead view</a></p></noscript>
       <p id="art-info">Vertical lines in Metal3 diffract light into different colors. They repeat every 2.1 µm for cyan, 2.5 µm for gold and 2.8 µm for red.</p>
       <p id="art-route" hidden>The S.5 overlay shows the 12 power straps that cross 8.75% of that design’s artwork.</p>
-      <p class="dim" id="art-status">@@ART_STATUS@@ The compact preview hides the 11 Metal4 power straps that cross the S.6 artwork. They remain in the <a href="tinytapeout.gds">routed layout</a>. <a href="https://github.com/2AMLogic/chip-art">Chip-art</a> predicts these colors. Actual colors await measurements on silicon.</p>
+      <p class="dim" id="art-status"><span id="art-bands">Track detail shows one color per grating period. The optical view blends neighboring tracks. </span>@@ART_STATUS@@ The compact preview hides the 11 Metal4 power straps in the <a href="tinytapeout.gds">routed layout</a>. <a href="https://github.com/2AMLogic/chip-art">Chip-art</a> predicts the colors. Actual colors await measurements on silicon.</p>
     </div>
   </div>
   <dialog id="art-pair" aria-labelledby="art-pair-title">
@@ -54,10 +61,60 @@
     </div>
     <label class="art-switch"><input id="art-early" type="checkbox"> Show the earlier four-trace sketch</label>
     <div class="art-pictures">
-      <figure><img alt="The color owl" width="960" height="882"><figcaption>Owl · 0°</figcaption></figure>
-      <figure><img alt="The gold and cyan 2AM LOGIC wordmark" width="960" height="882"><figcaption id="art-second">Wordmark · 90°</figcaption></figure>
+      <figure><picture><img alt="The color owl" width="960" height="882"></picture><figcaption>Owl · 0°</figcaption></figure>
+      <figure><picture><img alt="The gold and cyan 2AM LOGIC wordmark" width="960" height="882"></picture><figcaption id="art-second">Wordmark · 90°</figcaption></figure>
     </div>
     <p class="dim" id="art-pair-info"></p>
     <p class="dim" id="art-early-note" hidden>In the first sketch the name shared Metal2 with four example waveforms for UART, SPI, I²C and USB. The later designs give the name the whole layer.</p>
   </dialog>
 </section>
+<script>
+(() => {
+  // The release viewer owns the optical images and the tilt controls.
+  // A picture source adds the corresponding vector view without replacing them.
+  const byId = name => document.getElementById("art-" + name);
+  const frame = byId("frame"), tracks = byId("track"), optical = byId("optical");
+  const pair = byId("pair"), images = pair.querySelectorAll("img");
+  const eligible = img => /^die-art\/s6\/(owl|wordmark)-\d+\.webp$/.test(img.getAttribute("src"));
+  let detail = true;
+
+  function setSource(img, active) {
+    const source = img.parentElement.querySelector("source");
+    if (!active) {
+      source?.remove();
+      return;
+    }
+    const url = img.getAttribute("src").replace(/\.webp$/, ".svg");
+    if (source?.srcset === url) return;
+    const vector = source || document.createElement("source");
+    vector.type = "image/svg+xml";
+    vector.srcset = url;
+    if (!source) img.before(vector);
+  }
+
+  function update() {
+    const available = eligible(frame);
+    const show = available && detail;
+    byId("views").hidden = !available;
+    byId("view").textContent = show ? "Simulated colors" : "Optical simulation";
+    byId("bands").hidden = !available;
+    tracks.setAttribute("aria-pressed", String(detail));
+    optical.setAttribute("aria-pressed", String(!detail));
+    setSource(frame, show);
+    if (pair.open) {
+      const active = show && eligible(images[0]);
+      for (const img of images) setSource(img, active);
+      const info = byId("pair-info");
+      if (active) info.textContent = info.textContent.replace(optical.textContent, tracks.textContent);
+    }
+  }
+  tracks.addEventListener("click", () => { detail = true; update(); });
+  optical.addEventListener("click", () => { detail = false; update(); });
+  byId("reset").addEventListener("click", () => { detail = true; update(); });
+  const observer = new MutationObserver(update);
+  for (const img of [frame, ...images]) {
+    observer.observe(img, {attributes: true, attributeFilter: ["src"]});
+  }
+  update();
+})();
+</script>
