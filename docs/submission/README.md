@@ -103,7 +103,7 @@ The readiness states below refer to the S.6 package.
 | D3 | Assembler and examples | [Toolchain](../../firmware/README.md) and [programming guide](../product/programming-guide.pdf) | The [linker](../../firmware/tools/pages.py) combines up to four pages. The [SWD target](../../verification/records/firmware-swd-target/records/20261230-155018-3a79f60.md) uses 1,009 words. | **Ready** |
 | D4 | Verification | [Evidence by design revision](verification.md) | FPGA, three-corner timing and delay-annotated results are available, including CAN from power-up at all three corners. On the earlier four-memory layout, 54 of the 59 firmware images passed with extracted delays at all three corners ([audit](../silicon-assurance-audit.md)). On the final S.6 six-memory layout, the post-route SDF, gate-level and formal spine (582 bits across 6 SRAMs) suites pass. USB endpoint 0 returns all 30 replies at three corners in Icarus. CVC fails with the SRAM model as published because of [a fault in that simulator](../../verification/records/usb-ls-device-cvc-port/records/20261231-051802-b6a8ed2.md), and passes with its inputs connected another way. USB has not run on hardware. | **Ready** |
 | D5 | AI use | [Workflow and limitations](ai-use.md) | Includes a case where a damaged trace exposed a weakness in a test. | **Ready** |
-| D6 | Demo | [Icepi Zero](../../fpga/icepi_zero/README.md) | [Sixteen protocol traces and eight external captures](../../verification/records/fpga-16-protocol-saleae/records/20261231-161727-b93efb21e.md) plus [12 two-board I²C and SWD cases](../../verification/records/fpga-twoboard-host-txn/records/20261230-213000-4f54cc5.md) passed. See the post-freeze examples for [WS2812](row13-ws2812.md), [PS/2](row13-ps2.md) and [SWD](row13-swd.md). | **Ready** |
+| D6 | Demo | [Icepi Zero](../../fpga/icepi_zero/README.md) | [Sixteen protocol traces and eight external captures](../../verification/records/fpga-16-protocol-saleae/records/20261231-161727-b93efb21e.md) plus [12 two-board I²C and SWD cases](../../verification/records/fpga-twoboard-host-txn/records/20270101-225947-869bd81.md) passed. See the post-freeze examples for [WS2812](row13-ws2812.md), [PS/2](row13-ps2.md) and [SWD](row13-swd.md). | **Ready** |
 | D7 | Required external parts | Parts list in [`docs/info.md`](../info.md), aligned with Tiny Tapeout Pmod pinouts ([DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md)) and electrically audited in `ngspice` | [`docs/info.md`](../info.md) documents external I²C/1-Wire/PS/2 pull-ups, QSPI flash Pmod, USB-LS `27 Ω`/`1.5 kΩ` network, CAN/RS-485/DALI transceivers, and pin assignments on `uio[0..7]` / `uo_out[0..7]` / `ui_in[0..7]`, enforced by `scripts/check_protocol_pin_roles.py` and audited in [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md). | **Ready** (2026-12-12, Release `S.3`). DRs 0008 and 0010 ratified under DR 0028. |
 
 The dated updates below preserve the earlier design history. Use the
@@ -129,7 +129,7 @@ update adds the demo write-up and changes no state.
   ([`20261228-222846-a900051`](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md)) <!-- superseded-ok: names the sender the earlier record measured -->
   measured the stepped CAN sender of revision `8298d1a52`. The
   S.6 run with the regenerated programs from #1074 had 6,000 of 6,000
-  switches named ([`20261230-190006-e60d64a`](../../verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md)). The
+  switches named ([`20270101-225947-869bd81`](../../verification/records/fpga-follow-demo/records/20270101-225947-869bd81.md)). The
   write-up's filming check names both by SHA-256 so a take is not captioned
   with figures it did not produce.
 
@@ -145,7 +145,7 @@ ECP5, 50 MHz). These are FPGA results, not silicon.
   With the corrected CAN programs (#1074) and bridge receiver, S.6 named 6,000 of 6,000
   switches at nominal rates. The link logged 329 errors. The separate
   reply test found 231 failures in 13,216,889 checks
-  ([record](../../verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md)).
+  ([record](../../verification/records/fpga-follow-demo/records/20270101-225947-869bd81.md)).
 - **CAN between boards.** On two Icepi Zero boards running S.6, the receiver
   acknowledged [516 of 516 frames](../../verification/records/fpga-can-handshake/records/20261231-030530-373e658.md).
   With that board held in reset, the sender saw no acknowledgment in all
