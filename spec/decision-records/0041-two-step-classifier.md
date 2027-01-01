@@ -6,7 +6,7 @@ target-spec value and no reading in
 [`roster_protocol.json`](../../verification/classifier/roster_protocol.json),
 and makes no target-spec row met.
 Date: 2026-12-29; figures corrected 2026-12-31 (see "The load time") and
-2027-01-01 (see "The idle gap")
+2027-01-01 (see "The idle gap" and "Scoring the RTL rows")
 Numbering: drafted as 0038; renumbered because `main` then used 0038 to 0040.
 Issues: #891 (phase 1 of epic #888)
 Follows: DR [`0038`](0038-one-step-roster-candidate.md), which admitted a
@@ -52,6 +52,16 @@ end of a message, so on 319 of the 1,000 traces the gap was 20 ns short of the
 5 ms fixed in the readings. With the full gap six commit times move, by at most
 1,140 ns, and no answer changes. A refit gives the same trees.
 
+### Scoring the RTL rows
+
+Until 2027-01-01 the scorer kept the last of two rows for one trace, dropped
+rows for traces outside the set, and did not hold each step to its own four
+periods. It now refuses duplicate, missing and stray rows and stages out of
+order, and counts a commit past its step's deadline as no answer. The 1,000
+RTL rows contain none of these, so no answer or count changes. The medians
+below now average the two middle values, as the one-step scorer does; they were
+the lower of the two (total 258,717 cycles).
+
 ## Result on `roster-v4`
 
 The [RTL record](../../verification/records/firmware-classify-two-step/records/)
@@ -89,10 +99,10 @@ the unconfirmed 50 MHz nominal clock, measured from the first edge:
 
 | Part | Median | p95 |
 |---|---:|---:|
-| Step one | 15,684 | 1,168,041 |
+| Step one | 15,779 | 1,168,041 |
 | Load from flash | 52,488 | 52,490 |
-| Step two | 202,282 | 922,200 |
-| Total | 258,717 (5.17 ms) | 2,002,108 (40.0 ms) |
+| Step two | 202,286 | 922,200 |
+| Total | 258,736 (5.17 ms) | 2,002,108 (40.0 ms) |
 
 The one-step candidate's median over exact member names was 0.40 ms. Step two
 is slow mostly because it starts mid-message and then waits for 18 edges or
