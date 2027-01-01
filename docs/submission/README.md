@@ -147,7 +147,7 @@ ECP5, 50 MHz). These are FPGA results, not silicon.
   reply test found 231 failures in 13,216,889 checks
   ([record](../../verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md)).
 - **CAN between boards.** On two Icepi Zero boards running S.6, the receiver
-  acknowledged [516 of 516 frames](../../verification/records/fpga-can-handshake/records/20261231-030530-373e658.md).
+  acknowledged [516 of 516 frames](../../verification/records/fpga-can-handshake/records/20270101-215039-02dc2e1.md).
   With that board held in reset, the sender saw no acknowledgment in all
   516 controls. The boards repeated one CAN 2.0A frame at 125 kbit/s over
   jumpers. This checks the handshake without CAN transceivers.
