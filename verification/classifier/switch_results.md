@@ -16,9 +16,11 @@ Steady traffic, seed 886002.
 
 | steady traffic | traces | false rejections | simulated hours |
 |---|---|---|---|
+| steady-can-1000000 | 10 | 0 | 0.1667 |
 | steady-can-125000 | 10 | 0 | 0.1667 |
+| steady-can-500000 | 10 | 0 | 0.1667 |
 | steady-uart-19200 | 10 | 0 | 0.1667 |
 | steady-uart-38400 | 10 | 0 | 0.1667 |
 | steady-uart-9600 | 10 | 0 | 0.1667 |
 
-False rejections on steady traffic: 0 in 0.6667 h of simulated bus time (with none seen, the 95 % upper bound is about 4.5 per hour).
+False rejections on steady traffic: 0 in 1.0000 h of simulated bus time (with none seen, the 95 % upper bound is about 3.0 per hour).

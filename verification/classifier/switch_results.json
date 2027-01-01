@@ -59,9 +59,19 @@
   "same_protocol_traces": 240,
   "steady": {
     "false_rejections": 0,
-    "hours": 0.6666777777777778,
+    "hours": 1.0000166666666668,
     "per_rate": {
+      "steady-can-1000000": {
+        "false_rejections": 0,
+        "hours": 0.16666944444444445,
+        "traces": 10
+      },
       "steady-can-125000": {
+        "false_rejections": 0,
+        "hours": 0.16666944444444445,
+        "traces": 10
+      },
+      "steady-can-500000": {
         "false_rejections": 0,
         "hours": 0.16666944444444445,
         "traces": 10
