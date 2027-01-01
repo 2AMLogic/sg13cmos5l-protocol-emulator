@@ -74,7 +74,9 @@ def switch_set(seed: int = SWITCH_SEED) -> list:
 
 
 def steady_trace(kind: str, rate: int, seconds: int, rng: random.Random, index: int) -> traces.Trace:
-    """`seconds` of clean back-to-back traffic at one rate on one wire."""
+    """`seconds` of clean back-to-back traffic at one rate on the receive
+    wire W2, the other three bus wires high. The supervisor's UART framing
+    check reads W2, so traffic on any other wire would never exercise it."""
     period = 1e9 / rate
     line = Signal(1)
     t = 10.0 * period
@@ -91,8 +93,9 @@ def steady_trace(kind: str, rate: int, seconds: int, rng: random.Random, index: 
                 line.add(t, b)
                 t += period
             t += rng.uniform(3.0, 20.0) * period
+    idle = (1, ())
     wire = (1, tuple((int(round(tt)), lv) for tt, lv in line.transitions))
-    return traces.make_trace(f"steady-{kind}-{rate}-{index:02d}", kind, [wire], int(end) + 1_000_000,
+    return traces.make_trace(f"steady-{kind}-{rate}-{index:02d}", kind, [idle, idle, wire, idle], int(end) + 1_000_000,
                              bit_time_ns=period, source="generator:steady", time_resolution_ns=1)
 
 
@@ -111,7 +114,8 @@ def spec() -> dict:
         "switch": {"seed": SWITCH_SEED, "per_pair": SWITCH_PER_PAIR, "pairs": [list(p) for p in PAIRS],
                    "halves": "generate.one(TEST) from both sources, spliced by generate.splice"},
         "steady": {"seed": STEADY_SEED, "seconds_per_trace": STEADY_SECONDS, "traces_per_rate": STEADY_TRACES_PER_RATE,
-                   "rates": {k: list(v) for k, v in STEADY_RATES.items()}, "channel": "none (clean)"},
+                   "rates": {k: list(v) for k, v in STEADY_RATES.items()}, "channel": "none (clean)",
+                   "rx_wire": "W2, the other three high"},
         "load_ns": LOAD_NS,
     }
 
