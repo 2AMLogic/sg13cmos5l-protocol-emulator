@@ -1,0 +1,106 @@
+<div class="two" id="ethernet">
+<div class="explanation">
+<div>
+<p class="kicker">S.6 · 10BASE-T · Post-layout simulation</p>
+<h2>A packet for Jane Street</h2>
+<p>Two engines sent a 64-byte Ethernet frame, one engine per line. An independent receiver decoded the same message at all three timing corners.</p>
+</div>
+<div>
+<h3>Why 60 MHz?</h3>
+<p>At 10 million bits per second, each bit lasts 100 ns. The lines swap levels halfway through. At 50 MHz that takes 2½ clock cycles. At 60 MHz it takes exactly three.</p>
+<p>Pick a letter. A rising edge on TD+ in the middle of a bit means 1. A falling edge means 0. TD− moves the other way.</p>
+<p class="dim">The simulation stops at the tile boundary, before pads, packaging or a transformer.</p>
+<p class="dim"><a href="@@V@@post-layout-sdf-regression/records/@@ETH_RECORD@@.md">Test report</a> · <a href="@@B@@firmware/asm/eth_10bt_p.asm">Engine 0 (TD+)</a> · <a href="@@B@@firmware/asm/eth_10bt_n.asm">Engine 1 (TD−)</a></p>
+</div>
+</div>
+<figure aria-label="Simulated Ethernet payload and output traces">
+<div class="row"><span>UDP payload</span><select id="corner" aria-label="Simulated timing corner" hidden></select></div>
+<div id="octets" role="radiogroup" aria-label="Select a payload byte">@@ETH_MESSAGE@@</div>
+<div id="packet-view" hidden>
+<div class="row"><output id="byte"></output><span class="dim">Low bit first →</span></div>
+<div class="scope">
+<div id="bits" class="bits" aria-hidden="true"></div>
+<div class="wires" aria-hidden="true"><span style="color:var(--cy)">TD+</span><span style="color:var(--or)">TD−</span></div>
+<svg id="traces" viewBox="0 0 800 112" preserveAspectRatio="none" role="img">
+<defs><pattern id="division" width="100" height="112" patternUnits="userSpaceOnUse">
+<path d="M0 0V112" stroke="#556276" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<path d="M50 0V112" stroke="#344155" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+</pattern></defs>
+<rect width="800" height="112" fill="url(#division)"/>
+<g fill="none" stroke-width="2"><path id="td-p" stroke="var(--cy)" vector-effect="non-scaling-stroke"/><path id="td-n" stroke="var(--or)" vector-effect="non-scaling-stroke"/></g>
+</svg>
+</div>
+</div>
+<figcaption>Choose a character · 100 ns per bit<br><span class="reading" id="skew" aria-live="polite"></span></figcaption>
+</figure>
+<script type="application/json" id="packet-data">@@ETH_DATA@@</script>
+<script>
+{
+  const byId = id => document.getElementById(id);
+  const runs = JSON.parse(byId("packet-data").textContent);
+  const {message, bytePs} = runs[0];
+  const picker = byId("octets"), corner = byId("corner");
+  runs.forEach((run, i) => corner.add(new Option(run.label, i)));
+  picker.replaceChildren();
+  let group;
+  for (const [i, char] of Array.from(message).entries()) {
+    if (i === 0 || message[i-1] === " ") {
+      group = document.createElement("span");
+      group.className = "word";
+      picker.append(group);
+    }
+    const label = document.createElement("label");
+    const option = document.createElement("input");
+    option.type = "radio";
+    option.name = "payload-byte";
+    option.value = i;
+    option.checked = i === 0;
+    option.setAttribute("aria-label", "Byte "+(i+1)+", "+(char === " " ? "space" : char));
+    const glyph = document.createElement("span");
+    glyph.textContent = char === " " ? "␣" : char;
+    label.append(option, glyph);
+    group.append(label);
+  }
+
+  // The timestamps include each output's own propagation delay. Count all
+  // preceding transitions so the first displayed level survives byte changes.
+  function drawByte() {
+    const run = runs[corner.selectedIndex];
+    const i = Number(picker.querySelector(":checked").value);
+    const value = message.charCodeAt(i);
+    const bits = value.toString(2).padStart(8, "0").split("").reverse();
+    byId("bits").replaceChildren(...bits.map(bit => {
+      const cell = document.createElement("span");
+      cell.textContent = bit;
+      return cell;
+    }));
+    const description = "Byte "+(i+1)+" of "+message.length+" · 0x"+value.toString(16).toUpperCase();
+    byId("byte").textContent = description;
+    byId("traces").setAttribute("aria-label", description+", "+bits.join(" ")+
+      " sent low bit first. TD+ rises at the midpoint of each 1 and falls for each 0. TD− is inverted.");
+    for (const line of [0, 1]) {
+      let level = run.initial ^ line;
+      const y = () => 44 + line*56 - level*32;
+      let d = "";
+      for (const edge of run.edges) {
+        const offset = edge[line] - i*bytePs;
+        if (offset >= bytePs) break;
+        if (offset >= 0) {
+          if (!d) d = "M0 "+y();
+          d += "H"+(offset*800/bytePs).toFixed(4);
+        }
+        level ^= 1;
+        if (offset >= 0) d += "V"+y();
+      }
+      byId(line ? "td-n" : "td-p").setAttribute("d", d+"H800");
+    }
+    byId("skew").textContent = "Largest gap between paired edges in the frame · "+
+      (run.skew/1000).toFixed(3)+" ns";
+  }
+  picker.onchange = corner.onchange = drawByte;
+  drawByte();
+  corner.hidden = false;
+  byId("packet-view").hidden = false;
+}
+</script>
+</div>

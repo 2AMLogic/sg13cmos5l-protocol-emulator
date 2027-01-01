@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 831/831 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 843/843 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 831,
-    "passed_count": 831,
+    "check_count": 843,
+    "passed_count": 843,
     "checks": [
       {
         "check": "present",
@@ -542,7 +542,7 @@
         "role": "testbench",
         "path": "scripts/run-rtl-benches.sh",
         "passed": true,
-        "content_hash": "sha256:e496b292dac41699b0f83af63fe5d991e399a63ec1940b610652292cb5df64d9"
+        "content_hash": "sha256:69ca7ee3579af8a0d8b5af6685155e3a88426f1f3a0d88fba4c19a11cd067873"
       },
       {
         "check": "present",
@@ -584,7 +584,7 @@
         "role": "testbench",
         "path": "scripts/test_board_a_hopper.py",
         "passed": true,
-        "content_hash": "sha256:c2a8821ca2a12bfdf95bbd6c7679975f46958acefb1cabf84f6fdf4d8c2c4ae5"
+        "content_hash": "sha256:b28be96e63e4229f2f55eeb9be3350814cbf8823c50389007b01f5163713ac6c"
       },
       {
         "check": "present",
@@ -1205,6 +1205,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/i2c_rise_time.py",
+        "passed": true,
+        "content_hash": "sha256:371141567d98955c7ebe45d275ed16567b352d313693de4378f7c5a75a0301be"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/i2c_target_cosim.py",
         "passed": true,
         "content_hash": "sha256:04a592825f29b8707190a6c21cd10de24cf4e613d5a6925916fbccbb4ee02652"
@@ -1450,6 +1457,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-capture-watch-limits.json",
+        "passed": true,
+        "content_hash": "sha256:2bbbaeb9e380a42f912641b996242f93dbf7584185d957448b61f5df4a262d7a"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-capture-watch-model.json",
         "passed": true,
         "content_hash": "sha256:42cbff052a966cd3466b738432f4881b055ab26d8e67fb5a18396f8f38d6d329"
@@ -1614,6 +1628,13 @@
         "path": "verification/request-firmware-i2c-ack.json",
         "passed": true,
         "content_hash": "sha256:60727e0c71d8b5a1603e572c8b3d4a1bafd44021f72b9bd0b907bb50289b5bf1"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-i2c-rise-time.json",
+        "passed": true,
+        "content_hash": "sha256:40381c04311fab47a0905e7d2d2671e06a89a8af45b8546a02bfc0f010cb7ee2"
       },
       {
         "check": "present",
@@ -2129,6 +2150,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_capture_watch_limits.py",
+        "passed": true,
+        "content_hash": "sha256:daac44737e586893c915ab7e4b1db9b3c348ba049d3724c9330e1544f6527d12"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_capture_watch_model.py",
         "passed": true,
         "content_hash": "sha256:21825677f97fee72025eafa38757c93bfa65fae814bb3fa540aae04a7fb60cf7"
@@ -2328,6 +2356,13 @@
         "path": "verification/test_firmware_i2c_ack.py",
         "passed": true,
         "content_hash": "sha256:afcb314d6c51fa0d893eac3a8a66ccd92a3c4ec94dfb428f64fc31ebbacd536f"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_i2c_rise_time.py",
+        "passed": true,
+        "content_hash": "sha256:8184f0cb3d68fa59b47339ba64cfdfe69e69730b485814de918a93eda4fc1b51"
       },
       {
         "check": "present",
@@ -2552,6 +2587,13 @@
         "path": "verification/test_formal_529_gates.py",
         "passed": true,
         "content_hash": "sha256:f83340326229966e7d83fda5c70968ee79fc02eb7fe1263b29ddff47715afb45"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_i2c_rise_time.py",
+        "passed": true,
+        "content_hash": "sha256:d70b49c17e4e2d5e0bc662f783372349db4f4685028bd93c24d652fd70f23824"
       },
       {
         "check": "present",
@@ -4114,6 +4156,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/i2c_rise_time.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/i2c_target_cosim.py",
         "declared": 0,
         "passed": true
@@ -4359,6 +4408,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-capture-watch-limits.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-capture-watch-model.json",
         "declared": 0,
         "passed": true
@@ -4521,6 +4577,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/request-firmware-i2c-ack.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-firmware-i2c-rise-time.json",
         "declared": 0,
         "passed": true
       },
@@ -5038,6 +5101,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_capture_watch_limits.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_capture_watch_model.py",
         "declared": 0,
         "passed": true
@@ -5235,6 +5305,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_i2c_ack.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_i2c_rise_time.py",
         "declared": 0,
         "passed": true
       },
@@ -5459,6 +5536,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_formal_529_gates.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_i2c_rise_time.py",
         "declared": 0,
         "passed": true
       },
@@ -5854,7 +5938,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:c9346010bf06c57d278e86f8aed9512d3f41dd2f06cdd76a6a42d07118123ef7"
+      "content_hash": "sha256:76ee5742d21f809fd0fa87295f9d74a741e5ca11cc09d5b601dbc4ab27281e51"
     }
   }
 }

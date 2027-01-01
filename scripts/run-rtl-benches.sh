@@ -17,6 +17,12 @@
 # Concurrency: runs up to `--jobs N` / `-j N` / `$RTL_BENCH_JOBS` benches in
 # parallel (default: detected CPU count, fallback 4; pass `--jobs 1` for
 # serial). Portable to macOS bash 3.2 (no `mapfile`, no `wait -n`).
+#
+# Sharding: `--shard I/N` (1 <= I <= N) runs every Nth bench of the inventory
+# starting at the Ith, so the N shards together run each bench exactly once.
+# The inventory is sorted longest-first, which spreads the long benches over
+# the shards. ci.yml uses it to stay inside GitHub's 6 h job limit.
+# `--list` prints the selected bench names and exits without running them.
 # Exit 0 = every bench passed; 1 = one or more benches failed; 2 = bad usage.
 set -u
 
@@ -39,12 +45,14 @@ detect_cpus() {
 }
 
 usage() {
-  echo "Usage: $0 [--jobs N | -j N]" >&2
+  echo "Usage: $0 [--jobs N | -j N] [--shard I/N] [--list]" >&2
   echo "  Runs all included PDK-free RTL cocotb benches with up to N workers" >&2
   echo "  (default: \$RTL_BENCH_JOBS or detected CPU count)." >&2
 }
 
 JOBS="${RTL_BENCH_JOBS:-}"
+SHARD="1/1"
+LIST=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -j|--jobs)
@@ -58,6 +66,23 @@ while [ "$#" -gt 0 ]; do
       ;;
     --jobs=*)
       JOBS="${1#--jobs=}"
+      shift
+      ;;
+    --shard)
+      if [ "$#" -lt 2 ]; then
+        echo "ERROR: $1 requires I/N" >&2
+        usage
+        exit 2
+      fi
+      SHARD="$2"
+      shift 2
+      ;;
+    --shard=*)
+      SHARD="${1#--shard=}"
+      shift
+      ;;
+    --list)
+      LIST=1
       shift
       ;;
     -h|--help)
@@ -82,6 +107,14 @@ case "$JOBS" in
     ;;
 esac
 
+if ! [[ "$SHARD" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] \
+  || [ "${BASH_REMATCH[1]}" -gt "${BASH_REMATCH[2]}" ]; then
+  echo "ERROR: shard must be I/N with 1 <= I <= N (got: '$SHARD')" >&2
+  exit 2
+fi
+SHARD_I="${SHARD%/*}"
+SHARD_N="${SHARD#*/}"
+
 # The bench list lives in scripts/rtl-bench-inventory.txt (issue #225), which
 # classifies every verification/request-*.json as included here or excluded
 # with a reason; the check below fails on an unclassified or stale entry.
@@ -90,14 +123,21 @@ python3 scripts/check_rtl_bench_inventory.py >&2 || exit 1
 # Capture first so a failing lister is caught rather than hidden by the loop.
 bench_list="$(python3 scripts/check_rtl_bench_inventory.py --list-includes)" || exit 1
 BENCHES=()
+n=0
 while IFS= read -r line; do
-  [ -n "$line" ] && BENCHES+=("$line")
+  [ -n "$line" ] || continue
+  if [ $((n % SHARD_N)) -eq $((SHARD_I - 1)) ]; then BENCHES+=("$line"); fi
+  n=$((n + 1))
 done <<EOF
 $bench_list
 EOF
 if [ "${#BENCHES[@]}" -eq 0 ]; then
-  echo "ERROR: bench inventory lists no benches" >&2
+  echo "ERROR: shard $SHARD of the bench inventory has no benches" >&2
   exit 1
+fi
+if [ "$LIST" -eq 1 ]; then
+  printf '%s\n' "${BENCHES[@]}"
+  exit 0
 fi
 
 command -v klt >/dev/null || { echo "ERROR: klt not on PATH (run scripts/setup-env.sh)" >&2; exit 1; }
@@ -212,7 +252,7 @@ reap_finished() {
   fi
 }
 
-echo "Running ${#BENCHES[@]} RTL benches (jobs=$JOBS)"
+echo "Running ${#BENCHES[@]} RTL benches (shard=$SHARD, jobs=$JOBS)"
 wall_start=$SECONDS
 
 if [ "$JOBS" -eq 1 ]; then
@@ -253,4 +293,4 @@ if [ "${#failed[@]}" -ne 0 ]; then
   echo "FAILED benches (${#failed[@]}/${#BENCHES[@]}, ${wall_elapsed}s wall): ${failed[*]}" >&2
   exit 1
 fi
-echo "all ${#BENCHES[@]} RTL benches passed (${wall_elapsed}s wall, jobs=$JOBS)"
+echo "all ${#BENCHES[@]} RTL benches passed (${wall_elapsed}s wall, shard=$SHARD, jobs=$JOBS)"
