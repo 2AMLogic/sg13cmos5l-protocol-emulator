@@ -1,0 +1,136 @@
+{
+ "seed": "steady-exam-1",
+ "listen": false,
+ "steady": true,
+ "signals_sha256": "07c6e76a9b429f734273ff67a0a41ab18160e6d9ab3597c9f50f140e3390ba18",
+ "images_sha256": "045ddd5546a373ee5f3149bed6a518ad1997bcc8ea0f3f1aa5ddc7b2b68bd50c",
+ "signals": 2000,
+ "of_the_five_protocols": 2000,
+ "named_correctly_pct": 85.85,
+ "named_correctly_ci95": [
+  84.25,
+  87.31
+ ],
+ "wrong_name_pct_of_all": 0.6,
+ "wrong_name_ci95": [
+  0.34,
+  1.05
+ ],
+ "time_to_name_us": {
+  "median": 1056.6,
+  "p90": 7203.7
+ },
+ "time_to_name_bits": {
+  "median": 16.8,
+  "p90": 110.1
+ },
+ "wrong": [
+  [
+   "small/241",
+   "uart",
+   "can"
+  ],
+  [
+   "small/252",
+   "uart",
+   "can"
+  ],
+  [
+   "small/273",
+   "uart",
+   "can"
+  ],
+  [
+   "small/389",
+   "uart",
+   "can"
+  ],
+  [
+   "lines/6",
+   "uart",
+   "can"
+  ],
+  [
+   "lines/53",
+   "uart",
+   "can"
+  ],
+  [
+   "lines/60",
+   "uart",
+   "can"
+  ],
+  [
+   "lines/71",
+   "uart",
+   "can"
+  ],
+  [
+   "lines/143",
+   "uart",
+   "can"
+  ],
+  [
+   "lines/144",
+   "uart",
+   "can"
+  ],
+  [
+   "lines/265",
+   "uart",
+   "can"
+  ],
+  [
+   "lines/386",
+   "uart",
+   "can"
+  ]
+ ],
+ "protocols": {
+  "lines": {
+   "signals": 400,
+   "named_correctly_pct": 86.5,
+   "wrong_names": 8,
+   "time_to_name_us": {
+    "median": 1059.5,
+    "p90": 5966.6
+   }
+  },
+  "random": {
+   "signals": 400,
+   "named_correctly_pct": 84.5,
+   "wrong_names": 0,
+   "time_to_name_us": {
+    "median": 1100.1,
+    "p90": 7945.0
+   }
+  },
+  "repeat": {
+   "signals": 400,
+   "named_correctly_pct": 83.8,
+   "wrong_names": 0,
+   "time_to_name_us": {
+    "median": 1206.4,
+    "p90": 7678.2
+   }
+  },
+  "small": {
+   "signals": 400,
+   "named_correctly_pct": 88.5,
+   "wrong_names": 4,
+   "time_to_name_us": {
+    "median": 1317.0,
+    "p90": 8373.8
+   }
+  },
+  "text": {
+   "signals": 400,
+   "named_correctly_pct": 86.0,
+   "wrong_names": 0,
+   "time_to_name_us": {
+    "median": 842.1,
+    "p90": 5669.0
+   }
+  }
+ }
+}

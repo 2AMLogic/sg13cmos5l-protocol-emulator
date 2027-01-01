@@ -122,6 +122,7 @@ BENCH_GATE_UO0_IDLE = 0x04
 
 # PING feature bit: the bridge has the one-way inter-board lane wrapper.
 PING_CAP_ONEWAY_LANES = 0x20
+PING_CAP_1024_WORD_BANKS = 0x40
 
 FLAG_SERIAL_LOAD = 0x01
 FLAG_CHECK_CRC = 0x02
@@ -143,6 +144,7 @@ DEFAULT_CAPTURE_CYCLES: Dict[str, int] = {
     "usb_ls": 5200,
     "can_2a": 36000,
     "multi_engine_loopback": 3500,
+    "s6_buffer_loopback": 4096,
 }
 
 
@@ -164,9 +166,16 @@ def parse_hex_words(hex_path: Path) -> List[int]:
         words.append(word)
     if not words:
         raise ValueError(f"{hex_path}: empty firmware image")
-    if len(words) > 256:
-        raise ValueError(f"{hex_path}: {len(words)} words exceeds 256-word engine SRAM bank")
+    if len(words) > 1024:
+        raise ValueError(f"{hex_path}: {len(words)} words exceeds 1,024-word engine SRAM bank")
     return words
+
+
+def check_program_capacity(word_count: int, features: int) -> None:
+    """Check one program bank against the capacity advertised by this bridge."""
+    capacity = 1024 if features & PING_CAP_1024_WORD_BANKS else 256
+    if word_count > capacity:
+        raise ValueError(f"{word_count}-word program exceeds the bridge's {capacity}-word bank capacity")
 
 
 def compute_bytes_crc16(payload: bytes) -> int:
@@ -534,6 +543,46 @@ def uo_byte_at_cycle(pins: Dict[str, CapturedPin], cycle: int) -> int:
 # ===========================================================================
 
 
+def _grade_s6_buffer_loopback(result: ExecResult, pins: Dict[str, CapturedPin]) -> Dict[str, object]:
+    """Check DR 0039 SRAM readback against the wrapper's independent drive trace."""
+    # The fixture uses open drain on two otherwise unconnected, pulled-up pads.
+    # Derive falling edges from the bridge. Rising pad delays are not measured.
+    if any(r.uio_oe & ~0x50 or r.uio_oe & r.uio_out for r in result.rle_records):
+        raise AssertionError("S.6 expected only low drives on UIO[4] and UIO[6]")
+    a, b = (pins[f"uio{bit}"].transition_cycles for bit in (4, 6))
+    if result.rle_records[0].uio_oe or len(a) != 6 or len(b) != 6 or a[1::2] != b[1::2]:
+        raise AssertionError(f"S.6 expected three pulses with common releases, got {a}, {b}")
+    falls = list(zip(a[::2], b[::2]))
+    skew = [tb - ta for ta, tb in falls]
+    if skew != [8, -16, 0]:
+        raise AssertionError(f"S.6 incorrect B minus A drive intervals {skew}")
+    for pair, released in zip(falls, [0] + a[1::2]):
+        if min(pair) - released < 1024:
+            raise AssertionError("S.6 pull-up recovery shorter than 1024 clocks")
+
+    # The first UO transition starts the readback. Sample by clock because
+    # adjacent identical bytes collapse to a single RLE record.
+    start = min((t for bit in range(8) for t in pins[f"uo{bit}"].transition_cycles), default=0)
+    if start <= a[-1] or start + 45 >= result.total_captured_cycles:
+        raise AssertionError("S.6 missing or truncated SRAM readback")
+    data = [uo_byte_at_cycle(pins, start + i) for i in range(46)]
+    if data[:3] != [0xA6, 3, 3] or data[-1] != 0x5A:
+        raise AssertionError(f"S.6 bad marker, record counts or end byte {data[:3]}, {data[-1]}")
+    snapshots = [data[i:i + 4:2] for i in (12, 24, 36)]
+    timestamps = [data[i + 1:i + 4:2] for i in (12, 24, 36)]
+    if snapshots != [[0xEF, 0xAF], [0xAF, 0xBF], [0xAF, 0xAF]]:
+        raise AssertionError(f"S.6 invalid A/B pin snapshots {snapshots}")
+
+    # Both buffers share one clock. Remove the common load and synchronizer
+    # offset, then check all six timestamps modulo 256, including the wrap.
+    offset = timestamps[0][0] - falls[0][0]
+    expected = [[(t + offset) & 0xFF for t in pair] for pair in falls]
+    if timestamps != expected:
+        raise AssertionError(f"S.6 A/B timestamps {timestamps} differ from drive timing {expected}")
+    return {"protocol": "s6_buffer_loopback", "pass": True, "counts": data[1:3],
+            "snapshots": snapshots, "timestamps": timestamps, "b_minus_a_cycles": skew}
+
+
 def grade_trace(
     protocol: str,
     exec_res: ExecResult,
@@ -552,6 +601,9 @@ def grade_trace(
         raise AssertionError(f"[{protocol}] RLE trace buffer overflowed")
 
     pins = reconstruct_captured_pins(exec_res.rle_records)
+
+    if protocol == "s6_buffer_loopback":
+        return _grade_s6_buffer_loopback(exec_res, pins)
 
     if protocol in ("uart_tx", "uart_115200", "uart_9600"):
         baud = {"uart_tx": 1_000_000, "uart_115200": 115_200, "uart_9600": 9_600}[protocol]
@@ -905,6 +957,9 @@ def run_on_serial_hardware(
 
         ser.write(HostBridgeCodec.encode_ping())
         _, version, features = HostBridgeCodec.decode_ping(ser.read(8))
+        if serial_load:
+            for words in bank_words.values():
+                check_program_capacity(len(words), features)
         # STAGE_FLASH acknowledges the incoming CRC even if the write address wraps.
         if (
             flash_image_bytes is not None
@@ -1011,10 +1066,11 @@ def _common_verilog_sources() -> List[Path]:
         SCRIPT_DIR / "host_bridge.v",
         SCRIPT_DIR / "spi_flash_bram.v",
         SCRIPT_DIR / "lane_link.v",
-        SCRIPT_DIR / "sram_256x16_ecp5.v",
+        SCRIPT_DIR / "sram_1024x16_ecp5.v",
         REPO_ROOT / "rtl" / "protocol_boot_rom.v",
         REPO_ROOT / "rtl" / "protocol_core.v",
         REPO_ROOT / "rtl" / "protocol_engine_shim.v",
+        REPO_ROOT / "rtl" / "protocol_extension.v",
         REPO_ROOT / "rtl" / "protocol_program_memory.v",
         REPO_ROOT / "src" / "tt_um_2amlogic_protocol_emulator.v",
     ]
@@ -1050,9 +1106,12 @@ def _read_single_board_response(path: Path) -> Tuple[bytes, str]:
     return bytes(payload), monitor
 
 
-def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, object]:
+def run_iverilog_loopback(
+    jobs: Optional[Sequence[SimJob]] = None, prog_depth: Optional[int] = None
+) -> Dict[str, object]:
     """Compile the 4-engine `icepi_zero_top` under `iverilog` and execute a
-    single-board UART host-bridge session over `usb_rx`/`usb_tx`."""
+    single-board UART host-bridge session over `usb_rx`/`usb_tx`.
+    `prog_depth` overrides the bridge's staging depth (4096 in the board build)."""
     iverilog = find_sim_tool("iverilog")
     vvp = find_sim_tool("vvp")
 
@@ -1114,9 +1173,19 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
         vvp_bin = tmp_dir / "icepi_zero_loopback.vvp"
         script_file = tmp_dir / "uart_script.txt"
         resp_file = tmp_dir / "uart_resp.txt"
+        tops = ["-s", "tb_icepi_zero_loopback"]
+        if prog_depth is not None:
+            override = tmp_dir / "prog_depth.v"
+            override.write_text(
+                "module set_prog_depth;\n  defparam tb_icepi_zero_loopback.u_top."
+                f"u_host_bridge.PROG_DEPTH = {int(prog_depth)};\nendmodule\n",
+                encoding="utf-8",
+            )
+            verilog_sources.append(override)
+            tops += ["-s", "set_prog_depth"]
 
         subprocess.run(
-            [iverilog, "-g2012", "-Wall", "-s", "tb_icepi_zero_loopback", "-o", str(vvp_bin)]
+            [iverilog, "-g2012", "-Wall", *tops, "-o", str(vvp_bin)]
             + [str(s) for s in verilog_sources],
             check=True,
         )
@@ -1175,7 +1244,7 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
         rx_bytes, pad_comment = _read_single_board_response(resp_file)
 
     cursor = _ByteCursor(rx_bytes, "Loopback")
-    magic, ver, _st = HostBridgeCodec.decode_ping(cursor.take(8))
+    magic, ver, ping_status = HostBridgeCodec.decode_ping(cursor.take(8))
     cfg_tuple = HostBridgeCodec.decode_set_cfg(cursor.take(5))
     if cfg_tuple != (0x00, 0x00, 0xFF):
         raise AssertionError(f"SET_CFG echo mismatch: {cfg_tuple}")
@@ -1264,6 +1333,7 @@ def run_iverilog_loopback(jobs: Optional[Sequence[SimJob]] = None) -> Dict[str, 
         "mode": "sim-loopback",
         "bridge_magic": magic,
         "bridge_version": ver,
+        "ping_status": ping_status,
         "gpio_header_monitor": pad_comment,
         "results": results,
         "all_passed": True,

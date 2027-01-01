@@ -1,0 +1,32 @@
+{
+  "simulator": "OSS_CVC_7.00b-x86_64-rhel6x of 07/07/14 (Linux-elf).",
+  "source_commit": "1c5e043ec33ef6f1fdbf38565501c944893a83cf",
+  "compiler_sha256": "sha256:85f666475baeac5cd3eaacff5317b3226796b86d9d2ac0d4952342fd419a4751",
+  "scope": "host_tile.dut",
+  "compilation_flags": [
+    "+notimingchecks",
+    "+sdf_annotate",
+    "paths.sdf+host_tile.dut"
+  ],
+  "compile_warnings_by_id": {
+    "3155": 110,
+    "531": 16,
+    "597": 36,
+    "679": 28,
+    "559": 10,
+    "3106": 19
+  },
+  "simulation_warnings_by_id": {
+    "3155": 110,
+    "679": 28,
+    "3106": 19
+  },
+  "adapted_cells_sha256": "sha256:867bc7721aa08110f53540629ab2fe395cd2a1a0f8beac789d0c65c2b577f7d3",
+  "propagation_sdf_sha256": "sha256:74c02a077581163ec2201de2ba4ad5ed3f4f967e7f64f29a17d9f043b518a9cf",
+  "iopaths": 51133,
+  "interconnects": 25684,
+  "command_stream_sha256": "sha256:cd5687f1b6859a57fa6229e14ed19a2b79a98d6a3d1dbfd728228659969e5474",
+  "trace_sha256": "sha256:e7ff5dbd7ea22f13b4b82d6362096febcd73b94ada4e06a0aae378905fe14230",
+  "host_result": "PASS entire host stream 2845447597",
+  "simulated_ps": 2845447597
+}

@@ -1,0 +1,33 @@
+== fast_1p32V_m40C period-20-io4.sdc
+worst slack max 10.3893
+worst slack min 0.1153
+tns max 0.0000
+tns min 0.0000
+Group                                  Slack
+--------------------------------------------
+No paths found.
+
+Startpoint                           Endpoint                                 Slack
+----------------------------------------------------------------------------------
+rst_n (input)                        _26484_/RESET_B (sg13cmos5l_dfrbpq_1)   13.7789
+ui_in[1] (input)                     uo_out[5] (output)                     10.3893
+
+Warning 503: sta.tcl line 1, report_checks -group_count is deprecated. Use -group_path_count instead.
+max_delay/setup group asynchronous
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+_26484_/RESET_B (sg13cmos5l_dfrbpq_1)   20.1989    6.4199   13.7789 (MET)
+_26481_/RESET_B (sg13cmos5l_dfrbpq_1)   20.1987    6.4196   13.7792 (MET)
+_26480_/RESET_B (sg13cmos5l_dfrbpq_1)   20.1986    6.4187   13.7798 (MET)
+
+max_delay/setup group clk
+
+                                      Required    Actual
+Endpoint                                 Delay     Delay     Slack
+------------------------------------------------------------------
+uo_out[5] (output)                     15.7500    5.3607   10.3893 (MET)
+uo_out[7] (output)                     15.7500    5.3454   10.4046 (MET)
+uo_out[6] (output)                     15.7500    5.3417   10.4083 (MET)
+

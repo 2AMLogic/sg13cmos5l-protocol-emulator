@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Signal lab · 2AMPE4</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/captures.css">
+  <link rel="stylesheet" href="css/identify.css">
+  <link rel="stylesheet" href="css/rhythm.css">
+  <link rel="stylesheet" href="css/parity.css">
+  <script type="application/json" id="archive"></script>
+  <script defer src="js/rhythm.js"></script>
+  <script defer src="js/parity.js"></script>
+  <script defer src="js/identify.js"></script>
+</head>
+<body>
+  <nav aria-label="Signal lab">
+    <strong><svg viewBox="0 0 43 24" aria-hidden="true"><path d="M0 18H7V5H17V18H26V5H35V18H43" stroke="currentColor" stroke-width="3" fill="none"/></svg>2AMPE4</strong>
+    <a href="#rhythm">Rhythm</a><a href="#scanner">Identify</a><a href="#firmware">On chip</a><a href="#symbols">Decode</a><a href="#noise">Noise</a><a href="../index.html">Contest entry ↗</a>
+  </nav>
+  <main>
+    <header>
+      <div><p class="legend">Signal lab &nbsp; / &nbsp; Two Icepi Zero boards &nbsp; / &nbsp; 50 MHz</p>
+        <h1>What does a pulse mean?</h1></div>
+      <p>A pin goes high. A drummer hears a beat. A receiver sees a bit. The time between edges gives us our first clue.</p>
+    </header>
+    <p id="missing">For offline use, run <code>python3 site/home/build.py --out site/home/preview</code> and open <code>preview/demo/identify.html</code> in that build.</p>
+    <section id="rhythm" hidden></section>
+    <p><a href="../black-page.html">From four loops to Frank Zappa’s <em>The Black Page</em> · See the 30-bar FPGA test →</a></p>
+    <section class="chapter" id="scanner" hidden>
+      <p class="legend">01 &nbsp; / &nbsp; Host recognition of FPGA recordings</p>
+      <h2>How much of the trace do you need?</h2>
+      <p class="intro">Pick an input, then uncover the recording a piece at a time. The scanner gets only the wire count, the starting levels and the changes up to the cursor. It can keep multiple answers or leave the signal unidentified.</p>
+      <div class="bench">
+        <aside>
+          <label for="filter">Find a capture</label>
+          <input id="filter" type="search" placeholder="Morse, I²S, NES, SpaceWire…">
+          <select id="category" aria-label="Type of example"></select>
+          <p id="matches" role="status"></p>
+          <div id="list" aria-label="Available recordings"></div>
+        </aside>
+        <article>
+          <div class="title"><h3 id="name"></h3><span id="rate"></span></div>
+          <p id="meta"></p>
+          <div class="scope">
+            <div class="toolbar"><span id="wires"></span><span id="elapsed"></span></div>
+            <div id="plot"></div>
+            <div class="toolbar">
+              <button id="less" aria-label="Previous eighth">−</button>
+              <input id="cursor" type="range" min="1" max="8" value="8" aria-label="Portion of the capture">
+              <button id="more" aria-label="Next eighth">+</button><span id="step"></span>
+            </div>
+            <div id="readout"><span id="read-count"></span><span id="last-state"></span></div>
+          </div>
+          <div class="flow">
+            <div><div class="legend">Look for repeated intervals</div><h3 id="timing"></h3><p id="gap"></p></div>
+            <div><div class="legend">Test the wire rules</div><div id="answer" aria-live="polite"></div></div>
+          </div>
+          <div class="files"><a download id="signal">Save visible trace</a><a download id="hex">Save firmware</a><a id="share">Link to this case</a></div>
+        </article>
+      </div>
+      <details><summary>What went into the scanner?</summary>
+        <p id="method"></p>
+        <p>We connect the relevant wires in a known order. One tick on this plot represents 20 ns of source time. In sampler mode the fixture stretches each source tick over three clocks. More than eight wires take separate runs of a repeatable input. Pages overlap at their boundary level. Native transmitters run at full speed. The fixture stays inside the FPGA.</p>
+        <p>At build time Python tries the same rules on eight growing prefixes of every trace from the two matching runs. These are compatibility tests. A corrupt payload can still have recognizable framing. A time marker can fit several stations. A pulse stream alone can’t identify what just passed a sensor.</p>
+        <p>A wire protocol defines a valid exchange. A code assigns symbols to patterns. A measurement describes a signal. The menu groups each experiment by its main question. Counts include variations and negative controls.</p>
+        <p>Save a trace to try the same test locally. From <code>fpga/icepi_zero/examples</code> run <code>python3 -m autoscan signal.json</code>.</p>
+        <a href="sample/autoscan.json" download>Both boards’ raw replies · JSON</a>
+      </details>
+    </section>
+    <section class="chapter" id="firmware" hidden>
+      <p class="legend">02 &nbsp; / &nbsp; Decisions made in firmware</p>
+      <h2>What can the chip decide on its own?</h2>
+      <p class="intro">We loaded two different programs on each board and read the verdicts from the outputs. Try the quiet inputs to see where the evidence runs out.</p>
+      <div class="two" id="chips"></div>
+      <div class="note"><h3>What happened before the verdict?</h3>
+        <p>A separate five-family program records changes while another engine identifies the bus. A third reads from the beginning of the buffer. See which early edges it recovered and where a finite buffer must stop.</p>
+        <a href="recognition.html">Follow the first edge through memory →</a></div>
+    </section>
+    <section class="chapter" id="symbols" hidden>
+      <p class="legend">03 &nbsp; / &nbsp; Bytes and symbols</p>
+      <h2>Same wires, different messages</h2>
+      <p class="intro">On each board a passive SPI monitor recovered the bytes below, one transfer at a time. Now the host has a different question. What do those bytes represent?</p>
+      <div id="media">
+        <div>
+          <div class="choices" id="payload-pick"></div>
+          <h3 id="format"></h3><p id="format-text"></p>
+          <div id="snippet"></div><p id="bytes"></p>
+          <a id="raw" download>Save the received bytes</a>
+        </div>
+        <div id="picture"></div>
+      </div>
+      <div class="two paper">
+        <div><h3>One hole, two readings</h3>
+          <p>The card reader sampled 21 synthetic columns of 12 wires each. Read the first nine as Hollerith characters. Use the last twelve as a pattern for a loom. Both views start with the same pin values.</p>
+          <div class="choices" id="card-mode"><button aria-pressed="true">Punched card</button><button aria-pressed="false">Weave</button></div>
+          <p id="card-readout"></p>
+        </div>
+        <div id="card"></div>
+      </div>
+    </section>
+    <section id="noise"></section>
+    <section class="chapter" id="limits" hidden>
+      <p class="legend">04 &nbsp; / &nbsp; Randomized host tests</p>
+      <h2>What gives the signal away?</h2>
+      <p class="intro">A repeated interval is a clue. Even a stream of random bits can have a steady clock. Try the two tests below on the same set of generated signals.</p>
+      <div class="choices" id="metric"><button aria-pressed="true">Named profile</button><button aria-pressed="false">Timing only</button></div>
+      <div id="scores"></div>
+      <p id="explanation"></p>
+      <details><summary>How the tests work</summary>
+        <p id="trials"></p>
+        <p>For the timing test we take the busiest wire and learn up to four common gaps from its first half. We count later intervals within 6% of a learned gap. At least 75% counts as structured. At most 40% looks noise-like. Short, poorly resolved and intermediate cases stay inconclusive.</p>
+        <p>The timing result is independent of identification. The parity example above uses a different model of randomness, independent bits at regular intervals. If two sources have exactly the same distribution, no test of those observations alone can distinguish them.</p>
+        <p>Regenerate these numbers locally with <code>python3 -m autoscan.trial</code>. These experiments use a separate seed from the contest tests.</p>
+      </details>
+    </section>
+    <footer><a href="../protocols.html">Program library ↗</a><a href="captures.html">FPGA captures</a><a href="#rhythm">Back to the rhythm ↑</a></footer>
+  </main>
+</body>
+</html>

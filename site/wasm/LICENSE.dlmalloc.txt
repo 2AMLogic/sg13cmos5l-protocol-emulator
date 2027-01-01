@@ -1,0 +1,4 @@
+dlmalloc (Doug Lea's malloc), as shipped in Emscripten's system/lib/dlmalloc.c,
+which says of itself that it is by Doug Lea and released to the public domain
+(<http://creativecommons.org/publicdomain/zero/1.0/>).
+This file is a notice, not a licence text: there is none to quote.

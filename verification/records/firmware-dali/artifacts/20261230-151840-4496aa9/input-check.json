@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/firmware-dali/records/20261228-103208-5e6693b.md",
+  "sha256": "sha256:8d4b02d135f9d3bcb9f30115bf5e8a082310885c64b1e1c24768443d720ba14d",
+  "matching_input_pins": 19,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/firmware-dali/artifacts/20261228-103208-5e6693b/klt-functional-verification.json",
+      "sha256": "sha256:f91ba73479e3669f31f9f43f1b4e7e60be5a636e3f620410f658341f88e63ac0",
+      "tests": 2
+    }
+  ]
+}

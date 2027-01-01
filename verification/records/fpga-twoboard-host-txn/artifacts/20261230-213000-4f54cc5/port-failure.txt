@@ -1,0 +1,46 @@
+Traceback (most recent call last):
+  File "<string>", line 297, in <module>
+    main(sys.argv[1:])
+    ~~~~^^^^^^^^^^^^^^
+  File "<string>", line 281, in main
+    serve_serial(device, int(baud), float(timeout))
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<string>", line 254, in serve_serial
+    with _PosixTermiosSerial(device, baud, timeout) as serial:
+         ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "<string>", line 78, in __init__
+    self._fd = os.open(port, flags)
+               ~~~~~~~^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/dev/ttyUSB9'
+Traceback (most recent call last):
+  File "fpga/icepi_zero/run_fpga_twoboard_txn.py", line 1120, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "fpga/icepi_zero/run_fpga_twoboard_txn.py", line 1069, in main
+    else run_twoboard_i2c_lanelink_hardware(
+         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        args.port_a, args.port_b, baud=args.baud, save_traces=args.save_traces
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "fpga/icepi_zero/run_fpga_twoboard_txn.py", line 969, in run_twoboard_i2c_lanelink_hardware
+    rows = fpga_txn.run_twoboard_lanelink_hardware(port_a, port_b, suite, baud=baud, save_traces=save_traces)
+  File "fpga/icepi_zero/run_fpga_host_txn.py", line 1011, in run_twoboard_lanelink_hardware
+    with _twoboard_lane_link(port_a, port_b, baud, target_hex) as (ser_a, features, _):
+         ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/contextlib.py", line 203, in __enter__
+    return next(self.gen)
+  File "fpga/icepi_zero/run_fpga_host_txn.py", line 911, in _twoboard_lane_link
+    with _lane_link_board(port_a, baud) as host:
+         ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/lib/python3.15/contextlib.py", line 203, in __enter__
+    return next(self.gen)
+  File "fpga/icepi_zero/run_fpga_host_txn.py", line 876, in _lane_link_board
+    ser.reset_input_buffer()
+    ~~~~~~~~~~~~~~~~~~~~~~^^
+  File "fpga/icepi_zero/icepi_ssh.py", line 126, in reset_input_buffer
+    self._request(b"I")
+    ~~~~~~~~~~~~~^^^^^^
+  File "fpga/icepi_zero/icepi_ssh.py", line 119, in _request
+    raise EOFError(f"short SSH serial reply from {self.host}: {len(reply)}/{expected} bytes")
+EOFError: short SSH serial reply from board-host-3: 0/1 bytes

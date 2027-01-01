@@ -22,7 +22,7 @@ Verifies:
   3. 4-state Icarus Verilog (`iverilog -g2012 -DFUNCTIONAL=1`) simulation of the
      actual RTL (`tt_um_2amlogic_protocol_emulator` + `protocol_core` +
      `protocol_program_memory` + `protocol_boot_rom` + `protocol_engine_shim` +
-     vendored `RM_IHPSG13_1P_256x16_c2_bm_bist`) playing the exact parsed pin
+     vendored `RM_IHPSG13_1P_1024x16_c2_bm_bist`) playing the exact parsed pin
      values and edge counts, confirming `uo_out == 0x00` on run edges `0, 1, 2`,
      `uo_out == 0xA5` on run edge `3`, and `uo_out == 0xA5` (`uio_oe == 0x00`,
      zero `x`/`z` bits) across all `hold_edges` subsequent clocks (even when
@@ -63,7 +63,8 @@ RTL_SOURCES = (
     "rtl/protocol_boot_rom.v",
     "rtl/protocol_program_memory.v",
     "rtl/protocol_engine_shim.v",
-    "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v",
+    "rtl/protocol_extension.v",
+    "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
     "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
 )
 

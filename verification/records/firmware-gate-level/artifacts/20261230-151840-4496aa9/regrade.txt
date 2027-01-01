@@ -1,0 +1,37 @@
+Identical loader AST outside the docstring, main and check_image
+Previous SHA-256 cf52854bf1d00d17aec624265e965c8fd0a44c7cd171ee15f12c2cf05f624574
+Current SHA-256 c95da00a9bd3279a0384b768b0495c55106ad78beba97ba4f8c643ac05a81544
+UART frame 1 words 8013f0769dcd1ddb3b4dd2aa9ff2e781203b183bcaf49e0646adb0d3b3e13603
+UART frame 2 words 2c550021ebe2f5a2025a666a4f7b7c7e5695ef2a6819d51c8293ae6ec6d757f0
+UART frame 40 words dedfcf06a689cebe5cfa097a5a80d110e2fabbc66c00bdbbe1f014a38e91d9eb
+UART frame 34 words 8bf4f77fb52de0932ce257269ba06331bfc9bc40327b0021c8aefb2cac7b688b
+UART frame 142 words 82a5976b58d156c61ad0ed7028fde8fa1f3094c94ebc4ae3598ec1cd148778a9
+UART frame 245 words 572103b11ea40906c42abcb1d18a1e903236f96738fedba58b13a198c9efcd95
+UART frame 27 words 2325784de0259e18272f91c5ce5b517865ef9bb6c1c4994aa2fd3aa73fff5f0d
+UART frame 256 words 18dd4c8e6ce4ca8e9bcb44442a05f77aa3e4e14ae18a772b898c37837bae6060
+golden test_firmware_uart 3 tests 0 failures
+golden test_firmware_uart_rx 11 tests 0 failures
+golden test_firmware_spi 5 tests 0 failures
+golden test_firmware_i2c 4 tests 0 failures
+golden test_firmware_i2c_sr 5 tests 0 failures
+golden test_control_space 10 tests 0 failures
+golden test_boot_rom 7 tests 0 failures
+golden test_boot_spi 6 tests 0 failures
+golden test_primitives 11 tests 0 failures
+golden test_boot_uart 8 tests 0 failures
+golden test_load_integrity 9 tests 0 failures
+negative-control test_firmware_uart 3 tests 1 failures
+negative-control test_firmware_uart_rx 11 tests 9 failures
+negative-control test_firmware_spi 5 tests 2 failures
+negative-control test_firmware_i2c 4 tests 2 failures
+negative-control test_firmware_i2c_sr 5 tests 3 failures
+negative-control test_control_space 10 tests 5 failures
+negative-control test_boot_rom 7 tests 2 failures
+negative-control test_boot_spi 6 tests 2 failures
+negative-control test_primitives 11 tests 4 failures
+negative-control test_boot_uart 8 tests 2 failures
+negative-control test_load_integrity 9 tests 9 failures
+negative-control-pad test_firmware_spi 5 tests 2 failures
+negative-control-pad test_firmware_i2c 4 tests 1 failures
+negative-control-pad test_firmware_i2c_sr 5 tests 2 failures
+PASS: 79 golden tests and 14 negative controls

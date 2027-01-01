@@ -1,0 +1,664 @@
+{
+  "schema": "pe.post_layout_end_to_end/1",
+  "protocol": "end_to_end",
+  "mode": "rtl",
+  "flow": "RTL (zero delay) through klt functional-verification: the reference figures",
+  "testbench_module": "sdf_protocol_end_to_end",
+  "bench_module": "test_firmware_end_to_end",
+  "cases": {
+    "images": {
+      "test": "test_images_and_chain_flash",
+      "routed": true
+    },
+    "can": {
+      "test": "test_can_retried_frame_is_acknowledged_at_the_pins",
+      "routed": true
+    },
+    "uart": {
+      "test": "test_uart_traffic_loads_the_uart_slot_at_the_pins",
+      "routed": true
+    },
+    "unknown": {
+      "test": "test_unknown_retry_traffic_loads_nothing_at_the_pins",
+      "routed": true
+    },
+    "negative_control_uart_in_can_slot": {
+      "test": "test_negative_control_uart_image_in_the_can_slot_is_never_acknowledged",
+      "routed": true
+    },
+    "counterexample_noise": {
+      "test": "test_counterexample_unknown_noise_drives_w1_at_the_pins",
+      "routed": true
+    },
+    "negative_control_early_drive": {
+      "test": "test_negative_control_an_early_bus_drive_is_caught",
+      "routed": false
+    }
+  },
+  "cases_not_run": [],
+  "corners": [
+    "rtl"
+  ],
+  "alignment": null,
+  "split_tolerance_cycles": 0.25,
+  "prepared": null,
+  "limits": [],
+  "matrix": [
+    {
+      "corner": "rtl",
+      "case": "images",
+      "verdict": "pass",
+      "elapsed_s": 1.0,
+      "reasons": []
+    },
+    {
+      "corner": "rtl",
+      "case": "can",
+      "verdict": "pass",
+      "elapsed_s": 11.0,
+      "reasons": []
+    },
+    {
+      "corner": "rtl",
+      "case": "uart",
+      "verdict": "pass",
+      "elapsed_s": 11.0,
+      "reasons": []
+    },
+    {
+      "corner": "rtl",
+      "case": "unknown",
+      "verdict": "pass",
+      "elapsed_s": 16.0,
+      "reasons": []
+    },
+    {
+      "corner": "rtl",
+      "case": "negative_control_uart_in_can_slot",
+      "verdict": "pass",
+      "elapsed_s": 19.0,
+      "reasons": []
+    },
+    {
+      "corner": "rtl",
+      "case": "counterexample_noise",
+      "verdict": "pass",
+      "elapsed_s": 13.0,
+      "reasons": []
+    },
+    {
+      "corner": "rtl",
+      "case": "negative_control_early_drive",
+      "verdict": "pass",
+      "elapsed_s": 1.0,
+      "reasons": []
+    }
+  ],
+  "entries": [
+    {
+      "corner": "rtl",
+      "case": "images",
+      "test": "test_images_and_chain_flash",
+      "testbench_module": "sdf_protocol_end_to_end",
+      "bench_module": "test_firmware_end_to_end",
+      "run_rc": 0,
+      "elapsed_s": 1.0,
+      "sdf_annotated": false,
+      "status": "pass",
+      "tests": {
+        "test_images_and_chain_flash": "passed"
+      },
+      "sim_time_ns": 20.0,
+      "sdf_sha256": null,
+      "flash_transactions": null,
+      "node": null,
+      "timing_cycles": null,
+      "reference_timing_cycles": null,
+      "timing_delta_cycles": null,
+      "uio_oe_values": null,
+      "not_made": [
+        "the classifier's verdict byte (mailbox)",
+        "Engine 1's start edge and Engine 2's first valid fetch",
+        "eng_run_mask and the uio_mask registers",
+        "serial_loaded == 0 on the four program memories",
+        "the rules.classify cross-check"
+      ],
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_oe": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        }
+      },
+      "captures": 0,
+      "not_run": null,
+      "reasons": [],
+      "verdict": "pass"
+    },
+    {
+      "corner": "rtl",
+      "case": "can",
+      "test": "test_can_retried_frame_is_acknowledged_at_the_pins",
+      "testbench_module": "sdf_protocol_end_to_end",
+      "bench_module": "test_firmware_end_to_end",
+      "run_rc": 0,
+      "elapsed_s": 11.0,
+      "sdf_annotated": false,
+      "status": "pass",
+      "tests": {
+        "test_can_retried_frame_is_acknowledged_at_the_pins": "passed"
+      },
+      "sim_time_ns": 5140240.0,
+      "sdf_sha256": null,
+      "flash_transactions": [
+        [
+          3,
+          0,
+          512
+        ],
+        [
+          3,
+          1024,
+          514
+        ],
+        [
+          3,
+          4096,
+          514
+        ]
+      ],
+      "node": {
+        "bit_ns": 8016.0,
+        "clock_offset": 0.002,
+        "sample_pct": 75.0,
+        "attempts": 5,
+        "acknowledged": 1,
+        "unacknowledged": 4,
+        "tec": 127,
+        "received": [
+          [
+            802,
+            [
+              255
+            ]
+          ]
+        ],
+        "log_kinds": [
+          "ack_error",
+          "ack_ok",
+          "attempt",
+          "error_flag",
+          "frame_received",
+          "started"
+        ],
+        "acknowledged_attempt": 5,
+        "ack_sample_ns_from_edge0": 4660514.0
+      },
+      "timing_cycles": {
+        "first_edge_to_slot_cs_fall": 43189.5,
+        "slot_cs_fall_edge": 140845,
+        "slot_read": 52419.0,
+        "slot_cs_rise_edge": 193264,
+        "slot_cs_rise_to_first_tx_drive": 39.0,
+        "first_tx_drive_edge": 193303,
+        "first_edge_to_first_tx_drive": 95647.5,
+        "first_tx_drive_to_first_dominant": 36178.0,
+        "slot_cs_rise_to_first_dominant": 36217.0,
+        "first_dominant_edge": 229481,
+        "first_edge_to_first_dominant": 131825.5
+      },
+      "reference_timing_cycles": null,
+      "timing_delta_cycles": null,
+      "uio_oe_values": [
+        "00000000",
+        "00001011",
+        "00100000"
+      ],
+      "not_made": [
+        "the classifier's verdict byte: it reaches the bench only through the mailbox (mbox_valid / mbox_data_0), an internal signal a flattened netlist does not have",
+        "Engine 1's start edge and Engine 2's first valid fetch (PC 0)",
+        "eng_run_mask and the uio_mask registers",
+        "serial_loaded == 0 on the four program memories",
+        "the bench's cross-check of the name and its edge against classifier.rules.classify (it needs Engine 1's start edge)"
+      ],
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_oe": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        }
+      },
+      "captures": 0,
+      "not_run": null,
+      "row_unknown_before_reset": 0,
+      "reasons": [],
+      "verdict": "pass"
+    },
+    {
+      "corner": "rtl",
+      "case": "uart",
+      "test": "test_uart_traffic_loads_the_uart_slot_at_the_pins",
+      "testbench_module": "sdf_protocol_end_to_end",
+      "bench_module": "test_firmware_end_to_end",
+      "run_rc": 0,
+      "elapsed_s": 11.0,
+      "sdf_annotated": false,
+      "status": "pass",
+      "tests": {
+        "test_uart_traffic_loads_the_uart_slot_at_the_pins": "passed"
+      },
+      "sim_time_ns": 5241240.0,
+      "sdf_sha256": null,
+      "flash_transactions": [
+        [
+          3,
+          0,
+          512
+        ],
+        [
+          3,
+          1024,
+          514
+        ],
+        [
+          3,
+          2048,
+          514
+        ]
+      ],
+      "node": null,
+      "timing_cycles": {
+        "first_edge_to_slot_cs_fall": 46329.0,
+        "slot_cs_fall_edge": 176329,
+        "slot_read": 52419.0,
+        "slot_cs_rise_edge": 228748,
+        "slot_cs_rise_to_first_tx_drive": 40.0,
+        "first_tx_drive_edge": 228788,
+        "first_edge_to_first_tx_drive": 98788.0
+      },
+      "reference_timing_cycles": null,
+      "timing_delta_cycles": null,
+      "uio_oe_values": [
+        "00000000",
+        "00001011",
+        "00100000"
+      ],
+      "not_made": [
+        "the classifier's verdict byte: it reaches the bench only through the mailbox (mbox_valid / mbox_data_0), an internal signal a flattened netlist does not have",
+        "Engine 1's start edge and Engine 2's first valid fetch (PC 0)",
+        "eng_run_mask and the uio_mask registers",
+        "serial_loaded == 0 on the four program memories",
+        "the bench's cross-check of the name and its edge against classifier.rules.classify (it needs Engine 1's start edge)"
+      ],
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_oe": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        }
+      },
+      "captures": 0,
+      "not_run": null,
+      "row_unknown_before_reset": 0,
+      "reasons": [],
+      "verdict": "pass"
+    },
+    {
+      "corner": "rtl",
+      "case": "unknown",
+      "test": "test_unknown_retry_traffic_loads_nothing_at_the_pins",
+      "testbench_module": "sdf_protocol_end_to_end",
+      "bench_module": "test_firmware_end_to_end",
+      "run_rc": 0,
+      "elapsed_s": 16.0,
+      "sdf_annotated": false,
+      "status": "pass",
+      "tests": {
+        "test_unknown_retry_traffic_loads_nothing_at_the_pins": "passed"
+      },
+      "sim_time_ns": 5490240.0,
+      "sdf_sha256": null,
+      "flash_transactions": [
+        [
+          3,
+          0,
+          512
+        ],
+        [
+          3,
+          1024,
+          514
+        ]
+      ],
+      "node": {
+        "bit_ns": 8016.0,
+        "clock_offset": 0.002,
+        "sample_pct": 75.0,
+        "attempts": 8,
+        "acknowledged": 0,
+        "unacknowledged": 7,
+        "tec": 56,
+        "received": [],
+        "log_kinds": [
+          "ack_error",
+          "attempt",
+          "error_flag",
+          "started"
+        ],
+        "acknowledged_attempt": null,
+        "ack_sample_ns_from_edge0": null
+      },
+      "timing_cycles": {},
+      "reference_timing_cycles": null,
+      "timing_delta_cycles": null,
+      "uio_oe_values": [
+        "00000000",
+        "00001011"
+      ],
+      "not_made": [
+        "the classifier's verdict byte: it reaches the bench only through the mailbox (mbox_valid / mbox_data_0), an internal signal a flattened netlist does not have",
+        "Engine 1's start edge and Engine 2's first valid fetch (PC 0)",
+        "eng_run_mask and the uio_mask registers",
+        "serial_loaded == 0 on the four program memories",
+        "the bench's cross-check of the name and its edge against classifier.rules.classify (it needs Engine 1's start edge)"
+      ],
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_oe": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        }
+      },
+      "captures": 0,
+      "not_run": null,
+      "row_unknown_before_reset": 0,
+      "reasons": [],
+      "verdict": "pass"
+    },
+    {
+      "corner": "rtl",
+      "case": "negative_control_uart_in_can_slot",
+      "test": "test_negative_control_uart_image_in_the_can_slot_is_never_acknowledged",
+      "testbench_module": "sdf_protocol_end_to_end",
+      "bench_module": "test_firmware_end_to_end",
+      "run_rc": 0,
+      "elapsed_s": 19.0,
+      "sdf_annotated": false,
+      "status": "pass",
+      "tests": {
+        "test_negative_control_uart_image_in_the_can_slot_is_never_acknowledged": "passed"
+      },
+      "sim_time_ns": 5410240.0,
+      "sdf_sha256": null,
+      "flash_transactions": [
+        [
+          3,
+          0,
+          512
+        ],
+        [
+          3,
+          1024,
+          514
+        ],
+        [
+          3,
+          4096,
+          514
+        ]
+      ],
+      "node": {
+        "bit_ns": 8016.0,
+        "clock_offset": 0.002,
+        "sample_pct": 75.0,
+        "attempts": 7,
+        "acknowledged": 0,
+        "unacknowledged": 6,
+        "tec": 128,
+        "received": [],
+        "log_kinds": [
+          "ack_error",
+          "attempt",
+          "error_flag",
+          "started"
+        ],
+        "acknowledged_attempt": null,
+        "ack_sample_ns_from_edge0": null
+      },
+      "timing_cycles": {
+        "first_edge_to_slot_cs_fall": 43189.5,
+        "slot_cs_fall_edge": 140845,
+        "slot_read": 52419.0,
+        "slot_cs_rise_edge": 193264,
+        "slot_cs_rise_to_first_tx_drive": 40.0,
+        "first_tx_drive_edge": 193304,
+        "first_edge_to_first_tx_drive": 95648.5,
+        "first_tx_drive_to_first_dominant": 1454.0,
+        "slot_cs_rise_to_first_dominant": 1494.0,
+        "first_dominant_edge": 194758,
+        "first_edge_to_first_dominant": 97102.5
+      },
+      "reference_timing_cycles": null,
+      "timing_delta_cycles": null,
+      "uio_oe_values": [
+        "00000000",
+        "00001011",
+        "00100000"
+      ],
+      "not_made": [
+        "the classifier's verdict byte: it reaches the bench only through the mailbox (mbox_valid / mbox_data_0), an internal signal a flattened netlist does not have",
+        "Engine 1's start edge and Engine 2's first valid fetch (PC 0)",
+        "eng_run_mask and the uio_mask registers",
+        "serial_loaded == 0 on the four program memories",
+        "the bench's cross-check of the name and its edge against classifier.rules.classify (it needs Engine 1's start edge)"
+      ],
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_oe": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        }
+      },
+      "captures": 0,
+      "not_run": null,
+      "row_unknown_before_reset": 0,
+      "reasons": [],
+      "verdict": "pass"
+    },
+    {
+      "corner": "rtl",
+      "case": "counterexample_noise",
+      "test": "test_counterexample_unknown_noise_drives_w1_at_the_pins",
+      "testbench_module": "sdf_protocol_end_to_end",
+      "bench_module": "test_firmware_end_to_end",
+      "run_rc": 0,
+      "elapsed_s": 13.0,
+      "sdf_annotated": false,
+      "status": "pass",
+      "tests": {
+        "test_counterexample_unknown_noise_drives_w1_at_the_pins": "passed"
+      },
+      "sim_time_ns": 3364240.0,
+      "sdf_sha256": null,
+      "flash_transactions": [
+        [
+          3,
+          0,
+          512
+        ],
+        [
+          3,
+          1024,
+          514
+        ],
+        [
+          3,
+          4096,
+          514
+        ]
+      ],
+      "node": null,
+      "timing_cycles": {
+        "first_edge_to_slot_cs_fall": 2339.525,
+        "slot_cs_fall_edge": 113641,
+        "slot_read": 52419.0,
+        "slot_cs_rise_edge": 166060,
+        "slot_cs_rise_to_first_tx_drive": 39.0,
+        "first_tx_drive_edge": 166099,
+        "first_edge_to_first_tx_drive": 54797.525
+      },
+      "reference_timing_cycles": null,
+      "timing_delta_cycles": null,
+      "uio_oe_values": [
+        "00000000",
+        "00001011",
+        "00100000"
+      ],
+      "not_made": [
+        "the classifier's verdict byte: it reaches the bench only through the mailbox (mbox_valid / mbox_data_0), an internal signal a flattened netlist does not have",
+        "Engine 1's start edge and Engine 2's first valid fetch (PC 0)",
+        "eng_run_mask and the uio_mask registers",
+        "serial_loaded == 0 on the four program memories",
+        "the bench's cross-check of the name and its edge against classifier.rules.classify (it needs Engine 1's start edge)"
+      ],
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_oe": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        }
+      },
+      "captures": 0,
+      "not_run": null,
+      "row_unknown_before_reset": 0,
+      "reasons": [],
+      "verdict": "pass"
+    },
+    {
+      "corner": "rtl",
+      "case": "negative_control_early_drive",
+      "test": "test_negative_control_an_early_bus_drive_is_caught",
+      "testbench_module": "sdf_protocol_end_to_end",
+      "bench_module": "test_firmware_end_to_end",
+      "run_rc": 0,
+      "elapsed_s": 1.0,
+      "sdf_annotated": false,
+      "status": "pass",
+      "tests": {
+        "test_negative_control_an_early_bus_drive_is_caught": "passed"
+      },
+      "sim_time_ns": 1920.0,
+      "sdf_sha256": null,
+      "flash_transactions": null,
+      "node": null,
+      "timing_cycles": null,
+      "reference_timing_cycles": null,
+      "timing_delta_cycles": null,
+      "uio_oe_values": null,
+      "not_made": null,
+      "pin_delay_ps": {
+        "uo_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_out": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        },
+        "uio_oe": {
+          "count": 0,
+          "zero_delay": 0,
+          "min_delay_ps": null,
+          "max_delay_ps": null
+        }
+      },
+      "captures": 0,
+      "not_run": null,
+      "reasons": [],
+      "verdict": "pass"
+    }
+  ],
+  "pass": true
+}

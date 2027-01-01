@@ -1,0 +1,109 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "protocol_program_memory",
+  "testbench": "test_loadseq",
+  "status": "pass",
+  "test_count": 6,
+  "passed_count": 6,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_committed_images_load_word_for_word",
+      "status": "passed",
+      "sim_time_ns": 2290810.0,
+      "real_time_s": 39.549
+    },
+    {
+      "name": "test_asymmetric_one_word_one_page_and_full_1024",
+      "status": "passed",
+      "sim_time_ns": 219440.0,
+      "real_time_s": 1.842
+    },
+    {
+      "name": "test_reset_reload_replays_the_same_initial_sequence",
+      "status": "passed",
+      "sim_time_ns": 44560.0,
+      "real_time_s": 0.362
+    },
+    {
+      "name": "test_mode_drop_is_its_own_edge",
+      "status": "passed",
+      "sim_time_ns": 440.0,
+      "real_time_s": 0.003
+    },
+    {
+      "name": "test_mutants_read_back_as_mutated_not_as_image",
+      "status": "passed",
+      "sim_time_ns": 2880.0,
+      "real_time_s": 0.018
+    },
+    {
+      "name": "test_generated_sequence_matches_existing_helper_shape",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.001
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:35bc4d4c7f2359ea13d65b30332407f418e585dd04fd3195764278aeca380e52"
+    },
+    "test_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:25bba97f19898878b21fc1b396171b089700a7b9e26680b24de5ac69baef6573"
+    },
+    "build_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "rtl/protocol_program_memory.v",
+        "scope": "repo",
+        "sha256": "094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
+        "scope": "repo",
+        "sha256": "c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        "scope": "repo",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.14",
+    "klt_git_commit": "06e558f074904665748c3c4c62f544a0a5dba083",
+    "klt_reinstall_spec": "klayout-tools==0.10.14",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:0fbdf8c16afccc8309a0ad3d49a94d3199cf62803c3e6619fe017e0bea085cb6"
+    },
+    "request_sha256": "8a608f4a876ab47c2f8d24798870e09dea20967d7910bd9484882df47114f5c5"
+  }
+}

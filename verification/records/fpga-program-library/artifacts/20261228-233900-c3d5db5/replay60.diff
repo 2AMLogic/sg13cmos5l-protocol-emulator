@@ -1,0 +1,20 @@
+--- a/replay_top.v
++++ b/replay_top.v
+@@ -11,3 +11,3 @@
+-  reg [5:0] por = 0;
+-  always @(posedge clk_50mhz)
+-    if (!por[5]) por <= por + 1'b1;
++  wire clk_dut, locked; pll60 u_clk(.clkin(clk_50mhz), .clkout0(clk_dut), .locked(locked)); reg [5:0] por = 0;
++  always @(posedge clk_dut)
++    if (!locked) por <= 0; else if (!por[5]) por <= por + 1'b1;
+@@ -24 +24 @@
+-    .clk(clk_50mhz), .running(running), .wr(wr), .addr(addr), .data(data),
++    .clk(clk_dut), .running(running), .wr(wr), .addr(addr), .data(data),
+@@ -28,2 +28,2 @@
+-  host_bridge u_host_bridge (
+-    .clk(clk_50mhz), .sys_rst_n(por[5]), .uart_rx(usb_rx), .uart_tx(usb_tx),
++  host_bridge #(.CLKS_PER_BIT(60)) u_host_bridge (
++    .clk(clk_dut), .sys_rst_n(por[5]), .uart_rx(usb_rx), .uart_tx(usb_tx),
+@@ -40 +40 @@
+-    .ena(1'b1), .clk(clk_50mhz), .rst_n(rst_n)
++    .ena(1'b1), .clk(clk_dut), .rst_n(rst_n)

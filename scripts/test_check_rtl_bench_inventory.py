@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Fixture tests for scripts/check_rtl_bench_inventory.py (issue #225)."""
 
+import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -65,6 +67,26 @@ class InventoryTests(unittest.TestCase):
     def test_real_tree_passes(self):
         _, errs = chk.check(chk.DEFAULT_ROOT)
         self.assertEqual(errs, [])
+
+    def run_list(self, *args):
+        return subprocess.run(
+            ["bash", str(chk.DEFAULT_ROOT / "scripts/run-rtl-benches.sh"), "--list", *args],
+            capture_output=True, text=True)
+
+    def test_ci_shards_run_every_bench_once(self):
+        """The shards named in ci.yml are together exactly the include list."""
+        ci = (chk.DEFAULT_ROOT / ".github/workflows/ci.yml").read_text()
+        total = int(re.search(r"run-rtl-benches\.sh --shard \$\{\{ matrix\.shard \}\}/(\d+)", ci)[1])
+        shards = [int(x) for x in re.search(r"shard: \[([\d, ]+)\]", ci)[1].split(",")]
+        self.assertEqual(shards, list(range(1, total + 1)))
+        names = [n for i in shards for n in self.run_list("--shard", f"{i}/{total}").stdout.split()]
+        includes, _ = chk.check(chk.DEFAULT_ROOT)
+        self.assertEqual(sorted(names), sorted(includes))
+        self.assertEqual(self.run_list().stdout.split(), includes)
+
+    def test_bad_shard_is_refused(self):
+        for bad in ("0/4", "5/4", "1", "1/0", "a/4", ""):
+            self.assertEqual(self.run_list("--shard", bad).returncode, 2, bad)
 
 
 if __name__ == "__main__":

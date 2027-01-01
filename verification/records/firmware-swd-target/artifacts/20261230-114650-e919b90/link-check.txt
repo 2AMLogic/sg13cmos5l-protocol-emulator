@@ -1,0 +1,13 @@
+error: line 1: b: 'RUN' is a control register name
+error: line 1: b: 'RUN' is a control register name
+error: line 1: b: 'run' is a control register name
+error: line 1: b: 'run' is a control register name
+pass test_a_program_visits_four_pages_and_returns
+pass test_a_single_page_is_what_the_assembler_makes
+pass test_mistakes_are_refused
+pass test_named_numbers_and_data_words
+pass test_global_constant_cannot_shadow_a_page_label
+pass test_global_constant_cannot_retarget_a_control_register
+pass test_comments_are_left_alone
+firmware/build/swd_target.hex: conn 254, dp_ap 252, wire_io 245, commit 241 words; image 1009
+1e58d4e00806e75cbf7399bef28c7311ec40e498b6d0b7ede0bf23aafe443842  firmware/build/swd_target.hex

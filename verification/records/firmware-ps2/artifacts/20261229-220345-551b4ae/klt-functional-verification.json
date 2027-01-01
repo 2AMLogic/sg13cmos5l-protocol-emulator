@@ -1,0 +1,206 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_firmware_ps2",
+  "status": "pass",
+  "test_count": 18,
+  "passed_count": 18,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_committed_image_is_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.002
+    },
+    {
+      "name": "test_power_up_frame",
+      "status": "passed",
+      "sim_time_ns": 4020900.0,
+      "real_time_s": 7.924
+    },
+    {
+      "name": "test_host_commands_are_acked_and_echoed",
+      "status": "passed",
+      "sim_time_ns": 16427460.0,
+      "real_time_s": 26.448
+    },
+    {
+      "name": "test_bad_frames_get_resend",
+      "status": "passed",
+      "sim_time_ns": 6797840.0,
+      "real_time_s": 10.858
+    },
+    {
+      "name": "test_inhibit_mid_frame_abandons_and_resends",
+      "status": "passed",
+      "sim_time_ns": 11990500.0,
+      "real_time_s": 22.288
+    },
+    {
+      "name": "test_inhibited_bus_is_not_used",
+      "status": "passed",
+      "sim_time_ns": 2421040.0,
+      "real_time_s": 4.513
+    },
+    {
+      "name": "test_request_to_send_while_a_byte_is_pending",
+      "status": "passed",
+      "sim_time_ns": 3999340.0,
+      "real_time_s": 7.41
+    },
+    {
+      "name": "test_host_abort_then_recovery",
+      "status": "passed",
+      "sim_time_ns": 6557340.0,
+      "real_time_s": 12.155
+    },
+    {
+      "name": "test_unused_pins_are_never_driven",
+      "status": "passed",
+      "sim_time_ns": 3446720.0,
+      "real_time_s": 5.893
+    },
+    {
+      "name": "test_negative_no_inhibit_check",
+      "status": "passed",
+      "sim_time_ns": 2092100.0,
+      "real_time_s": 3.882
+    },
+    {
+      "name": "test_negative_short_hold_off",
+      "status": "passed",
+      "sim_time_ns": 1568380.0,
+      "real_time_s": 2.815
+    },
+    {
+      "name": "test_negative_no_ack",
+      "status": "passed",
+      "sim_time_ns": 3344720.0,
+      "real_time_s": 5.681
+    },
+    {
+      "name": "test_negative_data_too_late",
+      "status": "passed",
+      "sim_time_ns": 1740900.0,
+      "real_time_s": 2.984
+    },
+    {
+      "name": "test_negative_data_too_soon_after_rise",
+      "status": "passed",
+      "sim_time_ns": 1341700.0,
+      "real_time_s": 2.384
+    },
+    {
+      "name": "test_negative_even_parity",
+      "status": "passed",
+      "sim_time_ns": 1520560.0,
+      "real_time_s": 2.701
+    },
+    {
+      "name": "test_negative_push_pull_instead_of_open_drain",
+      "status": "passed",
+      "sim_time_ns": 2092100.0,
+      "real_time_s": 3.509
+    },
+    {
+      "name": "test_negative_parity_not_checked",
+      "status": "passed",
+      "sim_time_ns": 2946720.0,
+      "real_time_s": 4.712
+    },
+    {
+      "name": "test_negative_log_path_can_fail",
+      "status": "passed",
+      "sim_time_ns": 1220900.0,
+      "real_time_s": 2.046
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/.klt/par-fv-request-firmware-ps2/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:e35733bef972d160a267cc7f857853e3e3d47e7e1a19befae842a09f75b47868"
+    },
+    "test_log": {
+      "path": "verification/.klt/par-fv-request-firmware-ps2/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:5b02d6ec97f507711dcad2413d54fcba767257255089a7d9471d0aad38d51af1"
+    },
+    "build_log": {
+      "path": "verification/.klt/par-fv-request-firmware-ps2/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "src/tt_um_2amlogic_protocol_emulator.v",
+        "scope": "repo",
+        "sha256": "c861fdbe954cbf694954185f4008a73515376ce3e896f9dd67b2c3822a029689"
+      },
+      {
+        "path": "rtl/protocol_core.v",
+        "scope": "repo",
+        "sha256": "d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a"
+      },
+      {
+        "path": "rtl/protocol_boot_rom.v",
+        "scope": "repo",
+        "sha256": "329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe"
+      },
+      {
+        "path": "rtl/protocol_program_memory.v",
+        "scope": "repo",
+        "sha256": "094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd"
+      },
+      {
+        "path": "rtl/protocol_engine_shim.v",
+        "scope": "repo",
+        "sha256": "43aa290999a937aa07bf773e5074daa18cd480e174c8273ddcda1aecdda21ff3"
+      },
+      {
+        "path": "rtl/protocol_extension.v",
+        "scope": "repo",
+        "sha256": "bcbc59bc984b15e94848f2101fe4804b2e691c8a24fe1094b5705acb924e4e6e"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
+        "scope": "repo",
+        "sha256": "c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        "scope": "repo",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.10",
+    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:90a036272203fbd999e23e927ba5579b498e69f55c2b26af539af01fdb1fa821"
+    },
+    "request_sha256": "b227950f8719b40a0611d03d0c04469fb1c4d0755261bb5c7015efccd99db0f6"
+  }
+}

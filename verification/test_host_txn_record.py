@@ -18,6 +18,8 @@ class HostTransactionRecordTests(unittest.TestCase):
             (ht.I2cRequest(0x50, (0x5a,), 1), "", "01 b4 02 00 t_LOW 71 t_HIGH 58 t_SCL 129 cycles"),
             (ht.SwdRequest("read", 0), "WAIT at request 2", "02 10"),
             (ht.SwdRequest("write", 0x20000008, 0), "flip_wdata", "02 11"),
+            (ht.SwdRequest("connect"), "WAIT at request 2", "02 10"),
+            (ht.SwdRequest("read", 0, csw=0x02000002), "after connect", "02 11"),
         ]
         held = [(ht.I2cRequest(0x50, (0x5a,), 1), "SDA held from start", "02 03"),
                 (ht.I2cRequest(0x50), "SDA held at STOP", "02 03")]
@@ -46,6 +48,17 @@ class HostTransactionRecordTests(unittest.TestCase):
         digest = evidence.ROW.fullmatch(row.strip()).group(2)
         with self.assertRaisesRegex(ValueError, "assembled"):
             evidence.check_images(row.replace(digest, "0" * 64))
+
+    def test_csw_field_cannot_be_ignored_as_case_text(self):
+        request = ht.SwdRequest("read", 0x20000004)
+        label = ht.describe(request)
+        default_digest = request.build_image().sha256
+        custom_digest = ht.SwdRequest("read", 0x20000004, csw=0x2A000002).build_image().sha256
+        self.assertEqual(evidence.check_images(
+            f"| `{label} csw=0x2A000002 after connect` | `{custom_digest}` | `02 11` |\n"), 1)
+        for suffix in ("csw=0x2A000002", "csw=0x2a000002", "csw=0x2W000002", "after connect csw=0x2A000002"):
+            with self.subTest(suffix=suffix), self.assertRaises(ValueError):
+                evidence.check_images(f"| `{label} {suffix}` | `{default_digest}` | `02 11` |\n")
 
     def test_rejects_omitted_cases_and_changed_replies_or_timing(self):
         observed = evidence.rows_from_run(self.envelope, self.log)

@@ -32,7 +32,6 @@ test("the sample log yields one episode per switch plus the opening conversation
   assert.deepEqual(sample.pairs, [["uart", "can"], ["can", "uart"], ["uart", "i2c"]]);
   assert.deepEqual(sample.episodes.map((episode) => episode.marker), [null, 420000, 1700000, 2700000]);
   assert.deepEqual(sample.episodes.map((episode) => episode.tFirstEdge), [null, 504000, 1784000, 2784000]);
-  assert.deepEqual(sample.protocols, ["uart", "can", "i2c"]);
   assert.equal(sample.duration, 3392300);
 });
 
@@ -294,6 +293,14 @@ test("an acceptance with no load of its own goes straight to talking, even if an
   ]).states.map((step) => `${step.t}:${step.state}`);
   assert.deepEqual(steps(withLoad, resident), ["0:talking", "10:rejecting", "20:listening", "30:loading", "50:talking", "110:rejecting", "120:listening", "130:talking"]);
   assert.deepEqual(steps(resident, withLoad), ["0:talking", "10:rejecting", "20:listening", "30:talking", "110:rejecting", "120:listening", "130:loading", "150:talking"]);
+});
+
+test("a derived edge marker between an acceptance and its B load does not hide the load", () => {
+  const events = [verdict(10, "accepted", "uart"), edge(20), load(30, "load_start", "uart"), load(40, "load_end", "uart")];
+  const steps = (states) => states.map((step) => `${step.t}:${step.state}`);
+  assert.deepEqual(steps(timelineOf([change(0, "uart", "can"), ...events]).states), ["0:talking", "10:loading", "20:rejecting", "30:loading", "40:talking"]);
+  const cold = { ...change(0, "uart", "can"), priorProtocol: null };
+  assert.deepEqual(steps(timelineOf([cold, ...events]).states), ["0:talking", "10:loading", "20:listening", "30:loading", "40:talking"]);
 });
 
 test("a new switch leaves any state, and an unfinished load shows no percentage", () => {

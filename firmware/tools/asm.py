@@ -46,7 +46,8 @@ Control space (DR 0012, `spec/decision-records/
 `PM_DATA_HI`, `PM_DATA_LO`, `RUN`, `PM_CRC_LO`, `PM_CRC_HI`, `BOOT_STATUS`,
 `HW_ID`), from DR 0015's primitives P1/P2 at 0x10-0x19 (`CRC_CFG`,
 `CRC_POLY`, `CRC_STATE`, `CRC_BIT`, `CRC_BYTE`, `CRC_NEXT`, `LINE_CFG`,
-`LINE_PUT`, `LINE_OUT`, `LINE_STUF`; issue #208), or a number. Cycle costs
+`LINE_PUT`, `LINE_OUT`, `LINE_STUF`; issue #208), from DR 0037's pages,
+buffer and cycle counter at 0x20-0x29, or a number. Cycle costs
 are the per-index table: 1, except `WCTL PM_DATA_LO`, `WCTL RUN` and
 `RCTL PM_DATA_HI`, which are a fixed 2, and `WCTL CRC_BYTE`, a fixed 9
 (1 + 8 stall). An index not assigned in that direction -- an unassigned
@@ -62,7 +63,7 @@ data-dependent-latency violation" when used for protocol timing -- the
 assembler flags, as a *warning*, any conditional branch whose governing
 flags were last set by an instruction consuming an `IN`-sampled (tainted)
 register. Taint survives a trip through writable control state (`WCTL`
-then `RCTL`); the per-register rules are at `_lint_data_dependent_branches`
+then `RCTL`); the per-register rules are at `lint_data_dependent_branches`
 and in firmware/README.md. Warning-level, not an error, because DR 0001 itself names the
 legitimate case (an I2C ACK wait is a protocol handshake, not a timing
 budget).
@@ -85,7 +86,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-WORD_COUNT = 256  # DR 0001: 256 x 16-bit program words, 8-bit PC
+WORD_COUNT = 256  # DR 0001: 8-bit PC. DR 0037: this is one page; pages.py joins four
 
 
 class AsmError(Exception):
@@ -173,6 +174,35 @@ CTL_REGS = {
     "MBOX_DATA":    (0x1D, True,  True,  1, 1),
     "MBOX_STATUS":  (0x1E, True,  True,  1, 1),
     "SEC_PM_LO":    (0x1F, True,  True,  1, 1),
+    # DR 0037 program pages, shared buffer and cycle counter (all 1 cycle).
+    "PM_PAGE":      (0x20, True,  True,  1, 1),
+    "BUF_CFG":      (0x21, True,  True,  1, 1),
+    "BUF_WLO":      (0x22, True,  True,  1, 1),
+    "BUF_WHI":      (0x23, True,  True,  1, 1),
+    "BUF_RLO":      (0x24, True,  True,  1, 1),
+    "BUF_RHI":      (0x25, True,  True,  1, 1),
+    "BUF_HI":       (0x26, True,  True,  1, 1),
+    "BUF_LO":       (0x27, True,  True,  1, 1),
+    "CYC_LO":       (0x28, False, True,  1, 1),
+    "CYC_HI":       (0x29, False, True,  1, 1),
+    # DR 0039 second shared buffer, pin-change capture, and watch timer (all 1 cycle).
+    "CAP_CFG":      (0x2A, True,  True,  1, 1),
+    "CAP_MASK":     (0x2B, True,  True,  1, 1),
+    "WATCH_CFG":    (0x2C, True,  True,  1, 1),
+    "WATCH_MASK":   (0x2D, True,  True,  1, 1),
+    "WATCH_LO":     (0x2E, True,  True,  1, 1),
+    "WATCH_HI":     (0x2F, True,  True,  1, 1),
+    "BUF2_CFG":     (0x31, True,  True,  1, 1),
+    "BUF2_WLO":     (0x32, True,  True,  1, 1),
+    "BUF2_WHI":     (0x33, True,  True,  1, 1),
+    "BUF2_RLO":     (0x34, True,  True,  1, 1),
+    "BUF2_RHI":     (0x35, True,  True,  1, 1),
+    "BUF2_HI":      (0x36, True,  True,  1, 1),
+    "BUF2_LO":      (0x37, True,  True,  1, 1),
+    "CYC_TOP":      (0x38, False, True,  1, 1),
+    "MSG_COUNT":    (0x39, True,  True,  1, 1),
+    "CAP2_CFG":     (0x3A, True,  True,  1, 1),
+    "CAP2_MASK":    (0x3B, True,  True,  1, 1),
 }
 CTL_BY_INDEX = {entry[0]: (name,) + entry[1:] for name, entry in CTL_REGS.items()}
 
@@ -218,6 +248,7 @@ class Program:
     instructions: List[Instruction] = field(default_factory=list)
     sections: List[CycleSection] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
+    labels: dict = field(default_factory=dict)
 
     @property
     def words(self) -> List[int]:
@@ -375,132 +406,184 @@ def _parse_ctl(token: str, line_no: int, *, write: bool, allow_reserved: bool):
 #       stays tainted (the CRC accumulates; a clean write of one byte does
 #       not clean the other three). RCTL CRC_CFG / CRC_POLY / CRC_STATE /
 #       CRC_NEXT return its taint.
+#   Shared state (DR 0027, DR 0037, DR 0039): engine enables, pin masks,
+#       the mailbox, other engines' program CRC, buffers, recorders and response timer. ALWAYS tainted on read:
+#       another engine or a pin can change the state, a write by an engine
+#       that does not own it is ignored, and BUF_RHI returns a snapshot
+#       taken at the last BUF_RLO read. The last local write proves nothing.
+#   PM_PAGE                    plain register, as UIO_DIR.
+#   CYC_LO, CYC_HI, CYC_TOP    never tainted: time, not data.
 #   LINE_* (DR 0015 P2)        one piece of state ("p2"): LINE_CFG
 #       overwrites the mode, level, run count and stuffed flag, so it sets
 #       the taint to its Rs's; LINE_PUT of a tainted Rs taints it (an
 #       untainted one leaves it as it was). RCTL LINE_CFG / LINE_OUT /
 #       LINE_STUF return its taint.
 #
-# The scan is linear, so stored state is only known along straight-line
-# code from reset (where every control register and the CRC are cleared;
-# a CRC that already covers a serial load is a load-time fact, like
-# BOOT_STATUS). Wherever control can arrive from somewhere else, the stored
-# state is unknown and is treated as tainted until the program rewrites
-# (or, for the CRC, clears) it:
+# Registers and flags are followed along every path the program can take:
+# fall-through, BZ/BNZ, JMP and RUN, across the pages of a linked image. A
+# branch warns if any path reaches it with tainted flags. A RUN goes to the
+# address and page set by the last LDI on each path. If either is unknown it
+# may reach any page, or any address of a page.
+#
+# Stored control state is not followed that far. It is known only along
+# straight-line code from reset (where every control register and the CRC
+# are cleared; a CRC that already covers a serial load is a load-time fact,
+# like BOOT_STATUS). Elsewhere it is treated as tainted until the program
+# rewrites (or, for the CRC, clears) it:
 #
 #   - at every label, and at every numeric branch target (a merge with
 #     whatever jumps there);
 #   - after an unconditional transfer (JMP, HALT, WCTL RUN): what follows
 #     is reachable only from elsewhere;
-#   - everywhere, in a program containing a WCTL RUN: a computed jump can
+#   - everywhere, in an image containing a WCTL RUN: a computed jump can
 #     land on any address, labelled or not.
-_CTL_STORED = ("UIO_DIR", "UIO_OD", "PM_ADDR", "PIN_UO_MASK", "PIN_UIO_MASK", "MBOX_DATA")
-_CTL_PM_READ = ("PM_DATA_HI", "PM_DATA_LO")
+_CTL_STORED = ("UIO_DIR", "UIO_OD", "PM_ADDR", "PM_PAGE")
+_CTL_SHARED = ("PM_DATA_HI", "PM_DATA_LO", "ENG_CTRL", "PIN_UO_MASK", "PIN_UIO_MASK", "MBOX_DATA",
+               "MBOX_STATUS", "SEC_PM_LO",
+               "BUF_CFG", "BUF_WLO", "BUF_WHI", "BUF_RLO", "BUF_RHI", "BUF_HI", "BUF_LO",
+               "CAP_CFG", "CAP_MASK", "WATCH_CFG", "WATCH_MASK", "WATCH_LO", "WATCH_HI",
+               "BUF2_CFG", "BUF2_WLO", "BUF2_WHI", "BUF2_RLO", "BUF2_RHI", "BUF2_HI", "BUF2_LO",
+               "MSG_COUNT", "CAP2_CFG", "CAP2_MASK")
 _CTL_CRC = ("PM_CRC_LO", "PM_CRC_HI")
 _CTL_P1 = ("CRC_CFG", "CRC_POLY", "CRC_STATE", "CRC_BIT", "CRC_BYTE", "CRC_NEXT")
 _CTL_P2 = ("LINE_CFG", "LINE_PUT", "LINE_OUT", "LINE_STUF")
 
 
-def _lint_data_dependent_branches(program: Program, label_addrs: set) -> None:
-    """Append DR 0001's data-dependent-latency warnings to `program`.
+def _ctl_class(name: str) -> str:
+    for group, names in (("shared", _CTL_SHARED), ("crc", _CTL_CRC), ("p1", _CTL_P1), ("p2", _CTL_P2)):
+        if name in names:
+            return group
+    return name if name in _CTL_STORED else "clean"
 
-    Runs over the assembled instructions (it changes no word): a `BZ`/`BNZ`
-    warns when the flag-setting op governing it consumed a tainted
-    register. Taint enters at `IN`, and at `RCTL` under the control-space
-    rules in the comment above.
+
+_CTL_CLASS = {entry[0]: _ctl_class(name) for name, entry in CTL_REGS.items()}
+# "hi" is the WCTL PM_DATA_HI latch: write-only, half of every committed word.
+_CTL_KEYS = (*_CTL_STORED, "hi", "crc", "p1", "p2")
+
+
+@dataclass
+class _Taint:
+    """What the lint knows before one instruction."""
+    regs: List[bool] = field(default_factory=lambda: [False] * 4)
+    consts: List[Optional[int]] = field(default_factory=lambda: [None] * 4)  # value, where an LDI set it
+    ctl: dict = field(default_factory=lambda: dict.fromkeys(_CTL_KEYS, False))
+    setters: frozenset = frozenset()  # tainted ALU ops that may have set the flags
+    page: Optional[int] = 0           # PM_PAGE, where known
+
+    def copy(self) -> "_Taint":
+        return _Taint(list(self.regs), list(self.consts), dict(self.ctl), self.setters, self.page)
+
+    def join(self, other: "_Taint") -> "_Taint":
+        return _Taint([a or b for a, b in zip(self.regs, other.regs)],
+                      [a if a == b else None for a, b in zip(self.consts, other.consts)],
+                      {k: v or other.ctl[k] for k, v in self.ctl.items()},
+                      self.setters | other.setters,
+                      self.page if self.page == other.page else None)
+
+
+def _taint_step(ins: "Instruction", s: _Taint) -> None:
+    """Apply one instruction to `s`."""
+    m, rd, rs, k = ins.mnemonic, (ins.word >> 10) & 3, (ins.word >> 8) & 3, ins.word & 0xFF
+    group = _CTL_CLASS.get(k, "clean")
+    if m == "LDI":
+        s.regs[rd], s.consts[rd] = False, k
+    elif m == "IN":
+        s.regs[rd], s.consts[rd] = True, None
+    elif m == "MOV":
+        s.regs[rd], s.consts[rd] = s.regs[rs], s.consts[rs]
+    elif m == "SHF":
+        s.consts[rd] = None
+    elif m in FLAG_SETTING_OPS:
+        s.regs[rd] = s.regs[rd] or s.regs[rs]
+        s.consts[rd] = None
+        s.setters = frozenset({m}) if s.regs[rd] else frozenset()
+    elif m == "RCTL":
+        # BOOT_STATUS, HW_ID, time and the constant-0x00 reads are clean.
+        s.regs[rd] = group == "shared" or s.ctl.get(group, False)
+        s.consts[rd] = None
+    elif m == "WCTL":  # the source register rides the Rd field (as OUT's does)
+        dirty = s.regs[rd]
+        if group in _CTL_STORED:
+            s.ctl[group] = dirty
+            if group == "PM_PAGE":
+                s.page = s.consts[rd]
+        elif k == CTL_REGS["PM_DATA_HI"][0]:
+            s.ctl["hi"] = dirty
+        elif k == CTL_REGS["PM_DATA_LO"][0]:
+            s.ctl["crc"] = s.ctl["crc"] or s.ctl["hi"] or dirty
+        elif group == "crc":
+            s.ctl["crc"] = False
+        elif k == CTL_REGS["LINE_CFG"][0]:
+            s.ctl["p2"] = dirty
+        elif group in ("p1", "p2"):
+            s.ctl[group] = s.ctl[group] or dirty
+
+
+def lint_data_dependent_branches(pages: List["Program"]) -> None:
+    """Append DR 0001's data-dependent-latency warnings to each page.
+
+    `pages` is one engine image, one `Program` per 256-word page. This runs
+    over the assembled instructions and changes no word: a `BZ`/`BNZ` warns
+    when an op that may govern it consumed a tainted register.
     """
-    idx = {name: entry[0] for name, entry in CTL_REGS.items()}
-    stored = {idx[n] for n in _CTL_STORED}
-    pm_read = {idx[n] for n in _CTL_PM_READ}
-    crc = {idx[n] for n in _CTL_CRC}
-    p1 = {idx[n] for n in _CTL_P1}
-    p2 = {idx[n] for n in _CTL_P2}
-    run = idx["RUN"]
-
     def is_run(ins: Instruction) -> bool:
-        return ins.mnemonic == "WCTL" and (ins.word & 0xFF) == run
+        return ins.mnemonic == "WCTL" and (ins.word & 0xFF) == CTL_REGS["RUN"][0]
 
-    has_run = any(is_run(i) for i in program.instructions)
-    # Labels, plus the targets of branches written as bare addresses
-    # (forward references are resolved by now, so every branch word
-    # carries its target in imm8).
-    merge_addrs = set(label_addrs) | {
-        i.word & 0xFF for i in program.instructions if i.mnemonic in ("JMP", "BZ", "BNZ")
-    }
+    code = {(p, i.addr): i for p, page in enumerate(pages) for i in page.instructions}
+    has_run = any(map(is_run, code.values()))
+    # Labels, plus the targets of branches written as bare addresses.
+    merges = {(p, a) for p, page in enumerate(pages) for a in page.labels.values()} | {
+        (p, i.word & 0xFF) for (p, _), i in code.items() if i.mnemonic in ("JMP", "BZ", "BNZ")}
 
-    tainted = [False, False, False, False]  # per-register taint
-    last_flag_setter: Optional[Tuple[str, Tuple[bool, ...]]] = None
-    # Stored control state. Keys: the plain register indices, "hi" (the
-    # WCTL PM_DATA_HI latch, write-only but half of every committed word)
-    # and "crc" (PM_CRC_HI:LO, one accumulator behind two indices).
-    ctl = {k: False for k in (*stored, "hi", "crc", "p1", "p2")}
+    def successors(p: int, ins: Instruction, s: _Taint) -> list:
+        after, target = (p, (ins.addr + 1) & 0xFF), (p, ins.word & 0xFF)
+        if ins.mnemonic == "HALT":
+            return []
+        if ins.mnemonic == "JMP":
+            return [target]
+        if ins.mnemonic in ("BZ", "BNZ"):
+            return [after, target]
+        if not is_run(ins):
+            return [after]
+        to = s.consts[(ins.word >> 10) & 3]
+        where = range(len(pages)) if s.page is None or len(pages) == 1 else [s.page >> 4 & 3]
+        return [(q, a) for q in where if q < len(pages)
+                for a in ([to] if to is not None else range(len(pages[q].instructions)))]
 
-    def forget_ctl() -> None:
-        for key in ctl:
-            ctl[key] = True
+    before: dict = {}
+    # Start at reset. Then cover code no path reached: it has unknown state.
+    for start in ((0, 0), *sorted(code)):
+        if start in before or start not in code:
+            continue
+        s = _Taint()
+        if start != (0, 0):
+            s.ctl, s.page = dict.fromkeys(_CTL_KEYS, True), None
+        work = [(start, s)]
+        while work:
+            at, s = work.pop()
+            if at not in code:
+                continue
+            old = before.get(at)
+            new = s if old is None else old.join(s)
+            if new == old:
+                continue
+            before[at] = new
+            s = new.copy()
+            if has_run or at in merges:
+                s.ctl = dict.fromkeys(_CTL_KEYS, True)
+            _taint_step(code[at], s)
+            work += [(to, s) for to in successors(at[0], code[at], s)]
 
-    for ins in program.instructions:
-        mnemonic = ins.mnemonic
-        rd = (ins.word >> 10) & 0x3
-        rs = (ins.word >> 8) & 0x3
-        k = ins.word & 0xFF
-
-        # A program with a WCTL RUN can land on any address, so every
-        # instruction is a merge point for the stored control state.
-        if has_run or ins.addr in merge_addrs:
-            forget_ctl()
-
-        if mnemonic == "LDI":
-            tainted[rd] = False
-        elif mnemonic == "IN":
-            tainted[rd] = True
-        elif mnemonic == "RCTL":
-            if k in stored:
-                tainted[rd] = ctl[k]
-            elif k in pm_read:
-                tainted[rd] = True
-            elif k in crc:
-                tainted[rd] = ctl["crc"]
-            elif k in p1:
-                tainted[rd] = ctl["p1"]
-            elif k in p2:
-                tainted[rd] = ctl["p2"]
-            else:  # BOOT_STATUS, HW_ID, and the constant-0x00 reads
-                tainted[rd] = False
-        elif mnemonic == "WCTL":
-            # The source register rides the Rd field (as OUT's does).
-            if k in stored:
-                ctl[k] = tainted[rd]
-            elif k == idx["PM_DATA_HI"]:
-                ctl["hi"] = tainted[rd]
-            elif k == idx["PM_DATA_LO"]:
-                ctl["crc"] = ctl["crc"] or ctl["hi"] or tainted[rd]
-            elif k in crc:
-                ctl["crc"] = False
-            elif k in p1:
-                ctl["p1"] = ctl["p1"] or tainted[rd]
-            elif k == idx["LINE_CFG"]:
-                ctl["p2"] = tainted[rd]
-            elif k in p2:
-                ctl["p2"] = ctl["p2"] or tainted[rd]
-        elif mnemonic == "MOV":
-            tainted[rd] = tainted[rs]
-        elif mnemonic in FLAG_SETTING_OPS:
-            last_flag_setter = (mnemonic, (tainted[rd], tainted[rs]))
-            tainted[rd] = tainted[rd] or tainted[rs]
-        if mnemonic in ("BZ", "BNZ") and last_flag_setter is not None:
-            setter, taints = last_flag_setter
-            if any(taints):
-                program.warnings.append(
-                    f"line {ins.line_no}: {mnemonic} branches on flags set by "
-                    f"{setter} over IN-sampled (pin-derived) data -- a "
-                    "data-dependent-latency hazard if this loop produces "
-                    "protocol timing (DR 0001 'Timing model'; legitimate "
-                    "for protocol handshakes, e.g. an I2C ACK wait)"
-                )
-
-        if mnemonic in ("JMP", "HALT") or is_run(ins):
-            forget_ctl()
+    for (p, addr), ins in sorted(code.items()):
+        setters = before[p, addr].setters
+        if ins.mnemonic in ("BZ", "BNZ") and setters:
+            pages[p].warnings.append(
+                f"line {ins.line_no}: {ins.mnemonic} branches on flags set by "
+                f"{'/'.join(sorted(setters))} over IN-sampled (pin-derived) data -- a "
+                "data-dependent-latency hazard if this loop produces "
+                "protocol timing (DR 0001 'Timing model'; legitimate "
+                "for protocol handshakes, e.g. an I2C ACK wait)"
+            )
 
 
 def _split_operands(rest: str) -> List[str]:
@@ -515,7 +598,7 @@ def assemble_text(
     error encountered. `allow_reserved` admits WCTL/RCTL to indices DR 0012
     leaves reserved (the `--allow-reserved` CLI flag)."""
     program = Program(source_name=source_name)
-    labels: dict = {}
+    labels: dict = program.labels
     forward_refs: List[Tuple[str, int, int]] = []  # (label, addr, line_no)
     open_section: Optional[Tuple[str, int]] = None  # (name, start addr)
     closed_sections: List[Tuple[str, int, int]] = []  # (name, start, end)
@@ -560,6 +643,17 @@ def assemble_text(
                     raise AsmError(line_no, f".cyclesec {name!r} is empty")
                 closed_sections.append((name, start, end))
                 open_section = None
+            elif directive == ".word":
+                # Data in program memory (tables read with PM_DATA_*). Control
+                # flow must not reach it.
+                if len(parts) != 2 or not re.match(r"^(0x[0-9A-Fa-f]{1,4}|\d+)$", parts[1]) \
+                        or int(parts[1], 0) > 0xFFFF:
+                    raise AsmError(line_no, "usage: .word <0..65535>")
+                if len(program.instructions) >= WORD_COUNT:
+                    raise AsmError(line_no, f"program exceeds {WORD_COUNT} words")
+                word = int(parts[1], 0)
+                program.instructions.append(Instruction(
+                    len(program.instructions), word, ".word", f".word {word:#06x}", 1, line_no))
             else:
                 raise AsmError(line_no, f"unknown directive {parts[0]!r}")
             continue
@@ -691,7 +785,7 @@ def assemble_text(
         ins.word = (opcode << 12) | target
         ins.text = f"{ins.mnemonic} {label}"
 
-    _lint_data_dependent_branches(program, set(labels.values()))
+    lint_data_dependent_branches([program])
 
     # Build cycle sections.
     for name, start, end in closed_sections:

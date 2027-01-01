@@ -1,0 +1,95 @@
+{
+  "predecessor": "verification/records/firmware-classify-rules/records/20261230-004900-f5b1dc8.md",
+  "sha256": "sha256:21a9319bbd0128da29b6ac13d9bcc9604de0db4005e3c36a5693224dad86b766",
+  "matching_input_pins": 68,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-00.json",
+      "sha256": "sha256:15752ef722b26197cc074c876b87097c63133d0309ba2206e19c71f2bf9696c3",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-01.json",
+      "sha256": "sha256:05a1ed53e5a33be766d8eb6cd69daba1dea1748ba48f9e329d773a922adee088",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-02.json",
+      "sha256": "sha256:27bc9f5a9b1fcc42486feb9f3e2bf0c8aef49d3d5cb17b08fa86c2bf490adb48",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-03.json",
+      "sha256": "sha256:cb619cba4fb2e07bbf1f083e6e80e6dd92bc25fecbcfef559b9f76b1e469d56e",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-04.json",
+      "sha256": "sha256:1bf85bdd9767be9da92a0d8543116b0d4b58918bb614749ef20d6f281d34e98a",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-05.json",
+      "sha256": "sha256:4d618e43008583bac2ae409fe1f18ef5ffd7f3ec6e8447ed444b608b0968cd34",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-06.json",
+      "sha256": "sha256:ab954b7cf9f7a56a924ce7b1a0a233c2683298eb898c561e6443f7f2ed314866",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-07.json",
+      "sha256": "sha256:2af9ed3be6e5066260eab5e1f0b77eb4b2f447d76c8f51673887de72b6fc99a3",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-08.json",
+      "sha256": "sha256:f14cae5f9afcf4b8bf8c60f7431b207be6de9854d63977df461bb816dbdb0147",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-09.json",
+      "sha256": "sha256:bb7961033e5b16d4a557ce37f8186a4fc1952aaf180a6e07da869a371ea8ba14",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-10.json",
+      "sha256": "sha256:97148c2fecc3e91d3064ef808755710c1a8ecd7e3be1c4699a42fdab4d7b09a6",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-11.json",
+      "sha256": "sha256:de914a12035a4bbb21da758a615ec285454b6214f59935f05002f5fc7b9a19fb",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-12.json",
+      "sha256": "sha256:a48f55a6a2fd4b01022cb4e89990f89629bd9238224731865870da914daca08e",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-13.json",
+      "sha256": "sha256:12ab4271b75f1872cbc2db1aa784b775ab49b90fdc11767134951774a7606350",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-14.json",
+      "sha256": "sha256:de3f533cde07cb8fddeb47517978b43b6bf527c3ac1e0b2af574d7c3f7426e3c",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-15.json",
+      "sha256": "sha256:c23aa3a213f7e0a5926f92004733dd9af61f4d96cac8078bb8f08c69e3fc6755",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/klt-functional-verification-no-answer.json",
+      "sha256": "sha256:eae47433442c2bc452e7cb3d9aaebe4e87338434b8e0ede08c1047b4cc60aa56",
+      "tests": 1
+    }
+  ]
+}

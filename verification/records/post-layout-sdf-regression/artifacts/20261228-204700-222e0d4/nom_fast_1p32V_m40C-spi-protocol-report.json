@@ -1,0 +1,42 @@
+{
+  "schema": "pe.sdf_protocol_report/1",
+  "protocol": "spi",
+  "bench_module": "test_firmware_spi",
+  "alignment_ps": {
+    "clock_period": 20000,
+    "drive_offset": 6000,
+    "sample_offset": 16000,
+    "observe_offset": 5000
+  },
+  "captures": 8,
+  "captured_cycles": 1656,
+  "pin_events": {
+    "uo_out": {
+      "count": 32,
+      "zero_delay": 0,
+      "min_delay_ps": 1213,
+      "max_delay_ps": 1473
+    },
+    "uio_out": {
+      "count": 404,
+      "zero_delay": 0,
+      "min_delay_ps": 1235,
+      "max_delay_ps": 1370
+    },
+    "uio_oe": {
+      "count": 24,
+      "zero_delay": 0,
+      "min_delay_ps": 1503,
+      "max_delay_ps": 1589
+    }
+  },
+  "contract_violation_count": 0,
+  "contract_violations": [],
+  "timing_controls": {
+    "spi_ceiling_compressed": {
+      "run": 20,
+      "failed_as_required": 20,
+      "last": "mode 3: burst at 200.000 ns compressed x0.3600 -> 72.000 ns, violations ['SCLK period 72.000ns below f_clk/4 ceiling (80.000ns at f_clk=5e+07Hz)']"
+    }
+  }
+}

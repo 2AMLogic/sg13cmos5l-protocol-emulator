@@ -1,0 +1,55 @@
+{
+ "seed": "repeated-exam-1",
+ "listen": false,
+ "steady": false,
+ "repeated": true,
+ "signals_sha256": "7fa50a6a4f058b398b5f1989c184e7190722b2e265770634ce5908dd01357518",
+ "images_sha256": "f174f63d621582a20d0fcc2cec343177811cae72ed1ffb71cbea2c5c81416f9e",
+ "signals": 1200,
+ "of_the_five_protocols": 1200,
+ "named_correctly_pct": 97.5,
+ "named_correctly_ci95": [
+  96.45,
+  98.24
+ ],
+ "wrong_name_pct_of_all": 0.08,
+ "wrong_name_ci95": [
+  0.01,
+  0.47
+ ],
+ "time_to_name_us": {
+  "median": 157.2,
+  "p90": 1537.6
+ },
+ "time_to_name_bits": {
+  "median": 78.6,
+  "p90": 234.2
+ },
+ "wrong": [
+  [
+   "repeated_can/400",
+   "can",
+   "uart"
+  ]
+ ],
+ "protocols": {
+  "repeated_can": {
+   "signals": 600,
+   "named_correctly_pct": 95.3,
+   "wrong_names": 1,
+   "time_to_name_us": {
+    "median": 348.9,
+    "p90": 2871.6
+   }
+  },
+  "repeated_leds": {
+   "signals": 600,
+   "named_correctly_pct": 99.7,
+   "wrong_names": 0,
+   "time_to_name_us": {
+    "median": 86.7,
+    "p90": 160.7
+   }
+  }
+ }
+}

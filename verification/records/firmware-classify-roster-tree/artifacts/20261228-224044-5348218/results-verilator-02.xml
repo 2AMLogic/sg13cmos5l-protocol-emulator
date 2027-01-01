@@ -1,0 +1,17 @@
+<testsuites name="cocotb tests">
+  <testsuite name="test_firmware_classify_roster_tree" errors="0" failures="0" skipped="0" tests="1" time="168.691" timestamp="2026-12-28T22:37:38.653423+00:00" hostname="">
+    <testcase classname="test_firmware_classify_roster_tree" name="test_roster_tree_equivalence_and_negative_controls" time="168.691">
+      <properties>
+        <property name="cocotb" value="True" />
+        <property name="random_seed" value="1" />
+        <property name="file" value="verification/test_firmware_classify_roster_tree.py" />
+        <property name="line" value="59" />
+        <property name="sim_time_unit" value="ns" />
+        <property name="sim_time_start" value="0.0" />
+        <property name="sim_time_stop" value="285163830.0" />
+        <property name="sim_time_duration" value="285163830.0" />
+        <property name="sim_time_ratio" value="1690447.7081885631" />
+      </properties>
+    </testcase>
+  </testsuite>
+</testsuites>

@@ -39,6 +39,22 @@ directory — see "The vendored tiers doc" below for why it was retired.
 scripts/signoff-report.sh --check-latest
 ```
 
+When refreshing the testbench attestation or minting a baseline on a
+worker with a development build, take the release version from the signoff
+job's “Print the provisioned klt version” step. Set `ci_klt_version` to that
+version before opening an isolated shell.
+
+```bash
+uv run --isolated --no-project --with "klayout-tools==${ci_klt_version:?}" bash --norc
+```
+
+In that shell, compare `klt version --format json`'s `grading_ruleset_id`
+with the job log. Use that grader for `klt signoff --attest 9`,
+`scripts/signoff-report.sh --out FILE` and the subsequent `--check-latest`.
+The testbench envelope records the release's reinstall spec. Two builds can
+agree on every T1 verdict while recording different exit statuses for the
+same cited evidence.
+
 `scripts/signoff-report.sh` (run it from anywhere; it `cd`s to the repo root
 itself — **evidence paths inside the manifest are cwd-relative**, which is
 why the runner always invokes from the repo root) runs
@@ -984,6 +1000,86 @@ capture, PVT corner sweeps, or Monte Carlo.
   that point the item-5 entry is the `klt sta` report together with the
   bit-exact `klt functional-verification` report, per
   `manifests/design-evidence-tiers.md`.
+- **Item 5 is cited, and grades `met` (2026-12-28, issue #1080)** — the
+  corner-set prerequisite the two bullets above were waiting on is closed:
+  DR 0028 ratified DR 0007 on 2026-12-12, binding row 4's three
+  macro-characterized PVT corners (`slow_1p08V_125C`, `typ_1p20V_25C`,
+  `fast_1p32V_m40C`), so the manifest's item-5 entry is now a four-member
+  list: the three post-route `klt sta` envelopes of record
+  `verification/records/sta-corner-sweep/records/20261212-021630-420f513.md`
+  (`artifacts/20261212-021630-420f513/sta-post-route-output-{slow_1p08V_125C,typ_1p20V_25C,fast_1p32V_m40C}.json`,
+  one corner each) plus the bit-exact `klt functional-verification` envelope
+  of record
+  `verification/records/post-layout-sdf-regression/records/20261212-022000-420f513.md`
+  that item 7 already cites (`klt-functional-verification-nom_typ_1p20V_25C.json`:
+  12 passed, 0 failed, 1 skipped at the typical corner, SDF-annotated) —
+  the pairing the Digital column asks for ("multi-corner STA plus a
+  bit-exact functional regression"), which `klt signoff` enforces since
+  klayout-tools#3741 (a digital set missing either kind is
+  `unmet` / `partial_coverage`). **Verdict:** graded with klt `0.10.14`
+  (release `v0.10.14`, grading ruleset `sha256:e300d8738005…`), item 5
+  renders `met`, all four citations `met`, and `t1_met_count` moves
+  **5 → 6** (items 1, 2, 5, 7, 9, 10); `no_evidence` leaves
+  `unmet_reason_counts`; the tier stays `null` (items 3, 4, 8, 11 `unmet`,
+  item 6 `not_applicable`). Per corner the grader read
+  `timing_status: "constrained"`, `geometry_source: "routed"`,
+  `clock_mode: "propagated"` and `constraint_completeness.status:
+  "complete"` at `20.0 ns` (`50 MHz`), with setup WNS `+7.36434 / +9.90742
+  / +10.54940 ns`, hold WNS `+0.56135 / +0.25776 / +0.08482 ns` and `0`
+  setup, `0` hold violations (slow / typ / fast). The dev build
+  `0.10.15.dev615+ga14b44f11295` grades the same verdict. **What the pins
+  bind, and what they do not:** each `content_hash` is the envelope's own
+  `provenance.input.content_hash` — never the sha256 of the evidence file,
+  which the grader refuses as `stale_evidence` with
+  `pin_is_envelope_file_hash: true` (tried at the pin, not committed) — so
+  the three `sta` members share one pin, the routed DEF's recorded digest
+  (`sha256:959cfd92…`), and the functional member carries item 7's existing
+  RTL-source pin (`sha256:f9db3a32…`). Every citation reports
+  `input_verified: null`: the DEF (`flow/sta-post-route-sweep/`) and the
+  gate-level sources (`flow/post-layout-sdf/`) are git-ignored run scratch,
+  the grading basis is the git index, and a file the index does not track
+  is never read — so the DEF digest is compared manifest-to-envelope only
+  and the artifact itself is not re-hashed (the frozen DEF and SPEF are in
+  the fleet artifact broker under the record's `manifests/artifacts/`
+  manifest). Measured 2026-12-28: the rendered report is byte-identical on
+  a clean checkout and on the same checkout after untracked files were
+  placed at the DEF and netlist paths (the grader never opened them), so
+  CI's PDK-free `signoff` job reproduces it from any checkout. **Caveats
+  carried forward, not relaxed** (DR 0007's Decision and dated notes):
+  (1) *shared single nominal-RC SPEF* — all three PVT corners read the
+  run's one extracted nominal-RC SPEF, so min-RC and max-RC interconnect
+  margins remain unmeasured; (2) *fast-corner temperature pairing* —
+  `fast_1p32V_m40C` standard cells pair with the SRAM macro's
+  `fast_1p32V_m55C` liberty (V matched, T 15 °C apart), a known
+  approximation that DR 0007's 2026-12-12 note closes through its Class A
+  proof: the binding fast-corner hold path `_24128_/Q → _24128_/D` carries
+  no macro pin; (3) `constraint_completeness: "complete"` is timing-endpoint
+  coverage (0 unconstrained timing endpoints, 0 unclocked registers) —
+  `set_max_fanout`, `set_clock_transition` and `set_timing_derate` are not
+  applied by `klt sta`, while the LibreLane `stapostpnr` leg, which applies
+  the latter two, agrees on `0` setup / `0` hold at every corner (recorded
+  beside the klt result, never merged into it); (4) SPEF annotation reaches
+  `16954 / 16957` design nets — the three unannotated nets are `VPWR`,
+  `VGND` and the unconnected `ena` — so the envelope itself reports
+  `annotation_complete: false` for those nets; (5) *functional coverage is
+  one tracked corner* — the slow and fast SDF-annotated functional envelopes
+  (12 passed / 0 failed / 1 skipped each) sit in the artifact broker, not in
+  git, and `scripts/signoff-report.sh` passes no `--artifact-manifest`, so
+  only the typical-corner report is cited; the grader accepts one passing
+  `functional-verification` report for the functional half and does not
+  read the broker. Every number above is the klt flow's own; no LibreLane
+  figure stands in for a klt one.
+- **Item 5 now cites the 1,024-word layout (2026-12-29, DR 0037)**: the
+  bullet above describes the citation of the 256-word layout. The entry now
+  names the three post-route `klt sta` envelopes of record
+  `verification/records/sta-corner-sweep/records/20261228-203300-222e0d4.md`
+  (gds run 52359005000, constrained at 16.6667 ns, `0` setup and `0` hold
+  violations per corner; setup WNS `+0.98171 / +6.88582 / +8.45418 ns`, hold
+  WNS `+0.67829 / +0.33366 / +0.13350 ns`, slow / typ / fast) and the
+  functional envelope item 7 cites. The `sta` members pin the routed DEF
+  `sha256:ba2a750b...`, kept compressed beside the record. Caveats (1), (3)
+  and (5) above still hold. klt does not apply the constraint file's derates;
+  LibreLane does, and its smaller slacks are the ones to quote.
 - **Item 6 is cited in the `not_applicable` form (2026-11-19, issue #348;
   before that it was uncited by explicit statement in this README — prose
   that bound nothing)**: this block's spec table (`spec/target-spec.md`)

@@ -1,0 +1,45 @@
+{
+  "invocation_id": "e782f9f37f9a40f4936f163a3c497cac",
+  "script_name": "sta_tt_um_2amlogic_protocol_emulator.tcl",
+  "script_path": {
+    "path": null,
+    "scope": "external"
+  },
+  "script_sha256": "ae81fd4978a772b5f75d7c1de7f03832fa50d15a7979e6fe1f56245c1637c8d3",
+  "metrics_path": {
+    "path": null,
+    "scope": "external"
+  },
+  "argv": [
+    "openroad",
+    "-no_init",
+    "-exit",
+    "-metrics",
+    "<external>",
+    "<external>"
+  ],
+  "env_overrides": {
+    "KLT_OPENROAD_INVOCATION_ID": "e782f9f37f9a40f4936f163a3c497cac",
+    "KLT_OPENROAD_CIDFILE": "<external>"
+  },
+  "outcome": "exited",
+  "returncode": 0,
+  "container_id": null,
+  "directory": {
+    "path": null,
+    "scope": "external"
+  },
+  "stdout_path": {
+    "path": null,
+    "scope": "external"
+  },
+  "stderr_path": {
+    "path": null,
+    "scope": "external"
+  },
+  "metadata_path": {
+    "path": null,
+    "scope": "external"
+  },
+  "retention_errors": []
+}

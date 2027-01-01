@@ -1,0 +1,886 @@
+{
+  "critical_paths": [
+    {
+      "from": "posedge $glbnet$clk_50mhz$TRELLIS_IO_IN",
+      "path": [
+        {
+          "delay": 5.609000205993652,
+          "from": {
+            "cell": "$flatten\\u_dut.\\u_boot_rom.$auto$proc_rom.cc:155:do_switch$1728.0.0",
+            "loc": [
+              46,
+              25
+            ],
+            "port": "DOA3"
+          },
+          "to": {
+            "cell": "$flatten\\u_dut.\\u_boot_rom.$auto$proc_rom.cc:155:do_switch$1728.0.0",
+            "loc": [
+              46,
+              25
+            ],
+            "port": "DOA3"
+          },
+          "type": "clk-to-q"
+        },
+        {
+          "delay": 1.4589999914169312,
+          "from": {
+            "cell": "$flatten\\u_dut.\\u_boot_rom.$auto$proc_rom.cc:155:do_switch$1728.0.0",
+            "loc": [
+              46,
+              25
+            ],
+            "port": "DOA3"
+          },
+          "net": "u_dut.raw_rom_word_0[3]",
+          "sources": [
+            "../../../rtl/protocol_engine_shim.v:43.24-43.36"
+          ],
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$2945",
+            "loc": [
+              50,
+              22
+            ],
+            "port": "D"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0.23600000143051147,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$2945",
+            "loc": [
+              50,
+              22
+            ],
+            "port": "D"
+          },
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$2945",
+            "loc": [
+              50,
+              22
+            ],
+            "port": "F"
+          },
+          "type": "logic"
+        },
+        {
+          "delay": 0.7559999823570251,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$2945",
+            "loc": [
+              50,
+              22
+            ],
+            "port": "F"
+          },
+          "net": "$abc$215978$lut$aiger215971$2949.A[0]",
+          "sources": [
+            "yosys/lattice/cells_map_trellis.v:108.23-108.24"
+          ],
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4323.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut7",
+            "loc": [
+              51,
+              23
+            ],
+            "port": "M"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0.25600001215934753,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4323.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut7",
+            "loc": [
+              51,
+              23
+            ],
+            "port": "M"
+          },
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4323.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut7",
+            "loc": [
+              51,
+              23
+            ],
+            "port": "OFX"
+          },
+          "type": "logic"
+        },
+        {
+          "delay": 0,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4323.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut7",
+            "loc": [
+              51,
+              23
+            ],
+            "port": "OFX"
+          },
+          "net": "$abc$215978$lut$aiger215971$4323.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.h1",
+          "sources": [
+            "yosys/lattice/cells_map_trellis.v:157.70-157.72"
+          ],
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4323.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut5",
+            "loc": [
+              51,
+              23
+            ],
+            "port": "FXB"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0.24199999868869781,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4323.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut5",
+            "loc": [
+              51,
+              23
+            ],
+            "port": "FXB"
+          },
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4323.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut5",
+            "loc": [
+              51,
+              23
+            ],
+            "port": "OFX"
+          },
+          "type": "logic"
+        },
+        {
+          "delay": 0.6759999990463257,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4323.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut5",
+            "loc": [
+              51,
+              23
+            ],
+            "port": "OFX"
+          },
+          "net": "$techmap221328$abc$215978$lut$aiger215971$4387.A[1]",
+          "sources": [
+            "yosys/lattice/cells_map_trellis.v:108.23-108.24"
+          ],
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4419",
+            "loc": [
+              51,
+              21
+            ],
+            "port": "C"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0.23600000143051147,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4419",
+            "loc": [
+              51,
+              21
+            ],
+            "port": "C"
+          },
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4419",
+            "loc": [
+              51,
+              21
+            ],
+            "port": "F"
+          },
+          "type": "logic"
+        },
+        {
+          "delay": 0.7630000114440918,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4419",
+            "loc": [
+              51,
+              21
+            ],
+            "port": "F"
+          },
+          "net": "$abc$215978$lut$aiger215971$4434.A[6]",
+          "sources": [
+            "yosys/lattice/cells_map_trellis.v:108.23-108.24"
+          ],
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4434.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut5",
+            "loc": [
+              53,
+              22
+            ],
+            "port": "M"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0.25600001215934753,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4434.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut5",
+            "loc": [
+              53,
+              22
+            ],
+            "port": "M"
+          },
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4434.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut5",
+            "loc": [
+              53,
+              22
+            ],
+            "port": "OFX"
+          },
+          "type": "logic"
+        },
+        {
+          "delay": 1.2610000371932983,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4434.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut5",
+            "loc": [
+              53,
+              22
+            ],
+            "port": "OFX"
+          },
+          "net": "$abc$215978$lut$aiger215971$4460.A[5]",
+          "sources": [
+            "yosys/lattice/cells_map_trellis.v:108.23-108.24"
+          ],
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4460.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut3",
+            "loc": [
+              50,
+              18
+            ],
+            "port": "M"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0.25600001215934753,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4460.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut3",
+            "loc": [
+              50,
+              18
+            ],
+            "port": "M"
+          },
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4460.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut3",
+            "loc": [
+              50,
+              18
+            ],
+            "port": "OFX"
+          },
+          "type": "logic"
+        },
+        {
+          "delay": 0.9279999732971191,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4460.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut3",
+            "loc": [
+              50,
+              18
+            ],
+            "port": "OFX"
+          },
+          "net": "$techmap222127$auto$abc_ops_reintegrate.cc:694:reintegrate$216354.A[3]",
+          "sources": [
+            "yosys/lattice/cells_map_trellis.v:108.23-108.24"
+          ],
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4598.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut3",
+            "loc": [
+              59,
+              18
+            ],
+            "port": "M"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0.25600001215934753,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4598.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut3",
+            "loc": [
+              59,
+              18
+            ],
+            "port": "M"
+          },
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4598.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut3",
+            "loc": [
+              59,
+              18
+            ],
+            "port": "OFX"
+          },
+          "type": "logic"
+        },
+        {
+          "delay": 0.7289999723434448,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4598.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut3",
+            "loc": [
+              59,
+              18
+            ],
+            "port": "OFX"
+          },
+          "net": "$abc$215978$lut$aiger215971$10071.A[3]",
+          "sources": [
+            "yosys/lattice/cells_map_trellis.v:108.23-108.24"
+          ],
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4949.genblk1.genblk1.genblk1.genblk1.genblk1.lut1",
+            "loc": [
+              54,
+              18
+            ],
+            "port": "D"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0.23600000143051147,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4949.genblk1.genblk1.genblk1.genblk1.genblk1.lut1",
+            "loc": [
+              54,
+              18
+            ],
+            "port": "D"
+          },
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4949.genblk1.genblk1.genblk1.genblk1.genblk1.lut1",
+            "loc": [
+              54,
+              18
+            ],
+            "port": "F"
+          },
+          "type": "logic"
+        },
+        {
+          "delay": 0,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4949.genblk1.genblk1.genblk1.genblk1.genblk1.lut1",
+            "loc": [
+              54,
+              18
+            ],
+            "port": "F"
+          },
+          "net": "$abc$215978$lut$aiger215971$4949.genblk1.genblk1.genblk1.genblk1.genblk1.f1",
+          "sources": [
+            "yosys/lattice/cells_map_trellis.v:133.22-133.24"
+          ],
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4949.genblk1.genblk1.genblk1.genblk1.genblk1.lut0",
+            "loc": [
+              54,
+              18
+            ],
+            "port": "F1"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0.16500000655651093,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4949.genblk1.genblk1.genblk1.genblk1.genblk1.lut0",
+            "loc": [
+              54,
+              18
+            ],
+            "port": "F1"
+          },
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$4949.genblk1.genblk1.genblk1.genblk1.genblk1.lut0",
+            "loc": [
+              54,
+              18
+            ],
+            "port": "OFX"
+          },
+          "type": "logic"
+        },
+        {
+          "delay": 0.949999988079071,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$4949.genblk1.genblk1.genblk1.genblk1.genblk1.lut0",
+            "loc": [
+              54,
+              18
+            ],
+            "port": "OFX"
+          },
+          "net": "$abc$215978$lut$aiger215971$10287.A[4]",
+          "sources": [
+            "yosys/lattice/cells_map_trellis.v:108.23-108.24"
+          ],
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$10287.genblk1.genblk1.genblk1.genblk1.genblk1.lut0",
+            "loc": [
+              51,
+              17
+            ],
+            "port": "M"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0.25600001215934753,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$10287.genblk1.genblk1.genblk1.genblk1.genblk1.lut0",
+            "loc": [
+              51,
+              17
+            ],
+            "port": "M"
+          },
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$10287.genblk1.genblk1.genblk1.genblk1.genblk1.lut0",
+            "loc": [
+              51,
+              17
+            ],
+            "port": "OFX"
+          },
+          "type": "logic"
+        },
+        {
+          "delay": 0.6899999976158142,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$10287.genblk1.genblk1.genblk1.genblk1.genblk1.lut0",
+            "loc": [
+              51,
+              17
+            ],
+            "port": "OFX"
+          },
+          "net": "$abc$215978$lut$aiger215971$10303.A[5]",
+          "sources": [
+            "yosys/lattice/cells_map_trellis.v:108.23-108.24"
+          ],
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$14661",
+            "loc": [
+              50,
+              16
+            ],
+            "port": "D"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0.23600000143051147,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$14661",
+            "loc": [
+              50,
+              16
+            ],
+            "port": "D"
+          },
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$14661",
+            "loc": [
+              50,
+              16
+            ],
+            "port": "F"
+          },
+          "type": "logic"
+        },
+        {
+          "delay": 0.41100001335144043,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$14661",
+            "loc": [
+              50,
+              16
+            ],
+            "port": "F"
+          },
+          "net": "$abc$215978$lut$aiger215971$14673.A[5]",
+          "sources": [
+            "yosys/lattice/cells_map_trellis.v:108.23-108.24"
+          ],
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$14673.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut3",
+            "loc": [
+              50,
+              16
+            ],
+            "port": "M"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0.25600001215934753,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$14673.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut3",
+            "loc": [
+              50,
+              16
+            ],
+            "port": "M"
+          },
+          "to": {
+            "cell": "$abc$215978$lut$aiger215971$14673.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut3",
+            "loc": [
+              50,
+              16
+            ],
+            "port": "OFX"
+          },
+          "type": "logic"
+        },
+        {
+          "delay": 0.8309999704360962,
+          "from": {
+            "cell": "$abc$215978$lut$aiger215971$14673.genblk1.genblk1.genblk1.genblk1.genblk1.genblk1.lut3",
+            "loc": [
+              50,
+              16
+            ],
+            "port": "OFX"
+          },
+          "net": "$abc$215978$lut$aiger$o3487.A[6]",
+          "sources": [
+            "yosys/lattice/cells_map_trellis.v:108.23-108.24"
+          ],
+          "to": {
+            "cell": "$abc$215978$lut$aiger$o3412",
+            "loc": [
+              50,
+              17
+            ],
+            "port": "D"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0.23600000143051147,
+          "from": {
+            "cell": "$abc$215978$lut$aiger$o3412",
+            "loc": [
+              50,
+              17
+            ],
+            "port": "D"
+          },
+          "to": {
+            "cell": "$abc$215978$lut$aiger$o3412",
+            "loc": [
+              50,
+              17
+            ],
+            "port": "F"
+          },
+          "type": "logic"
+        },
+        {
+          "delay": 1.5360000133514404,
+          "from": {
+            "cell": "$abc$215978$lut$aiger$o3412",
+            "loc": [
+              50,
+              17
+            ],
+            "port": "F"
+          },
+          "net": "u_dut.fetch_addr[4]",
+          "sources": [
+            "../../../rtl/protocol_program_memory.v:172.24-172.34"
+          ],
+          "to": {
+            "cell": "$flatten\\u_dut.\\u_boot_rom.$auto$proc_rom.cc:155:do_switch$1728.0.0",
+            "loc": [
+              46,
+              25
+            ],
+            "port": "ADA8"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0.25099998712539673,
+          "from": {
+            "cell": "$flatten\\u_dut.\\u_boot_rom.$auto$proc_rom.cc:155:do_switch$1728.0.0",
+            "loc": [
+              46,
+              25
+            ],
+            "port": "ADA8"
+          },
+          "to": {
+            "cell": "$flatten\\u_dut.\\u_boot_rom.$auto$proc_rom.cc:155:do_switch$1728.0.0",
+            "loc": [
+              46,
+              25
+            ],
+            "port": "ADA8"
+          },
+          "type": "setup"
+        }
+      ],
+      "to": "posedge $glbnet$clk_50mhz$TRELLIS_IO_IN"
+    },
+    {
+      "from": "<async>",
+      "path": [
+        {
+          "delay": 0,
+          "from": {
+            "cell": "usb_rx$tr_io",
+            "loc": [
+              72,
+              23
+            ],
+            "port": "O"
+          },
+          "to": {
+            "cell": "usb_rx$tr_io",
+            "loc": [
+              72,
+              23
+            ],
+            "port": "O"
+          },
+          "type": "source"
+        },
+        {
+          "delay": 1.0410000085830688,
+          "from": {
+            "cell": "usb_rx$tr_io",
+            "loc": [
+              72,
+              23
+            ],
+            "port": "O"
+          },
+          "net": "usb_rx$TRELLIS_IO_IN",
+          "sources": [
+            "replay_top.v:8.16-8.22"
+          ],
+          "to": {
+            "cell": "$flatten\\u_host_bridge.$auto$ff.cc:337:slice$28333",
+            "loc": [
+              68,
+              20
+            ],
+            "port": "M"
+          },
+          "type": "routing"
+        },
+        {
+          "delay": 0,
+          "from": {
+            "cell": "$flatten\\u_host_bridge.$auto$ff.cc:337:slice$28333",
+            "loc": [
+              68,
+              20
+            ],
+            "port": "M"
+          },
+          "to": {
+            "cell": "$flatten\\u_host_bridge.$auto$ff.cc:337:slice$28333",
+            "loc": [
+              68,
+              20
+            ],
+            "port": "M"
+          },
+          "type": "setup"
+        }
+      ],
+      "to": "posedge $glbnet$clk_50mhz$TRELLIS_IO_IN"
+    },
+    {
+      "from": "posedge $glbnet$clk_50mhz$TRELLIS_IO_IN",
+      "path": [
+        {
+          "delay": 0.5249999761581421,
+          "from": {
+            "cell": "$flatten\\u_host_bridge.$auto$ff.cc:337:slice$28331",
+            "loc": [
+              66,
+              36
+            ],
+            "port": "Q"
+          },
+          "to": {
+            "cell": "$flatten\\u_host_bridge.$auto$ff.cc:337:slice$28331",
+            "loc": [
+              66,
+              36
+            ],
+            "port": "Q"
+          },
+          "type": "clk-to-q"
+        },
+        {
+          "delay": 1.8980000019073486,
+          "from": {
+            "cell": "$flatten\\u_host_bridge.$auto$ff.cc:337:slice$28331",
+            "loc": [
+              66,
+              36
+            ],
+            "port": "Q"
+          },
+          "net": "usb_tx$TRELLIS_IO_OUT",
+          "sources": [
+            "replay_top.v:9.17-9.23"
+          ],
+          "to": {
+            "cell": "usb_tx$tr_io",
+            "loc": [
+              72,
+              23
+            ],
+            "port": "I"
+          },
+          "type": "routing"
+        }
+      ],
+      "to": "<async>"
+    }
+  ],
+  "fmax": {
+    "$glbnet$clk_50mhz$TRELLIS_IO_IN": {
+      "achieved": 50.06759262084961,
+      "constraint": 50
+    }
+  },
+  "utilization": {
+    "ALU54B": {
+      "available": 14,
+      "used": 0
+    },
+    "CLKDIVF": {
+      "available": 4,
+      "used": 0
+    },
+    "DCCA": {
+      "available": 56,
+      "used": 1
+    },
+    "DCSC": {
+      "available": 2,
+      "used": 0
+    },
+    "DCUA": {
+      "available": 1,
+      "used": 0
+    },
+    "DDRDLL": {
+      "available": 4,
+      "used": 0
+    },
+    "DLLDELD": {
+      "available": 8,
+      "used": 0
+    },
+    "DP16KD": {
+      "available": 56,
+      "used": 23
+    },
+    "DQSBUFM": {
+      "available": 8,
+      "used": 0
+    },
+    "DTR": {
+      "available": 1,
+      "used": 0
+    },
+    "ECLKBRIDGECS": {
+      "available": 2,
+      "used": 0
+    },
+    "ECLKSYNCB": {
+      "available": 10,
+      "used": 0
+    },
+    "EHXPLLL": {
+      "available": 2,
+      "used": 0
+    },
+    "EXTREFB": {
+      "available": 1,
+      "used": 0
+    },
+    "GSR": {
+      "available": 1,
+      "used": 0
+    },
+    "IOLOGIC": {
+      "available": 128,
+      "used": 0
+    },
+    "JTAGG": {
+      "available": 1,
+      "used": 0
+    },
+    "MULT18X18D": {
+      "available": 28,
+      "used": 0
+    },
+    "OSCG": {
+      "available": 1,
+      "used": 0
+    },
+    "PCSCLKDIV": {
+      "available": 2,
+      "used": 0
+    },
+    "SEDGA": {
+      "available": 1,
+      "used": 0
+    },
+    "SIOLOGIC": {
+      "available": 69,
+      "used": 0
+    },
+    "TRELLIS_COMB": {
+      "available": 24288,
+      "used": 9041
+    },
+    "TRELLIS_ECLKBUF": {
+      "available": 8,
+      "used": 0
+    },
+    "TRELLIS_FF": {
+      "available": 24288,
+      "used": 2503
+    },
+    "TRELLIS_IO": {
+      "available": 197,
+      "used": 3
+    },
+    "TRELLIS_RAMW": {
+      "available": 3036,
+      "used": 0
+    },
+    "USRMCLK": {
+      "available": 1,
+      "used": 0
+    }
+  }
+}

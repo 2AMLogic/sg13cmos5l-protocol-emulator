@@ -218,6 +218,7 @@ class PinBoard(bench.Board):
 
     def __init__(self, dut, flash_bytes: bytes, node: CanNode | None = None):
         super().__init__(dut, flash_bytes, node)
+        self.pin_monitor = None
         self.t_rst_high_ns = 0.0   # absolute: when rst_n was released
         self.driven_events = 0     # events with a bus-row pin driven
         #: the first reading with an unknown (x/z) output pin after reset,
@@ -246,6 +247,10 @@ class PinBoard(bench.Board):
         await bench.RisingEdge(dut.clk)
         dut.rst_n.value = 1
         self.t_rst_high_ns = float(get_sim_time("ns"))
+        # Running.__aenter__ returns after edge 0 plus the drive offset and
+        # another 1 ns. Arm before that edge so even the first delayed pin
+        # changes have an observed launch edge and the full deadline check.
+        self.pin_monitor = start_pin_monitor(dut)
         await bench.RisingEdge(dut.clk)  # edge 0: mode-sampling edge
         await ReadOnly()
         # The bench's edge wait returns at the drive point; edge 0 is the edge.
@@ -529,7 +534,7 @@ async def test_can_retried_frame_is_acknowledged_at_the_pins(dut):
     node.queue.append((bench.NODE_CAN_ID, bytes([bench.NODE_DATA])))
     board.node = node
     async with bench.Running(board):
-        monitor = start_pin_monitor(dut)
+        monitor = board.pin_monitor
         node.start(board.t_edge0_ns + bench.NODE_START_NS)
 
         # Boot + classifier load (~111.3k cycles) + identification + the load.
@@ -620,7 +625,7 @@ async def test_uart_traffic_loads_the_uart_slot_at_the_pins(dut):
     start_clock(dut)
     board = PinBoard(dut, bench.build_chain_flash())
     async with bench.Running(board):
-        monitor = start_pin_monitor(dut)
+        monitor = board.pin_monitor
         dut._log.info(f"E2E UART source: {bench.UART_BAUD} baud 8N1, bytes {bench.UART_BYTES}, "
                       f"first edge at {bench.UART_START_NS} ns")
 
@@ -683,7 +688,7 @@ async def test_unknown_retry_traffic_loads_nothing_at_the_pins(dut):
     node.queue.append((bench.NODE_CAN_ID, bytes([bench.NODE_DATA])))
     board.node = node
     async with bench.Running(board):
-        monitor = start_pin_monitor(dut)
+        monitor = board.pin_monitor
         node.start(board.t_edge0_ns + bench.NODE_START_NS)
         # Long past where a load would have been read: eight attempts.
         await board.run_until(lambda: node.attempts >= 8, 8 * 71 * 400 + 111_300 + 10_000)
@@ -720,7 +725,7 @@ async def test_negative_control_uart_image_in_the_can_slot_is_never_acknowledged
     node.queue.append((bench.NODE_CAN_ID, bytes([bench.NODE_DATA])))
     board.node = node
     async with bench.Running(board):
-        monitor = start_pin_monitor(dut)
+        monitor = board.pin_monitor
         node.start(board.t_edge0_ns + bench.NODE_START_NS)
         slot = await await_slot(board, SLOT_ADDRESS["can"], "the CAN program",
                                 111_300 + 40_000 + 60_000 + 2_000)
@@ -752,7 +757,7 @@ async def test_counterexample_unknown_noise_drives_w1_at_the_pins(dut):
     assert trace.label == "unknown" and len(trace.wires) == 1, (trace.label, len(trace.wires))
     board = PinBoard(dut, bench.build_chain_flash())
     async with bench.Running(board):
-        monitor = start_pin_monitor(dut)
+        monitor = board.pin_monitor
 
         async def source():
             base_ps = round((board.t_of_edge(bench.CLASSIFIER_LAUNCH_EDGE) - 0.5) * 1000)

@@ -6,9 +6,9 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = tt_um_2amlogic_protocol_emulator.v protocol_core.v protocol_program_memory.v protocol_boot_rom.v protocol_engine_shim.v
+PROJECT_SOURCES = tt_um_2amlogic_protocol_emulator.v protocol_core.v protocol_program_memory.v protocol_boot_rom.v protocol_engine_shim.v protocol_extension.v
 
-# Behavioural model of the RM_IHPSG13_1P_256x16_c2_bm_bist SRAM macro the
+# Behavioural model of the RM_IHPSG13_1P_1024x16_c2_bm_bist SRAM macro the
 # program memory is built on (spec/decision-records/0005-...). Vendored
 # from the PDK -- see rtl/vendor/README.md for provenance and for why it
 # is NOT in info.yaml's source_files (the macro is a hard block: LibreLane
@@ -18,7 +18,7 @@ PROJECT_SOURCES = tt_um_2amlogic_protocol_emulator.v protocol_core.v protocol_pr
 # because the post-synthesis netlist instantiates the macro by name and
 # the stdcell model library does not contain it.
 SRAM_DIR = $(PWD)/../rtl/vendor
-SRAM_MODELS = RM_IHPSG13_1P_256x16_c2_bm_bist.v RM_IHPSG13_1P_core_behavioral_bm_bist.v
+SRAM_MODELS = RM_IHPSG13_1P_1024x16_c2_bm_bist.v RM_IHPSG13_1P_core_behavioral_bm_bist.v
 
 ifneq ($(GATES),yes)
 

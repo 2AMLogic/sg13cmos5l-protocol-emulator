@@ -101,7 +101,7 @@ PDK_VARIANT="ihp-sg13cmos5l"
 HDL_TOPLEVEL="tt_um_2amlogic_protocol_emulator"
 
 # The declared corner set (issue #522, DR 0007): the three corners the
-# program memory macro (RM_IHPSG13_1P_256x16_c2_bm_bist) ships a liberty
+# program memory macro (RM_IHPSG13_1P_1024x16_c2_bm_bist) ships a liberty
 # for. The stdcell fast corner is -40C but the macro's is -55C; the
 # pairing below is DR 0007's, not invented here. The other three shipped
 # stdcell corners (1.35/1.50/1.65 V) have no macro liberty and are

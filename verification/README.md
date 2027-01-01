@@ -94,6 +94,21 @@ coverage.
   at the SDC input delay. The SDC sample point bounds each output delay.
   With `PE_ALIGN_*` unset it runs on the RTL for the reference figures. Each
   report lists the checks that require internal signals.
+- `test_firmware_protocol_switch.py` — the protocol-switching chain of DR
+  0034 (issue #886) from cold power-up, on the board of
+  `test_firmware_end_to_end.py` (which it imports unchanged) and the flash
+  of `firmware/flash_layout_watch.json` (`supervisor_watch`, `classify_watch`,
+  `uart_peer`, `can_peer`). The CAN node gets acknowledgements and replies.
+  Silence and one damaged CAN frame leave CAN held. A 1-Mbaud UART stream
+  then causes rejection, pin release and a UART acceptance. The installed
+  peer answers a request with the expected XOR byte. On the reverse switch
+  the bench captures eight complete classifier writes. It checks W1 and W2
+  transitions for each two-wire name and compares every byte with the
+  supervisor model's decision on the recorded pins.
+  A second cold boot identifies I²C and SPI with Engine 2 stopped and the
+  flash reads limited to slots 0 and 1. The status events are compared with
+  the host model on the recorded wires. A negative control alters the
+  events. See `request-firmware-protocol-switch.json`.
 - `sdf_protocol_eth_10bt.py` with `sdf_td_skew.py` — the post-layout entry
   point for the 10BASE-T transmit bench (issue #877), used only by
   `flow/run-post-layout-sdf-eth-10bt.sh`. The bench file is unchanged; the
@@ -104,6 +119,16 @@ coverage.
   clk edge launched, measures their skew and each line's error from the 50 ns
   grid, and checks no transition inside a burst moves one line alone; the
   raw times are never fed to `decode()`.
+- `sdf_protocol_spi_burst.py` and `sdf_protocol_random.py` — gate-level and
+  post-layout entry points for the three-byte SPI mode-0 burst bench and the
+  seeded constrained-random regression (issue #1098), used only by
+  `flow/run-gate-sdf-burst-random.sh`. Both benches are unchanged; the
+  wrappers apply the `sdf_protocol_alignment` alignment when `PE_ALIGN_*` is
+  set and patch nothing at zero delay. The burst wrapper adds a grade of MOSI
+  setup/hold and byte-boundary gaps from the settled board-side `uio_in` transitions,
+  with the zero-setup program as its negative control.
+  The bench's bounds apply to the measured picoseconds
+  (`spi_burst_pin_grade.py`, self-test `test_spi_burst_pin_grade.py`).
 - `test_eth_10bt_crosscheck.py` — the 10BASE-T transmit frame checked by a
   second, separately designed receiver (issue #928): the pinned, unmodified
   `vendor/gf180-eth-10-100/eth_10baset.v` (see its `README.md` for commit,
@@ -380,6 +405,12 @@ gates. The host-side loader is issue #118.
   Simulator-free: `python3 verification/test_classifier_traces.py`,
   `python3 verification/test_classifier_score.py`,
   `python3 verification/test_sigrok_import.py` (all three in `npm run lint`).
+- `classifier_study/pilot.py` — the Phase 1 **pilot** of epic #909 (issue
+  #910): four arms (direct, distilled, compressed, direct with the same rules)
+  at 128 and 256 words, one shared kernel, 10 seeds, fixed plan in
+  `classifier_study/PILOT_PLAN.md`, results in `records/classifier-pilot/`.
+  Simulator-free self-test: `python3 verification/test_classifier_study.py`
+  (in `npm run lint`).
 - `classifier_study/` — the shared study harness for epic #909
   (*"Compress or Train Small? Fitting a Classifier into 256 Instructions"*,
   issue #917; `classifier_study/README.md`). `harness.py` defines the
@@ -401,9 +432,21 @@ gates. The host-side loader is issue #118.
   all quantised inputs and states on `reference_models/isa.py::Machine`
   (against the ISA model, not the RTL; failing rather than sampling if a
   domain exceeds `max_combinations`). Includes `DirectScoreTableMethod` and
-  a `tiny` configuration finishing in a few seconds. Simulator-free
-  standard-library self-test: `python3 verification/test_study_harness.py`
-  (`npm run lint`).
+  a `tiny` configuration finishing in a few seconds. `compress.py` (issue
+  #918) adds the Phase 1 unconstrained large ceiling model
+  (`LargeModelMethod`), five independently toggleable compression steps
+  (`prune_inputs`, `prune_units`, `apply_rules`, `quantise`, `repair`)
+  logged strictly on the study `validation` split with pre-export parameter
+  counts/bits kept separate from measured `firmware/tools/asm.py` instruction
+  words, exhaustive enumeration for static rules and validation disagreement
+  rates for approximate rules (including temporal models), the shared-rule
+  control arm (`DirectWithRulesMethod` counting assembled rule code in its
+  `word_budget`), `DistilledScoreTableMethod` trained on the large model's
+  soft outputs on `splits.train` only, and the committed plain-data
+  `phase1_step_log.json` and `phase1_rules.json` manifests (no bulk weights
+  or traces, DR 0022). Simulator-free standard-library self-tests:
+  `python3 verification/test_study_harness.py` and
+  `python3 verification/test_classifier_compress.py` (both in `npm run lint`).
 - `reference_models/` — the §4 independent reference models (pure Python,
   sharing no code with `src/`/`rtl/`): `waveform.py` (piecewise-constant
   signal abstraction), `uart.py` (8N1 + per-frame drift measurement

@@ -1,0 +1,14 @@
+test_both_boards_release_even_when_one_cleanup_fails (scripts.test_fpga_twoboard_txn.ReleaseLaneLinkTest.test_both_boards_release_even_when_one_cleanup_fails) ... ok
+test_i2c_clis_reject_bad_stage_and_exec_on_either_board (scripts.test_fpga_twoboard_txn.ReleaseLaneLinkTest.test_i2c_clis_reject_bad_stage_and_exec_on_either_board) ... ok
+test_i2c_clis_release_started_target_when_host_port_cannot_open (scripts.test_fpga_twoboard_txn.ReleaseLaneLinkTest.test_i2c_clis_release_started_target_when_host_port_cannot_open) ... ok
+test_release_started_target_when_host_port_cannot_open (scripts.test_fpga_twoboard_txn.ReleaseLaneLinkTest.test_release_started_target_when_host_port_cannot_open) ... ok
+test_sim_rejects_bad_target_reply_before_grading_the_nack (scripts.test_fpga_twoboard_txn.ReleaseLaneLinkTest.test_sim_rejects_bad_target_reply_before_grading_the_nack) ... ok
+test_wrong_i2c_address_rejected_by_both_clis_and_simulator (scripts.test_fpga_twoboard_txn.ReleaseLaneLinkTest.test_wrong_i2c_address_rejected_by_both_clis_and_simulator) ... ok
+test_grade_lanelink_swd_waveform_electrical_and_strobe_mismatch_mutants (scripts.test_fpga_twoboard_txn.RunFpgaTwoboardTxnUnitTest.test_grade_lanelink_swd_waveform_electrical_and_strobe_mismatch_mutants) ... ok
+test_regrade_all_12_physical_traces_and_reject_all_36_damage_mutants (scripts.test_fpga_twoboard_txn.RunFpgaTwoboardTxnUnitTest.test_regrade_all_12_physical_traces_and_reject_all_36_damage_mutants) ... ok
+test_swd_lanelink_probe_distinct_identity_and_rate_disclosure (scripts.test_fpga_twoboard_txn.RunFpgaTwoboardTxnUnitTest.test_swd_lanelink_probe_distinct_identity_and_rate_disclosure) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.780s
+
+OK

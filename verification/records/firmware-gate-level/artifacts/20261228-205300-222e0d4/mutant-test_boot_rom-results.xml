@@ -1,0 +1,16 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_boot_image_chain_and_model" classname="test_boot_rom" file="&lt;repo&gt;/verification/test_boot_rom.py" lineno="576" time="0.02064371109008789" sim_time_ns="10.0" ratio_time="484.4090268634652" />
+    <testcase name="test_stub_straps_idle_on_unwritten_memory" classname="test_boot_rom" file="&lt;repo&gt;/verification/test_boot_rom.py" lineno="616" time="0.16276097297668457" sim_time_ns="1861.0" ratio_time="11433.944919133577" />
+    <testcase name="test_mode_low_never_runs_unverified_memory" classname="test_boot_rom" file="&lt;repo&gt;/verification/test_boot_rom.py" lineno="640" time="17.763547897338867" sim_time_ns="335501.0" ratio_time="18887.04902528289" />
+    <testcase name="test_warm_start_runs_a_verified_image" classname="test_boot_rom" file="&lt;repo&gt;/verification/test_boot_rom.py" lineno="681" time="3.3011419773101807" sim_time_ns="65141.0" ratio_time="19732.868336998294">
+      <failure error_type="AssertionError" error_msg="image 1, warm start 1: marker: uo_out after edge 2345 is 0x00, want 0xa5&#10;assert 0 == 165" />
+    </testcase>
+    <testcase name="test_warm_start_rejects_corrupted_images" classname="test_boot_rom" file="&lt;repo&gt;/verification/test_boot_rom.py" lineno="775" time="22.7750461101532" sim_time_ns="455210.99999999994" ratio_time="19987.27018151086" />
+    <testcase name="test_warm_start_refuses_a_zero_signature" classname="test_boot_rom" file="&lt;repo&gt;/verification/test_boot_rom.py" lineno="825" time="6.414225816726685" sim_time_ns="130061.0" ratio_time="20276.959950620025" />
+    <testcase name="test_warm_start_runs_zero_padded_images" classname="test_boot_rom" file="&lt;repo&gt;/verification/test_boot_rom.py" lineno="858" time="2.773699998855591" sim_time_ns="64791.0" ratio_time="23359.05109663349">
+      <failure error_type="AssertionError" error_msg="zero padding (signature 0x385b), warm start: marker: uo_out after edge 2345 is 0x00, want 0xa5&#10;assert 0 == 165" />
+    </testcase>
+  </testsuite>
+</testsuites>

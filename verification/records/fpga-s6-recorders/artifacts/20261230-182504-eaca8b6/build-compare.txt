@@ -1,0 +1,5 @@
+s6 build_metrics.json identical
+s6 build/icepi_zero.json identical
+s6 build/icepi_zero.bit identical
+s6 build/nextpnr_report.json identical
+s6 build/yosys_stat.json identical

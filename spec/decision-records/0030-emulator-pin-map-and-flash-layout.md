@@ -155,7 +155,8 @@ gave the row no DR 0010 role at all, and the two rules met on `main`.
 **Decision: such an image keeps its pins, and is barred from the emulator.**
 The map's `bus.standalone_phases` names each DR 0010 phase that may have a
 role on the row, with the reason. The receiver phases are `ws2812_rx`,
-`i2s_rx` and `dmx512_rx`. The host-loaded `i2c_txn` and `swd_txn` phases
+`i2s_rx`, `dmx512_rx` and (issue #913, DR 0035) the four-engine
+`usb_ls_rx`. The host-loaded `i2c_txn` and `swd_txn` phases
 use `uio[7]` to strobe result bytes. Each entry lands with its firmware because
 the checker refuses a phase DR 0010 does not have.
 
@@ -302,6 +303,20 @@ wherever the program consumes received data (as opposed to discarding an
 unextracted pin read like `spi_mode0_burst3` and the SPI ceiling bursts) —
 on a received byte, with the pass recorded in an append-only evidence record.
 
+**Note 2026-12-27 (issue #886, DR [`0034`](0034-protocol-switch-rejection.md)).**
+The switching chain's second image pair, `firmware/asm/watch/supervisor_watch.asm`
+and `firmware/asm/watch/classify_watch.asm`, lives in its own layout,
+`firmware/flash_layout_watch.json`, and is **not in the inventory above**: this
+record's `supervisor` profile has no role for a status byte on `uo_out` or a
+sample of `W1`, and the checker that enforces it (`scripts/check_protocol_pin_roles.py`)
+and DR 0010's table are pinned by evidence records, so the profile is a
+follow-up (DR 0034 section 6). The pair is held to section 4 by its bench:
+Engine 0 writes no pin mask the frozen loader does not, the classifier writes
+neither `UIO_DIR` nor `UIO_OD`, the bus row stays undriven until an acceptance
+and after a rejection, and Engine 0's one new output is the status byte on
+`uo_out[7:0]` (section 2's Engine 0 bits; rejected `0x80`, accepted
+`0x40 | code`).
+
 ### 7. DR 0010 is not changed
 
 DR 0010 describes the single-engine images and stays ratified as written.
@@ -377,7 +392,8 @@ writes.
       "swd_txn": "Standalone host-loaded SWD image with RESULT_STB on uio[7]",
       "dmx512_rx": "CH1_STB, CH2_STB, CH3_STB on uio[5..7]; a stand-alone receiver, never in the flash layout (section 4a)",
       "ws2812_rx": "G_STB, R_STB, B_STB on uio[5..7]; a stand-alone receiver, never in the flash layout (section 4a)",
-      "i2s_rx": "L_HI_STB, L_LO_STB, R_HI_STB, R_LO_STB on uio[4..7]; a stand-alone receiver, never in the flash layout (section 4a)"
+      "i2s_rx": "L_HI_STB, L_LO_STB, R_HI_STB, R_LO_STB on uio[4..7]; a stand-alone receiver, never in the flash layout (section 4a)",
+      "usb_ls_rx": "RX_STROBE on uio[4]; a stand-alone four-engine receiver, never in the flash layout (DR 0035)"
     }
   },
   "status": {"pins": ["uo_out[0]"], "owner_engine": 0},
@@ -433,6 +449,7 @@ writes.
     {"file": "verification/test_firmware_spi_device.py", "profile": "bench_spi", "on": "spi",
      "patterns": ["bench_spi_device"]},
     {"file": "firmware/asm/supervisor.asm", "profile": "supervisor", "patterns": ["asm_ports", "supervisor_flash_pins"]},
+    {"file": "firmware/asm/edge_capture.asm", "profile": "recorder", "patterns": ["asm_ports"]},
     {"file": "firmware/asm/classify_rules.asm", "profile": "classifier", "patterns": ["asm_ports", "classifier_bus_listen"]},
     {"file": "firmware/asm/classify_learned.asm", "profile": "classifier", "patterns": ["asm_ports", "classifier_bus_listen"]},
     {"file": "firmware/asm/i2c_target.asm", "profile": "i2c_target", "on": "i2c",

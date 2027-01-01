@@ -1,0 +1,9 @@
+{
+  "predecessor": "verification/records/firmware-usb-ls-rx/records/20261230-004800-8d150b5.md",
+  "sha256": "sha256:16fe735512e747cb0c56cbb27e4169ff40bebab6a63629b77df37acf4fe2fb51",
+  "matching_input_pins": 63,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": []
+}

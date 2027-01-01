@@ -148,3 +148,35 @@ reference runs). It was re-simulated with the same CI run `48902157729`
 artifacts and the same `e73adb40` `sg13cmos5l_stdcell.v` /
 `sg13cmos5l_udp.v` SHA-256 digests; see its entry in
 `docs/data/silicon_assurance_summary.json` for the per-corner results.
+
+Addendum (2026-12-28, issue #1074): the `can_peer` (220 words) and
+`can_sender` (248 words) images changed to receive and send the stuff bit owed
+after the last CRC bit. Both were refreshed with `--refresh-images` against the
+same CI run `48902157729` artifacts and the same `e73adb40` library digests:
+RTL and all three SDF corners passed. This audit's stimulus has no frame with a
+trailing stuff bit; those frames are covered by
+`verification/test_firmware_can_peer.py` on RTL, not at gate level.
+
+On the final layout (CI run `52359005000`) both images were simulated again on
+2026-12-29: RTL and all three SDF corners passed. The limit on trailing stuff
+bits above still holds.
+
+## F4 (2026-12-29): full run on the final 1,024-word layout, and two corrections to its summary
+
+All six tracks ran in one pass on the artifacts of CI run `52359005000`
+(`222e0d44c`), with `scripts/run_silicon_assurance.py` at `10fbb5c1e`. Every
+simulation passed. Two things about the published summary are not direct output
+of that pass:
+
+- **Clock label.** At that commit the script wrote `50.0 MHz` and `20.0 ns` as
+  the Track 5 target without reading them. The layout was timed at 60 MHz. The
+  target clock and I/O delay now come from the layout's own SDC (`16.6667 ns`,
+  `3.3333 ns`). The slacks and violation counts were read from the timing
+  reports and did not change.
+- **Final inventory check.** The pass ended with an error after all simulations:
+  the check did not receive the list of images that other benches cover
+  (`IMAGES_CHECKED_ELSEWHERE`), so it reported five of them as missing. The
+  script had already saved its data. After the fix the same data passed the
+  check and was published; nothing was simulated again.
+
+`classifier_decide.hex` changed after that commit. Track 1 does not run it.

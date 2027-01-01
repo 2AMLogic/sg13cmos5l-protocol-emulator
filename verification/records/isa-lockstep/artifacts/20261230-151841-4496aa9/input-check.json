@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/isa-lockstep/records/20261228-104234-5e6693b.md",
+  "sha256": "sha256:6b7575e9a393206c9b5ea89c0e1d5b299471bcbf3bddc34faf81c837b03c4d9c",
+  "matching_input_pins": 15,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/isa-lockstep/artifacts/20261228-104234-5e6693b/klt-functional-verification.json",
+      "sha256": "sha256:0f539c852f93065f8104c200ecb008a71769f2439c85fba79db08ea2eaa22760",
+      "tests": 4
+    }
+  ]
+}

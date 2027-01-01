@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
@@ -362,6 +363,105 @@ class CheckRunLogTests(unittest.TestCase):
         self.assertTrue(res_budget.ok, msg=res_budget.errors)
         self.assertEqual(res_budget.windows, full_res.windows)
 
+    def test_builder_sorts_by_timestamp_alone_keeping_insertion_order_on_ties(self) -> None:
+        b = run_log.RunLogBuilder(
+            source_kind="simulation",
+            seed=896001,
+            git_commit="7a106c475",
+            date_utc="2026-12-24T09:15:00Z",
+            lanes=_standard_lanes(),
+        )
+        # A later event is buffered first; the switch and its first stimulus edge
+        # share one timestamp and are inserted afterwards. A stable sort on the
+        # captured timestamp must still emit switch -> edge -> later event.
+        b.add_wire_edge(5000, lane="sw_marker", level=1)
+        b.add_protocol_switch(2000, slot=0, slot_kind="protocol", protocol="uart", interaction="round_trip")
+        b.add_wire_edge(2000, lane="a_to_b_0", level=0)
+        # Ties whose insertion order contradicts natural secondary keys (level,
+        # lane, type): floats rounding to the same nanosecond with the high level
+        # first, then at 5000 a marker-lane edge before an a_to_b edge and a pulse.
+        b.add_wire_edge(1999.6, lane="b_to_a_0", level=1)
+        b.add_wire_edge(2000.4, lane="b_to_a_0", level=0)
+        b.add_wire_edge(5000, lane="a_to_b_0", level=1)
+        b.add_marker_pulse(5000, slot=0, lane="sw_marker")
+
+        records = b.build_records(include_summaries=True)
+        self.assertEqual(
+            [(r["type"], r["t_ns"], r.get("lane"), r.get("level")) for r in records[1:]],
+            [
+                ("protocol_switch", 2000, None, None),
+                ("wire_edge", 2000, "a_to_b_0", 0),
+                ("wire_edge", 2000, "b_to_a_0", 1),
+                ("wire_edge", 2000, "b_to_a_0", 0),
+                ("wire_edge", 5000, "sw_marker", 1),
+                ("wire_edge", 5000, "a_to_b_0", 1),
+                ("marker_pulse", 5000, "sw_marker", None),
+                ("window_summary", 5000, None, None),
+                ("run_summary", 5000, None, None),
+            ],
+        )
+        res = check_run_log.check_log(records, publish=True)
+        self.assertTrue(res.ok, msg=res.errors)
+        self.assertEqual(res.windows[0].first_edge_t_ns, 2000)
+
+    def test_engine_load_word_count_covers_the_whole_four_page_image(self) -> None:
+        b = run_log.RunLogBuilder(
+            source_kind="simulation",
+            seed=896001,
+            git_commit="7a106c475",
+            date_utc="2026-12-24T09:15:00Z",
+            lanes=_standard_lanes(),
+        )
+        load = b.add_engine_load(40, board="a", engine=2, phase="start", protocol="classifier", word_count=1024)
+        records = b.build_records()
+        self.assertEqual(records[1]["word_count"], 1024)
+        res = check_run_log.check_log(records)
+        self.assertTrue(res.ok, msg=f"unexpected errors: {res.errors}")
+
+        with self.assertRaises(run_log.RunLogFormatError):
+            b.add_engine_load(50, board="a", engine=2, phase="end", protocol="classifier", word_count=1025)
+        load["word_count"] = 1025
+        res = check_run_log.check_log([records[0], load])
+        self.assertTrue(any("word_count must be 1..1024" in e for e in res.errors), msg=res.errors)
+
+    def test_builder_sort_key_is_captured_at_insertion(self) -> None:
+        b = run_log.RunLogBuilder(
+            source_kind="simulation",
+            seed=896001,
+            git_commit="7a106c475",
+            date_utc="2026-12-24T09:15:00Z",
+            lanes=_standard_lanes(),
+        )
+        b.add_wire_edge(1000, lane="a_to_b_0", level=0)
+        returned = b.add_wire_edge(3000, lane="a_to_b_0", level=1)
+        b.add_wire_edge(5000, lane="a_to_b_0", level=0)
+        returned["t_ns"] = 0  # mutating the returned dictionary must not move the record
+
+        body = b.build_records()[1:]
+        self.assertEqual([r["level"] for r in body], [0, 1, 0])
+        self.assertEqual([r["t_ns"] for r in body], [1000, 0, 5000])
+
+    def test_builder_drain_keeps_tie_order_live_records_and_empties_buffer(self) -> None:
+        b = run_log.RunLogBuilder(
+            source_kind="simulation",
+            seed=896001,
+            git_commit="7a106c475",
+            date_utc="2026-12-24T09:15:00Z",
+            lanes=_standard_lanes(),
+        )
+        later = b.add_wire_edge(5000, lane="a_to_b_0", level=1)
+        first = b.add_wire_edge(2000, lane="b_to_a_0", level=1)
+        second = b.add_wire_edge(2000, lane="a_to_b_0", level=0)
+        first["t_ns"] = 9999  # order was captured at insertion; the edit must still be exported
+
+        drained = b.drain_events()
+        self.assertEqual([id(r) for r in drained], [id(first), id(second), id(later)])
+        self.assertEqual(drained[0]["t_ns"], 9999)
+        self.assertEqual(b.drain_events(), [])
+
+        only = b.add_wire_edge(7000, lane="a_to_b_0", level=0)
+        self.assertEqual(b.drain_events(), [only])
+
     def test_simulator_exporters_waveform_signal_rle_and_csv(self) -> None:
         # 1. Export from verification/reference_models/waveform.Signal
         sig_ab = Signal(1, name="uart_tx")
@@ -457,6 +557,41 @@ class CheckRunLogTests(unittest.TestCase):
         self.assertTrue(res3.ok, msg=res3.errors)
         self.assertEqual(res3.windows[0].first_edge_t_ns, 300)
         self.assertEqual(res3.windows[0].acceptance_ns, 600)
+
+    def test_pin_trace_exporters_edge_order_repeats_and_timing(self) -> None:
+        def _sample(uo: int, **extra: object) -> SimpleNamespace:
+            return SimpleNamespace(uo_out=uo, **extra)
+
+        # Lane ids sort opposite to pin-map order, so only map order explains the result.
+        pin_map = {"z_lane": ("uo", 1, "a_to_b"), "a_lane": ("uo", 0, "b_to_a")}
+        cases = (
+            (
+                "add_rle_trace",
+                [_sample(0, run_cycles=3), _sample(0, run_cycles=5), _sample(3, run_cycles=1)],
+                111,
+            ),
+            ("add_pin_events", [_sample(0), _sample(0, phase_edge=3), _sample(3, phase_edge=8)], 111),
+            (
+                "add_pin_events",
+                [_sample(0), _sample(0, t_ns=60.0), _sample(3, t_ns=160.0, phase_edge=8)],
+                167,
+            ),
+        )
+        for method, trace, expected_t_ns in cases:
+            with self.subTest(method=method, expected_t_ns=expected_t_ns):
+                b = run_log.RunLogBuilder(
+                    source_kind="simulation",
+                    seed=1,
+                    git_commit="7a106c475",
+                    date_utc="2026-12-30T00:00:00Z",
+                )
+                added = getattr(b, method)(trace, pin_map=pin_map, clk_period_ns=13, t_offset_ns=7)
+                self.assertEqual(added, 2)
+                edges = [r for r in b.build_records() if r["type"] == "wire_edge"]
+                self.assertEqual(
+                    [(r["t_ns"], r["lane"], r["level"]) for r in edges],
+                    [(expected_t_ns, "z_lane", 1), (expected_t_ns, "a_lane", 1)],
+                )
 
     def test_negative_controls_all_rejected(self) -> None:
         base = _build_known_answer_fixture(include_summaries=True)

@@ -1,0 +1,6 @@
+isolated n=20000 bad=0 latency 523..543 ns link_errors=0
+bursts bad=0 link_errors=0
+corruption stuck=0 (errors flagged 1473)
+one-clock glitches: 40000, still wrong 1.5 us later: 0
+PASS
+fpga/icepi_zero/tb_lane_link.v:107: $finish called at 343412286337 (1ps)

@@ -155,7 +155,7 @@ def publish(src: Path, dst: Path) -> str:
     return digest(data)
 
 
-def resolve_results_xml(xml: object) -> Path | None:
+def resolve_results_xml(xml: object, run_dir: Path | None = None) -> Path | None:
     """Anchor klt's `environment.results_xml` on REPO_ROOT (#552).
 
     klt >= 0.9 reports a `{path, scope, sha256}` document: `scope: "repo"`
@@ -166,7 +166,11 @@ def resolve_results_xml(xml: object) -> Path | None:
     a path escaping REPO_ROOT, a non-string/non-dict value -- raises: klt
     named the results, so silently dropping them would mint a record that
     looks complete but is not. Returns None only for a missing value or an
-    explicit absent document."""
+    explicit absent document.
+
+    klt >= 0.10.13 names no path for a Git-ignored file (`scope: "external"`).
+    Then the report is the one XML klt wrote for the request in `run_dir`
+    whose digest is the envelope's; without exactly that match it raises."""
     if xml is None:
         return None
     if isinstance(xml, dict):
@@ -183,6 +187,11 @@ def resolve_results_xml(xml: object) -> Path | None:
             if not target.is_relative_to(REPO_ROOT.resolve()):
                 raise RuntimeError(f"results_xml: 'repo' scope path escapes the repo root: {xml!r}")
             return target
+        if scope == "external" and path is None and run_dir is not None and xml.get("sha256"):
+            want = str(xml["sha256"]).removeprefix("sha256:")
+            for found in sorted((run_dir / ".klt").glob("functional-verification/**/*.xml")):
+                if digest(found.read_bytes()).removeprefix("sha256:") == want:
+                    return found.resolve()
         raise RuntimeError(f"results_xml: unreadable scope {scope!r}: {xml!r}")
     if isinstance(xml, str):
         if not xml:
@@ -205,7 +214,7 @@ def _copy(envelope: Path | None, src: Path | None, dst: Path, output_envelope: P
         if environment is not None and not isinstance(environment, dict):
             raise ValueError(f"{envelope}: expected an environment object")
         xml = environment.get("results_xml") if environment is not None else None
-        src = resolve_results_xml(xml)
+        src = resolve_results_xml(xml, envelope.parent)
         if src is None:
             if output_envelope is not None:
                 raise ValueError(f"{envelope} names no results XML to freeze")

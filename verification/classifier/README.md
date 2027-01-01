@@ -151,8 +151,33 @@ its answer first becomes something else (undefined when the old name was
 not held or never dropped); the **time to acceptance** runs from `t` until
 its answer first becomes the new name. Every committed name is checked
 against the protocol on the wires at that moment. `false_rejections`
-counts drops of a correct name on steady traffic per hour of it. #886
-should confirm these readings before measuring; they are proposals.
+counts drops of a correct name on steady traffic per hour of it.
+
+### The watch chain (#886)
+
+DR [`0034`](../../spec/decision-records/0034-protocol-switch-rejection.md)
+confirms those two readings as written and adds the chain they score:
+
+* `watch.py` is the host model of `firmware/asm/watch/classify_watch.asm` (the
+  frozen classifier with `HALT` replaced by `JMP start`, and its
+  fewer-than-eight-edges silence timeout sent to `start` instead of to
+  `unknown`; `firmware/tools/gen_classify_watch.py` holds the other 234
+  words to the frozen image) and of `firmware/asm/watch/supervisor_watch.asm`
+  (the loader for slots 1, 2 and 4). `posts` gives the edge of each
+  classifier write. `supervise` samples the mailbox on the supervisor's
+  polling clock, including the missed writes while a peer image streams.
+  After an unknown verdict it can sample four UART frames on W2 at the
+  peer's 50-clock bit period. `chain` returns the pin timeline within the
+  recorded waveform.
+* `switch_measure.py --write-switch` generates the 480 switch measurements.
+  The `steady` section in `switch_results.json` names the revision and scorer
+  behind the historical steady-traffic results. `--check-switch` reproduces
+  the switch measurements and their table. `--write` also remeasures steady
+  traffic.
+* `../test_firmware_protocol_switch.py` checks CAN to UART and the UART
+  reply at 1 Mbaud. On the return to CAN, the bench compares eight complete
+  RTL mailbox bursts with the model. The judge vetoes the two-wire names
+  because it saw the UART peer transmit on W1.
 
 ## The learned classifiers (#868)
 
@@ -244,6 +269,12 @@ committed weights.
 | `../test_classifier_learned.py` | sampler, buckets, split, reproducibility, step, negative controls |
 | `../test_sigrok_import.py` | offline `.sr` importer, split, licence, hash & count-only checks (#878) |
 | `contest_protocol.json` | pre-registered qualification, anti-`AlwaysUnknown` floor, `S_both` median & 10 % tie-break (#869) |
+| `watch.py` | the watch chain: `classify_watch.asm` keeping posting, `supervisor_watch.asm` judging, status on `uo_out` (#886, DR 0034) |
+| `switch_measure.py` | switches and steady traffic through the watch chain; `--write`, `--check-switch`, `--check` (#886) |
+| `switch_set.json` | the seeds, pairs and rates of that measurement (#886) |
+| `switch_results.json`, `switch_results.md` | its numbers and table (DR 0034 section 5) (#886) |
+| `../test_classifier_watch.py` | first post against the frozen answer, the judge's rules, the sets are their seeds (#886) |
+| `../test_firmware_protocol_switch.py` | cold power-up RTL bench of the switching chain, `flash_layout_watch.json` (#886) |
 | `../test_classifier_contest_rtl.py` | single-pass dual-engine 1,400-trace RTL contest bench (`classifier_contest_top.v`, #869) |
 | `../../scripts/render_classifier_contest.py` | renders `docs/submission/classifier-contest.md` & `classifier-accuracy-vs-time.svg` (`--write`, `--check`, #869) |
 
@@ -296,3 +327,88 @@ python3 verification/classifier/sigrok_import.py --dumps-dir "$TMPDIR/sigrok-dum
   only, and commit the thresholds or weights before touching test traces.
 * **#869:** `score()` on the test set, with `--check` so the set's digest
   is known to match the frozen one.
+
+## The full-roster set (#891, epic #888)
+
+`roster.py` extends the data and the labels to the roster of #890
+(`firmware/roster.json`, the authority) and leaves everything above as it
+is: #864's test-set hash, scorer and recorded results do not change.  The
+readings that judge a classifier on this set are fixed in
+`roster_protocol.json`. The current split, `roster-v4`, was pinned before
+replay. It uses valid DS18B20 scratchpad reads, separate USB host and device
+clocks with protocol-bounded turnaround, and JTAG capture bounds from the
+first IR scan. It carries forward reference DALI timing, differential
+10BASE-T through TP_IDL, CAN with terminal stuffing, eight-byte DATA0 for
+USB SETUP, and the earlier SWD and USB idle fixes. The version is part of
+each trace ID so the scorer rejects results from earlier waveforms.
+
+* **Labels are members, not families.** The 16 roster entries that shipped on
+  main are labels of their own (`MEMBERS`): MIDI, DMX512 and Modbus RTU stop
+  counting as `uart`.  `10base_t` is not admitted (the roster excludes it from
+  the demo) and is unknown traffic here.  Each member's **family** is the
+  roster's `classifier_group`; the five names the committed firmware can
+  emit map onto the same families (`ANSWER_FAMILY`), so step one of a
+  two-step classifier names the family and step two the member.
+* **Unknown traffic** is #864's channel faults (`noise`, `idle`, `stuck`,
+  built by #864's generator) plus two protocols outside the admitted roster,
+  `eth_10bt` (10BASE-T Manchester) and `usb_fs` (USB full-speed).
+* **A trace is a `RosterTrace`**, a `traces.Trace` whose label may name a
+  member; `Trace` validates every other field unchanged, and the canonical
+  bytes and digest are #864's.
+* **One generator source.** I2C, SPI and WS2812 reuse #864's builders.
+  Other members use reference encoders where available,
+  including DALI and CAN. The raw encodings are checked against reference
+  decoders or protocol timing in `../test_classifier_roster.py`. The set is held out
+  for `classify_rules.asm` (fitted on #864's `train` split only); a
+  classifier *trained* on this set needs an independent source before it is
+  scored on it.
+* **The channel** is #864's (`channel.finish`) at #864's test probabilities.
+
+```
+python3 verification/classifier/roster.py --print-hash
+python3 verification/classifier/roster.py --check                 # exit 1 on a difference
+python3 verification/classifier/roster.py --check --score rules   # host model, Markdown report
+python3 verification/classifier/roster.py --check --results run.jsonl  # an RTL run's answers
+```
+
+`roster_set.json` pins seed `891001`, `1,000` traces (`50` per member, `40`
+per unknown kind) and the SHA-256. Keep the pin fixed after scoring.
+
+The RTL bench replays the complete set by default. For parallel runs, set
+`CLASSIFY_ROSTER_SHARD=index/count` with indices from zero to count minus one.
+Each run verifies the full pin and replays every count-th trace starting at
+index. Use distinct output directories and `CLASSIFY_ROSTER_RESULTS_JSONL`
+paths. Before scoring, check that the combined result IDs match the pinned
+set exactly once each. Missing results count as no answer in the scorer.
+
+### The roster scorer
+
+`score_roster` judges each trace three ways, as `roster_protocol.json` fixed
+before any result existed:
+
+| verdict | when |
+|---|---|
+| member | the answer is the trace's own member name |
+| family | the answer names a member of the trace's family but not the member (`uart` on MIDI, `i2c` on PS/2): the signal was named, the member was not |
+| wrong | the answer names a member of another family |
+
+The scorer accepts the five firmware names and `unknown`. It maps `can` to
+`can_2a` for both readings. A family-only match counts as a wrong name under
+#869. The family timing includes exact and family-only matches, measured
+from the first edge to the commit in µs and bit times. An answer after the
+trace ends counts as no answer. The family and member rates describe this
+baseline. Testing a roster-capable candidate requires extending the answer
+vocabulary to cover all sixteen members.
+
+| file | what |
+|---|---|
+| `roster.py` | the vocabulary, the generator, the scorer and the command line |
+| `roster_protocol.json` | the readings, committed before scoring |
+| `roster_set.json` | seed, composition and SHA-256 of the frozen set |
+| `../test_classifier_roster.py` | vocabulary, format, pinned hash, encoders against the reference models, scorer hand cases |
+| `../test_firmware_classify_roster.py` | every roster trace replayed on the RTL against `rules.classify` (`request-firmware-classify-roster.json`) |
+| `roster_tree.py`, `roster_tree.json` | the roster-capable one-step candidate (DR 0038): host model and fitted tree |
+| `train_roster_tree.py` | fits and chooses that tree on generator seeds other than `roster-v4`'s; `--check` refits |
+| `roster_members.py` | scores answers given in member names |
+| `../test_classifier_roster_tree.py` | its node encoding, image, scoring and committed tree |
+| `../test_firmware_classify_roster_tree.py` | every roster trace replayed on the RTL against `roster_tree.classify` (`request-firmware-classify-roster-tree.json`) |

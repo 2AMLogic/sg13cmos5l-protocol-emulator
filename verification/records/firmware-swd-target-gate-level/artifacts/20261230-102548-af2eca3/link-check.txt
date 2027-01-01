@@ -1,0 +1,4 @@
+firmware/build/swd_target.hex: conn 254, dp_ap 252, wire_io 245, commit 241 words; image 1009
+firmware/build/classifier_replay.hex: handoff 255, uart_scan 256, uart_solve 210, uart_stream 253 words; image 1021
+1e58d4e00806e75cbf7399bef28c7311ec40e498b6d0b7ede0bf23aafe443842  firmware/build/swd_target.hex
+8fabd45f1b16b04fcb12eafaf538202b52ee4442dc528f674ead8308c81d8681  firmware/build/classifier_replay.hex
