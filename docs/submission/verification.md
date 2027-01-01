@@ -345,7 +345,7 @@ by side; a mismatch is a finding, not a figure to choose between.
   up to `t_r = 300 ns` (charging the full `1.42 × t_r` RC delay from release
   to `0.7 VDD` against the high) and drive-to-`0.3 VDD` fall delays up to
   `300 ns` (an RC `0.7–0.3 VDD` `t_f` of about `211 ns`; the simulated
-  `sg13cmos5l_io` pads measure at most `16.5 ns` `t_f` and `29.3 ns` from
+  `sg13cmos5l_io` pads measure less than `16.6 ns` `t_f` and `29.4 ns` from
   drive to `0.3 VDD`). The silicon-assurance
   audit also decodes the repaired write at all three routed SDF corners and
   matches the RTL at every sample. Its SDF measurements use digital pins.
