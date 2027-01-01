@@ -745,7 +745,7 @@
         "role": "testbench",
         "path": "verification/bus_devices/recorder.py",
         "passed": true,
-        "content_hash": "sha256:ed3f303f5ac9551c2a4e4a2e6606e7578d7fc307a34399b8b77c393279e2053c"
+        "content_hash": "sha256:932dc58000ee33692eb29e4279d966157ceea3cdda2f0298f3a0c1f771a024d2"
       },
       {
         "check": "present",
@@ -759,7 +759,7 @@
         "role": "testbench",
         "path": "verification/bus_devices/spi_devices.py",
         "passed": true,
-        "content_hash": "sha256:761aae4f8d3a63d0a1b09d039c81c985f3a9af37a4d66f6098445075db07be03"
+        "content_hash": "sha256:a50700276a7d4c458fe2f93038db8500ce31b88f0489abadfbff92e13aa33a1a"
       },
       {
         "check": "present",
