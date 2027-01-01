@@ -396,6 +396,14 @@
       "uses_p1_crc": false,
       "uses_p2_line": false
     },
+    "dali_gear": {
+      "is_protocol": true,
+      "direction": "tx_rx",
+      "cycles_per_unit": [41650, 41672],
+      "unit": "bit_2te",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
     "dali_master": {
       "is_protocol": true,
       "direction": "tx_rx",

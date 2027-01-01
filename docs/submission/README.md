@@ -108,7 +108,7 @@ The readiness states below refer to the S.6 package.
 
 The dated updates below preserve the earlier design history. Use the
 candidate results above for the 1,024-word design. On its final layout,
-`224/224` Track 1 runs passed (`168` post-route SDF corner runs and `56` 4-state RTL runs); see the [silicon assurance audit](../silicon-assurance-audit.md).
+`228/228` Track 1 runs passed (`171` post-route SDF corner runs and `57` 4-state RTL runs); see the [silicon assurance audit](../silicon-assurance-audit.md).
 
 ### D6 dated update, 2026-12-29 (issue #875)
 
@@ -286,9 +286,9 @@ for Partial.
   (`scripts/run_silicon_assurance.py`;
   [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
   [`silicon_assurance_summary.json`](../data/silicon_assurance_summary.json))
-  runs 52 single-engine firmware images with PS/2, WS2812, I²S RX and JTAG among
+  runs 53 single-engine firmware images with PS/2, WS2812, I²S RX and JTAG among
   them, in 4-state SDF gate-level simulation at the same three corners on the
-  same netlist, SDFs and SDC (`156/156` corner runs), and the 4 multi-engine
+  same netlist, SDFs and SDC (`159/159` corner runs), and the 4 multi-engine
   workloads including the 10BASE-T pair (`12/12`), the 4 boot paths (`4/4` at each corner) and 10
   reset-release offsets (`30/30`). The boot programs, PS/2 and WS2812 have no
   bench in the cocotb records, and the random regression has no SDF run in

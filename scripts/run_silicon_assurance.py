@@ -7,9 +7,9 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 16 shipped protocols (all 17 canonical protocol suites + MIDI +
-           every committed image in `firmware/build/*.hex`: 52 single-engine
-           images x 3 SDF corners = 156 post-PnR SDF GLS runs + 52 4-state RTL
-           runs = 208 single-engine runs, plus 4 multi-engine workloads across
+           every committed image in `firmware/build/*.hex`: 53 single-engine
+           images x 3 SDF corners = 159 post-PnR SDF GLS runs + 53 4-state RTL
+           runs = 212 single-engine runs, plus 4 multi-engine workloads across
            DR 0027 50 MHz & DR 0029 60 MHz 10BASE-T `eth_10bt_{p,n}.hex` = 12
            multi-engine SDF GLS runs + 4 RTL runs), checking 0 X/Z states on
            driven outputs in run phase, cycle-exact RTL/ISS lockstep at the SDC
@@ -76,6 +76,7 @@ import host_link  # noqa: E402
 from reference_models import (  # noqa: E402
     can_2a,
     dali,
+    dali_controller,
     dmx512,
     ethernet_10bt,
     i2c,
@@ -288,6 +289,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "ps2_device": "ps2_host",
     "ps2_host": "ps2_host",
     "dali_master": "dali_tx",
+    "dali_gear": "dali_tx",
     "swd_probe": "swd_host",
     "modbus_rtu": "modbus_rtu",
     "modbus_client": "modbus_rtu",
@@ -1342,6 +1344,26 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
 
             rx = tx & gear_lvl
             cur_uio_in = (tx << tx_bit) | (rx << rx_bit)
+
+    # 8b. DALI control gear (direct arc 0x00A5, then QUERY ACTUAL LEVEL 0x01A0 -> backward 0xA5)
+    elif image_name == "dali_gear":
+        tx_bit, rx_bit = 0, 1
+        half_te = round(dali.TE)  # 20,833 cycles
+        fwd1 = dali.cells(dali_controller.encode_direct_arc(0, 0xA5), 16)
+        fwd2 = dali.cells(dali_controller.encode_command(0, dali_controller.QUERY_ACTUAL_LEVEL_OPCODE), 16)
+        c1, c2 = 45_000, 860_000
+        prev_dut_tx = 1
+        for cyc in range(2_350_000):
+            if c1 <= cyc < c1 + len(fwd1) * half_te:
+                ext_lvl = fwd1[(cyc - c1) // half_te]
+            elif c2 <= cyc < c2 + len(fwd2) * half_te:
+                ext_lvl = fwd2[(cyc - c2) // half_te]
+            else:
+                ext_lvl = 1
+            rx_lvl = prev_dut_tx & ext_lvl
+            cur_uio_in = (prev_dut_tx << tx_bit) | (rx_lvl << rx_bit)
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, cur_uio_in)
+            prev_dut_tx = ((uio_out_v >> tx_bit) & 1) if ((uio_oe_v >> tx_bit) & 1) else 1
 
     # 9. SWD probe (5 MEM-AP transactions on SWCLK=uio[2], SWDIO=uio[3])
     elif image_name == "swd_probe":
@@ -2786,6 +2808,35 @@ def grade_protocol_waveform(
             "forward_frames_hex": [f"0x{w:04x}" for w in decoded_forwards],
             "backward_reply_hex": f"0x{samples[-1][0]:02x}",
             "summary": "Decoded Manchester forward 0x0054 & QUERY 0x01A0 + gear reply 0xA5 on uo_out",
+        }
+
+    if name == "dali_gear":
+        uo_seen: list[int] = []
+        prev_uo = 0
+        for uo_v, _, _ in samples:
+            if uo_v != prev_uo and uo_v != 0:
+                uo_seen.append(uo_v)
+                prev_uo = uo_v
+        assert uo_seen == [0xFE, 0xA5], f"dali_gear uo_out progression {uo_seen} != [0xFE, 0xA5]"
+        c2 = 860_000
+        half_te = round(dali.TE)
+        query_eof = c2 + 38 * half_te
+        tx_edges: list[tuple[int, int]] = []
+        prev_tx = 1
+        for cyc in range(c2, len(samples)):
+            _, uio_o, uio_oe = samples[cyc]
+            tx = (uio_o & 1) if (uio_oe & 1) else 1
+            if tx != prev_tx:
+                tx_edges.append((cyc, tx))
+                prev_tx = tx
+        reply_byte = dali_controller.grade_backward_edges(tx_edges, query_eof, len(samples))
+        assert reply_byte == 0xA5, f"dali_gear backward reply 0x{reply_byte:02x} != 0xA5"
+        return {
+            "decoder": "reference_models.dali_controller.grade_backward_edges",
+            "violations": 0,
+            "power_on_level_hex": f"0x{uo_seen[0]:02x}",
+            "backward_reply_hex": f"0x{reply_byte:02x}",
+            "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5",
         }
 
     if name == "swd_probe":

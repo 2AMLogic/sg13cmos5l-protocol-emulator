@@ -1260,6 +1260,14 @@ table_move_case("SWD transaction strobe moved in the table", "swd_txn", "uio[7]"
 
 
 concrete_mutation_case(
+    "DALI gear RX bit isolation mutated fails",
+    "firmware/asm/dali_gear.asm",
+    "        SHF   R3, RIGHT",
+    "        SHF   R3, LEFT",
+    "RX sample must isolate the table's dali.RX bit",
+)
+
+concrete_mutation_case(
     "SWD preloaded image pair mutated",
     "firmware/asm/swd_probe.asm",
     "        LDI   R0, 0x08         ; image: SWCLK low, SWDIO high",
@@ -3294,7 +3302,7 @@ def _(fx):
         "phases": ["can"], "on_map": [], "needs_variant": ["firmware/asm/can_2a.asm"],
         "variants": ["firmware/asm/can_peer.asm", "firmware/asm/can_sender.asm"]}, out
     assert sorted(emu["variants"]) == ["can", "dali", "i2c", "modbus", "onewire", "ps2", "spi", "swd", "uart"], out
-    assert sum(len(v["needs_variant"]) for v in emu["variants"].values()) == 27, out
+    assert sum(len(v["needs_variant"]) for v in emu["variants"].values()) == 28, out
     # the CAN pair, Modbus client, I2C target and SPI 4-mode device images are written for DR 0030's bus row
     assert emu["variants"]["modbus"] == {
         "phases": ["modbus"], "on_map": [], "needs_variant": ["firmware/asm/modbus_rtu.asm"],
