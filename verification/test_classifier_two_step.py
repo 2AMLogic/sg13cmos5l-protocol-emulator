@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -122,6 +123,92 @@ class Scoring(unittest.TestCase):
         rows = [(unknown, two_step.TwoStep(None, 10**6, None, traces.UNKNOWN, 10**6))]
         self.assertEqual(two_step.timing(rows), {})
         self.assertEqual(list(two_step.unknown_timing(rows)), ["step one, correct"])
+
+    def test_an_even_sample_has_the_mean_of_its_middle_values_as_median(self):
+        self.assertEqual(two_step.summary([4, 1, 2, 10]), (3, 10, 4))
+
+
+class Results(unittest.TestCase):
+    """What `--results` refuses, and what it counts as no answer."""
+
+    @classmethod
+    def setUpClass(cls):
+        by_id = {t.trace_id: t for t in roster.generate_roster()}
+        cls.trace = by_id["roster-v4-spi-gen-00002"]
+        cls.other = by_id["roster-v4-swd-gen-00009"]
+        trees = two_step.load_trees()
+        cls.got = two_step.classify(cls.trace.waveform(), trees)
+        cls.stages = {cls.trace.trace_id: cls.got,
+                      cls.other.trace_id: two_step.classify(cls.other.waveform(), trees)}
+        cls.horizon = 4 * (cls.trace.duration_ns + 5_000_000)
+
+    def rows(self, got):
+        return two_step.scored_rows([self.trace], {self.trace.trace_id: got})
+
+    def read(self, *parts):
+        """`read_stages` on the concatenation of files written from `parts`."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rows.jsonl"
+            text = ""
+            for part in parts:
+                two_step.write_stages(part, path)
+                text += path.read_text(encoding="utf-8")
+            path.write_text(text, encoding="utf-8")
+            return two_step.read_stages(path)
+
+    def test_disjoint_shards_read_back(self):
+        one, two = ({k: v} for k, v in self.stages.items())
+        self.assertEqual(self.read(one, two), self.stages)
+
+    def test_a_second_row_for_a_trace_is_refused(self):
+        self.assertEqual(self.got.answer, "spi")
+        for answer in ("jtag", "spi"):
+            again = {self.trace.trace_id: self.got._replace(answer=answer)}
+            for parts in ((self.stages, again), (again, self.stages)):
+                with self.assertRaisesRegex(ValueError, "two results for trace " + self.trace.trace_id):
+                    self.read(*parts)
+
+    def test_the_rows_must_be_exactly_the_set(self):
+        both = [self.trace, self.other]
+        self.assertEqual([g for _, g in two_step.scored_rows(both, self.stages)], list(self.stages.values()))
+        with self.assertRaisesRegex(ValueError, "not in the set .*stray"):
+            two_step.scored_rows(both, {**self.stages, "stray": self.got})
+        with self.assertRaisesRegex(ValueError, "missing .*" + self.other.trace_id):
+            two_step.scored_rows(both, {self.trace.trace_id: self.got})
+
+    def test_step_two_may_commit_on_its_deadline_and_not_a_clock_later(self):
+        self.assertEqual(self.got.start_ns, 1_104_320)
+        deadline = self.got.start_ns + self.horizon
+        self.assertEqual(deadline, 26_341_240)
+        rows = self.rows(self.got._replace(commit_ns=deadline))
+        self.assertEqual(two_step.timing(rows)["total"][2], 1)
+        self.assertEqual(two_step.score_rows(rows).outcomes[0].answer, "spi")
+        rows = self.rows(self.got._replace(commit_ns=deadline + two_step.CLK_NS))
+        self.assertEqual(rows[0][1], self.got._replace(answer=None, commit_ns=None))
+        self.assertEqual(two_step.timing(rows), {})
+        self.assertTrue(two_step.score_rows(rows).outcomes[0].no_answer)
+
+    def test_step_one_may_commit_on_its_deadline_and_not_a_clock_later(self):
+        for late in (0, two_step.CLK_NS):
+            one = self.horizon + late
+            named = self.got._replace(one_ns=one, start_ns=one + 1_000, commit_ns=one + 2_000)
+            unknown = two_step.TwoStep(None, one, None, traces.UNKNOWN, one)
+            for got in (named, unknown):
+                self.assertEqual(self.rows(got)[0][1], two_step.NO_ANSWER if late else got)
+
+    def test_stages_out_of_order_are_refused(self):
+        got = self.got
+        for bad in (got._replace(one_ns=None),
+                    got._replace(one_ns=-20),
+                    got._replace(start_ns=None),
+                    got._replace(start_ns=got.one_ns),
+                    got._replace(commit_ns=got.start_ns - 20),
+                    got._replace(commit_ns=None),
+                    got._replace(family="spi"),
+                    got._replace(family=None),
+                    two_step.NO_ANSWER._replace(answer=traces.UNKNOWN, commit_ns=100)):
+            with self.assertRaisesRegex(ValueError, self.trace.trace_id, msg=bad):
+                self.rows(bad)
 
 
 class Committed(unittest.TestCase):

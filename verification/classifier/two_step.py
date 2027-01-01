@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import statistics
 import sys
 from bisect import bisect_right
 from pathlib import Path
@@ -25,7 +26,7 @@ from typing import NamedTuple, Optional
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from classifier import answers, roster, roster_members, roster_tree, traces
+from classifier import answers, roster, roster_members, roster_tree, score, traces
 
 HERE = Path(__file__).resolve().parent
 TREES_JSON = HERE / "two_step_trees.json"
@@ -124,10 +125,13 @@ class TwoStep(NamedTuple):
     commit_ns: Optional[int]         # the final commit, stream time
 
 
+NO_ANSWER = TwoStep(None, None, None, None, None)
+
+
 def classify(waveform: traces.Waveform, trees: dict) -> TwoStep:
     answer, one_ns = roster_tree.classify_with(trees["step_one"], step_one_view(waveform))
     if answer is None:
-        return TwoStep(None, None, None, None, None)
+        return NO_ANSWER
     if answer == traces.UNKNOWN:
         return TwoStep(None, one_ns, None, traces.UNKNOWN, one_ns)
     family = roster.FAMILY[answer]
@@ -145,8 +149,63 @@ def write_stages(rows: dict, path) -> None:
 
 
 def read_stages(path) -> dict:
-    rows = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
-    return {r["trace_id"]: TwoStep(*(r[k] for k in TwoStep._fields)) for r in rows}
+    """`{trace_id: TwoStep}`.  Two rows for one trace are a `ValueError`, so
+    overlapping shards cannot be scored by whichever row comes last."""
+    stages = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if row["trace_id"] in stages:
+            raise ValueError(f"two results for trace {row['trace_id']}")
+        stages[row["trace_id"]] = TwoStep(*(row[k] for k in TwoStep._fields))
+    return stages
+
+
+# ------------------------------------------------------------- scoring
+def within_deadlines(waveform: traces.Waveform, got: TwoStep) -> TwoStep:
+    """`got` as `two_step_protocol.json` reads it: each step has
+    `HORIZON_PERIODS` periods from its own start, and a later commit is no
+    answer.  Stages that cannot follow one another are a `ValueError`."""
+    horizon = HORIZON_PERIODS * period_ns(waveform)
+    if got.one_ns is None:
+        if got != NO_ANSWER:
+            raise ValueError(f"a later stage without step one's commit: {got}")
+        return got
+    if got.one_ns < 0:
+        raise ValueError(f"step one commits before it starts: {got}")
+    if got.family is None:
+        if got != TwoStep(None, got.one_ns, None, traces.UNKNOWN, got.one_ns):
+            raise ValueError(f"no family, but not step one's `unknown`: {got}")
+    elif got.family not in FAMILIES:
+        raise ValueError(f"{got.family!r} is not a family")
+    elif got.start_ns is None or got.start_ns <= got.one_ns:
+        raise ValueError(f"step two does not start after step one's commit: {got}")
+    elif (got.answer is None) != (got.commit_ns is None):
+        raise ValueError(f"an answer and a commit time come together: {got}")
+    elif got.commit_ns is not None and got.commit_ns < got.start_ns:
+        raise ValueError(f"step two commits before it starts: {got}")
+    if got.one_ns > horizon:
+        return NO_ANSWER
+    if got.family is not None and got.commit_ns is not None and got.commit_ns > got.start_ns + horizon:
+        return got._replace(answer=None, commit_ns=None)
+    return got
+
+
+def scored_rows(trace_set, stages: dict) -> list:
+    """`[(trace, TwoStep)]` that every table is built from.  `stages` must hold
+    exactly the traces of the set."""
+    ids = {t.trace_id for t in trace_set}
+    if set(stages) != ids:
+        raise ValueError(f"results are not for exactly this set: missing {sorted(ids - set(stages))[:3]}, "
+                         f"not in the set {sorted(set(stages) - ids)[:3]}")
+    rows = []
+    for trace in trace_set:
+        try:
+            rows.append((trace, within_deadlines(trace.waveform(), stages[trace.trace_id])))
+        except ValueError as e:
+            raise ValueError(f"{trace.trace_id}: {e}") from e
+    return rows
 
 
 def scoring_trace(trace):
@@ -157,16 +216,17 @@ def scoring_trace(trace):
     return dataclasses.replace(trace, wires=stream.wires, duration_ns=length)
 
 
-def score(trace_set, results):
-    """`roster_members.score_members` on the repeating bus (`results` carry
-    final answers and stream times)."""
-    return roster_members.score_members([scoring_trace(t) for t in trace_set], results)
+def score_rows(rows):
+    """`roster_members.score_members` on the repeating bus."""
+    return roster_members.score_members(
+        [scoring_trace(t) for t, _ in rows],
+        [roster_members.MemberResult(t.trace_id, g.answer, g.commit_ns) for t, g in rows])
 
 
-def percentile(values: list, q: float):
-    """Nearest-rank."""
-    ordered = sorted(values)
-    return ordered[max(0, -(-int(q * 100) * len(ordered) // 100) - 1)]
+def summary(values: list) -> tuple:
+    """`(median, p95, samples)` by `score.py`'s conventions: the median
+    averages the two middle values, p95 is nearest-rank."""
+    return statistics.median(values), score.percentile(values, 95), len(values)
 
 
 def timing(rows) -> dict:
@@ -181,7 +241,7 @@ def timing(rows) -> dict:
         parts["load"].append((got.start_ns - got.one_ns) / CLK_NS)
         parts["step two"].append((got.commit_ns - got.start_ns) / CLK_NS)
         parts["total"].append((got.commit_ns - first) / CLK_NS)
-    return {name: (percentile(v, 0.5), percentile(v, 0.95), len(v)) for name, v in parts.items() if v}
+    return {name: summary(v) for name, v in parts.items() if v}
 
 
 def unknown_timing(rows) -> dict:
@@ -195,7 +255,21 @@ def unknown_timing(rows) -> dict:
         key = (("step one" if got.family is None else "step two")
                + (", correct" if trace.label == traces.UNKNOWN else ", on known traffic"))
         groups.setdefault(key, []).append((got.commit_ns - first) / CLK_NS)
-    return {k: (percentile(v, 0.5), percentile(v, 0.95), len(v)) for k, v in sorted(groups.items())}
+    return {k: summary(v) for k, v in sorted(groups.items())}
+
+
+def format_rows(rows, title: str) -> str:
+    """The report over `scored_rows`."""
+    text = roster_members.format_report(score_rows(rows), title)
+    text += "\n\nTimes over known members named exactly, cycles (median, p95, samples):\n"
+    text += "".join(f"  {k}: {m:.0f}, {p:.0f}, {n}\n" for k, (m, p, n) in timing(rows).items())
+    text += "\nTimes to an explicit unknown, cycles (median, p95, samples):\n"
+    text += "".join(f"  {k}: {m:.0f}, {p:.0f}, {n}\n" for k, (m, p, n) in unknown_timing(rows).items())
+    text += "\nStep-one verdicts by true label:\n"
+    for label in roster.LABELS:
+        said = [g.family or ("unknown" if g.answer else "no answer") for t, g in rows if t.label == label]
+        text += f"  {label}: " + ", ".join(f"{k} {said.count(k)}" for k in sorted(set(said))) + "\n"
+    return text
 
 
 def main(argv=None) -> int:
@@ -211,24 +285,14 @@ def main(argv=None) -> int:
         if pinned["sha256"] != roster.set_digest(trace_set):
             print("roster set moved", file=sys.stderr)
             return 1
-    trees = load_trees()
     if args.results:
+        source = f"results from {Path(args.results).name}"
         stages = read_stages(args.results)
-        rows = [(t, stages[t.trace_id]) for t in trace_set]
     else:
-        rows = [(t, classify(t.waveform(), trees)) for t in trace_set]
-    results = [roster_members.MemberResult(t.trace_id, g.answer, g.commit_ns) for t, g in rows]
-    title = f"{roster.ROSTER} set, two steps, " + (f"results from {Path(args.results).name}"
-                                                   if args.results else "host model")
-    text = roster_members.format_report(score(trace_set, results), title)
-    text += "\n\nTimes over known members named exactly, cycles (median, p95, samples):\n"
-    text += "".join(f"  {k}: {m:.0f}, {p:.0f}, {n}\n" for k, (m, p, n) in timing(rows).items())
-    text += "\nTimes to an explicit unknown, cycles (median, p95, samples):\n"
-    text += "".join(f"  {k}: {m:.0f}, {p:.0f}, {n}\n" for k, (m, p, n) in unknown_timing(rows).items())
-    text += "\nStep-one verdicts by true label:\n"
-    for label in roster.LABELS:
-        said = [g.family or ("unknown" if g.answer else "no answer") for t, g in rows if t.label == label]
-        text += f"  {label}: " + ", ".join(f"{k} {said.count(k)}" for k in sorted(set(said))) + "\n"
+        source = "host model"
+        trees = load_trees()
+        stages = {t.trace_id: classify(t.waveform(), trees) for t in trace_set}
+    text = format_rows(scored_rows(trace_set, stages), f"{roster.ROSTER} set, two steps, {source}")
     print(text)
     if args.markdown:
         Path(args.markdown).write_text(text, encoding="utf-8")
