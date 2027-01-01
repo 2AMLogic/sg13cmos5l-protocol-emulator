@@ -33,3 +33,7 @@ class TrackArt(unittest.TestCase):
             (home / "track-art.json").write_text(json.dumps(data))
             with self.assertRaisesRegex(ValueError, "wordmark track colors at 13.5"):
                 build.track_frames(home)
+
+
+if __name__ == "__main__":
+    unittest.main()
