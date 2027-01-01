@@ -46,8 +46,9 @@ GitHub Actions run URL (`Q21`). At submission time:
    again if the organizers' reply asks for anything different.
 2. **Pick the judged `main` commit SHA or release tag (`Q10`) and verify its
    passing `.github/workflows/gds.yaml` run (`Q21`).**
-   - This packet covers S.6 (`3df15dc0b`). Keep Q10, Q19 and Q21 open until the judged
-     revision has a passing four-job `gds.yaml` run on `main`.
+   - This packet covers S.6. Enter `S.6` in Q10 and the URL of
+     [run 52986189525](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52986189525)
+     in Q21. That `main` run built the tagged commit `1464d0db7`, and all four jobs passed.
      If using the S.5 fallback,
      use the packet and evidence from that revision.
    - To check `Q10` and `Q21`, or to move them to a newer `main` commit or tag:
@@ -143,8 +144,10 @@ https://github.com/2AMLogic/sg13cmos5l-protocol-emulator
 
 ### `Q10` — *"Which commit SHA or release tag should we judge?"* *(required, short text — operator fills at submission time)*
 
-Use the selected `main` commit or its release tag. Link the passing
-`gds.yaml` run of the same commit in `Q21`.
+For S.6, enter `S.6`. The
+[release tag](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/S.6)
+points to `main` commit `1464d0db7`. For any other revision, use its `main` commit
+or release tag and link the passing `gds.yaml` run of the same commit in `Q21`.
 
 <!-- form-answer:Q10:begin -->
 ```text
@@ -217,7 +220,7 @@ format, and any unusual design techniques."*
 <!-- form-answer:Q17:begin -->
 ```text
 Project site with results, documents and a 3D layout
-https://2amlogic.github.io/sg13cmos5l-protocol-emulator/
+https://2ampe4.2amlogic.com/
 
 Read the following paths at the judged commit in https://github.com/2AMLogic/sg13cmos5l-protocol-emulator
 
@@ -252,11 +255,10 @@ One planned application is the Workbench IO board-debug tool at https://github.c
 
 Options: `Yes, built on GitHub Actions` | `Yes, built locally` | `No`
 
-**Verified on S.6 feature branch; record `main` run at submission.** S.6 passed
-`gds`, hosted `precheck` and `gl_test` in
-[run 52719069817](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817)
-at `3df15dc0b`. Use the prepared option below after the exact `main` commit
-linked in Q21 also passes the four-job `gds.yaml` run (including `viewer`).
+**Verified on `main` for S.6.** `gds`, hosted `precheck`, `gl_test` and `viewer`
+passed in
+[run 52986189525](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52986189525)
+at the tagged commit `1464d0db7`.
 
 <!-- form-answer:Q19:begin -->
 ```text
@@ -266,11 +268,12 @@ Yes, built on GitHub Actions
 
 ### `Q21` — *"Link to the passing GitHub Actions run for the submitted version."* *(required on `Q20` branch — operator fills at submission time)*
 
-The six-memory S.6 layout was first built by
-[run 52719069817](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817) at `3df15dc0b`, on a feature
-branch, where `viewer` does not run. The answer must be the `main` run for the
-selected commit, including the viewer.
-At submission time, replace `<PASSING_GDS_RUN_ID_FOR_Q10>` with the passing
+For S.6, enter the URL of
+[run 52986189525](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52986189525),
+the `main` run for the tagged commit `1464d0db7`. The earlier
+[run 52719069817](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817)
+at `3df15dc0b` was on a feature branch, where `viewer` does not run.
+For any other revision, replace `<PASSING_GDS_RUN_ID_FOR_Q10>` with the passing
 `gds.yaml` run ID for the exact `Q10` commit/tag (all four jobs `gds`,
 `precheck`, `gl_test`, and `viewer` green).
 

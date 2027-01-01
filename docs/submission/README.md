@@ -18,8 +18,10 @@ separates the S.6 physical and board evidence from earlier revisions. The [form 
 The FPGA results include [40 recorder tests and two controls](../../verification/records/fpga-s6-recorders/records/20261230-182504-eaca8b6.md).
 [Tiny Tapeout run 52719069817](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817)
 at `3df15dc0b` passed GDS generation, hosted precheck and gate-level testing
-across all six `1024x16` SRAMs and the compact corner owl. Choose the `main`
-revision for Q10 and its matching `main` build for Q21 together.
+across all six `1024x16` SRAMs and the compact corner owl. For the form,
+Q10 is the [S.6 release](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/S.6)
+and Q21 is its `main` build,
+[run 52986189525](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52986189525).
 
 ## Where to start
 
@@ -28,7 +30,7 @@ and [current verification results](verification.md). Each of the four engines
 can run a 1,024-word program. Two more SRAMs let the engines exchange data
 and record pin changes.
 The [product PDFs](../product/) explain how to write and load a program.
-The [project site](https://2amlogic.github.io/sg13cmos5l-protocol-emulator/) shows the results, the program library and the die.
+The [contest site](https://2ampe4.2amlogic.com/) shows the results, the program library and the die.
 
 The earlier S.5 release has five SRAMs and no pin recorders. Its layout is from
 [run 52359005000](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52359005000)
@@ -96,7 +98,7 @@ The readiness states below refer to the S.6 package.
 
 | # | Deliverable | Judge-facing artifact (target) | What exists today | State |
 |---|---|---|---|---|
-| D1 | GDS and precheck | Passing workflow for the judged revision | [The S.6 layout run](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817) at `3df15dc0b` passed GDS, precheck and gate-level testing. The release notes must link the `main` run for the judged commit, including the viewer. [Timing](../../verification/records/librelane-corner-timing/records/20261230-182110-be9d350.md) and [power grid](../../verification/records/librelane-pdn-bridge/records/20261230-182112-be9d350.md) cover six memories and the compact corner owl. | **Pending** until that `main` run passes |
+| D1 | GDS and precheck | Passing workflow for the judged revision | [The S.6 layout run](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817) at `3df15dc0b` passed GDS, precheck and gate-level testing. The `main` [run 52986189525](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52986189525) for the S.6 release commit `1464d0db7` passed those jobs and the viewer. [Timing](../../verification/records/librelane-corner-timing/records/20261230-182110-be9d350.md) and [power grid](../../verification/records/librelane-pdn-bridge/records/20261230-182112-be9d350.md) cover six memories and the compact corner owl. | **Ready** |
 | D2 | Architecture and ISA | [Architecture](architecture.md) | The checked tables cover all 16 opcodes, S.5 controls through `0x29` and the S.6 extension through `0x3B`. | **Ready** |
 | D3 | Assembler and examples | [Toolchain](../../firmware/README.md) and [programming guide](../product/programming-guide.pdf) | The [linker](../../firmware/tools/pages.py) combines up to four pages. The [SWD target](../../verification/records/firmware-swd-target/records/20261230-155018-3a79f60.md) uses 1,009 words. | **Ready** |
 | D4 | Verification | [Evidence by design revision](verification.md) | FPGA, three-corner timing and delay-annotated results are available, including CAN from power-up at all three corners. On the earlier four-memory layout, 54 of the 59 firmware images passed with extracted delays at all three corners ([audit](../silicon-assurance-audit.md)). On the final S.6 six-memory layout, the post-route SDF, gate-level and formal spine (582 bits across 6 SRAMs) suites pass. USB endpoint 0 returns all 30 replies at three corners in Icarus. CVC fails with the SRAM model as published because of [a fault in that simulator](../../verification/records/usb-ls-device-cvc-port/records/20261231-051802-b6a8ed2.md), and passes with its inputs connected another way. USB has not run on hardware. | **Ready** |

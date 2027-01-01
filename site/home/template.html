@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>2AMPE4 protocol emulator</title>
-<meta name="description" content="A chip with four small processors that speak whatever protocol you program. Documents, layout, and test results from FPGA boards.">
+<meta name="description" content="Browse @@TOTAL@@ programs for the 2AMPE4, from Morse to SpaceWire. Explore FPGA captures, protocol recognition and the chip layout.">
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
 <style>
 :root{color-scheme:dark;--bg:#0b0e13;--up:#141a23;--ink:#eef2f6;--dim:#a9b4c0;--line:#2b3542;--cy:#3ee0e8;--or:#ffa028}
@@ -21,6 +21,39 @@ svg text{fill:var(--ink);font:700 15px "Helvetica Neue",Helvetica,Arial,sans-ser
 #tip{position:absolute;pointer-events:none;background:#eef2f6;color:#0b0e13;padding:4px 9px;border-radius:4px;font-size:14px;white-space:nowrap;visibility:hidden}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:28px 40px}
 .grid b{display:block;font-size:clamp(28px,3vw,36px);line-height:1.15}
+.clocks{grid-template-columns:repeat(3,1fr);gap:26px 36px}
+.clocks>div{border-top:1px solid var(--line);padding-top:16px;display:flex;flex-direction:column}
+.clocks h3{font-size:17px}.clocks b{color:var(--cy);margin-block:4px 12px}.clocks>div:last-child b{color:var(--or)}
+.clocks>div>a{margin-top:auto}
+@media(max-width:860px){.clocks{grid-template-columns:1fr}.clocks>div{display:block}.clocks h3{display:inline}.clocks b{float:right;font-size:20px;margin:0}.clocks p{clear:both;padding-top:8px;margin:0 0 4px}}
+@media(max-width:405px){.clocks h3{display:block}.clocks b{float:none}}
+#ethernet{scroll-margin-top:64px;align-items:center;margin-block:clamp(40px,5vw,76px);gap:16px 52px}
+#ethernet .explanation{display:grid;gap:16px}
+#ethernet p:last-child{margin-bottom:0}
+@media(max-width:992px){
+  #ethernet{grid-template-columns:1fr}
+  #ethernet .explanation{display:contents}
+  #ethernet figure{grid-row:2}
+}
+#ethernet .kicker{color:var(--or);font-weight:600;font-size:15px;margin-bottom:10px}
+#ethernet .dim{font-size:15px}
+#ethernet figure{container-type:inline-size;background:var(--up);margin:0;border-top:2px solid var(--cy);padding:clamp(12px,2vw,24px)}
+#ethernet .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;font:14px/1.4 ui-monospace,Menlo,monospace}
+#ethernet select{font-family:inherit;font-size:14px;color:var(--ink);background:var(--bg);min-height:40px;border:1px solid #59697a;border-radius:4px;padding:5px 8px;max-width:100%}
+#ethernet select:focus-visible,#octets input:focus-visible+span{outline:2px solid var(--cy);outline-offset:3px}
+#octets{display:flex;flex-wrap:wrap;justify-content:center;margin:14px 0 18px;gap:3px 0}
+#octets .word{display:flex}
+#octets label{position:relative;cursor:pointer}
+#octets input{position:absolute;opacity:0;margin:0;width:100%;height:100%;cursor:pointer}
+#octets label span{display:grid;place-items:center;width:clamp(26px,5.5cqi,34px);height:44px;color:var(--ink);font:600 21px ui-monospace,Menlo,monospace}
+#octets label:hover span{background:var(--line)}
+#octets input:checked+span{background:var(--or);color:var(--bg);text-decoration:underline;text-underline-offset:4px}
+#ethernet .scope{display:grid;grid-template-columns:auto 1fr;gap:0 10px;background:#090d12;padding:10px 14px 16px 10px;margin:14px 0 8px;font:15px ui-monospace,Menlo,monospace}
+#ethernet .bits{display:grid;grid-column:2;grid-template-columns:repeat(8,1fr);text-align:center;color:var(--ink);margin-bottom:6px}
+#ethernet .wires{display:grid;align-items:center;font-weight:600}
+#ethernet svg{height:112px}
+#ethernet figcaption{margin:0;color:var(--dim);font-size:14px}
+#ethernet .reading{font-variant-numeric:tabular-nums;color:var(--ink)}
 table{border-collapse:collapse;width:100%}details table{max-width:720px}
 section>table td{vertical-align:top}
 th,td{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:400;font-size:15px}
@@ -31,13 +64,65 @@ nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid
 section{scroll-margin-top:47px}html{scroll-behavior:smooth}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overflow-x:auto;font:15px/1.6 ui-monospace,Menlo,Consolas,monospace}pre .dim{color:var(--dim)}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 56px;align-items:start}
+.catalog{margin-block:26px;border-bottom:1px solid var(--line)}
+.catalog details{border-top:1px solid var(--line)}
+.catalog summary{display:grid;grid-template-columns:minmax(220px,1fr) 3ch minmax(0,2fr) 1.25em;align-items:center;gap:6px 20px;padding:15px 0;list-style:none}
+.catalog summary::-webkit-details-marker{display:none}
+.catalog summary::after{content:"+";font-size:24px;text-align:center;line-height:1}
+.catalog [open] summary::after{content:"−"}
+.catalog summary:hover b{text-decoration:underline}
+.catalog .sample{color:var(--dim);font-size:15px}
+.catalog .qty{font:16px ui-monospace,monospace;color:var(--ink);text-align:right}
+.catalog [open] summary b{color:var(--or)}
+.catalog details .list{margin:0 0 22px}
+@media(max-width:720px){
+.catalog summary{grid-template-columns:1fr 3ch 1.3em;gap:5px 14px}
+.catalog .sample{grid-row:2;grid-column:1/-1}
+}
 .list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 40px;margin-top:20px}.list a{display:block;padding:12px 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}.list b,.list span{display:block}.list span{color:var(--dim);font-size:15px}.list a:hover b{text-decoration:underline}
 @media(min-width:995px) and (max-width:1200px){
 .hero h1{font-size:4.4vw}
 .hero .go a{padding-inline:12px;font-size:16px}
 }
 @media(max-width:600px){.hero h1{font-size:clamp(33px,9vw,45px)}.hero .go a{justify-content:center;flex:1 1 auto}.hero .go a:first-child{flex-basis:100%}td,th{font-size:14px;padding-right:8px}}
+.contest-id{font-weight:600;font-size:14px;line-height:1.4;color:var(--dim);text-wrap:balance}
+.contest-id a{color:inherit;text-decoration:none}
+.contest-id a:hover{text-decoration:underline}
+#four-engines .two{gap:0 44px}
+#four-engines .jobs details[open],#four-engines .jobs summary:hover{background:var(--bg)}
+.jobs{margin-block:12px 18px}
+.jobs summary,.job-head{display:grid;grid-template-columns:1.1fr repeat(4,1fr) 18px;gap:12px;align-items:center;padding:9px 14px}
+.job-head{color:var(--dim);font-size:14px}
+.job-head b{font-weight:400}
+.jobs details{border-top:1px solid var(--line)}
+.jobs details:last-child{border-bottom:1px solid var(--line)}
+.jobs summary{list-style:none;color:var(--ink)}
+.jobs summary::-webkit-details-marker{display:none}
+.jobs summary::after{content:"+";color:var(--cy);font-size:24px;line-height:1}
+.jobs [open] summary::after{content:"−"}
+.jobs [open] summary b{color:var(--cy)}
+.jobs span{font-size:15px;padding:6px 10px}
+.jobs summary span{background:#123137;border-left:3px solid var(--cy)}
+.jobs summary .idle{color:var(--dim);background:none;border-color:var(--line)}
+.jobs p{margin:0;max-width:100ch;padding:5px 14px 17px;color:var(--dim);font-size:16px}
+.jobs p strong{color:var(--or);margin-right:9px}
+.jobs p b{color:var(--ink)}
+.job-note{display:flex;justify-content:space-between;gap:6px 20px;flex-wrap:wrap;color:var(--dim);font-size:15px}
+@media(max-width:840px){
+.job-head{display:none}
+.jobs summary{grid-template-columns:1fr 1fr;gap:6px;padding:12px 8px}
+.jobs summary b{grid-column:1/-1;grid-row:1}
+.jobs summary::after{grid-column:2;grid-row:1;justify-self:end}
+.jobs summary span{font-size:14px;padding:5px 4px}
+.jobs summary span::before{display:block;color:var(--dim);font-size:12px}
+.jobs summary span:nth-of-type(1)::before{content:"Engine 0"}
+.jobs summary span:nth-of-type(2)::before{content:"Engine 1"}
+.jobs summary span:nth-of-type(3)::before{content:"Engine 2"}
+.jobs summary span:nth-of-type(4)::before{content:"Engine 3"}
+.jobs p{font-size:15px;padding:0 8px 14px}
+}
 #percussion .two{align-items:center}
+#percussion h2{text-wrap:balance}
 #percussion .bar-plot{height:130px;display:flex;align-items:end;gap:5px;border-bottom:1px solid var(--line);padding-top:5px}
 #percussion .bar-plot span{flex:1;background:#5baaaa;border-radius:3px 3px 0 0}
 #percussion .bar-plot span:nth-last-child(2){background:var(--or)}
@@ -54,27 +139,66 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 #timing-sweep :is(td,th):not(:first-child){text-align:right;padding-right:0}
 #timing-sweep tbody tr:last-child{color:var(--or)}
 @media(max-width:500px){#timing-sweep :is(td,th){font-size:clamp(11px,3.5vw,15px);padding-right:0}}
+.hero>div{container-type:inline-size}
+@container (max-width:570px){
+.hero .go a{flex:1 1 auto;justify-content:center;padding-inline:8px}
+.hero .go a:first-child{flex-basis:100%}
+}
 </style>
 <link rel="stylesheet" href="die-art/art.css">
 <script defer src="die-art/art.js"></script>
 </head><body>
-<nav aria-label="On this page"><div><a href="#entry">The entry</a><a href="#results">Results</a><a href="#replay">Replay</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="protocols.html">Library ↗</a><a href="#percussion">Drums</a><a href="#design">Design</a><a href="#die-art">Die art</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
+<nav aria-label="On this page"><div><a href="#four-engines">Why four engines?</a><a href="#entry">The entry</a><a href="#results">Results</a><a href="#replay">Replay</a><a href="#product">workbench-io</a><a href="#protocols">Protocols</a><a href="protocols.html">Library ↗</a><a href="#percussion">Drums</a><a href="#design">Design</a><a href="#die-art">Die art</a><a href="#checks">Verification</a><a href="#ai">AI use</a><a href="#documents">Documents</a></div></nav>
 <section><div class="hero"><div>
+<p class="contest-id"><a href="@@REPO@@">2AMPE4</a> · <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Jane Street Protocol Emulator ASIC Competition</a></p>
 <h1><span>One chip.</span> 150 years of digital communication.</h1>
 <p>From nineteenth-century telegraphy to spacecraft instrumentation. Every interface is a program.</p>
-<p class="dim">Four programmable engines drive the pins of the 2AMPE4, our entry in the <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Jane Street Protocol Emulator ASIC Competition</a>, for an 8×4 Tiny Tapeout slot on the open IHP SG13CMOS5L process.</p>
-<div class="go"><a href="protocols.html">Explore the programs →</a><a href="demo/identify.html">Signal lab →</a><a href="datasheet.pdf">Datasheet</a><a href="@@REPO@@">Source</a></div>
+<p class="dim"><a href="#four-engines">Four engines share one clock.</a> Each runs its own program. While one waits for a byte, the others can send data, drive LEDs or take commands from a host.</p>
+<div class="go"><a href="protocols.html">Explore @@TOTAL@@ programs →</a><a href="demo/#sim-card">Run simulator →</a><a href="demo/identify.html">Signal lab</a></div>
 </div><figure class="die-entry"><a href="#die-art"><span class="die-photo"><img src="die.jpg" width="1800" height="743" alt="S.6 routed die with four program memories, two shared buffers between them and a compact owl drawn in metal at the upper right."></span><span class="die-label"><span>S.6 routed layout · @@DIE@@</span><strong>Explore the owl in color →</strong></span></a></figure></div></section>
 
-<section class="up" id="entry"><h2>The entry, item by item</h2>
-<div class="wide"><p>What the competition asks for, and where to find it.</p></div>
+<section class="up" id="four-engines">
+<h2>Why four engines?</h2>
+<div class="two">
+<div><p>One engine can play all eight drum parts in <a href="black-page.html#assembly"><em>The Black Page</em></a> because we know every hit in advance. A serial byte can arrive at any time. If that engine is holding an LED pulse with <code>WAIT</code>, it can’t also read the wire with <code>IN</code> on that clock.</p></div>
+<div><p>Give the receiver its own engine and it can listen through the entire pulse. Our 8×4 die had room for four engines, each with its own program memory. That lets us run three protocols while one engine handles host commands, or run four independently.</p></div>
+</div>
+<div class="jobs">
+<div class="job-head" aria-hidden="true"><b>Explore a test</b><span>Engine 0</span><span>Engine 1</span><span>Engine 2</span><span>Engine 3</span></div>
+<details name="job" id="job-drums">
+<summary><b>Drum score</b><span>Play a bar</span><span class="idle">Idle</span><span class="idle">Idle</span><span class="idle">Idle</span></summary>
+<p><strong>FPGA recording</strong> Every stroke in a bar of <em>The Black Page</em> is known in advance. One program can schedule all eight drum outputs. A single write can fire the kick and crash together. <a href="black-page.html#assembly">Step through the assembly →</a></p>
+</details>
+<details name="job" id="job-loop">
+<summary><b>Loopback</b><span>Send a frame</span><span>Read it back</span><span class="idle">Idle</span><span class="idle">Idle</span></summary>
+<p><strong>S.5 gate simulation</strong> One engine plays the controller and another plays the target. The target samples the controller’s pins and sends a result back through a one-byte mailbox. <a href="@@B@@verification/cocotb/multi_engine_loopback/test_multi_engine_loopback.py">Inspect the test →</a></p>
+</details>
+<details name="job" id="job-bridge" open>
+<summary><b>Serial bridge</b><span>Receive UART</span><span>Send SPI</span><span>Drive LEDs</span><span class="idle">Idle</span></summary>
+<p><strong>S.5 gate simulation</strong> UART, SPI and the WS2812 LED stream overlapped for <b>@@OVERLAP@@ clock cycles</b>. The SPI clock period stayed constant to the simulator’s 1 ps resolution in all three timing runs. <a href="@@B@@docs/silicon-assurance-audit.md#dr-0027--dr-0029-concurrent-multi-engine-matrix-post-pnr-3-corner-1-ps-sdf-gls">See the timing results →</a></p>
+</details>
+<details name="job" id="job-usb">
+<summary><b>USB receive</b><span>Set up, halt</span><span>Read bits</span><span>Build bytes</span><span>Check CRC</span></summary>
+<p><strong>S.5 gate simulation</strong> Several engines can share one protocol, too. Engine 0 assigns the pins and starts the other three. While one reads the next bit, the others can assemble bytes and check the packet. This test covers low-speed USB reception only. <a href="@@B@@spec/decision-records/0035-low-speed-usb-receive-only.md">See the receiver design →</a></p>
+</details>
+<details name="job" id="job-rhythm">
+<summary><b>Four rhythms</b><span>3 pulses</span><span>4 pulses</span><span>5 pulses</span><span>7 pulses</span></summary>
+<p><strong>FPGA recording</strong> Engine 0 starts the other three, then joins them. Four separate loops divide the same 42,000 clocks into thirds, quarters, fifths and sevenths. Both Icepi Zero boards recorded the same edges. <a href="demo/identify.html#rhythm">Watch the four traces →</a></p>
+</details>
+</div>
+<div class="job-note"><span>All four share a clock and a limited set of pins. Hardware gives each driven pin a single owner.</span> <a href="@@B@@spec/decision-records/0027-multi-engine-8x4-architecture.md">Why we chose this design →</a></div>
+</section>
+
+<section id="entry"><h2>Our Jane Street entry</h2>
+<div class="wide"><p>We designed the 2AMPE4 for an 8×4 Tiny Tapeout slot on the open IHP SG13CMOS5L process.</p></div>
+<div class="wide"><p><a href="@@REL@@">Release S.6</a> has four engines with 1,024 program words each. Two independent recorders write pin changes to separate memories. Each test record names the design it covers.</p></div>
 <table><tbody>
-<tr><td>Layout that passes the Tiny Tapeout checks<td><a href="@@RUN@@">Build and precheck run</a> for S.6 (@@REV@@), and the <a href="@@VIEW@@">3D view</a>
+<tr><td>Tiny Tapeout checks<td><a href="@@REPO@@/actions/runs/52986189525">S.6 release build and prechecks</a> (1464d0db7) · <a href="@@RUN@@">Layout used for timing</a> (@@REV@@) · <a href="@@VIEW@@">3D view</a>
 <tr><td>Architecture and instruction set<td><a href="@@B@@docs/submission/architecture.md">Architecture</a> and the <a href="datasheet.pdf">datasheet</a>
 <tr><td>Assembler and example programs<td><a href="@@B@@firmware/README.md">Firmware guide</a> and the <a href="programming-guide.pdf">programming guide</a>
 <tr><td>How we verified it<td><a href="@@B@@docs/submission/verification.md">Verification report</a>, with its limits
 <tr><td>How we used AI<td><a href="@@B@@docs/submission/ai-use.md">AI-use report</a>
-<tr><td>Demo (optional)<td><a href="#results">Two FPGA boards</a> that follow each other from protocol to protocol
+<tr><td>Demo<td><a href="#results">See two FPGAs switch protocols</a> · <a href="demo/#sim-card">Simulate CAN or UART</a> · <a href="#ethernet">Read a message for Jane Street</a>
 <tr><td>Beyond the brief<td><a href="#product">workbench-io</a>, an open-hardware instrument designed around the chip
 </tbody></table></section>
 
@@ -154,20 +278,21 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 </div>
 <p class="dim" style="margin-top:28px;max-width:62ch">Design stage: the schematics and layout pass their design checks, and the controller firmware passes its tests in simulation. No board has been built. Hardware and firmware are open source.</p></section>
 
-<section class="up" id="protocols"><h2>@@NP@@ protocols in the original test suite</h2>
-<div class="wide"><p>Each program passed against a separate model in simulations of the original design and its 256-word routed layout. WS2812, PS/2 and SWD were chosen after we froze the instruction set, and none of them needed a hardware change.</p></div>
-<div class="list">@@PROTO@@</div>
-<div class="wide" style="margin-top:28px"><h3>Beyond the contest suite</h3>
-<p>Watch a Morse key spell 2AM, read a Game Boy link or follow a SpaceWire startup sequence. We ran @@FPGAPROGS@@ additional programs on two Icepi Zero boards independently. Step through <a href="demo/captures.html">@@FPGACASES@@ FPGA recordings</a> or download the firmware from the <a href="protocols.html">searchable protocol library</a>.</p>
-<h3>What does a pulse mean?</h3>
-<p>Watch four engines play three, four, five and seven beats in the same interval. Read a punched card as text or as a pattern. Then hide a rule inside random bits and see if you can find it. <a href="demo/identify.html">Try the signal lab →</a></p></div>
-<div class="wide" style="margin-top:20px"><p class="dim">The fastest steady rate we tested, at the 50 MHz target clock. <a href="@@REPO@@#protocols">Full table with coverage</a></p></div></section>
+<section class="up" id="protocols"><h2>@@TOTAL@@ programs in @@GROUPS@@ categories</h2>
+<div class="wide"><p>Read a Game Boy link, follow a SpaceWire startup sequence or count photons. Open a category to see each program and its timing, then select a program for its assembly and test results.</p></div>
+<div class="go"><a href="protocols.html">Search the full library →</a><a href="demo/captures.html">@@FPGACASES@@ FPGA test cases</a></div>
+<div class="catalog">@@CATALOG@@</div>
+<div class="two"><div><h3>What we tested</h3>
+<p>Each of two Icepi Zero boards running S.5 passed all @@FPGACASES@@ cases for @@FPGAPROGS@@ programs at 50 MHz. We also <a href="@@V@@fpga-program-library/records/20261229-231710-22157b7.md">simulated the library on S.6</a>. The original @@NP@@ contest protocols passed simulations of the earlier 256-word layout. <a href="@@REPO@@#protocols">See the original coverage table</a>.</p></div>
+<div><h3>What can the chip recognize?</h3>
+<p>The switching demo identifies five buses in firmware. In the <a href="demo/identify.html">signal lab</a>, a computer tests a wider set of signals. Reveal one trace a few edges at a time and see when the evidence narrows to a single match.</p></div></div></section>
 
 <section id="percussion"><div class="two"><div>
-<h2>Can the chip play <em>The Black Page</em>?</h2>
-<p>Frank Zappa’s drum solo puts groups of five, seven and eleven into the beat. We gave an Icepi Zero eight pins and loaded a program for each bar of Jeff Tincher’s arrangement. The FPGA fired @@HITS@@ drum triggers at @@INSTANTS@@ distinct instants. Every edge matched our transcription.</p>
+<h2>From motor control to <em>The Black Page</em></h2>
+<p>The same engine that sends a motor command can keep time through Frank Zappa’s nested tuplets. We changed the code, loading one program per bar of Jeff Tincher’s drum arrangement on an Icepi Zero. The FPGA fired @@HITS@@ drum triggers at @@INSTANTS@@ distinct instants. Every edge matched our transcription.</p>
 <p class="dim">We ran each bar separately at accelerated speed. The computer used the measured pin timings to play the drums at the original tempo.</p>
-<a href="black-page.html">Explore the 30-bar timing study →</a></div>
+<a href="black-page.html">Explore the 30-bar timing study →</a><br>
+<a href="black-page.html#assembly">Switch programs and step through the assembly →</a></div>
 <a href="black-page.html" class="bar-link"><div class="bar-plot" aria-hidden="true">@@PROGRAMS@@</div>
 <small>Program size by bar · Bar 29 used @@LARGEST@@ of 1,024 words</small></a></div></section>
 <section class="up"><div class="two"><div><h2>You can count the cycles yourself</h2>
@@ -190,21 +315,32 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <tr><td>Engines<td>4, each with 1,024 words of program memory (four 256-word pages)
 <tr><td>Instructions<td>16, frozen before the last protocols were written
 <tr><td>Logic cells<td>@@CELLS@@ standard cells · @@USED@@ core utilization
-<tr><td>Memory<td>Six 1,024 × 16-bit SRAMs (12 KiB): four program memories and two shared buffers
-<tr><td>Default clock<td>50 MHz · <a href="@@V@@librelane-corner-timing/records/20261230-182115-be9d350.md">@@SLACK@@ ns worst setup margin</a>
-<tr><td>Layout @@REV@@<td><a href="@@V@@librelane-corner-timing/records/20261230-182110-be9d350.md">60 MHz static timing</a> meets setup and hold at all three corners with @@MARGIN@@ ns worst setup margin
+<tr><td>Memory<td>12 KiB across four program memories and two shared buffers of 1,024 × 16 bits each
+<tr><td>FPGA demo clock<td>50 MHz on two Icepi Zero boards, each running all four engines. <a href="#checks">Compare the clock tests</a>
+<tr><td>ASIC timing target<td>Layout @@REV@@ at <a href="@@V@@librelane-corner-timing/records/20261230-182110-be9d350.md">60 MHz static timing</a> meets setup and hold at all three corners with @@MARGIN@@ ns worst setup margin
 </tbody></table>
 <div class="wide"><h3>What changed in S.6?</h3>
-<p>A sixth SRAM gives the two pin recorders a buffer each, and a compact passive owl sits in the upper-right corner. Together the four program memories and two data buffers hold 12 KiB, routed and signed off at 60 MHz. <a href="recorder.html">Replay the FPGA capture</a> to see which pin changed first and when both changed together.</p></div></section>
+<p>A sixth SRAM gives the two pin recorders a buffer each, and a compact passive owl sits in the upper-right corner. Together the four program memories and two data buffers hold 12 KiB, with positive setup and hold margins at 60 MHz in static timing analysis. <a href="recorder.html">Replay the FPGA capture</a> to see which pin changed first and when both changed together.</p></div></section>
 
 @@ART@@
 
-<section id="checks"><h2>How we checked it</h2>
-<div class="wide" style="margin-bottom:32px"><h3>How fast did the FPGA run?</h3>
-<p>Both Icepi Zero boards ran the full four-engine S.6 design at 50 MHz. The <a href="@@B@@fpga/icepi_zero/build_metrics.json">timing estimate for that FPGA image</a> was @@FMAX@@ MHz. A separate build with one engine and a fixed program ran at 60 MHz on both boards. <a href="demo/recognition.html#clock">Inspect the 24 measured WS2812 pulses</a> and the timing comparison with the ASIC.</p>
-<h3>Signals after routing S.6</h3>
+<section id="checks"><h2>What ran at 60 MHz?</h2>
+<div class="grid clocks">
+<div><h3>Icepi Zero · Four engines</h3><b>50 MHz</b>
+<p>Both boards ran the full S.6 design with writable program memory. The FPGA routing tool <a href="@@B@@fpga/icepi_zero/build_metrics.json">estimated @@FMAX@@ MHz</a> for that image.</p>
+<a href="#results">See the @@N@@ protocol switches →</a></div>
+<div><h3>Icepi Zero · One engine</h3><b>60 MHz</b>
+<p>On both boards we loaded a smaller design with one fixed program. It sent a single LED color on an internal line.</p>
+<a href="demo/recognition.html#clock">Inspect the 24 recorded pulses →</a></div>
+<div><h3>S.6 chip layout · Simulation</h3><b>60 MHz</b>
+<p>Two of the four engines sent an Ethernet frame in a simulation with wiring and memory delays. The chip awaits fabrication.</p>
+<a href="#ethernet">Decode the Ethernet frame →</a></div>
+</div>
+@@ETHERNET@@
+<h2>How we checked the chip</h2>
+<div class="wide" style="margin-bottom:32px">
 <p>We simulated S.6 with the delays extracted from its wiring and six memories. At 50 MHz, <a href="@@V@@post-layout-sdf-regression/records/20261230-182244-be9d350.md">UART, all four SPI modes and I²C</a> passed at the slow, typical and fast corners.</p>
-<p>At 60 MHz, two engines drove the two complementary lines for a <a href="@@V@@post-layout-sdf-regression/records/20261230-182242-be9d350.md">10BASE-T Ethernet frame</a>. A receiver model decoded it at all three corners. The two outputs switched within 1,271 picoseconds of each other at the tile boundary. This test stops before the pads, package and transformer.</p></div>
+<p>Static timing analysis of the chip layout gave <a href="@@V@@librelane-corner-timing/records/20261230-182115-be9d350.md">@@SLACK@@ ns of setup margin at 50 MHz and @@MARGIN@@ ns at 60 MHz</a> in the slow corner.</p></div>
 <div class="grid">
 <div><b>@@THM@@</b>theorems, checked by the Lean proof assistant. They include the rule that data never changes an instruction's timing. <span class="dim"><a href="@@B@@docs/formal-proofs.md">Proofs</a></span></div>
 <div><b>@@LEC@@</b>groups of outputs and memory pins matched the source design in equivalence checks of the six-SRAM S.6 routed layout. <span class="dim"><a href="@@B@@docs/formal-verification.md">Method</a></span></div>
@@ -220,13 +356,14 @@ python3 firmware/tools/check_firmware.py</pre></div></div></section>
 <a href="datasheet.pdf"><b>Datasheet</b><span>Pins, timing, electrical values and packages. PDF</span></a>
 <a href="programming-guide.pdf"><b>Programming guide</b><span>Write, check and load a program. PDF</span></a>
 <a href="product-brief.pdf"><b>Product brief</b><span>The chip on one page. PDF</span></a>
-<a href="@@REL@@"><b>Latest release</b><span>Layout, netlist, FPGA image and reports</span></a>
+<a href="@@REL@@"><b>Download S.6</b><span>Chip layout, netlist, FPGA image and test reports</span></a>
 <a href="@@VIEW@@"><b>Layout in 3D</b><span>Opens the Tiny Tapeout viewer</span></a>
 <a href="tinytapeout.gds"><b>S.6 layout file</b><span>GDS, about 20 MB</span></a>
 <a href="demo/identify.html"><b>Signal lab</b><span>From clock counts to rhythms, codes and wire protocols</span></a>
 <a href="demo/recognition.html"><b>Identify and replay</b><span>Recover the changes that preceded the decision</span></a>
 <a href="demo/captures.html"><b>FPGA captures</b><span>Zoom in on measured output edges and download the raw trace</span></a>
-<a href="demo/"><b>Animated demo</b><span>How a protocol switch works. It plays a hand-made sample, not a test run</span></a>
+<a href="demo/#sim-card"><b>Browser simulator</b><span>Run the chip design cycle by cycle with a CAN or UART sender</span></a>
+<a href="demo/"><b>Animated walkthrough</b><span>Follow a protocol switch with an illustrative trace</span></a>
 <a href="@@B@@docs/submission/verification.md"><b>Verification</b><span>Everything we checked, and what we did not</span></a>
 <a href="@@B@@firmware/README.md"><b>Firmware and tools</b><span>Protocol programs, assembler and quick start</span></a>
 </div></section>

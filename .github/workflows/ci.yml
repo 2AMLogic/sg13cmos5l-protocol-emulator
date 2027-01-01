@@ -191,9 +191,16 @@ jobs:
   # scripts/check_rtl_bench_inventory.py (also in `npm run lint`).
   # The formal gate is NOT part of the per-PR run: see the `formal` job
   # below (manual workflow_dispatch only, issue #122).
-  rtl-benches:
-    name: RTL cocotb benches (no PDK)
+  # Four shards, because the whole list in one job took 2.6 to 5.4 h depending
+  # on the runner and then hit GitHub's 6 h limit. Together the shards run every
+  # included bench once (scripts/test_check_rtl_bench_inventory.py checks it).
+  rtl-bench-shards:
+    name: RTL benches ${{ matrix.shard }}/4
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -209,7 +216,23 @@ jobs:
         run: '"$(uv tool dir)/klayout-tools/bin/python" verification/test_sdf_uart_replay.py'
 
       - name: Run the RTL benches (gate only, no records written)
-        run: scripts/run-rtl-benches.sh
+        run: scripts/run-rtl-benches.sh --shard ${{ matrix.shard }}/4
+
+  # The required check. It keeps the name the ruleset asks for and passes only
+  # when all four shards passed. `always()` matters: without it a failed shard
+  # would leave this job skipped, and GitHub counts a skipped check as passed.
+  rtl-benches:
+    name: RTL cocotb benches (no PDK)
+    needs: rtl-bench-shards
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.rtl-bench-shards.result }}
+        run: |
+          echo "shards: $RESULT"
+          [ "$RESULT" = success ]
 
   # Browser build of issue #899 (epic #889 phase 2): the committed WebAssembly
   # (site/wasm/chip.js + chip.wasm, what demo/ serves) against the normal
