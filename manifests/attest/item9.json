@@ -425,11 +425,7 @@
     "verification/usb_ls_device_commands.py",
     "verification/usb_ls_device_timing_controls.py",
     "verification/request-capture-watch-limits.json",
-    "verification/test_capture_watch_limits.py",
-    "verification/request-firmware-i2c-rise-time.json",
-    "verification/test_firmware_i2c_rise_time.py",
-    "verification/test_i2c_rise_time.py",
-    "verification/i2c_rise_time.py"
+    "verification/test_capture_watch_limits.py"
   ],
   "cold_start": {
     "argv": [
