@@ -345,8 +345,8 @@ def _validate_records(
                 errors.append(f"line {line_no} (engine_load): protocol must be non-empty string")
             if "word_count" in rec and rec["word_count"] is not None:
                 wc = rec["word_count"]
-                if not run_log.is_strict_int(wc) or not (1 <= int(wc) <= 256):
-                    errors.append(f"line {line_no} (engine_load): word_count must be 1..256, got {wc!r}")
+                if not run_log.is_strict_int(wc) or not (1 <= int(wc) <= run_log.MAX_LOAD_WORDS):
+                    errors.append(f"line {line_no} (engine_load): word_count must be 1..{run_log.MAX_LOAD_WORDS}, got {wc!r}")
             if "pm_crc" in rec and rec["pm_crc"] is not None:
                 crc = rec["pm_crc"]
                 if not isinstance(crc, str) or not run_log.PM_CRC_RE.fullmatch(crc):

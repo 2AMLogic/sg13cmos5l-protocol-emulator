@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import math
 import re
 import sys
@@ -152,17 +153,18 @@ DEFAULT_ORDER = tuple(CASES)
 ROUTED_ORDER = tuple(name for name, spec in CASES.items() if spec["routed"])
 
 FLOW = (
-    "routed netlist, SDF and SDC: the frozen copies of Tiny Tapeout LibreLane gds run "
-    "48902157729 (post-layout-sdf-regression record 20261212-022000-420f513), prepared by "
+    "Tiny Tapeout LibreLane routed netlist, SDF and SDC identified by the source "
+    "hashes in this run's prepared inputs. The runner uses "
     "scripts/run_silicon_assurance.py's prepare_sim_netlist / normalize_sdf_text (the "
-    "transforms flow/run-post-layout-sdf.sh documents); simulation: Icarus + cocotb through "
+    "transforms flow/run-post-layout-sdf.sh documents). Icarus and cocotb run through "
     "klt functional-verification with options.sdf. No synthesis or STA number is produced "
     "by this harness."
 )
 
 LIMITS = [
-    "The SRAM macro runs as the zero-delay FUNCTIONAL vendor model: its SDF CELL block is "
-    "removed (Icarus 13.0 cannot bind it), so SRAM timing is not annotated.",
+    "The SRAM macro runs as the FUNCTIONAL vendor model with the SDF's clock-to-output delay "
+    "on each output bit (flow/sram_output_delay.py); its setup, hold and pulse-width checks "
+    "are not simulated and stay with static timing.",
     "The uio pad model (verification/uio_pads.py) is zero-delay; the stop is the tt_um_* "
     "boundary (no Tiny Tapeout mux, pads, package or board).",
     "Icarus implements SDF IOPATH/INTERCONNECT and drops TIMINGCHECK sections: a setup or "
@@ -205,7 +207,14 @@ def alignment(sdc_text: str) -> dict:
     out_vals = sorted({float(v) for v, _ in outs})
     if len(in_vals) != 1 or len(out_vals) != 1:
         raise UsageError(f"non-uniform IO delays: inputs {in_vals}, outputs {out_vals}")
-    drive, sample = in_vals[0], period - out_vals[0]
+    # PE_SDF_CLOCK_NS: as in flow/run-post-layout-sdf.sh, the clock to simulate,
+    # with the SDC's delays as the same share of the period.
+    clock = int(float(os.environ.get("PE_SDF_CLOCK_NS") or period) * 500 + 1e-6) * 2 / 1000
+    if clock != period:
+        in_vals = [round(in_vals[0] * clock / period, 3)]
+        out_vals = [round(out_vals[0] * clock / period, 3)]
+        period = clock
+    drive, sample = in_vals[0], round(period - out_vals[0], 3)
     if not 0 <= drive < sample < period:
         raise UsageError(f"derived alignment drive={drive}, sample={sample}, period={period} is not 0 <= drive < sample < period")
     return {"clock_period_ns": period, "drive_offset_ns": drive, "sample_offset_ns": sample,

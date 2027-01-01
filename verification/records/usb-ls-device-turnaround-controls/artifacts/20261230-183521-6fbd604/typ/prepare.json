@@ -1,0 +1,43 @@
+{
+  "netlist": {
+    "source": "verification/records/post-layout-sdf-regression/artifacts/20261230-130140-762520a/tt_um_2amlogic_protocol_emulator.v",
+    "source_sha256": "sha256:7603db69a73324b3b388c68fd612097fef73f4ead11caa556ddfed531d49254b",
+    "sim_sha256": "sha256:8542c3ddfbefd2215972bd103ee2c865a39f274ae204d717a406f1e3ad016262",
+    "physical_only_cells_pruned": 37011,
+    "instance_renames": 700
+  },
+  "flow": "LibreLane (Tiny Tapeout gds workflow, run 52719069817) netlist; Icarus via klt",
+  "cell_models": {
+    "sg13cmos5l_stdcell.v": "sha256:485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735",
+    "sg13cmos5l_udp.v": "sha256:5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+  },
+  "sram_models": {
+    "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v": "sha256:c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11",
+    "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v": "sha256:9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a",
+    "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v": "sha256:e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+  },
+  "sdc": {
+    "source": "verification/records/post-layout-sdf-regression/artifacts/20261230-130140-762520a/tt_um_2amlogic_protocol_emulator.sdc",
+    "sha256": "sha256:e9b9f8e45449a5f7697a1fd49fdcb8b5c4f133d46780dacee61e0d853241c536"
+  },
+  "alignment": {
+    "clock_period_ns": 20.0,
+    "drive_offset_ns": 4.0,
+    "sample_offset_ns": 16.0,
+    "output_delay_ns": 4.0
+  },
+  "sdf": {
+    "nom_typ_1p20V_25C": {
+      "source": "verification/records/post-layout-sdf-regression/artifacts/20261230-130140-762520a/nom_typ_1p20V_25C.sdf",
+      "source_sha256": "sha256:85bb53d6682a8348e4bdfa69b33f5b67a64e02629a7363b040fb552582b4f0e6",
+      "normalized_sha256": "sha256:7616bc36937b6719ee90b9fcb7d55791e4e59c3b0ba7fc9401fa7c9ef42f4c25",
+      "header_triplets_typ_filled": 3,
+      "zero_delay_interconnects_dropped": 11896,
+      "antenna_diode_interconnects_dropped": 40,
+      "antenna_diode_cell_blocks_dropped": 0,
+      "macro_cell_blocks_dropped": 6,
+      "renamed_instances_in_sdf": 287,
+      "sram_output_paths": 96
+    }
+  }
+}

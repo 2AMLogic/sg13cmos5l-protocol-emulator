@@ -1,0 +1,84 @@
+pair2_01: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_01.json
+pair2_02: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_02.json
+pair2_03: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_03.json
+pair2_04: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_04.json
+pair2_05: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_05.json
+pair2_06: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_06.json
+pair2_07: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_07.json
+pair2_08: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_08.json
+pair2_09: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_09.json
+pair2_10: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_10.json
+pair2_11: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_11.json
+pair2_12: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_12.json
+pair2_13: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_13.json
+pair2_14: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_14.json
+pair2_15: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_15.json
+pair2_16: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_16.json
+pair2_17: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_17.json
+pair2_18: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_18.json
+pair2_19: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_19.json
+pair2_20: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_20.json
+pair2_21: Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+FAIL [pair-1] solo_no_ack: short SSH serial reply from user@board-host-4: 0/1 bytes
+FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. <out>/pair2_21.json

@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/eth-10bt-crosscheck/records/20261229-161420-95e4c65.md",
+  "sha256": "sha256:042196b924b377946a575eef472124206e5caf430819de625de3b51b5bd15816",
+  "matching_input_pins": 17,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/eth-10bt-crosscheck/artifacts/20261229-161420-95e4c65/klt-functional-verification.json",
+      "sha256": "sha256:ce05f0746485504967a4e72138fdb0b512db1fedb41c02227698a04f9c60c2cd",
+      "tests": 2
+    }
+  ]
+}

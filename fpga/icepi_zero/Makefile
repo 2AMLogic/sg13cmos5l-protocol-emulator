@@ -13,9 +13,10 @@ all: build
 
 build: $(BITSTREAM)
 
-$(BITSTREAM): sram_256x16_ecp5.v host_bridge.v icepi_zero_top.v icepi_zero.lpf \
+$(BITSTREAM): sram_1024x16_ecp5.v host_bridge.v icepi_zero_top.v icepi_zero.lpf \
               ../../rtl/protocol_boot_rom.v ../../rtl/protocol_core.v \
               ../../rtl/protocol_engine_shim.v \
+              ../../rtl/protocol_extension.v \
               ../../rtl/protocol_program_memory.v ../../src/tt_um_2amlogic_protocol_emulator.v
 	./build.sh
 

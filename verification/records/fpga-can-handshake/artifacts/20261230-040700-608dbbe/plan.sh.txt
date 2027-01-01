@@ -1,0 +1,13 @@
+# Plan, fixed before the first batch: board pair 2 only, 21 batches of 25 rounds, S.6 24-EBR chip image, no batch repeated.
+# The runner stops a batch at its first failure. A stop caused by the SSH connection to a Pi (time-out, no status read)
+# is listed as such and is not a CAN result; every completed round counts.
+# clear_link.py runs once first, because two-board lane-link benches leave the lane link enabled.
+export PATH=<path>/bin:$PATH
+O=<path>/s6_can_pair2; mkdir -p <path>/s6_can_pair2
+P3=ssh://board3/dev/ttyUSB0; P4=ssh://board4/dev/ttyUSB0
+cd <repo>
+python3 <path>/clear_link.py $P3 $P4 > /dev/null || exit 1
+for k in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21; do
+  python3 verification/records/fpga-can-handshake/artifacts/20261227-190958-20bd873/can_campaign.py $O/pair2_$k.traces.jsonl --bench can-handshake --repeat 25 --pair $P3,$P4 --evidence-out $O/pair2_$k > $O/pair2_$k.log 2>&1
+  echo "$k rc $? $(date -u +%H:%M:%SZ) $(tail -1 $O/pair2_$k.log | cut -c1-90)"
+done

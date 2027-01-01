@@ -16,12 +16,10 @@ the pinned runner, and the pinned self-test never sees `eth_10bt`.
 
 What `eth_10bt` adds over the other protocols:
 
-- a clock of its own. The gds run's SDC says 20 ns; the shipped layout closes
-  at 60 MHz (16.667 ns) in post-route STA without re-routing (record
-  `verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md`),
-  which makes a half-bit exactly 3 cycles. The protocol runs at the bench's
-  own even-picosecond period, 16,666 ps, with the SDC's input and output
-  delays unchanged (`alignment`); the run's report must say so (`grade`).
+- A clock of 60 MHz gives a half-bit of three cycles. The protocol uses
+  the bench's 16,666 ps period, the SDC output delay and the SDC input
+  delay rounded up to a whole nanosecond (`alignment`). The grader
+  checks the reported period and sample point.
 - the TD+/TD- skew measurement (`td_skew`, verification/sdf_td_skew.py): every
   clk-edge-launched pair of `uo_out[0]` / `uio_out[0]` transitions with its
   skew, the maximum of them held to the corner's STA bound, each line's edge
@@ -46,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -57,11 +56,11 @@ MEASUREMENT = "eth_10bt_td_skew"
 
 #: The period this protocol runs at, ns: the bench's own even-picosecond
 #: 60 MHz clock (a cocotb `Clock` period must be whole ps, and the wrapper
-#: fails on any other period). Not the SDC's 20 ns; the SDC's 4 ns input and
-#: output delays are unchanged, so the sample point is this period less 4 ns.
+#: fails on any other period). The SDC's 16.6667 ns
+#: rounded down; the sample point is this period less the SDC's output delay.
 CLOCK_PERIOD_NS = 16.666
 
-STA_RECORD = "verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md"
+STA_RECORD = "verification/records/librelane-corner-timing/records/20261230-182115-be9d350.md"
 
 SPEC = {
     "testbench_module": "sdf_protocol_eth_10bt",
@@ -90,13 +89,12 @@ SPEC = {
 #: pad limits (`post_layout_protocols.limitations`).
 LIMITS = {
     "clock": (
-        "16.666 ns (60 MHz; the bench's own even-picosecond period, the STA record's "
-        "16.6667 ns rounded), not the SDC's 20 ns; the SDC's 4 ns input and output delays "
-        "are unchanged. Closed in post-route STA without re-routing: " + STA_RECORD
+        "16.666 ns (60 MHz). The bench rounds the period the layout is signed off at "
+        "down to an even number of picoseconds. See " + STA_RECORD
     ),
     "observe_point": (
-        "no reactive peripheral: the bench samples at the SDC sample point (12,666 ps after "
-        "the clk pin edge) and every transition must reach the pin strictly before it; the "
+        "no reactive peripheral: the bench samples at the SDC sample point (the "
+        "period less the output delay) and every transition must reach the pin strictly before it; the "
         "suite's drive-offset-minus-1 ns observe contract does not apply to it"
     ),
     "skew_scope": (
@@ -192,10 +190,12 @@ def register() -> None:
 def alignment(period_ns, drive_ns, sample_ns) -> dict:
     """The three `PE_ALIGN_*` numbers (ns) `eth_10bt` runs at, from the
     SDC-derived `(period, drive, sample)`: this protocol's own period with the
-    SDC's input delay and output delay (`period - sample`) unchanged, so its
-    sample point moves with the period."""
+    SDC's output delay (`period - sample`) unchanged, so its sample point moves
+    with the period. The input delay is rounded up to a whole ns, which the
+    wrappers require: inputs arrive later, which is the strict direction."""
     output_delay = period_ns - sample_ns
-    return {"period": CLOCK_PERIOD_NS, "drive": drive_ns, "sample": CLOCK_PERIOD_NS - output_delay}
+    return {"period": CLOCK_PERIOD_NS, "drive": float(math.ceil(drive_ns)),
+            "sample": round(CLOCK_PERIOD_NS - output_delay, 3)}
 
 
 def grade(corner, envelope, run_rc, report, elapsed_s=None, output_delay_ns=None) -> dict:

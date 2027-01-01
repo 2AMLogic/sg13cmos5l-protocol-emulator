@@ -47,7 +47,6 @@ if __package__ in (None, ""):
 
 import classifier_study  # noqa: F401
 from classifier_study import equivalence, export, harness  # noqa: E402
-from reference_models import isa  # noqa: E402
 
 STEP_LOG_FORMAT = "classifier-compression-step-log 1"
 RULE_MANIFEST_FORMAT = "classifier-compression-rules 1"
@@ -640,122 +639,17 @@ def _render_ruled_score_table_asm(
 
     if has_skip_rules:
         lines.append("update_score:")
-    lines.extend([
-        f"        LDI   R2, {sb_imm}",
-        "        ADD   R2, R0",
-        "        WCTL  PM_ADDR, R2",
-        "        RCTL  R3, PM_DATA_HI",
-        "        RCTL  R3, PM_DATA_LO",
-        "        ADD   R3, R1",
-        "        LDI   R2, 0x80",
-        "        MOV   R1, R3",
-        "        AND   R1, R2",
-        "        BZ    score_no_uf",
-        "        LDI   R3, 0",
-        "        JMP   score_clamped",
-        "score_no_uf:",
-        "        LDI   R2, 0x40",
-        "        MOV   R1, R3",
-        "        AND   R1, R2",
-        "        BZ    score_clamped",
-        f"        LDI   R3, {max_score}",
-        "score_clamped:",
-        f"        LDI   R2, {sb_imm}",
-        "        ADD   R2, R0",
-        "        WCTL  PM_ADDR, R2",
-        "        LDI   R1, 0",
-        "        WCTL  PM_DATA_HI, R1",
-        "        WCTL  PM_DATA_LO, R3",
-        ".endcyclesec",
-        ".cyclesec substep_arb",
-        "        MOV   R1, R0",
-        "        SHF   R1, RIGHT",
-        f"        LDI   R2, {tb_imm}",
-        "        ADD   R1, R2",
-        "        WCTL  PM_ADDR, R1",
-        "        LDI   R2, 1",
-        "        AND   R0, R2",
-        "        RCTL  R1, PM_DATA_HI",
-        "        RCTL  R2, PM_DATA_LO",
-        "        BZ    pick_thresh_hi",
-        "        MOV   R1, R2",
-        "pick_thresh_hi:",
-        "        MOV   R2, R3",
-        "        SUB   R2, R1",
-        "        LDI   R1, 0x80",
-        "        AND   R2, R1",
-        "        BNZ   arb_done",
-        f"        LDI   R2, {sstate_imm}",
-        "        WCTL  PM_ADDR, R2",
-        "        RCTL  R0, PM_DATA_HI",
-        "        RCTL  R1, PM_DATA_LO",
-        "        OR    R1, R1",
-        "        BNZ   arb_tie",
-        "        LDI   R1, 1",
-        "        ADD   R1, R0",
-        "        JMP   arb_store",
-        "arb_tie:",
-        f"        LDI   R1, {export.TIE_MARKER}",
-        "arb_store:",
-        f"        LDI   R2, {sstate_imm}",
-        "        WCTL  PM_ADDR, R2",
-        "        WCTL  PM_DATA_HI, R0",
-        "        WCTL  PM_DATA_LO, R1",
-        ".endcyclesec",
-        "arb_done:",
-        ".cyclesec substep_advance",
-        f"        LDI   R2, {sptr_imm}",
-        "        WCTL  PM_ADDR, R2",
-        "        RCTL  R1, PM_DATA_HI",
-        "        RCTL  R0, PM_DATA_LO",
-        f"        LDI   R2, {num_tokens // 2}",
-        "        ADD   R1, R2",
-    ])
-    if num_tokens & 1:
-        lines.extend([
-            "        ADD   R1, R0",
-            "        LDI   R2, 1",
-            "        XOR   R0, R2",
-        ])
-    lines.extend([
-        f"        LDI   R2, {sptr_imm}",
-        "        WCTL  PM_ADDR, R2",
-        "        WCTL  PM_DATA_HI, R1",
-        "        WCTL  PM_DATA_LO, R0",
-        "        RCTL  R0, PM_DATA_HI",
-        "        RCTL  R1, PM_DATA_LO",
-        "        LDI   R2, 1",
-        "        ADD   R0, R2",
-        f"        LDI   R2, {sstate_imm}",
-        "        WCTL  PM_ADDR, R2",
-        "        WCTL  PM_DATA_HI, R0",
-        "        WCTL  PM_DATA_LO, R1",
-        ".endcyclesec",
-        f"        LDI   R2, {num_classes}",
-        "        SUB   R0, R2",
-        "        BNZ   class_loop",
-        ".cyclesec substep_emit",
-        f"        LDI   R2, {sstate_imm}",
-        "        WCTL  PM_ADDR, R2",
-        "        RCTL  R0, PM_DATA_HI",
-        "        RCTL  R1, PM_DATA_LO",
-        "        OR    R1, R1",
-        "        BZ    no_commit",
-        f"        LDI   R2, {export.TIE_MARKER}",
-        "        AND   R2, R1",
-        "        BNZ   no_commit",
-        "        OUT   UO_OUT, R1",
-        "        HALT",
-        ".endcyclesec",
-        "no_commit:",
-        "        JMP   step_loop",
-        "done:",
-        "        HALT",
-        "scratch:",
-    ])
     scratch_words = num_classes + 2 + (1 if delta_rules or has_skip_rules else 0)
-    for _ in range(scratch_words):
-        lines.append("        NOP")
+    lines.extend(export._score_table_tail_lines(
+        num_classes=num_classes,
+        num_tokens=num_tokens,
+        max_score=max_score,
+        sb_imm=sb_imm,
+        tb_imm=tb_imm,
+        sptr_imm=sptr_imm,
+        sstate_imm=sstate_imm,
+        scratch_words=scratch_words,
+    ))
     return "\n".join(lines) + "\n"
 
 
@@ -1118,31 +1012,7 @@ class RuledIntegerScoreTableModel(harness.ExportedIntegerModel):
         stream = self.schema.extract_token_stream(
             waveform, self.active_indices, max_observations=self.max_observations
         )
-        in_word = isa.encode("IN", rd=0, port=isa.PORT_UI_IN)
-        in_addrs = {addr for addr, w in enumerate(firmware.image) if w == in_word}
-        if len(in_addrs) != 1:
-            raise AssertionError(f"expected one IN R0, UI_IN in firmware, found {len(in_addrs)}")
-        in_addr = next(iter(in_addrs))
-
-        m = isa.Machine(firmware.image)
-        feed_idx = 0
-        last_time_ns: Optional[int] = None
-        while not m.halted:
-            if m.edge >= max_edges:
-                raise isa.ModelError(f"firmware did not HALT within {max_edges} edges")
-            ui_val = 0xFF
-            if m.primed and m._remaining == 0 and m.pc == in_addr:
-                if feed_idx < len(stream):
-                    ui_val, last_time_ns = stream[feed_idx]
-                    feed_idx += 1
-                else:
-                    ui_val = 0xFF
-            m.step(ui_in=ui_val, uio_in=0)
-
-        out_code = m.row.uo_out
-        if 1 <= out_code <= len(self.classes):
-            return (self.classes[out_code - 1], last_time_ns)
-        return (None, None)
+        return harness._run_firmware_on_isa(firmware.image, stream, self.classes, max_edges)
 
 
 # ------------------------------------ unconstrained large model (ceiling)

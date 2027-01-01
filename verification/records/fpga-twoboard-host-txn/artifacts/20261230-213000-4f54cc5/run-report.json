@@ -1,0 +1,868 @@
+{
+  "schema": "icepi-zero-twoboard-host-txn-report/1",
+  "platform": "fpga_twoboard",
+  "is_silicon": false,
+  "clock_hz": 50000000,
+  "execution_order": [
+    "i2c",
+    "swd"
+  ],
+  "swd_lanelink_probe": {
+    "image_name": "swd_lanelink_probe",
+    "swclk_hz": 156250,
+    "clocks_per_bit": 320,
+    "half_period_clocks": 160,
+    "stands_for_stock_swd_probe_speed": false,
+    "disclosure": "Distinct slowed probe image swd_lanelink_probe (156.25 kHz SWCLK = 320 core clocks/bit, 160 low + 160 high at 50.000 MHz) over lane_link.v (24-clock / 480 ns serialized frames, not a direct SWDIO wire). Does NOT stand for stock swd_probe.hex or stock host_txn.py speed."
+  },
+  "transactions_run": 12,
+  "results": [
+    {
+      "label": "i2c_write_read_2b",
+      "mode": "twoboard_lanelink_jumpers",
+      "pin_mapping": "lane_link_w2_w3 (SCL=uio[6], SDA=uio[7] over Pin 24<->Pin 3 jumpers; nibble-strobe uio[4]+uo_out[3:0])",
+      "board_b_target_hex": "firmware/build/i2c_target.hex",
+      "request": "i2c address=0x50 write=5A read=2",
+      "image_words": 216,
+      "image_sha256": "c8fabb897056016636f2a99379f98b49b2f2cc0d7f387f4bd40a84369505bbd1",
+      "pm_crc": "0xa924",
+      "rle_records": 158,
+      "decoded": {
+        "ok": true,
+        "status": "0x00",
+        "status_name": "OK",
+        "data_hex": [
+          "0xa5",
+          "0xa5"
+        ],
+        "reply_frame_hex": "01 a5 01 a5 02 00"
+      },
+      "waveform_grade": {
+        "reference_model": "reference_models.i2c (fast_mode=False, two-board wired-AND)",
+        "address": "0x50",
+        "read_bit": 0,
+        "data_bytes": [
+          "0x5a",
+          "0xa1",
+          "0xa5",
+          "0xa5"
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "violations": 0
+      },
+      "elapsed_s": 0.892,
+      "protocol": "i2c"
+    },
+    {
+      "label": "i2c_multibyte_overwrite_3b",
+      "mode": "twoboard_lanelink_jumpers",
+      "pin_mapping": "lane_link_w2_w3 (SCL=uio[6], SDA=uio[7] over Pin 24<->Pin 3 jumpers; nibble-strobe uio[4]+uo_out[3:0])",
+      "board_b_target_hex": "firmware/build/i2c_target.hex",
+      "request": "i2c address=0x50 write=12346C read=3",
+      "image_words": 219,
+      "image_sha256": "a151340ac1ed9930f38207e6405c41eb22020559d208dedcd055273a81e7f09b",
+      "pm_crc": "0xf560",
+      "rle_records": 231,
+      "decoded": {
+        "ok": true,
+        "status": "0x00",
+        "status_name": "OK",
+        "data_hex": [
+          "0x93",
+          "0x93",
+          "0x93"
+        ],
+        "reply_frame_hex": "01 93 01 93 01 93 02 00"
+      },
+      "waveform_grade": {
+        "reference_model": "reference_models.i2c (fast_mode=False, two-board wired-AND)",
+        "address": "0x50",
+        "read_bit": 0,
+        "data_bytes": [
+          "0x12",
+          "0x34",
+          "0x6c",
+          "0xa1",
+          "0x93",
+          "0x93",
+          "0x93"
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 0,
+        "violations": 0
+      },
+      "elapsed_s": 0.935,
+      "protocol": "i2c"
+    },
+    {
+      "label": "i2c_clock_stretch_513cyc",
+      "mode": "twoboard_lanelink_jumpers",
+      "pin_mapping": "lane_link_w2_w3 (SCL=uio[6], SDA=uio[7] over Pin 24<->Pin 3 jumpers; nibble-strobe uio[4]+uo_out[3:0])",
+      "board_b_target_hex": "firmware/build/i2c_target.hex",
+      "request": "i2c address=0x50 write=A5 read=1",
+      "image_words": 215,
+      "image_sha256": "ded31015c0d9bf7a32f5f1f1c7f126626052289f13bb1319735ea973e599a74c",
+      "pm_crc": "0x1ff7",
+      "rle_records": 124,
+      "decoded": {
+        "ok": true,
+        "status": "0x00",
+        "status_name": "OK",
+        "data_hex": [
+          "0x5a"
+        ],
+        "reply_frame_hex": "01 5a 02 00"
+      },
+      "waveform_grade": {
+        "reference_model": "reference_models.i2c (fast_mode=False, two-board wired-AND)",
+        "address": "0x50",
+        "read_bit": 0,
+        "data_bytes": [
+          "0xa5",
+          "0xa1",
+          "0x5a"
+        ],
+        "acks": [
+          true,
+          true,
+          true,
+          false
+        ],
+        "stretched_clocks": 1,
+        "violations": 0
+      },
+      "elapsed_s": 0.947,
+      "protocol": "i2c"
+    },
+    {
+      "label": "i2c_unmapped_addr_nack",
+      "mode": "twoboard_lanelink_jumpers",
+      "pin_mapping": "lane_link_w2_w3 (SCL=uio[6], SDA=uio[7] over Pin 24<->Pin 3 jumpers; nibble-strobe uio[4]+uo_out[3:0])",
+      "board_b_target_hex": "firmware/build/i2c_target.hex",
+      "request": "i2c address=0x51 write=5A read=1",
+      "image_words": 215,
+      "image_sha256": "4b61c55e0bfb4070771ea5d5de70004d97dc06bc305862ec4cbf61e997323f0a",
+      "pm_crc": "0x1281",
+      "rle_records": 40,
+      "decoded": {
+        "ok": false,
+        "status": "0x01",
+        "status_name": "no acknowledge on the address",
+        "data_hex": [],
+        "reply_frame_hex": "02 01"
+      },
+      "waveform_grade": {
+        "reference_model": "reference_models.i2c (fast_mode=False, two-board wired-AND)",
+        "address": "0x51",
+        "read_bit": 0,
+        "data_bytes": [],
+        "acks": [
+          false
+        ],
+        "stretched_clocks": 0,
+        "violations": 0
+      },
+      "elapsed_s": 0.95,
+      "protocol": "i2c"
+    },
+    {
+      "label": "swd_write_addr04_cafebabe",
+      "protocol": "swd",
+      "mode": "twoboard_lanelink_jumpers",
+      "probe_image_name": "swd_lanelink_probe",
+      "probe_swclk_hz": 156250,
+      "probe_clocks_per_bit": 320,
+      "stands_for_stock_swd_probe_speed": false,
+      "transport_disclosure": "Distinct slowed probe image swd_lanelink_probe (156.25 kHz SWCLK = 320 core clocks/bit, 160 low + 160 high at 50.000 MHz) over lane_link.v (24-clock / 480 ns serialized frames, not a direct SWDIO wire). Does NOT stand for stock swd_probe.hex or stock host_txn.py speed.",
+      "pin_mapping": "lane_link_w2_w3 (SWDIO=uio[6], SWCLK=uio[7] over Pin 24<->Pin 3 24-clock/480ns lane_link frames; nibble-strobe uio[4]+uo_out[3:0])",
+      "board_b_target_hex": "firmware/build/swd_target.hex",
+      "board_b_target_words": 1009,
+      "request": "swd write address=0x20000004 value=0xCAFEBABE",
+      "image_words": 255,
+      "image_sha256": "2fbdadf55e97ed06061d6da6821a08c08c725497a287c9c951e5c8ca2c5f6540",
+      "pm_crc": "0xfe63",
+      "rle_records": 878,
+      "decoded": {
+        "ok": true,
+        "status": "0x00",
+        "status_name": "OK",
+        "data_hex": [],
+        "reply_frame_hex": "02 00"
+      },
+      "waveform_grade": {
+        "grader": "grade_lanelink_swd_waveform + reference_models.swd.SwdTarget (pin-level W2/W3)",
+        "reference_model": "reference_models.swd.SwdTarget(ap=MemAp())",
+        "swclk_rises": 402,
+        "swclk_high_clocks_minmax": [
+          157,
+          180
+        ],
+        "swclk_low_clocks_minmax": [
+          156,
+          227
+        ],
+        "measured_nominal_swclk_hz": 156250,
+        "target_b2a_swdio_low_cycles": 15465,
+        "contention_cycles": 0,
+        "wire_transfers": [
+          {
+            "request": "0xa5",
+            "ack": "OK",
+            "read_word": "0x4ba00477",
+            "read_parity": 1
+          },
+          {
+            "request": "0xb1",
+            "ack": "OK"
+          },
+          {
+            "request": "0xa3",
+            "ack": "OK"
+          },
+          {
+            "request": "0x8b",
+            "ack": "OK"
+          },
+          {
+            "request": "0xbb",
+            "ack": "OK"
+          },
+          {
+            "request": "0xbd",
+            "ack": "OK",
+            "read_word": "0xa5a5c3c3",
+            "read_parity": 0
+          }
+        ],
+        "violations": 0
+      },
+      "elapsed_s": 1.986
+    },
+    {
+      "label": "swd_read_addr04_cafebabe",
+      "protocol": "swd",
+      "mode": "twoboard_lanelink_jumpers",
+      "probe_image_name": "swd_lanelink_probe",
+      "probe_swclk_hz": 156250,
+      "probe_clocks_per_bit": 320,
+      "stands_for_stock_swd_probe_speed": false,
+      "transport_disclosure": "Distinct slowed probe image swd_lanelink_probe (156.25 kHz SWCLK = 320 core clocks/bit, 160 low + 160 high at 50.000 MHz) over lane_link.v (24-clock / 480 ns serialized frames, not a direct SWDIO wire). Does NOT stand for stock swd_probe.hex or stock host_txn.py speed.",
+      "pin_mapping": "lane_link_w2_w3 (SWDIO=uio[6], SWCLK=uio[7] over Pin 24<->Pin 3 24-clock/480ns lane_link frames; nibble-strobe uio[4]+uo_out[3:0])",
+      "board_b_target_hex": "firmware/build/swd_target.hex",
+      "board_b_target_words": 1009,
+      "request": "swd read address=0x20000004",
+      "image_words": 250,
+      "image_sha256": "8a62f1fb18e2743024894cbc4296381aba087a92ccf974c2c72da7b30585921a",
+      "pm_crc": "0xe4bf",
+      "rle_records": 1270,
+      "decoded": {
+        "ok": true,
+        "status": "0x00",
+        "status_name": "OK",
+        "data_hex": [
+          "0x00",
+          "0x01",
+          "0x01",
+          "0x01",
+          "0x01",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x01",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x01",
+          "0x01",
+          "0x01",
+          "0x01",
+          "0x01",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x00",
+          "0x00",
+          "0x01",
+          "0x01"
+        ],
+        "reply_frame_hex": "01 00 01 01 01 01 01 01 01 01 01 01 01 00 01 01 01 00 01 01 01 00 01 01 01 01 01 01 01 00 01 01 01 00 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 00 01 01 01 00 01 01 01 00 01 00 01 01 01 01 01 00 02 00",
+        "word": "0xcafebabe"
+      },
+      "waveform_grade": {
+        "grader": "grade_lanelink_swd_waveform + reference_models.swd.SwdTarget (pin-level W2/W3)",
+        "reference_model": "reference_models.swd.SwdTarget(ap=MemAp())",
+        "swclk_rises": 402,
+        "swclk_high_clocks_minmax": [
+          157,
+          180
+        ],
+        "swclk_low_clocks_minmax": [
+          156,
+          227
+        ],
+        "measured_nominal_swclk_hz": 156250,
+        "target_b2a_swdio_low_cycles": 19337,
+        "contention_cycles": 0,
+        "wire_transfers": [
+          {
+            "request": "0xa5",
+            "ack": "OK",
+            "read_word": "0x4ba00477",
+            "read_parity": 1
+          },
+          {
+            "request": "0xb1",
+            "ack": "OK"
+          },
+          {
+            "request": "0xa3",
+            "ack": "OK"
+          },
+          {
+            "request": "0x8b",
+            "ack": "OK"
+          },
+          {
+            "request": "0x9f",
+            "ack": "OK",
+            "read_word": "0xa5a5c3c3",
+            "read_parity": 0
+          },
+          {
+            "request": "0xbd",
+            "ack": "OK",
+            "read_word": "0xcafebabe",
+            "read_parity": 0
+          }
+        ],
+        "violations": 0,
+        "wire_rdbuff_word": "0xcafebabe"
+      },
+      "elapsed_s": 2.178
+    },
+    {
+      "label": "swd_write_addr08_12345678",
+      "protocol": "swd",
+      "mode": "twoboard_lanelink_jumpers",
+      "probe_image_name": "swd_lanelink_probe",
+      "probe_swclk_hz": 156250,
+      "probe_clocks_per_bit": 320,
+      "stands_for_stock_swd_probe_speed": false,
+      "transport_disclosure": "Distinct slowed probe image swd_lanelink_probe (156.25 kHz SWCLK = 320 core clocks/bit, 160 low + 160 high at 50.000 MHz) over lane_link.v (24-clock / 480 ns serialized frames, not a direct SWDIO wire). Does NOT stand for stock swd_probe.hex or stock host_txn.py speed.",
+      "pin_mapping": "lane_link_w2_w3 (SWDIO=uio[6], SWCLK=uio[7] over Pin 24<->Pin 3 24-clock/480ns lane_link frames; nibble-strobe uio[4]+uo_out[3:0])",
+      "board_b_target_hex": "firmware/build/swd_target.hex",
+      "board_b_target_words": 1009,
+      "request": "swd write address=0x20000008 value=0x12345678",
+      "image_words": 255,
+      "image_sha256": "031cba041a08cf51df107a1d07cb7f8418652dc8d18a424fc0fbf371cd7668db",
+      "pm_crc": "0x5855",
+      "rle_records": 877,
+      "decoded": {
+        "ok": true,
+        "status": "0x00",
+        "status_name": "OK",
+        "data_hex": [],
+        "reply_frame_hex": "02 00"
+      },
+      "waveform_grade": {
+        "grader": "grade_lanelink_swd_waveform + reference_models.swd.SwdTarget (pin-level W2/W3)",
+        "reference_model": "reference_models.swd.SwdTarget(ap=MemAp())",
+        "swclk_rises": 402,
+        "swclk_high_clocks_minmax": [
+          157,
+          181
+        ],
+        "swclk_low_clocks_minmax": [
+          156,
+          227
+        ],
+        "measured_nominal_swclk_hz": 156250,
+        "target_b2a_swdio_low_cycles": 13541,
+        "contention_cycles": 0,
+        "wire_transfers": [
+          {
+            "request": "0xa5",
+            "ack": "OK",
+            "read_word": "0x4ba00477",
+            "read_parity": 1
+          },
+          {
+            "request": "0xb1",
+            "ack": "OK"
+          },
+          {
+            "request": "0xa3",
+            "ack": "OK"
+          },
+          {
+            "request": "0x8b",
+            "ack": "OK"
+          },
+          {
+            "request": "0xbb",
+            "ack": "OK"
+          },
+          {
+            "request": "0xbd",
+            "ack": "OK",
+            "read_word": "0xcafebabe",
+            "read_parity": 0
+          }
+        ],
+        "violations": 0
+      },
+      "elapsed_s": 1.743
+    },
+    {
+      "label": "swd_overwrite_addr04_0ddb00da",
+      "protocol": "swd",
+      "mode": "twoboard_lanelink_jumpers",
+      "probe_image_name": "swd_lanelink_probe",
+      "probe_swclk_hz": 156250,
+      "probe_clocks_per_bit": 320,
+      "stands_for_stock_swd_probe_speed": false,
+      "transport_disclosure": "Distinct slowed probe image swd_lanelink_probe (156.25 kHz SWCLK = 320 core clocks/bit, 160 low + 160 high at 50.000 MHz) over lane_link.v (24-clock / 480 ns serialized frames, not a direct SWDIO wire). Does NOT stand for stock swd_probe.hex or stock host_txn.py speed.",
+      "pin_mapping": "lane_link_w2_w3 (SWDIO=uio[6], SWCLK=uio[7] over Pin 24<->Pin 3 24-clock/480ns lane_link frames; nibble-strobe uio[4]+uo_out[3:0])",
+      "board_b_target_hex": "firmware/build/swd_target.hex",
+      "board_b_target_words": 1009,
+      "request": "swd write address=0x20000004 value=0x0DDB00DA",
+      "image_words": 255,
+      "image_sha256": "93d598e699ef54fb3c015770e1608ca9fe56a5331eb6128891974db7c8c0a582",
+      "pm_crc": "0xaf98",
+      "rle_records": 878,
+      "decoded": {
+        "ok": true,
+        "status": "0x00",
+        "status_name": "OK",
+        "data_hex": [],
+        "reply_frame_hex": "02 00"
+      },
+      "waveform_grade": {
+        "grader": "grade_lanelink_swd_waveform + reference_models.swd.SwdTarget (pin-level W2/W3)",
+        "reference_model": "reference_models.swd.SwdTarget(ap=MemAp())",
+        "swclk_rises": 402,
+        "swclk_high_clocks_minmax": [
+          157,
+          180
+        ],
+        "swclk_low_clocks_minmax": [
+          156,
+          227
+        ],
+        "measured_nominal_swclk_hz": 156250,
+        "target_b2a_swdio_low_cycles": 13535,
+        "contention_cycles": 0,
+        "wire_transfers": [
+          {
+            "request": "0xa5",
+            "ack": "OK",
+            "read_word": "0x4ba00477",
+            "read_parity": 1
+          },
+          {
+            "request": "0xb1",
+            "ack": "OK"
+          },
+          {
+            "request": "0xa3",
+            "ack": "OK"
+          },
+          {
+            "request": "0x8b",
+            "ack": "OK"
+          },
+          {
+            "request": "0xbb",
+            "ack": "OK"
+          },
+          {
+            "request": "0xbd",
+            "ack": "OK",
+            "read_word": "0xcafebabe",
+            "read_parity": 0
+          }
+        ],
+        "violations": 0
+      },
+      "elapsed_s": 1.819
+    },
+    {
+      "label": "swd_read_addr04_0ddb00da",
+      "protocol": "swd",
+      "mode": "twoboard_lanelink_jumpers",
+      "probe_image_name": "swd_lanelink_probe",
+      "probe_swclk_hz": 156250,
+      "probe_clocks_per_bit": 320,
+      "stands_for_stock_swd_probe_speed": false,
+      "transport_disclosure": "Distinct slowed probe image swd_lanelink_probe (156.25 kHz SWCLK = 320 core clocks/bit, 160 low + 160 high at 50.000 MHz) over lane_link.v (24-clock / 480 ns serialized frames, not a direct SWDIO wire). Does NOT stand for stock swd_probe.hex or stock host_txn.py speed.",
+      "pin_mapping": "lane_link_w2_w3 (SWDIO=uio[6], SWCLK=uio[7] over Pin 24<->Pin 3 24-clock/480ns lane_link frames; nibble-strobe uio[4]+uo_out[3:0])",
+      "board_b_target_hex": "firmware/build/swd_target.hex",
+      "board_b_target_words": 1009,
+      "request": "swd read address=0x20000004",
+      "image_words": 250,
+      "image_sha256": "8a62f1fb18e2743024894cbc4296381aba087a92ccf974c2c72da7b30585921a",
+      "pm_crc": "0xe4bf",
+      "rle_records": 1250,
+      "decoded": {
+        "ok": true,
+        "status": "0x00",
+        "status_name": "OK",
+        "data_hex": [
+          "0x00",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x01",
+          "0x00",
+          "0x00",
+          "0x00",
+          "0x00",
+          "0x00",
+          "0x00",
+          "0x00",
+          "0x00",
+          "0x01",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x01",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x01",
+          "0x00",
+          "0x00",
+          "0x00",
+          "0x00"
+        ],
+        "reply_frame_hex": "01 00 01 01 01 00 01 01 01 01 01 00 01 01 01 01 01 00 01 00 01 00 01 00 01 00 01 00 01 00 01 00 01 01 01 01 01 00 01 01 01 01 01 00 01 01 01 01 01 01 01 00 01 01 01 01 01 00 01 00 01 00 01 00 01 00 02 00",
+        "word": "0x0ddb00da"
+      },
+      "waveform_grade": {
+        "grader": "grade_lanelink_swd_waveform + reference_models.swd.SwdTarget (pin-level W2/W3)",
+        "reference_model": "reference_models.swd.SwdTarget(ap=MemAp())",
+        "swclk_rises": 402,
+        "swclk_high_clocks_minmax": [
+          157,
+          180
+        ],
+        "swclk_low_clocks_minmax": [
+          156,
+          227
+        ],
+        "measured_nominal_swclk_hz": 156250,
+        "target_b2a_swdio_low_cycles": 20211,
+        "contention_cycles": 0,
+        "wire_transfers": [
+          {
+            "request": "0xa5",
+            "ack": "OK",
+            "read_word": "0x4ba00477",
+            "read_parity": 1
+          },
+          {
+            "request": "0xb1",
+            "ack": "OK"
+          },
+          {
+            "request": "0xa3",
+            "ack": "OK"
+          },
+          {
+            "request": "0x8b",
+            "ack": "OK"
+          },
+          {
+            "request": "0x9f",
+            "ack": "OK",
+            "read_word": "0xcafebabe",
+            "read_parity": 0
+          },
+          {
+            "request": "0xbd",
+            "ack": "OK",
+            "read_word": "0x0ddb00da",
+            "read_parity": 0
+          }
+        ],
+        "violations": 0,
+        "wire_rdbuff_word": "0x0ddb00da"
+      },
+      "elapsed_s": 2.213
+    },
+    {
+      "label": "swd_verify_addr08_intact",
+      "protocol": "swd",
+      "mode": "twoboard_lanelink_jumpers",
+      "probe_image_name": "swd_lanelink_probe",
+      "probe_swclk_hz": 156250,
+      "probe_clocks_per_bit": 320,
+      "stands_for_stock_swd_probe_speed": false,
+      "transport_disclosure": "Distinct slowed probe image swd_lanelink_probe (156.25 kHz SWCLK = 320 core clocks/bit, 160 low + 160 high at 50.000 MHz) over lane_link.v (24-clock / 480 ns serialized frames, not a direct SWDIO wire). Does NOT stand for stock swd_probe.hex or stock host_txn.py speed.",
+      "pin_mapping": "lane_link_w2_w3 (SWDIO=uio[6], SWCLK=uio[7] over Pin 24<->Pin 3 24-clock/480ns lane_link frames; nibble-strobe uio[4]+uo_out[3:0])",
+      "board_b_target_hex": "firmware/build/swd_target.hex",
+      "board_b_target_words": 1009,
+      "request": "swd read address=0x20000008",
+      "image_words": 250,
+      "image_sha256": "49c86be8a811739f26189c87280501aad734a9a2447c62dc2554bfa65e680873",
+      "pm_crc": "0x3c9e",
+      "rle_records": 1248,
+      "decoded": {
+        "ok": true,
+        "status": "0x00",
+        "status_name": "OK",
+        "data_hex": [
+          "0x00",
+          "0x00",
+          "0x00",
+          "0x01",
+          "0x01",
+          "0x01",
+          "0x01",
+          "0x00",
+          "0x00",
+          "0x01",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x00",
+          "0x00",
+          "0x00",
+          "0x01",
+          "0x00",
+          "0x01",
+          "0x01",
+          "0x00",
+          "0x00",
+          "0x00",
+          "0x01",
+          "0x00",
+          "0x00",
+          "0x01",
+          "0x00",
+          "0x00",
+          "0x00"
+        ],
+        "reply_frame_hex": "01 00 01 00 01 00 01 01 01 01 01 01 01 01 01 00 01 00 01 01 01 01 01 00 01 01 01 00 01 01 01 00 01 00 01 00 01 01 01 00 01 01 01 01 01 00 01 00 01 00 01 01 01 00 01 00 01 01 01 00 01 00 01 00 01 01 02 00",
+        "word": "0x12345678"
+      },
+      "waveform_grade": {
+        "grader": "grade_lanelink_swd_waveform + reference_models.swd.SwdTarget (pin-level W2/W3)",
+        "reference_model": "reference_models.swd.SwdTarget(ap=MemAp())",
+        "swclk_rises": 402,
+        "swclk_high_clocks_minmax": [
+          157,
+          180
+        ],
+        "swclk_low_clocks_minmax": [
+          156,
+          227
+        ],
+        "measured_nominal_swclk_hz": 156250,
+        "target_b2a_swdio_low_cycles": 22794,
+        "contention_cycles": 0,
+        "wire_transfers": [
+          {
+            "request": "0xa5",
+            "ack": "OK",
+            "read_word": "0x4ba00477",
+            "read_parity": 1
+          },
+          {
+            "request": "0xb1",
+            "ack": "OK"
+          },
+          {
+            "request": "0xa3",
+            "ack": "OK"
+          },
+          {
+            "request": "0x8b",
+            "ack": "OK"
+          },
+          {
+            "request": "0x9f",
+            "ack": "OK",
+            "read_word": "0x0ddb00da",
+            "read_parity": 0
+          },
+          {
+            "request": "0xbd",
+            "ack": "OK",
+            "read_word": "0x12345678",
+            "read_parity": 1
+          }
+        ],
+        "violations": 0,
+        "wire_rdbuff_word": "0x12345678"
+      },
+      "elapsed_s": 2.041
+    },
+    {
+      "label": "swd_wait_aperture_addr0400",
+      "protocol": "swd",
+      "mode": "twoboard_lanelink_jumpers",
+      "probe_image_name": "swd_lanelink_probe",
+      "probe_swclk_hz": 156250,
+      "probe_clocks_per_bit": 320,
+      "stands_for_stock_swd_probe_speed": false,
+      "transport_disclosure": "Distinct slowed probe image swd_lanelink_probe (156.25 kHz SWCLK = 320 core clocks/bit, 160 low + 160 high at 50.000 MHz) over lane_link.v (24-clock / 480 ns serialized frames, not a direct SWDIO wire). Does NOT stand for stock swd_probe.hex or stock host_txn.py speed.",
+      "pin_mapping": "lane_link_w2_w3 (SWDIO=uio[6], SWCLK=uio[7] over Pin 24<->Pin 3 24-clock/480ns lane_link frames; nibble-strobe uio[4]+uo_out[3:0])",
+      "board_b_target_hex": "firmware/build/swd_target.hex",
+      "board_b_target_words": 1009,
+      "request": "swd read address=0x20000400",
+      "image_words": 250,
+      "image_sha256": "c4e4a2962334198fd248460c44a9b8eeee44c5f6fc917875947c828008feaf27",
+      "pm_crc": "0xef28",
+      "rle_records": 700,
+      "decoded": {
+        "ok": false,
+        "status": "0x10",
+        "status_name": "the target answered WAIT",
+        "data_hex": [],
+        "reply_frame_hex": "02 10"
+      },
+      "waveform_grade": {
+        "grader": "grade_lanelink_swd_waveform + reference_models.swd.SwdTarget (pin-level W2/W3)",
+        "reference_model": "reference_models.swd.SwdTarget(ap=MemAp())",
+        "swclk_rises": 323,
+        "swclk_high_clocks_minmax": [
+          157,
+          180
+        ],
+        "swclk_low_clocks_minmax": [
+          156,
+          219
+        ],
+        "measured_nominal_swclk_hz": 156250,
+        "target_b2a_swdio_low_cycles": 9349,
+        "contention_cycles": 0,
+        "wire_transfers": [
+          {
+            "request": "0xa5",
+            "ack": "OK",
+            "read_word": "0x4ba00477",
+            "read_parity": 1
+          },
+          {
+            "request": "0xb1",
+            "ack": "OK"
+          },
+          {
+            "request": "0xa3",
+            "ack": "OK"
+          },
+          {
+            "request": "0x8b",
+            "ack": "OK"
+          },
+          {
+            "request": "0x9f",
+            "ack": "WAIT"
+          }
+        ],
+        "violations": 0
+      },
+      "elapsed_s": 1.44
+    },
+    {
+      "label": "swd_fault_unmapped_30000000",
+      "protocol": "swd",
+      "mode": "twoboard_lanelink_jumpers",
+      "probe_image_name": "swd_lanelink_probe",
+      "probe_swclk_hz": 156250,
+      "probe_clocks_per_bit": 320,
+      "stands_for_stock_swd_probe_speed": false,
+      "transport_disclosure": "Distinct slowed probe image swd_lanelink_probe (156.25 kHz SWCLK = 320 core clocks/bit, 160 low + 160 high at 50.000 MHz) over lane_link.v (24-clock / 480 ns serialized frames, not a direct SWDIO wire). Does NOT stand for stock swd_probe.hex or stock host_txn.py speed.",
+      "pin_mapping": "lane_link_w2_w3 (SWDIO=uio[6], SWCLK=uio[7] over Pin 24<->Pin 3 24-clock/480ns lane_link frames; nibble-strobe uio[4]+uo_out[3:0])",
+      "board_b_target_hex": "firmware/build/swd_target.hex",
+      "board_b_target_words": 1009,
+      "request": "swd read address=0x30000000",
+      "image_words": 250,
+      "image_sha256": "08d521856e425d767daf351c242fb85b9a9068dee12091a1a6e1b63223f8ac38",
+      "pm_crc": "0xba14",
+      "rle_records": 698,
+      "decoded": {
+        "ok": false,
+        "status": "0x11",
+        "status_name": "the target answered FAULT",
+        "data_hex": [],
+        "reply_frame_hex": "02 11"
+      },
+      "waveform_grade": {
+        "grader": "grade_lanelink_swd_waveform + reference_models.swd.SwdTarget (pin-level W2/W3)",
+        "reference_model": "reference_models.swd.SwdTarget(ap=MemAp())",
+        "swclk_rises": 323,
+        "swclk_high_clocks_minmax": [
+          157,
+          180
+        ],
+        "swclk_low_clocks_minmax": [
+          156,
+          219
+        ],
+        "measured_nominal_swclk_hz": 156250,
+        "target_b2a_swdio_low_cycles": 9352,
+        "contention_cycles": 0,
+        "wire_transfers": [
+          {
+            "request": "0xa5",
+            "ack": "OK",
+            "read_word": "0x4ba00477",
+            "read_parity": 1
+          },
+          {
+            "request": "0xb1",
+            "ack": "OK"
+          },
+          {
+            "request": "0xa3",
+            "ack": "OK"
+          },
+          {
+            "request": "0x8b",
+            "ack": "OK"
+          },
+          {
+            "request": "0x9f",
+            "ack": "FAULT"
+          }
+        ],
+        "violations": 0
+      },
+      "elapsed_s": 1.45
+    }
+  ]
+}

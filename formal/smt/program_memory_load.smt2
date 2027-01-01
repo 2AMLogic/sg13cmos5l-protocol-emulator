@@ -6,7 +6,7 @@
 ;
 ; Proves reset postconditions, load/run mutual exclusion + single-port SRAM
 ; read/write exclusion, `run_phase` sticky monotonicity (no mid-run reprogram race),
-; 16th-bit commit exactness, mid-word discard on `MODE` drop, 256-word `full`
+; 16th-bit commit exactness, mid-word discard on `MODE` drop, 1,024-word `full`
 ; saturation (`wr_addr` never wraps), and `CRC-16/XMODEM` step identity.
 
 (declare-const s0 |protocol_program_memory_s|)
@@ -48,7 +48,7 @@
   (not (|protocol_program_memory_n run_phase| s1))
   (= (|protocol_program_memory_n shift_reg| s1) #x0000)
   (= (|protocol_program_memory_n bit_cnt| s1) #x0)
-  (= (|protocol_program_memory_n wr_addr| s1) #x00)
+  (= (|protocol_program_memory_n wr_addr| s1) #b0000000000)
   (not (|protocol_program_memory_n full| s1))
   (= (|protocol_program_memory_n pm_crc| s1) #x0000)
   (not (|protocol_program_memory_n serial_loaded| s1)))))
@@ -105,12 +105,12 @@
      (concat ((_ extract 14 0) (|protocol_program_memory_n shift_reg| s0))
              (ite (|protocol_program_memory_n serial_in| s0) #b1 #b0)))
   (= (|protocol_program_memory_n bit_cnt| s1) #x0)
-  (ite (= (|protocol_program_memory_n wr_addr| s0) #xFF)
+  (ite (= (|protocol_program_memory_n wr_addr| s0) #b1111111111)
        (and (|protocol_program_memory_n full| s1)
-            (= (|protocol_program_memory_n wr_addr| s1) #xFF))
+            (= (|protocol_program_memory_n wr_addr| s1) #b1111111111))
        (and (not (|protocol_program_memory_n full| s1))
             (= (|protocol_program_memory_n wr_addr| s1)
-               (bvadd (|protocol_program_memory_n wr_addr| s0) #x01)))))))
+               (bvadd (|protocol_program_memory_n wr_addr| s0) #b0000000001)))))))
 (check-sat)
 (pop 1)
 
@@ -156,7 +156,7 @@
 (check-sat)
 (pop 1)
 
-; CHECK: pm_256_word_saturation_never_wraps
+; CHECK: pm_1024_word_saturation_never_wraps
 (push 1)
 (assert (and (|protocol_program_memory_n rst_n| s0) (|protocol_program_memory_n rst_n| s1)))
 (assert (|protocol_program_memory_n started| s0))

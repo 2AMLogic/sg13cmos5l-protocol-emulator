@@ -1,0 +1,36 @@
+     -.--ns INFO     gpi                                ..mbed/gpi_embed.cpp:94   in _embed_init_python              Using Python 3.13.9 interpreter at /opt/homebrew/opt/python@3.13/bin/python3.13
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:79   in gpi_print_registered_impl       VPI registered
+     0.00ns INFO     cocotb                             Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb                             Seeding Python random module with supplied seed 1
+     0.00ns INFO     cocotb                             Initialized cocotb v2.0.1 from /opt/homebrew/lib/python3.13/site-packages/cocotb
+     0.00ns INFO     cocotb                             Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_classifier_replay_uart.test_cyc_wrap_low_baud_and_high_baud_clock_offset (1/1)
+                                                            Verify 16-bit CYC wrap unwrapping at 9,600 baud (>3 wraps) and 460,800 baud (+1.5% offset).
+39629540.00ns INFO     cocotb.regression                  test_firmware_classifier_replay_uart.test_cyc_wrap_low_baud_and_high_baud_clock_offset passed
+39629540.00ns INFO     cocotb.regression                  ************************************************************************************************************************************************
+                                                          ** TEST                                                                                    STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                          ************************************************************************************************************************************************
+                                                          ** test_firmware_classifier_replay_uart.test_cyc_wrap_low_baud_and_high_baud_clock_offset   PASS    39629540.00        1348.79      29381.45  **
+                                                          ************************************************************************************************************************************************
+                                                          ** TESTS=1 PASS=1 FAIL=0 SKIP=0                                                                     39629540.00        1348.80      29381.42  **
+                                                          ************************************************************************************************************************************************
+LOCKSTEP cycles 100000 writes 3096
+LOCKSTEP cycles 200000 writes 3990
+LOCKSTEP cycles 300000 writes 4728
+LOCKSTEP cycles 400000 writes 5484
+LOCKSTEP cycles 500000 writes 6222
+LOCKSTEP cycles 600000 writes 6958
+LOCKSTEP cycles 700000 writes 7738
+LOCKSTEP cycles 800000 writes 8520
+LOCKSTEP cycles 900000 writes 9262
+LOCKSTEP cycles 1000000 writes 10010
+LOCKSTEP cycles 1100000 writes 10778
+LOCKSTEP cycles 1200000 writes 11542
+LOCKSTEP cycles 1300000 writes 12272
+LOCKSTEP cycles 1400000 writes 13060
+LOCKSTEP cycles 1500000 writes 13799
+LOCKSTEP cycles 1600000 writes 14525
+LOCKSTEP cycles 1700000 writes 15289
+LOCKSTEP cycles 1800000 writes 16556
+LOCKSTEP cycles 1900000 writes 20740
+LOCKSTEP END cycles 1981471 writes 21991

@@ -67,22 +67,22 @@
 ; PM_ADDR is a scratch cell: the write engine's optional second command
 ; byte, the read loops' remaining-bit counter.
 ;
-; The assembler's data-dependent-latency lint warns on nine branches; the
+; The assembler's data-dependent-latency lint warns on ten branches; the
 ; bench asserts the exact list. Four are pin-data handshakes or data-neutral
 ; skips, each named where it happens:
 ;   reset:  BNZ rsnop      presence detect (a protocol handshake)
 ;   poll:   BZ  poll       conversion-done poll (a protocol handshake)
 ;   read 1: BZ  rd1cn      CRC feedback skip (1 cycle either way)
 ;   read 2: BZ  rd2cn      CRC feedback skip (1 cycle either way)
-; The other five branch on the PM_ADDR bit counter (write engine: BNZ wrtwo;
-; each read loop: BNZ rdNchk and BNZ rdNbit). The lint's taint scan is
-; linear and forgets stored control state at every label, and the engines
-; sit at labels, so PM_ADDR reads back "unknown" to it. Along every real
+; Five branch on the PM_ADDR bit counter (write engine: BNZ wrtwo; each read
+; loop: BNZ rdNchk and BNZ rdNbit), one on the byte to write, which came from
+; PM_ADDR (BNZ wrone). The lint forgets stored control state at every label
+; and the engines sit at labels, so PM_ADDR reads back "unknown" to it. Along every real
 ; path the cell holds a constant the program itself wrote (0 in setup and
 ; after1, 0x44/0xBE before each pair, 72/64 before each read), so the
 ; branches are compile-time-constant loop machinery, not pin timing; ps2
 ; documented the same class for its PM_ADDR byte. No timing budget depends
-; on any of the nine.
+; on any of the ten.
 
 ; ------------------------------------------------------------- setup
         LDI   R3, 0x08

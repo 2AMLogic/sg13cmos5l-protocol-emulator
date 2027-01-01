@@ -1,0 +1,30 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '$HOME/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '$HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at $HOME/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from $HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_classifier_replay_uart.test_reader_keeps_up_across_two_ring_wraps (1/1)
+                                                            A writer crossing page three with a nearby reader must keep streaming.
+22954450.00ns INFO     cocotb.regression                  test_firmware_classifier_replay_uart.test_reader_keeps_up_across_two_ring_wraps passed
+22954450.00ns INFO     cocotb.regression                  *****************************************************************************************************************************************
+                                                        ** TEST                                                                             STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        *****************************************************************************************************************************************
+                                                        ** test_firmware_classifier_replay_uart.test_reader_keeps_up_across_two_ring_wraps   PASS    22954450.00         746.69      30741.74  **
+                                                        *****************************************************************************************************************************************
+                                                        ** TESTS=1 PASS=1 FAIL=0 SKIP=0                                                              22954450.00         746.69      30741.71  **
+                                                        *****************************************************************************************************************************************
+LOCKSTEP cycles 100000 writes 4206
+LOCKSTEP cycles 200000 writes 5978
+LOCKSTEP cycles 300000 writes 7476
+LOCKSTEP cycles 400000 writes 8940
+LOCKSTEP cycles 500000 writes 10393
+LOCKSTEP cycles 600000 writes 11945
+LOCKSTEP cycles 700000 writes 13431
+LOCKSTEP cycles 800000 writes 14906
+LOCKSTEP cycles 900000 writes 16376
+LOCKSTEP cycles 1000000 writes 17269
+LOCKSTEP cycles 1100000 writes 18096
+LOCKSTEP END cycles 1147720 writes 18494

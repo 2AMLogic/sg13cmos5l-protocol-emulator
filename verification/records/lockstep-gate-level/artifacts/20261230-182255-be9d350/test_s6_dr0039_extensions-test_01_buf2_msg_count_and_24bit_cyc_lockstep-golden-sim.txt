@@ -1,0 +1,19 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '$HOME/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '$HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at $HOME/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from $HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_s6_dr0039_extensions.test_01_buf2_msg_count_and_24bit_cyc_lockstep (1/1)
+                                                            BUF2 (`u_ext.u_sram_b`), MSG_COUNT, and 24-bit CYC_TOP match MultiEngineEmulator cycle-for-cycle.
+1980920.00ns INFO     cocotb.regression                  test_s6_dr0039_extensions.test_01_buf2_msg_count_and_24bit_cyc_lockstep passed
+1980920.00ns INFO     cocotb.regression                  *********************************************************************************************************************************
+                                                        ** TEST                                                                     STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        *********************************************************************************************************************************
+                                                        ** test_s6_dr0039_extensions.test_01_buf2_msg_count_and_24bit_cyc_lockstep   PASS     1980920.00          20.22      97972.74  **
+                                                        *********************************************************************************************************************************
+                                                        ** TESTS=1 PASS=1 FAIL=0 SKIP=0                                                       1980920.00          20.22      97969.54  **
+                                                        *********************************************************************************************************************************
+LOCKSTEP END cycles 99040 writes 6184

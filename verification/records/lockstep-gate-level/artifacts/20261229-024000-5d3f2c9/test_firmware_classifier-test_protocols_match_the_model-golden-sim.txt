@@ -1,0 +1,74 @@
+     -.--ns INFO     gpi                                ..mbed/gpi_embed.cpp:94   in _embed_init_python              Using Python 3.13.9 interpreter at /opt/homebrew/opt/python@3.13/bin/python3.13
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:79   in gpi_print_registered_impl       VPI registered
+     0.00ns INFO     cocotb                             Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb                             Seeding Python random module with supplied seed 1
+     0.00ns INFO     cocotb                             Initialized cocotb v2.0.1 from /opt/homebrew/lib/python3.13/site-packages/cocotb
+     0.00ns INFO     cocotb                             Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_classifier.test_protocols_match_the_model (1/1)
+3174950.00ns INFO     ..tt_um_2amlogic_protocol_emulator uart 0 (uart): 6 edges, looks [], answer None 
+4659550.00ns INFO     ..tt_um_2amlogic_protocol_emulator uart 1 (uart): 14 edges, looks [8, 10, 14], answer None 
+7986210.00ns INFO     ..tt_um_2amlogic_protocol_emulator uart 2 (uart): 6 edges, looks [], answer None 
+9053630.00ns INFO     ..tt_um_2amlogic_protocol_emulator can 0 (can): 58 edges, looks [8, 22, 33, 40, 46], answer 4 64.7 us after the last edge it counts
+9894630.00ns INFO     ..tt_um_2amlogic_protocol_emulator can 1 (can): 40 edges, looks [8], answer 4 71.4 us after the last edge it counts
+10979650.00ns INFO     ..tt_um_2amlogic_protocol_emulator can 2 (can): 27 edges, looks [8, 15, 18, 21], answer 4 61.5 us after the last edge it counts
+11762910.00ns INFO     ..tt_um_2amlogic_protocol_emulator i2c 0 (i2c): 11 edges, looks [8], answer 5 52.4 us after the last edge it counts
+12490730.00ns INFO     ..tt_um_2amlogic_protocol_emulator i2c 1 (i2c): 42 edges, looks [8], answer 5 59.6 us after the last edge it counts
+13310810.00ns INFO     ..tt_um_2amlogic_protocol_emulator i2c 2 (i2c): 15 edges, looks [8, 12], answer 5 35.3 us after the last edge it counts
+14087170.00ns INFO     ..tt_um_2amlogic_protocol_emulator spi 0 (spi): 128 edges, looks [8, 14], answer 6 113.0 us after the last edge it counts
+14818510.00ns INFO     ..tt_um_2amlogic_protocol_emulator spi 1 (spi): 216 edges, looks [8], answer 6 70.4 us after the last edge it counts
+15663810.00ns INFO     ..tt_um_2amlogic_protocol_emulator spi 2 (spi): 29 edges, looks [8, 15], answer 6 49.6 us after the last edge it counts
+16409570.00ns INFO     ..tt_um_2amlogic_protocol_emulator ws2812 0 (ws2812): 158 edges, looks [8], answer 128 82.6 us after the last edge it counts
+17228870.00ns INFO     ..tt_um_2amlogic_protocol_emulator ws2812 1 (ws2812): 237 edges, looks [8, 26], answer 128 143.3 us after the last edge it counts
+18110890.00ns INFO     ..tt_um_2amlogic_protocol_emulator ws2812 2 (ws2812): 134 edges, looks [8], answer 128 80.8 us after the last edge it counts
+21612650.00ns INFO     ..tt_um_2amlogic_protocol_emulator noise 0 (unknown): 26 edges, looks [8, 10, 12, 14, 16, 19], answer None 
+27424970.00ns INFO     ..tt_um_2amlogic_protocol_emulator noise 1 (unknown): 30 edges, looks [8, 10, 12, 15, 17, 20, 23], answer None 
+28615830.00ns INFO     ..tt_um_2amlogic_protocol_emulator noise 2 (unknown): 4 edges, looks [], answer None 
+29674970.00ns INFO     ..tt_um_2amlogic_protocol_emulator idle 0 (unknown): 0 edges, looks [], answer None 
+30734110.00ns INFO     ..tt_um_2amlogic_protocol_emulator idle 1 (unknown): 0 edges, looks [], answer None 
+31793250.00ns INFO     ..tt_um_2amlogic_protocol_emulator idle 2 (unknown): 0 edges, looks [], answer None 
+35378750.00ns INFO     ..tt_um_2amlogic_protocol_emulator stuck 0 (unknown): 19 edges, looks [8, 10, 12, 16, 19], answer None 
+36954090.00ns INFO     ..tt_um_2amlogic_protocol_emulator stuck 1 (unknown): 4 edges, looks [], answer None 
+38013230.00ns INFO     ..tt_um_2amlogic_protocol_emulator stuck 2 (unknown): 1 edges, looks [], answer None 
+39177650.00ns INFO     ..tt_um_2amlogic_protocol_emulator dali 0 (unknown): 58 edges, looks [8, 25, 42, 58], answer None 
+40197450.00ns INFO     ..tt_um_2amlogic_protocol_emulator dali 1 (unknown): 80 edges, looks [8, 25, 42, 60, 64], answer 192 283.7 us after the last edge it counts
+41219590.00ns INFO     ..tt_um_2amlogic_protocol_emulator dali 2 (unknown): 96 edges, looks [8, 25, 43, 61, 64], answer 192 291.7 us after the last edge it counts
+45693350.00ns INFO     ..tt_um_2amlogic_protocol_emulator onewire 0 (unknown): 66 edges, looks [8, 10, 12, 14, 16, 19, 22, 25, 29, 33, 38, 43, 49, 56, 64], answer 192 66.8 us after the last edge it counts
+50709490.00ns INFO     ..tt_um_2amlogic_protocol_emulator onewire 1 (unknown): 66 edges, looks [8, 11, 13, 15, 17, 20, 23, 26, 30, 34, 39, 44, 50, 57, 64], answer 192 65.1 us after the last edge it counts
+55436030.00ns INFO     ..tt_um_2amlogic_protocol_emulator onewire 2 (unknown): 66 edges, looks [8, 11, 13, 15, 17, 20, 23, 26, 30, 34, 39, 44, 50, 57, 64], answer 192 65.2 us after the last edge it counts
+55436030.00ns INFO     ..tt_um_2amlogic_protocol_emulator 17 of 30 named as labelled
+55436030.00ns INFO     cocotb.regression                  test_firmware_classifier.test_protocols_match_the_model passed
+55436030.00ns INFO     cocotb.regression                  *****************************************************************************************************************
+                                                          ** TEST                                                     STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                          *****************************************************************************************************************
+                                                          ** test_firmware_classifier.test_protocols_match_the_model   PASS    55436030.00        1305.71      42456.70  **
+                                                          *****************************************************************************************************************
+                                                          ** TESTS=1 PASS=1 FAIL=0 SKIP=0                                      55436030.00        1305.71      42456.52  **
+                                                          *****************************************************************************************************************
+LOCKSTEP cycles 100000 writes 2068
+LOCKSTEP cycles 200000 writes 4158
+LOCKSTEP cycles 300000 writes 6460
+LOCKSTEP cycles 400000 writes 6521
+LOCKSTEP cycles 500000 writes 11725
+LOCKSTEP cycles 600000 writes 16759
+LOCKSTEP cycles 700000 writes 22821
+LOCKSTEP cycles 800000 writes 28895
+LOCKSTEP cycles 900000 writes 35167
+LOCKSTEP cycles 1000000 writes 37807
+LOCKSTEP cycles 1100000 writes 39278
+LOCKSTEP cycles 1200000 writes 40280
+LOCKSTEP cycles 1300000 writes 40406
+LOCKSTEP cycles 1400000 writes 42309
+LOCKSTEP cycles 1500000 writes 45641
+LOCKSTEP cycles 1600000 writes 49366
+LOCKSTEP cycles 1700000 writes 51107
+LOCKSTEP cycles 1800000 writes 53127
+LOCKSTEP cycles 1900000 writes 55300
+LOCKSTEP cycles 2000000 writes 60367
+LOCKSTEP cycles 2100000 writes 65415
+LOCKSTEP cycles 2200000 writes 66198
+LOCKSTEP cycles 2300000 writes 67590
+LOCKSTEP cycles 2400000 writes 69063
+LOCKSTEP cycles 2500000 writes 69619
+LOCKSTEP cycles 2600000 writes 71944
+LOCKSTEP cycles 2700000 writes 72729
+LOCKSTEP END cycles 2771712 writes 73156

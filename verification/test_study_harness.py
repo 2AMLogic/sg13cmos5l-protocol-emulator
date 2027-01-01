@@ -412,7 +412,8 @@ class EquivalenceAndEdgeCaseTests(unittest.TestCase):
         reused.step(5, 3)
         reused.step(1, 2)
         equivalence._reset_machine_from_template(reused, dict(fresh.pm), fresh.crc, 10)
-        self.assertEqual(vars(reused), vars(fresh))
+        state = lambda m: {**vars(m), "ext": vars(m.ext)}
+        self.assertEqual(state(reused), state(fresh))
 
     def test_trace_with_no_edge_and_full_stream_isa_match(self):
         ds = harness.build_protocol_study_dataset(

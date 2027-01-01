@@ -64,6 +64,7 @@ REPO = FLOW.parent
 sys.path.insert(0, str(FLOW))
 
 import post_layout_protocols as plp  # noqa: E402
+import sram_output_delay  # noqa: E402
 
 CORNERS = ("corner_a", "corner_b")
 FROZEN_REQUEST = (
@@ -494,17 +495,17 @@ class AggregateTests(unittest.TestCase):
 
 class LimitationTests(unittest.TestCase):
     NORM = {"macro_cell_blocks_dropped": [
-        {"cell_type": "RM_IHPSG13_1P_256x16_c2_bm_bist", "iopath_entries_dropped": 17,
+        {"cell_type": "RM_IHPSG13_1P_1024x16_c2_bm_bist", "iopath_entries_dropped": 17,
          "timingcheck_entries_dropped": 40}]}
     RENAMES = [{"kind": "macro", "instance": "u_prog_mem.u_sram"},
                {"kind": "stdcell", "instance": "u_prog_mem.u_ren_drv"}]
 
-    def test_sram_macro_is_stated_as_zero_delay_functional(self):
-        lim = plp.limitations(["RM_IHPSG13_1P_256x16_c2_bm_bist"], [("n.json", self.NORM)],
+    def test_sram_macro_is_stated_with_its_output_delay(self):
+        lim = plp.limitations(["RM_IHPSG13_1P_1024x16_c2_bm_bist"], [("n.json", self.NORM)],
                               self.RENAMES)
         sram = lim["sram"]
         self.assertTrue(sram["present"])
-        self.assertIn("zero-delay FUNCTIONAL", sram["model"])
+        self.assertIn("clock-to-output delay on each output bit", sram["model"])
         self.assertIn("STA", sram["timing_covered_by"])
         self.assertEqual(sram["dropped_per_corner"][0]["iopath_entries_dropped"], 17)
         self.assertEqual([r["instance"] for r in sram["macro_instance_renames"]],
@@ -670,12 +671,58 @@ def sdf_text(corner):
           (INSTANCE u_prog_mem\\.u_sram)
           (DELAY
            (ABSOLUTE
-            (IOPATH A_CLK A_DOUT[0] (1.0:1.0:1.0) (1.0:1.0:1.0))
+            @IOPATHS@
            )
           )
          )
         )
-        """)
+        """).replace("@IOPATHS@", "\n    ".join(
+        f"(IOPATH A_CLK A_DOUT[{b}] (2.{b:02d}0:2.{b:02d}1:2.{b:02d}2) (2.5:2.6:2.7))" for b in range(16)))
+
+
+class SramOutputDelayTests(unittest.TestCase):
+    BLOCK = sdf_text("c").split("(CELL\n")[2].split("\n")
+
+    def test_every_bit_keeps_its_own_delays(self):
+        cells = "\n".join(sram_output_delay.sdf_cells(self.BLOCK, "u_x"))
+        for b in range(16):
+            self.assertIn(f"(INSTANCE u_x.i_SRAM_1P_behavioral_bm_bist.b{b})\n  (DELAY\n   (ABSOLUTE\n"
+                          f"    (IOPATH A X (2.{b:02d}0:2.{b:02d}1:2.{b:02d}2) (2.5:2.6:2.7))", cells)
+
+    def test_a_missing_bit_is_refused(self):
+        with self.assertRaises(ValueError):
+            sram_output_delay.sdf_cells([x for x in self.BLOCK if "[7]" not in x], "u_x")
+
+    def test_the_core_model_changes_only_the_output_assignment(self):
+        vendor = FLOW.parent / "rtl" / "vendor" / sram_output_delay.CORE_FILE
+        before, after = vendor.read_text().splitlines(), sram_output_delay.core_model(vendor).splitlines()
+        lost = [x for x in before if x not in after]
+        self.assertEqual([x.replace(" ", "") for x in lost], ["assignA_DOUT=dr_r;"])
+
+    @unittest.skipUnless(shutil.which("iverilog"), "needs Icarus")
+    def test_the_annotated_model_answers_after_the_sdf_delay(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            cells = "\n".join(sram_output_delay.sdf_cells(self.BLOCK, "u_x"))
+            (d / "x.sdf").write_text('(DELAYFILE (SDFVERSION "3.0") (DESIGN "tb") (DIVIDER .) (TIMESCALE 1ns)\n' + cells + "\n)\n")
+            (d / "core.v").write_text(sram_output_delay.core_model(FLOW.parent / "rtl" / "vendor" / sram_output_delay.CORE_FILE))
+            (d / "tb.v").write_text(textwrap.dedent("""\
+                `timescale 1ns/1ps
+                module holder(input clk, input [15:0] din, output [15:0] q);
+                  SRAM_1P_behavioral_bm_bist #(.P_DATA_WIDTH(16), .P_ADDR_WIDTH(4)) i_SRAM_1P_behavioral_bm_bist (
+                    .A_CLK(clk), .A_MEN(1'b1), .A_WEN(1'b1), .A_REN(1'b1), .A_ADDR(4'd0), .A_DLY(1'b1), .A_DIN(din),
+                    .A_DOUT(q), .A_BM(16'hffff), .A_BIST_CLK(1'b0), .A_BIST_EN(1'b0), .A_BIST_MEN(1'b0), .A_BIST_WEN(1'b0),
+                    .A_BIST_REN(1'b0), .A_BIST_ADDR(4'd0), .A_BIST_DIN(16'd0), .A_BIST_BM(16'd0));
+                endmodule
+                module tb; reg clk = 0; reg [15:0] din = 0; wire [15:0] q; holder u_x(clk, din, q);
+                  initial begin $sdf_annotate("x.sdf"); #10 clk = 1; #5 clk = 0; din = 16'hffff; #5 clk = 1; end
+                  always @(q) if ($realtime > 20) $display("%0t %h", $realtime, q);
+                endmodule
+                """))
+            subprocess.run(["iverilog", "-g2012", "-gspecify", "-Ttyp", "-s", "tb", "-o", "s.vvp", "tb.v", "core.v"], cwd=d, check=True)
+            out = subprocess.run(["vvp", "s.vvp"], cwd=d, check=True, capture_output=True, text=True).stdout
+            self.assertIn("22001 0001", out)      # bit 0: 2.001 ns after the edge at 20 ns
+            self.assertIn("22151 ffff", out)      # bit 15: 2.151 ns
 
 
 class RunnerTests(unittest.TestCase):
@@ -683,12 +730,15 @@ class RunnerTests(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="pe217-"))
         self.root = self.tmp / "repo"
         (self.root / "flow").mkdir(parents=True)
-        for name in ("run-post-layout-sdf.sh", "_klt.sh", "post_layout_protocols.py",
+        for name in ("run-post-layout-sdf.sh", "sram_output_delay.py", "_klt.sh", "post_layout_protocols.py",
                      "run-post-layout-sdf-reset-offsets.sh"):
             shutil.copy2(FLOW / name, self.root / "flow" / name)
         (self.root / "verification").mkdir()
         for name in ("results_report.py", "_repo_utils.py"):
             shutil.copy2(FLOW.parent / "verification" / name, self.root / "verification" / name)
+        # The runner reads the sdf_* benches and what they import for instance names.
+        (self.root / "verification" / "sdf_alignment.py").write_text("import test_bench\n")
+        (self.root / "verification" / "test_bench.py").write_text("# fake\n")
         (self.root / "rtl" / "vendor").mkdir(parents=True)
         (self.root / "rtl" / "vendor" / f"{MACRO}.v").write_text(f"module {MACRO}(); endmodule\n")
         cells = self.tmp / "pdk" / "ihp-sg13cmos5l" / "libs.ref" / "sg13cmos5l_stdcell" / "verilog"
@@ -786,6 +836,23 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(request["options"]["sdf"]["file"].endswith(".normalized.sdf"))
         self.assertEqual(len(request["sources"]), len(frozen["sources"]))
         self.assertTrue(request["sources"][-1].endswith("macro-models.sim.v"))
+
+    def test_the_clock_to_simulate_scales_the_sdcs_delays(self):
+        sdc = self.art / "GDS_logs" / "runs" / "r" / "final" / "sdc" / f"{TOP}.sdc"
+        sdc.write_text(sdc.read_text().replace("20.0", "16.6667").replace(" 4.0 ", " 3.3333 "))
+        for clock, want in (("", ["16.666", "3.333", "13.333"]), ("20", ["20.0", "4.0", "16.0"])):
+            (self.tmp / "klt.log").unlink(missing_ok=True)
+            proc = self.run_runner(PE_SDF_CLOCK_NS=clock)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual([c for c in self.calls() if c["event"] == "start"][0]["align"], want)
+
+    def test_inputs_may_be_driven_later_than_the_sdc_never_earlier(self):
+        proc = self.run_runner(PE_SDF_DRIVE_NS="6")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual([c for c in self.calls() if c["event"] == "start"][0]["align"], ["20.0", "6.0", "16.0"])
+        proc = self.run_runner(PE_SDF_DRIVE_NS="3")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("earlier than the SDC's input delay", proc.stderr)
 
     def test_protocol_option_requires_protocol_suite(self):
         proc = self.run_runner("--protocol", "spi")

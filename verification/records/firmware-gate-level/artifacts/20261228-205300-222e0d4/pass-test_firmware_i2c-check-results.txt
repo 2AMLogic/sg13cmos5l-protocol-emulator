@@ -1,0 +1,3 @@
+  testsuite 'all': failures=0 errors=0 executed=4
+  total: failures=0 errors=0 executed=4
+PASS: <repo>/flow/firmware-gate-level/pass/test_firmware_i2c/results.xml reports zero failures and zero errors

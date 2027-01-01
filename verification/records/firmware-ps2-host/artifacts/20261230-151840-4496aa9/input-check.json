@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/firmware-ps2-host/records/20261228-104350-5e6693b.md",
+  "sha256": "sha256:b56c82762ce44a360d1fa13c6dcf7c3659b5b5f2d34a43eb478841a54d3ccc2b",
+  "matching_input_pins": 22,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/firmware-ps2-host/artifacts/20261228-104350-5e6693b/klt-functional-verification.json",
+      "sha256": "sha256:7fb19cfdd054784a8c9c2c3b1dc962278c87aade5b33b6307c5b7116c211c9f6",
+      "tests": 10
+    }
+  ]
+}

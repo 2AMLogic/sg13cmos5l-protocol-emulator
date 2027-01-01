@@ -21,7 +21,8 @@ Every fenced block inside `<!-- form-answer:Q<n>:begin -->` /
   answer resolves to an existing file or directory in this checkout.
 - **Template flow & license audit**: every key in [`src/config.json`](../../src/config.json)
   that deviates from `TinyTapeout/ttihp-verilog-template` (`cmos5l` branch) is
-  disclosed in `Q28`/`Q31`, and `Q29` discloses [`LICENSE`](../../LICENSE),
+  disclosed in `Q28`/`Q31`. The checker also compares the SRAM instance names
+  and the SRAM and power connection counts in `Q28` with the config. `Q29` discloses [`LICENSE`](../../LICENSE),
   [`site/vendor/three/LICENSE`](../../site/vendor/three/LICENSE), and the
   Apache-2.0 `tt_2am_owl_emblem` files with a trademark reservation in
   [`art/owl/NOTICE`](../../art/owl/NOTICE) (operator decision #992).
@@ -45,11 +46,12 @@ GitHub Actions run URL (`Q21`). At submission time:
    again if the organizers' reply asks for anything different.
 2. **Pick the judged `main` commit SHA or release tag (`Q10`) and verify its
    passing `.github/workflows/gds.yaml` run (`Q21`).**
-   - Baseline verified `main` reference as of `2026-12-24`: commit
-     `c47f080b4b7e9d9b71f18cfdf2d58ad829c6f90c` with passing `gds.yaml` run
-     <https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/51627773059>
-     (`gds`, `precheck`, `gl_test`, and `viewer` all green).
-   - To refresh `Q10` and `Q21` on a newer `main` commit or release tag:
+   - This packet covers S.6. Enter `S.6` in Q10 and the URL of
+     [run 52986189525](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52986189525)
+     in Q21. That `main` run built the tagged commit `1464d0db7`, and all four jobs passed.
+     If using the S.5 fallback,
+     use the packet and evidence from that revision.
+   - To check `Q10` and `Q21`, or to move them to a newer `main` commit or tag:
      ```bash
      # 1. Inspect the latest completed gds.yaml runs on main:
      gh run list --workflow gds.yaml --branch main --limit 5 \
@@ -59,9 +61,8 @@ GitHub Actions run URL (`Q21`). At submission time:
      gh run view <RUN_ID> --json jobs \
        --jq '.jobs[] | "\(.name): \(.conclusion)"'
 
-     # 3. Optionally tag that exact main SHA for Q10 (or paste the 40-hex headSha):
-     git tag -a submission-2027-01 -m "Competition submission snapshot" <HEAD_SHA>
-     git push origin submission-2027-01
+     # 3. The run must be for the tagged commit itself:
+     git rev-parse '<RELEASE_TAG>^{commit}'
      ```
    - Paste `<HEAD_SHA>` (or tag name) into `Q10` and the matching
      `https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/<RUN_ID>`
@@ -143,11 +144,10 @@ https://github.com/2AMLogic/sg13cmos5l-protocol-emulator
 
 ### `Q10` — *"Which commit SHA or release tag should we judge?"* *(required, short text — operator fills at submission time)*
 
-Baseline verified `main` commit with a completed green `gds.yaml` run
-([`51627773059`](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/51627773059)):
-`c47f080b4b7e9d9b71f18cfdf2d58ad829c6f90c`. Replace the placeholder below with
-the final `main` commit SHA (or signed release tag) whose passing `gds.yaml` run
-is linked in `Q21`.
+For S.6, enter `S.6`. The
+[release tag](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/releases/tag/S.6)
+points to `main` commit `1464d0db7`. For any other revision, use its `main` commit
+or release tag and link the passing `gds.yaml` run of the same commit in `Q21`.
 
 <!-- form-answer:Q10:begin -->
 ```text
@@ -163,7 +163,7 @@ is linked in `Q21`.
 
 <!-- form-answer:Q12:begin -->
 ```text
-Four concurrent 16-opcode, 4-register deterministic-timing CPUs (rtl/protocol_core.v, DR 0027) on an 8x4 IHP SG13CMOS5L Tiny Tapeout die (1,724x711 um), each with a dedicated 256x16 foundry SRAM macro (1,024 words total) and zero fixed-function UART, SPI, I2C, USB, CAN, or Ethernet blocks in RTL. Every protocol is pure firmware. Uniquely, no instruction's cycle count ever depends on operand data, flags, or pin inputs (formally proved in Lean 4 and RTL), so exact pin-edge timing is computed statically from source. Disjoint pin masks and 1-cycle mailboxes isolate engines; Engine 0 (firmware/asm/supervisor.asm) hot-loads protocols from SPI flash (pre-silicon only).
+Give the same pins a new protocol by loading a program. Four engines run concurrently, each with 16 opcodes, four registers and 1,024 words of program memory. The instruction word alone determines how many clocks it takes, even for a conditional branch. At 50 MHz you can place an edge in a particular 20 ns slot. In S.6, two recorders timestamp pin changes in separate 1,024-word buffers. The engines can exchange messages, replay captured data and time a reply. A serial loader works even with blank memories. Every protocol, including the UART and SPI boot loaders, runs in firmware.
 ```
 <!-- form-answer:Q12:end -->
 
@@ -175,7 +175,7 @@ edit, build and load."*
 
 <!-- form-answer:Q13:begin -->
 ```text
-Fifteen protocols run entirely on-chip as committed firmware/asm/ programs at 50 MHz (pre-silicon): UART TX/RX, SPI modes 0-3, I2C Std/Fast/stretch, WS2812 TX/RX, PS/2 device, ARM SWD probe, USB-LS TX, CAN 2.0A, 1-Wire, Modbus RTU, DMX512, DALI, MIDI TX/RX, NEC IR TX/RX, and I2S TX, plus 3-engine bridging, firmware/asm/supervisor.asm flash hot-loading, and 60 MHz 2-engine 10BASE-T TX (spec/decision-records/0029-10base-t-transmit-in-firmware.md, Proposed). The host only supplies 256-word images (2-wire serial, UART boot, or SPI flash); all framing, bit-timing, CRC, and NRZI/stuffing execute on-chip. Edit firmware/asm/demo_roundtrip.asm or use firmware/tools/proto_dsl.py, assemble via firmware/tools/asm.py, and load via firmware/tools/loadseq.py or firmware/tools/mkflash.py without changing RTL.
+At 50 MHz on an Icepi Zero FPGA we checked UART, SPI, I²C, WS2812, DMX512, USB low-speed transmit, CAN, MIDI, I²S, Modbus RTU, PS/2, DALI, 1-Wire, SWD, JTAG and NEC infrared (30 bits internally, all 32 on a logic analyzer). The engines generate the signals. The host assembles firmware, loads it and checks traces. Edit firmware/asm/demo_roundtrip.asm, assemble with firmware/tools/asm.py and use firmware/tools/loadseq.py to generate a serial sequence or UART frame. See firmware/README.md. The optional two-engine 10BASE-T transmit experiment uses a separate 60 MHz clock.
 ```
 <!-- form-answer:Q13:end -->
 
@@ -186,7 +186,7 @@ Tell us what you tested, under what conditions and what's still untested."*
 
 <!-- form-answer:Q14:begin -->
 ```text
-1) Live protocol following on two FPGA boards running the unmodified design: Board A switches protocol at random; Board B recognizes it, loads the matching program and replies: 1,024/1,024 unattended switches named, none wrong; CAN dropped twice, regained within 7 ms (verification/records/fpga-follow-demo/). 2) Protocols added after the ISA freeze (spec/isa-freeze.json): WS2812, PS/2, SWD, and 60 MHz 10BASE-T transmit (spec/decision-records/0029-10base-t-transmit-in-firmware.md, Proposed), all through 3-corner SDF (docs/silicon-assurance-audit.md). 3) Cycle-invariance proved down to routed gates (formal/verify_spine.py): 109 Lean 4 theorems, 47/47 LEC bundles. Untested: silicon, third-party devices, CAN transceivers, TT mux/pad skew, SRAM SDF arcs, slow-bus non-polling I2C (#821).
+Two Icepi Zero boards running S.6 took opposite roles. A 1,009-word SWD target uses all four program pages and one shared buffer. Its peer wrote 0xCAFEBABE and read it back. All eight SWD and four I²C cases passed over a three-wire link, including WAIT, FAULT and clock stretching (verification/records/fpga-twoboard-host-txn/records/20261230-213000-4f54cc5.md). On one board, 16 internal protocol traces at 50 MHz and eight external captures at 100 MS/s passed their checks (verification/records/fpga-16-protocol-saleae/records/20261230-213500-4f54cc5.md). Third-party target interoperability and fabricated silicon remain untested.
 ```
 <!-- form-answer:Q14:end -->
 
@@ -197,7 +197,7 @@ rerunning your tests."*
 
 <!-- form-answer:Q15:begin -->
 ```text
-Every protocol runs on the 4-engine RTL against an independent spec-derived oracle (verification/reference_models/), paired with fault-injected RTL, gate-level, and waveform mutants that oracles must reject. Unusual layers: 4-state (0/1/X/Z) 3-corner post-route SDF simulation across all 32 firmware/build/ images, 3 multi-engine workloads, 4 boot modes, and 10 async reset offsets (docs/silicon-assurance-audit.md); 156 ngspice-47 PSP103 3.3V pad/Pmod RC runs; RP2040/flash Digital Twin HIL (scripts/run_digital_twin_hil.py); formal proofs to routed gates (formal/verify_spine.py); and 50 MHz ECP5 boards (1,042/1,043 CAN frames acknowledged between boards; fpga/icepi_zero/README.md). No silicon yet. Rerun instructions: docs/submission/verification.md and manifests/evidence/testbenches.txt (npm run lint, scripts/run-rtl-benches.sh, python3 formal/verify_spine.py).
+We compared RTL pin traces against independent protocol models and checked instruction timing with Lean and RTL properties. We then tested the tests. A JTAG checker accepted damaged data because it counted clock edges. The tightened graders reject all 92 damaged or mismatched traces. On two Icepi Zero boards, all 40 recorder runs reproduced six timestamps. Deliberately wrong programs failed on both boards despite valid CRCs. For reproduction see docs/submission/verification.md and fpga/icepi_zero/README.md. Run scripts/run-rtl-benches.sh for RTL and python3 formal/verify_spine.py for the formal checks.
 ```
 <!-- form-answer:Q15:end -->
 
@@ -208,7 +208,7 @@ etc."*
 
 <!-- form-answer:Q16:begin -->
 ```text
-AI agents authored RTL, firmware, proofs, benches, and docs under role-separated review (docs/submission/ai-use.md), so we relied on mechanical gates rather than agent prose: 1) Hash-pinned ISA freeze (spec/isa-freeze.json, scripts/check_isa_freeze.py) preventing silent hardware helpers, plus scripts/check_architecture.py checking docs against firmware/tools/asm.py and verification/reference_models/isa.py. 2) formal/verify_spine.py: 109 Lean 4 theorems (0 sorry), 77 unbounded Yosys/Z3/ABC-PDR RTL checks, 47/47 post-route gate-level equivalence, and 21/21 killed mutants. 3) Append-only SHA-256-checked records (verification/check_records.py), independent protocol oracles across 3-corner SDF and ngspice, and two-key RATIFY-KEY spec governance (docs/ratification-gate.md). 4) FPGA board runs. Limits: no silicon yet, no third-party devices, no independent human audit.
+AI agents wrote specifications, RTL, programs, proofs, tests and documentation. Review by another agent can repeat the same mistake. We required executable comparisons. For example, scripts/check_architecture.py compares the published register map with the assembler and reference model. It caught ten missing registers after the memory expansion. Separate protocol models check behavior at the pins, and we deliberately corrupt traces to challenge those models. We keep the raw FPGA and logic-analyzer captures so others can regrade them. See docs/submission/ai-use.md for the review process and its limits.
 ```
 <!-- form-answer:Q16:end -->
 
@@ -219,32 +219,31 @@ format, and any unusual design techniques."*
 
 <!-- form-answer:Q17:begin -->
 ```text
-Project site (test results, documents and 3D layout): https://2amlogic.github.io/sg13cmos5l-protocol-emulator/
+Project site with results, documents and a 3D layout
+https://2ampe4.2amlogic.com/
 
-Start here (PDF):
-- 2AMPE4 product brief, datasheet and programming guide: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/main/docs/product
+Read the following paths at the judged commit in https://github.com/2AMLogic/sg13cmos5l-protocol-emulator
 
-Architecture, 16-opcode ISA & 4-engine concurrency:
-- Architecture & ISA reference (CI-checked against firmware/tools/asm.py and verification/reference_models/isa.py by scripts/check_architecture.py): https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/submission/architecture.md
-- Frozen ISA pin manifest (DR 0017): https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/spec/isa-freeze.json and https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/spec/decision-records/0017-submission-isa-freeze.md
-- 4-engine 8x4 crossbar/mailbox architecture (DR 0027) & runtime flash/bus pin map (DR 0030): https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/spec/decision-records/0027-multi-engine-8x4-architecture.md and https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/spec/decision-records/0030-emulator-pin-map-and-flash-layout.md
+Start with docs/product/product-brief.pdf. The datasheet and programming guide in docs/product/ cover the pins, boot formats, timing and worked examples.
 
-Program-load / flash binary formats & toolchain (including cycle-verified Python DSL):
-- Firmware toolchain, 34 assembly programs, and cold-start guide: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/firmware/README.md (round-trip starter: firmware/asm/demo_roundtrip.asm; Engine 0 SPI-flash supervisor: firmware/asm/supervisor.asm)
-- Structured Python protocol DSL (cycle-balanced branches, exact timed slots, CFG pin-direction safety): https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/firmware/tools/proto_dsl.py (compiled examples in https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/main/firmware/examples/dsl)
-- 2-wire serial load, UART boot frame, and SPI-flash slot image formats (DR 0013): https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/spec/decision-records/0013-program-loading.md, https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/spi-flash-boot.md, firmware/tools/loadseq.py, and firmware/tools/mkflash.py
+Architecture and instruction set
+- docs/submission/architecture.md gives every encoding, instruction cost, control register and pin-ownership rule. Run python3 scripts/check_architecture.py to compare the tables with the tools.
+- spec/decision-records/0027-multi-engine-8x4-architecture.md describes the four engines and mailboxes.
+- spec/decision-records/0037-program-pages-shared-buffer-and-cycle-counter.md describes the implementation of program pages, buffer scheduling and timestamps.
+- spec/decision-records/0039-second-buffer-pin-change-capture-and-watch-timer.md describes the S.6 additions of a second shared buffer, pin-change capture and a response timer.
 
-Unusual techniques, verification, formal proofs, AI governance & interactive viewer:
-- Mechanized Lean 4 -> RTL -> routed-netlist formal spine: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/formal-proofs.md and https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/formal-verification.md
-- Post-freeze protocols & 60 MHz 2-engine 10BASE-T TX (Proposed): docs/submission/row13-ws2812.md, docs/submission/row13-ps2.md, docs/submission/row13-swd.md, and spec/decision-records/0029-10base-t-transmit-in-firmware.md
-- Full verification & 6-track 3-corner 4-state SDF + ngspice pad audit (all pre-silicon): https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/submission/verification.md and https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/silicon-assurance-audit.md
-- AI agent workflow & two-key ratification trail: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/submission/ai-use.md
-- Physical FPGA board results (not silicon): two-board protocol following, CAN between boards, and tracking of held-out signals: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/main/verification/records/fpga-follow-demo/records, https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/main/verification/records/fpga-can-handshake/records and https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/tree/main/verification/records/fpga-protocol-tracking/records
-- Two-board protocol-switch 3D run-log viewer (its bundled sample is hand-made, not a run) & ECP5 FPGA build: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/site/README.md and https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/fpga/icepi_zero/README.md
-- External Pmod pinout & parts datasheet: https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/docs/info.md
+Build and load a protocol
+- firmware/README.md and firmware/asm/demo_roundtrip.asm are the starting points. firmware/tools/proto_dsl.py balances timing across branches.
+- firmware/tools/pages.py links up to four pages for serial load. firmware/tools/loadseq.py emits the serial sequence or a single-page UART frame. See docs/spi-flash-boot.md for flash slots.
+- docs/info.md gives the external pin assignments. fpga/icepi_zero/README.md explains how to run the FPGA version.
 
-What it is for:
-- workbench-io, an open-hardware board-debug instrument planned around this chip (separate repository; concept stage, nothing built yet): https://github.com/2AMLogic/workbench-io
+Evidence and limits
+- docs/submission/verification.md links the FPGA traces, two-board tests and timing reports for the submitted design, then gives earlier results separately.
+- docs/formal-verification.md explains the proofs and their assumptions. docs/submission/ai-use.md describes the AI workflow and checks.
+- art/README.md explains how crossed gratings in two metal layers encode an owl and the 2AM LOGIC wordmark. Their appearance under directional light is modeled.
+- site/README.md describes the interactive run viewer and its illustrative sample.
+
+One planned application is the Workbench IO board-debug tool at https://github.com/2AMLogic/workbench-io
 ```
 <!-- form-answer:Q17:end -->
 
@@ -256,6 +255,11 @@ What it is for:
 
 Options: `Yes, built on GitHub Actions` | `Yes, built locally` | `No`
 
+**Verified on `main` for S.6.** `gds`, hosted `precheck`, `gl_test` and `viewer`
+passed in
+[run 52986189525](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52986189525)
+at the tagged commit `1464d0db7`.
+
 <!-- form-answer:Q19:begin -->
 ```text
 Yes, built on GitHub Actions
@@ -264,10 +268,12 @@ Yes, built on GitHub Actions
 
 ### `Q21` — *"Link to the passing GitHub Actions run for the submitted version."* *(required on `Q20` branch — operator fills at submission time)*
 
-Baseline verified passing `main` `.github/workflows/gds.yaml` run as of
-`2026-12-24` (for commit `c47f080b4b7e9d9b71f18cfdf2d58ad829c6f90c`):
-<https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/51627773059>.
-At submission time, replace `<PASSING_GDS_RUN_ID_FOR_Q10>` with the passing
+For S.6, enter the URL of
+[run 52986189525](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52986189525),
+the `main` run for the tagged commit `1464d0db7`. The earlier
+[run 52719069817](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817)
+at `3df15dc0b` was on a feature branch, where `viewer` does not run.
+For any other revision, replace `<PASSING_GDS_RUN_ID_FOR_Q10>` with the passing
 `gds.yaml` run ID for the exact `Q10` commit/tag (all four jobs `gds`,
 `precheck`, `gl_test`, and `viewer` green).
 
@@ -291,28 +297,34 @@ or pinned tool versions."*
 
 Every key in [`src/config.json`](../../src/config.json) that differs from
 `TinyTapeout/ttihp-verilog-template` (`cmos5l` branch) is audited automatically
-by `scripts/check_submission_form.py`. Sign-off records cited below:
-[`librelane-gds-signoff-check 20261212-021600-420f513`](../../verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md)
-and [`librelane-pdn-bridge 20261212-021625-420f513`](../../verification/records/librelane-pdn-bridge/records/20261212-021625-420f513.md).
+by `scripts/check_submission_form.py`. The [S.6 build](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817) supplies the layout for
+[post-route timing](../../verification/records/librelane-corner-timing/records/20261230-182110-be9d350.md)
+and [`librelane-pdn-bridge 20261230-182112-be9d350`](../../verification/records/librelane-pdn-bridge/records/20261230-182112-be9d350.md).
 
 <!-- form-answer:Q28:begin -->
 ```text
-Yes — all flow customizations in src/config.json, src/pdn_cfg.tcl, and .github/workflows/gds.yaml are self-documented and precheck-clean:
+Yes. S.6 adds a second shared buffer and places the compact passive artwork in the upper-right corner (gds run 52719069817 at 3df15dc0b passed gds, hosted precheck and gl_test).
 
-1) Hard macros & SRAM power connections (src/config.json):
-- MACROS: places 4 instances of IHP's RM_IHPSG13_1P_256x16_c2_bm_bist 256x16 single-port SRAM (u_prog_mem.u_sram, u_eng1_pm.u_sram, u_eng2_pm.u_sram, u_eng3_pm.u_sram) plus 1 passive portless Metal2/Metal3 artwork macro (tt_2am_owl_emblem, instance u_owl_art; Apache-2.0 with trademark reserved, see Q29).
-- IGNORE_DISCONNECTED_MODULES: ["tt_2am_owl_emblem"] for the portless passive emblem.
-- PDN_MACRO_CONNECTIONS: 8 entries tying both VDD! and the bit-array supply VDDARRAY! (plus VSS!) on each of the 4 SRAM macros to VPWR/VGND.
+1) Hard macros and power connections in src/config.json
+- MACROS places 6 SRAM instances of IHP's RM_IHPSG13_1P_1024x16_c2_bm_bist single-port memory. Four hold programs (u_prog_mem.u_sram, u_eng1_pm.u_sram, u_eng2_pm.u_sram, u_eng3_pm.u_sram). Two hold shared data (u_ext.u_sram and u_ext.u_sram_b).
+- The passive Metal2/Metal3 owl and wordmark (tt_2am_owl_emblem, instance u_owl_art) has no ports. IGNORE_DISCONNECTED_MODULES lists only this macro. See Q29 for licensing.
+- PDN_MACRO_CONNECTIONS has 12 entries. Each memory connects VDD! and the bit-array supply VDDARRAY! to VPWR and VSS! to VGND.
 
-2) Custom Metal4 SRAM PDN bridge (src/pdn_cfg.tcl + src/config.json):
-- FP_PDN_CFG ("dir::pdn_cfg.tcl", i.e. src/pdn_cfg.tcl), FP_PDN_VPITCH (changed from template 50.0 to 44.96 um = 4 x 11.24 um macro stripe pitch), and FP_PDN_VOFFSET (added, 93.985 um).
-- Why: the SRAM macro's supply pins are Metal4-only vertical stripes and TopMetal1.drawing is disallowed on the ttihp27a CMOS5L precheck allowlist (FP_PDN_MULTILAYER stays 0), so LibreLane's default Metal4->TopMetal1 macro connect fails (PDN-0232/0233) and a 50.0 um core strap pitch would short opposite-net macro stripes. src/pdn_cfg.tcl draws edge-directed Metal4 bridge stripes aligned to the macro's 11.24 um stripe lattice plus full-die-height Metal4 VPWR/VGND block pins. OpenROAD PSM measures 6.95 mV worst VPWR IR drop (verification/records/librelane-pdn-bridge/records/20261212-021625-420f513.md).
+2) Metal4 power grid in src/pdn_cfg.tcl and src/config.json
+- FP_PDN_CFG selects dir::pdn_cfg.tcl. FP_PDN_VPITCH is 44.96 um, four times the SRAM stripe pitch of 11.24 um. FP_PDN_VOFFSET is 93.985 um.
+- The SRAM power pins use vertical Metal4 stripes. The default 50 um pitch would short opposite supplies and ttihp27a excludes TopMetal1.drawing. With FP_PDN_MULTILAYER at 0, the script bridges the stripes on Metal4 and draws full-height VPWR and VGND pins.
+- OpenROAD PSM estimated 16.4 mW total power, 27.8 mV worst VPWR drop and 30.5 mV worst VGND rise on the six-memory S.6 layout at the typical corner and 60 MHz with default switching (verification/records/librelane-pdn-bridge/records/20261230-182112-be9d350.md).
 
-3) Post-CTS & post-GRT slow-corner timing/slew repair (src/config.json):
-- Added PL_RESIZER_SETUP_SLACK_MARGIN (8.0), RUN_POST_GRT_RESIZER_TIMING (1), GRT_RESIZER_SETUP_SLACK_MARGIN (8.0), RUN_POST_GRT_DESIGN_REPAIR (1), GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH (220), SYNTH_BUFFER_CELL ("sg13cmos5l_buf_2/A/X"), and EXTRA_EXCLUDED_CELLS (["sg13cmos5l_buf_1"]) so post-GRT repeaters never drive SRAM input pins with weak buf_1 cells (0 max_slew / max_cap / max_fanout violations across all 3 corners).
+3) Timing and routing in src/config.json
+- CLOCK_PERIOD targets 16.6667 ns (60 MHz). The default clock_hz in info.yaml stays at 50 MHz. GRT_RESIZER_HOLD_SLACK_MARGIN is 0.16 ns.
+- PNR_SDC_FILE selects src/pnr.sdc. It loads LibreLane's base.sdc and moves the existing delay chain from the SRAM clock tree to the register clock tree during synthesis. This gives the SRAM outputs more time to reach the registers. Timing analysis sees the resulting clock tree with the base constraints.
+- GRT_ADJUSTMENT is 0.15, freeing tracks that the global router would otherwise reserve.
+- SYNTH_STRATEGY is AREA 2 to reduce congestion around six SRAMs. DRT_ANTENNA_REPAIR_ITERS allows up to nine rounds of antenna repair.
+- LAYERS_RC estimates 0.000195 pF/um and 0.000515 kohm/um for Metal2 through Metal4 during slow-corner optimization. SET_RC_VERBOSE logs the estimates. Final timing uses extracted parasitics at all three corners.
+- PL_RESIZER_SETUP_SLACK_MARGIN is 2 ns. RUN_POST_GRT_RESIZER_TIMING (1) uses GRT_RESIZER_SETUP_SLACK_MARGIN of 1 ns with GRT_RESIZER_SETUP_REPAIR_TNS_PCT at 100. RUN_POST_GRT_DESIGN_REPAIR (1) uses GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH of 260 um. SYNTH_BUFFER_CELL selects sg13cmos5l_buf_2/A/X and EXTRA_EXCLUDED_CELLS excludes sg13cmos5l_buf_1 to protect SRAM input slew.
 
-4) Magic DRC disabled in favor of foundry KLayout CMOS5L DRC & Netgen LVS (src/config.json):
-- Added RUN_MAGIC_DRC: 0 and ERROR_ON_MAGIC_DRC: 0. Magic lacks SG13CMOS5L rules (reporting 29,297 false violations inside the unmodified foundry SRAM GDS while taking over 2 hours to flatten 4 SRAMs single-threaded). Physical sign-off is enforced by hosted ttihp27a precheck's deep-mode foundry KLayout deck (ihp-sg13cmos5l.drc, 0 violations), in-flow Netgen LVS (0 errors), and independent klt DRC/LVS records (verification/records/librelane-gds-signoff-check/records/20261212-021600-420f513.md).
+4) Physical checks in src/config.json
+- RUN_MAGIC_DRC and ERROR_ON_MAGIC_DRC are both 0 because Magic lacks the SG13CMOS5L rules. The hosted Tiny Tapeout precheck uses the foundry KLayout deck. The six-memory S.6 layout 3df15dc0b passed precheck with zero layout-versus-schematic errors (https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52719069817).
 
 5) Pinned CI action & gate-level XML verdict (.github/workflows/gds.yaml):
 - TinyTapeout/tt-gds-action (and /precheck, /gl_test, /viewer, /docs) is pinned to commit SHA 715292c32fb10dbb8efe8e4378e66828e6977c05 (ttihp27a), checked by scripts/check_action_pins.py, and gl_test adds scripts/check_test_results.py so cocotb JUnit error elements cannot pass silently.
@@ -352,24 +364,20 @@ Options: `Yes` | `No` | `Not sure`
 
 ### `Q31` — *"Any timing constraints we should know about?"* *(optional on form — answer in full)*
 
-Cites live STA/SDF records
-[`librelane-corner-timing 20261212-021620-420f513`](../../verification/records/librelane-corner-timing/records/20261212-021620-420f513.md),
-[`sta-corner-sweep 20261212-021630-420f513`](../../verification/records/sta-corner-sweep/records/20261212-021630-420f513.md),
-[`librelane-corner-timing 20261224-075836-a6c2ee3`](../../verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md),
-and [`post-layout-sdf-regression 20261224-163843-f32faa8`](../../verification/records/post-layout-sdf-regression/records/20261224-163843-f32faa8.md).
+The following records cover S.6 (`3df15dc0b`). See [default timing and pin skew](../../verification/records/librelane-corner-timing/records/20261230-182115-be9d350.md),
+[60 MHz timing](../../verification/records/librelane-corner-timing/records/20261230-182110-be9d350.md)
+and [reset release](../../verification/records/librelane-corner-timing/records/20261230-182111-be9d350.md).
+Check the status of delay-annotated simulation in [verification.md](verification.md) before submission.
 
 <!-- form-answer:Q31:begin -->
 ```text
-1) Primary 50 MHz sign-off clock (CLOCK_PERIOD: 20 ns in src/config.json, matching template default and info.yaml clock_hz: 50000000; single CLOCK_PORT "clk"):
-- Closed in post-route LibreLane OpenSTA across all 3 foundry-SRAM-characterized PVT corners (nom_slow_1p08V_125C, nom_typ_1p20V_25C, nom_fast_1p32V_m40C; DR 0007, spec/decision-records/0007-row4-corner-set-under-the-macro.md) with +6.706 ns worst slow-corner setup slack, +0.0691 ns worst fast-corner hold slack, and 0 setup/hold/slew/cap/fanout violations (verification/records/librelane-corner-timing/records/20261212-021620-420f513.md; cross-checked by klt sta in verification/records/sta-corner-sweep/records/20261212-021630-420f513.md).
+The default clock is 50 MHz (info.yaml, 20 ns). The S.6 layout sign-off target is 60 MHz (CLOCK_PERIOD = 16.6667 ns in src/config.json). We have no measured silicon frequency.
 
-2) Asynchronous pin sampling & boot/load timing contracts:
-- Input pins follow the DR 0021 asynchronous sampling contract (spec/decision-records/0021-async-input-sampling.md); software protocols budget synchronizer latency explicitly, and slow open-drain I2C buses should use the SCL-polling images (i2c_std_sr_poll.asm, i2c_fast_sr_poll.asm) or i2c_fast.asm (#821).
-- Program loading (DR 0013, spec/decision-records/0013-program-loading.md): MODE=1 (ui_in[7]=1 at rst_n release) shifts 1 serial bit per clk on ui_in[0] into bank ui_in[3:2]; MODE=0 runs the on-chip boot ROM supporting UART boot and 0x03 SPI-flash boot/hot-load on uio[0..3] (12.5 MHz SCK at 50 MHz clk, >= 40 ns MOSI setup/hold; firmware/asm/supervisor.asm).
+For the six-memory S.6 layout 3df15dc0b (gds run 52719069817), LibreLane used a propagated clock, 5% derates, 0.25 ns uncertainty and I/O delays of 20% of the period. All three corners meet setup and hold with no slew, capacitance or fanout violations. Worst setup at 1.08 V and 125 °C is +3.8737 ns at 50 MHz and +0.5404 ns at 60 MHz. The limiting path starts at Engine 0's SRAM output. Worst hold at 1.32 V and −40 °C is +0.1524 ns at both periods. See verification/records/librelane-corner-timing/records/20261230-182110-be9d350.md and verification/records/librelane-corner-timing/records/20261230-182115-be9d350.md.
 
-3) Optional 60 MHz (16.667 ns) demo-board clock characterization for 2-engine lockstep 10BASE-T Ethernet TX (spec/decision-records/0029-10base-t-transmit-in-firmware.md, status Proposed — not ratified):
-- On the unchanged 50 MHz routed database (no re-route), 3-corner post-route OpenSTA closes at 16.667 ns (+3.37 ns slow setup slack, 0 hold violations, <= 4.54 ns intra-tile skew bound; verification/records/librelane-corner-timing/records/20261224-075836-a6c2ee3.md), and 3-corner post-route SDF GLS decodes frames across all 3 corners with <= 280 ps measured TD+/TD- pin skew (verification/records/post-layout-sdf-regression/records/20261224-163843-f32faa8.md).
-- Stated pre-silicon limits: SRAM macro simulated functionally without SDF timing arcs, requires a <= 100 ppm 60 MHz oscillator, omits link pulses, and does not model the Tiny Tapeout mux, 3.3 V I/O pads, board parasitics, or a real link partner.
+Release rst_n synchronously to clk. Meet the input delay for the boot straps. At release, ui_in[7] high selects serial load, one bit per clock on ui_in[0] with ui_in[3:2] selecting the engine. Low selects the boot ROM. SPI flash boot uses a 12.5 MHz serial clock at the default 50 MHz. For asynchronous inputs see spec/decision-records/0021-async-input-sampling.md. Prefer the SCL-polling programs on slow I²C buses.
+
+The optional two-engine 10BASE-T transmit experiment assumes a 60 MHz oscillator within 100 ppm and omits link pulses. On S.6 the static upper bounds on skew between uo_out[0] and uio_out[0] are 3.13, 3.21 and 3.24 ns at slow, typical and fast corners (1,271 ps worst measured in 3-corner SDF). These bounds stop at the tile boundary and exclude the Tiny Tapeout mux, pads, board and link partner. See spec/decision-records/0029-10base-t-transmit-in-firmware.md.
 ```
 <!-- form-answer:Q31:end -->
 

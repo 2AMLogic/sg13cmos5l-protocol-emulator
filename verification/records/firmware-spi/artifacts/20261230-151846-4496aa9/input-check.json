@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/firmware-spi/records/20261228-104506-5e6693b.md",
+  "sha256": "sha256:643b2e033581712d1bced8b240e5287c8cda431432e5c0c3065b220deeb0f06d",
+  "matching_input_pins": 25,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/firmware-spi/artifacts/20261228-104506-5e6693b/klt-functional-verification.json",
+      "sha256": "sha256:86919a6b3ea42541ec766b70dc1104b29e1450420796370d314aebaf492614d7",
+      "tests": 4
+    }
+  ]
+}

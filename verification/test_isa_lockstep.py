@@ -89,7 +89,7 @@ GATE_LEVEL = os.environ.get("GATES") == "yes"
 #: `options.isa_lockstep`); `test_recorded_parameters_match_request` asserts
 #: they agree, so the request is the record of what ran.
 RECORDED_SEED = 20261010
-PROGRAMS = 400
+PROGRAMS = 600
 MIN_RETIRE = 200
 MIN_BUCKET = 10
 
@@ -107,8 +107,13 @@ def programs():
     return [p for p in progs if not ONLY or p.index in ONLY]
 
 
+def load_cycles(image):
+    """DR 0037's counter at edge 0: the mode-sampling edge, 16 bits a word, the MODE drop."""
+    return 16 * len(image) + 2
+
+
 def iss_run(prog):
-    return isa.run(prog.image, prog.inputs, prog.max_edges, gen.IDLE_AFTER_HALT)
+    return isa.run(prog.image, prog.inputs, prog.max_edges, gen.IDLE_AFTER_HALT, cyc=load_cycles(prog.image))
 
 
 def iss_uio_od(prog, rows):
@@ -121,7 +126,7 @@ def iss_uio_od(prog, rows):
     `isa.Machine` over the same image and inputs and reads its `(uio_od, uio_mask)`
     after every edge; the rows it produces must be the rows `isa.run` returned,
     so the two cannot drift apart."""
-    m = isa.Machine(prog.image)
+    m = isa.Machine(prog.image, cyc=load_cycles(prog.image))
     ods = [(m.uio_od, m.uio_mask)]
     assert m.row == rows[0], "ISS replay diverged at edge 0"
     for edge in range(1, len(rows)):
@@ -214,7 +219,7 @@ async def lockstep(dut, prog, digest):
                 f"(ISS port 11 {iss.uio_out:#04x}, UIO_OD {od_e:#04x}, PIN_UIO_MASK {mask_e:#04x}; DR 0020/0027)")
         if bad:
             ctx = rows[edge - 1] if edge else iss
-            ins = machine.pm.get(ctx.pc)
+            ins = machine.pm.get(ctx.pc)  # page 0 only
             doing = f"{isa.disasm(ins)} @pc={ctx.pc:#04x}" if ins is not None else "n/a"
             lines = [f"ISA LOCKSTEP MISMATCH seed={SEED} program={prog.index} ({prog.name}) "
                      f"edge={edge}   [replay: ISA_LOCKSTEP_SEED={SEED} ISA_LOCKSTEP_ONLY={prog.index}]",

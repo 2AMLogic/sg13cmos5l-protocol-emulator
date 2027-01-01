@@ -223,10 +223,106 @@
     "usb_ls_tx": {
       "is_protocol": true,
       "direction": "tx",
+      "bus_pins": "uo_out[0] D+, uo_out[1] D- (push-pull)",
+      "evidence": "verification/records/firmware-usb-ls/",
       "cycles_per_unit": [33, 33],
       "unit": "bit",
       "uses_p1_crc": true,
       "uses_p2_line": true
+    },
+    "ep0_control": {
+      "is_protocol": false,
+      "direction": "tx_rx",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": false,
+      "uses_p2_line": false,
+      "bank": 0,
+      "tracking_issue": 914,
+      "evidence": "verification/records/firmware-usb-ls-device/",
+      "bus_pins": "Samples uio[1:0] for SE0 and reports configuration on uo_out[0].",
+      "limitations": "Endpoint zero, eight-byte packets, directly connected modelled host. Reuses usb_ls_rx_e1_line in bank 1."
+    },
+    "ep2_bytes": {
+      "is_protocol": true,
+      "direction": "tx",
+      "cycles_per_unit": [33, 33],
+      "unit": "bit",
+      "uses_p1_crc": true,
+      "uses_p2_line": true,
+      "bank": 2,
+      "tracking_issue": 914,
+      "evidence": "verification/records/firmware-usb-ls-device/",
+      "bus_pins": "Enables uio[1:0] for the device reply, then releases both pins.",
+      "limitations": "Endpoint zero, eight-byte packets, directly connected modelled host. Reuses usb_ls_rx_e1_line in bank 1."
+    },
+    "ep3_packets": {
+      "is_protocol": false,
+      "direction": "none",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": true,
+      "uses_p2_line": false,
+      "bank": 3,
+      "tracking_issue": 914,
+      "evidence": "verification/records/firmware-usb-ls-device/",
+      "bus_pins": "Mailbox only.",
+      "limitations": "Endpoint zero, eight-byte packets, directly connected modelled host. Reuses usb_ls_rx_e1_line in bank 1."
+    },
+    "usb_ls_rx_e0_supervisor": {
+      "is_protocol": false,
+      "direction": "none",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": false,
+      "uses_p2_line": false,
+      "bank": 0,
+      "tracking_issue": 913,
+      "evidence": "verification/records/firmware-usb-ls-rx/",
+      "bus_pins": "Hands uo_out[7:0] and uio[4:3] to E3 before starting E1-E3.",
+      "limitations": "DR 0035: receive-only, modelled directly-connected host; no cable/device, electrical compliance, reply or enumeration claim."
+    },
+    "usb_ls_rx_e1_line": {
+      "is_protocol": true,
+      "direction": "rx",
+      "cycles_per_unit": [
+        33,
+        33
+      ],
+      "unit": "bit",
+      "uses_p1_crc": false,
+      "uses_p2_line": false,
+      "bank": 1,
+      "tracking_issue": 913,
+      "evidence": "verification/records/firmware-usb-ls-rx/",
+      "bus_pins": "Samples D+ on uio[0] and D- on uio[1].",
+      "limitations": "DR 0035: receive-only, modelled directly-connected host; no cable/device, electrical compliance, reply or enumeration claim."
+    },
+    "usb_ls_rx_e2_protocol": {
+      "is_protocol": false,
+      "direction": "none",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": false,
+      "uses_p2_line": true,
+      "bank": 2,
+      "tracking_issue": 913,
+      "evidence": "verification/records/firmware-usb-ls-rx/",
+      "bus_pins": "Receives line events and sends bytes through the engine mailboxes.",
+      "limitations": "DR 0035: receive-only, modelled directly-connected host; no cable/device, electrical compliance, reply or enumeration claim."
+    },
+    "usb_ls_rx_e3_report": {
+      "is_protocol": false,
+      "direction": "tx",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": true,
+      "uses_p2_line": true,
+      "bank": 3,
+      "tracking_issue": 913,
+      "evidence": "verification/records/firmware-usb-ls-rx/",
+      "bus_pins": "Reports data on uo_out[7:0], status on uio[3] and strobe on uio[4].",
+      "limitations": "DR 0035: receive-only, modelled directly-connected host; no cable/device, electrical compliance, reply or enumeration claim."
     },
     "can_2a": {
       "is_protocol": true,
@@ -377,6 +473,14 @@
     "demo_roundtrip": {
       "is_protocol": false,
       "direction": "tx_rx",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "edge_capture": {
+      "is_protocol": false,
+      "direction": "rx",
       "cycles_per_unit": null,
       "unit": "none",
       "uses_p1_crc": false,

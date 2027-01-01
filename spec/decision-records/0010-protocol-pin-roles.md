@@ -400,12 +400,20 @@ inventory is a hard failure.
       "uio_dir": "0x01",
       "uio_od": "0x00"
     },
+    "usb_ls_rx_report": {
+      "uio_dir": "0x18",
+      "uio_od": "0x00"
+    },
     "i2c_txn": {
       "uio_dir": "0x80",
       "uio_od": "0x0C"
     },
     "swd_txn": {
       "uio_dir": "0x8C",
+      "uio_od": "0x00"
+    },
+    "usb_ls_device_tx": {
+      "uio_dir": "0x03",
       "uio_od": "0x00"
     }
   },
@@ -540,6 +548,22 @@ inventory is a hard failure.
       "USB_DP",
       "USB_DM"
     ],
+    "usb_ls_rx": [
+      "RX_DP",
+      "RX_DM",
+      "RX_STATUS",
+      "RX_STROBE"
+    ],
+    "usb_ls_rx_result": [
+      "RESULT[0]",
+      "RESULT[1]",
+      "RESULT[2]",
+      "RESULT[3]",
+      "RESULT[4]",
+      "RESULT[5]",
+      "RESULT[6]",
+      "RESULT[7]"
+    ],
     "dmx512_rx": [
       "RX",
       "CH1_STB",
@@ -630,6 +654,11 @@ inventory is a hard failure.
       "RESULT[5]",
       "RESULT[6]",
       "RESULT[7]"
+    ],
+    "usb_ls_device": [
+      "DEV_DP",
+      "DEV_DM",
+      "CONFIGURED"
     ]
   },
   "pins": [
@@ -663,6 +692,8 @@ inventory is a hard failure.
         "can": "CAN_RXD",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -673,7 +704,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "unused",
-        "swd_txn": "unused"
+        "swd_txn": "unused",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": "PROG_SER during the load phase; CAN_RXD (run phase) is the CAN transceiver's R output read by the issue #450 image -- the load phase ends before any protocol image runs, so the two roles never coincide"
     },
@@ -707,6 +739,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "RX",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "RX",
         "dmx512_rx_result": "unused",
         "host_supervisor": "RX",
@@ -717,7 +751,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "unused",
-        "swd_txn": "unused"
+        "swd_txn": "unused",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -751,6 +786,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -761,7 +798,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "unused",
-        "swd_txn": "unused"
+        "swd_txn": "unused",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -795,6 +833,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -805,7 +845,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "unused",
-        "swd_txn": "unused"
+        "swd_txn": "unused",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -839,6 +880,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -849,7 +892,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "unused",
-        "swd_txn": "unused"
+        "swd_txn": "unused",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": "One image runs at a time: nec_ir_rx samples IR_RX and i2s_rx samples RX_SD on dedicated input ui_in[4]"
     },
@@ -883,6 +927,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -893,7 +939,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "unused",
-        "swd_txn": "unused"
+        "swd_txn": "unused",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -927,6 +974,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -937,7 +986,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "unused",
-        "swd_txn": "unused"
+        "swd_txn": "unused",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -971,6 +1021,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -981,7 +1033,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "unused",
-        "swd_txn": "unused"
+        "swd_txn": "unused",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1015,6 +1068,8 @@ inventory is a hard failure.
         "can": "CAN_TXD",
         "modbus": "TX",
         "usb_ls_tx": "USB_DP",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "RESULT[0]",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "RESULT[0]",
         "host_supervisor": "TX",
@@ -1025,7 +1080,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "RESULT[0]",
         "eth_10bt": "TD+",
         "i2c_txn": "RESULT[0]",
-        "swd_txn": "RESULT[0]"
+        "swd_txn": "RESULT[0]",
+        "usb_ls_device": "CONFIGURED"
       },
       "shared_pin_rationale": "One image runs on Engine 0 at a time: the UART/DMX512 transmitters, the Engine 0 live UART host-command supervisor (host_supervisor TX, issue #944), the Low-Speed USB 1.1 transmitter (USB_DP), the CAN node (issue #450) and the 10BASE-T transmitter's TD+ (issue #949) each drive this pad from their own image; the result[0] role belongs to the echo images"
     },
@@ -1059,6 +1115,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "DE",
         "usb_ls_tx": "USB_DM",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "RESULT[1]",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "RESULT[1]",
         "host_supervisor": "unused",
@@ -1069,7 +1127,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "RESULT[1]",
         "eth_10bt": "unused",
         "i2c_txn": "RESULT[1]",
-        "swd_txn": "RESULT[1]"
+        "swd_txn": "RESULT[1]",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": "One image runs at a time: Modbus DE (issue #446) and Low-Speed USB 1.1 D- (USB_DM) each drive this pad from their own image; the result[1] role belongs to the echo images"
     },
@@ -1103,6 +1162,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "RESULT[2]",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "RESULT[2]",
         "host_supervisor": "unused",
@@ -1113,7 +1174,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "RESULT[2]",
         "eth_10bt": "unused",
         "i2c_txn": "RESULT[2]",
-        "swd_txn": "RESULT[2]"
+        "swd_txn": "RESULT[2]",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1147,6 +1209,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "RESULT[3]",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "RESULT[3]",
         "host_supervisor": "unused",
@@ -1157,7 +1221,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "RESULT[3]",
         "eth_10bt": "unused",
         "i2c_txn": "RESULT[3]",
-        "swd_txn": "RESULT[3]"
+        "swd_txn": "RESULT[3]",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1191,6 +1256,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "RESULT[4]",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "RESULT[4]",
         "host_supervisor": "unused",
@@ -1201,7 +1268,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "RESULT[4]",
         "eth_10bt": "unused",
         "i2c_txn": "RESULT[4]",
-        "swd_txn": "RESULT[4]"
+        "swd_txn": "RESULT[4]",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1235,6 +1303,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "RESULT[5]",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "RESULT[5]",
         "host_supervisor": "unused",
@@ -1245,7 +1315,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "RESULT[5]",
         "eth_10bt": "unused",
         "i2c_txn": "RESULT[5]",
-        "swd_txn": "RESULT[5]"
+        "swd_txn": "RESULT[5]",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1279,6 +1350,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "RESULT[6]",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "RESULT[6]",
         "host_supervisor": "unused",
@@ -1289,7 +1362,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "RESULT[6]",
         "eth_10bt": "unused",
         "i2c_txn": "RESULT[6]",
-        "swd_txn": "RESULT[6]"
+        "swd_txn": "RESULT[6]",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1323,6 +1397,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "RESULT[7]",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "RESULT[7]",
         "host_supervisor": "unused",
@@ -1333,7 +1409,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "RESULT[7]",
         "eth_10bt": "unused",
         "i2c_txn": "RESULT[7]",
-        "swd_txn": "RESULT[7]"
+        "swd_txn": "RESULT[7]",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1367,6 +1444,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "RX_DP",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -1377,7 +1456,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "TD-",
         "i2c_txn": "unused",
-        "swd_txn": "unused"
+        "swd_txn": "unused",
+        "usb_ls_device": "DEV_DP"
       },
       "shared_pin_rationale": "The SPI image drives CS and the DALI image its TX line, each push-pull from its own image; the 10BASE-T TD- image (Engine 1, issue #949) drives its line push-pull here with UIO_DIR bit 0 set. One image runs at a time, and DR 0012 sets the mode per image"
     },
@@ -1411,6 +1491,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "RX_DM",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -1421,7 +1503,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "unused",
-        "swd_txn": "unused"
+        "swd_txn": "unused",
+        "usb_ls_device": "DEV_DM"
       },
       "shared_pin_rationale": "The SPI image drives MOSI and the JTAG controller image (#859) drives TDI (both push-pull, UIO_DIR bit 1 = 1). The DALI image samples the isolated receiver here with UIO_DIR bit 1 clear. One image runs at a time."
     },
@@ -1455,6 +1538,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -1465,7 +1550,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "SCL",
-        "swd_txn": "SWCLK"
+        "swd_txn": "SWCLK",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": "Standard SPI, I2C and Digilent 6-pin JTAG Pmod rows overlap here by Tiny Tapeout's design: one row carries one protocol and one firmware image is loaded per run. The SPI and JTAG (#859) images leave the pin an input (UIO_DIR bit 2 = 0, UIO_OD bit 2 = 0) and sample MISO / TDO on uio_in[2]; the I2C and PS/2 images make it open-drain SCL / PS2_CLK (UIO_OD bit 2); the SWD image drives it push-pull as SWCLK (UIO_DIR bit 2). DR 0012 sets the mode per image, so no image sees the other's role."
     },
@@ -1499,6 +1585,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "RX_STATUS",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -1509,7 +1597,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "SDA",
-        "swd_txn": "SWDIO"
+        "swd_txn": "SWDIO",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": "Push-pull SCLK (SCK) in the SPI images and push-pull TCK in the JTAG controller image (#859) (UIO_DIR bit 3), open-drain SDA / PS2_DATA / DQ in the I2C, PS/2 and 1-Wire images (UIO_OD bit 3), and SWDIO in the SWD images -- push-pull while the probe drives it (UIO_DIR bit 3), released for the target's response phases (added by #452): several electrical roles on one pad, legal only because DR 0012 sets the pin mode at run time per image and one image is loaded per run. No role exists while another profile runs."
     },
@@ -1543,6 +1632,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "RX_STROBE",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "unused",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -1553,7 +1644,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "unused",
-        "swd_txn": "unused"
+        "swd_txn": "unused",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1587,6 +1679,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "CH1_STB",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -1597,7 +1691,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "unused",
-        "swd_txn": "unused"
+        "swd_txn": "unused",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1631,6 +1726,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "CH2_STB",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -1641,7 +1738,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "unused",
-        "swd_txn": "unused"
+        "swd_txn": "unused",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     },
@@ -1675,6 +1773,8 @@ inventory is a hard failure.
         "can": "unused",
         "modbus": "unused",
         "usb_ls_tx": "unused",
+        "usb_ls_rx": "unused",
+        "usb_ls_rx_result": "unused",
         "dmx512_rx": "CH3_STB",
         "dmx512_rx_result": "unused",
         "host_supervisor": "unused",
@@ -1685,7 +1785,8 @@ inventory is a hard failure.
         "ws2812_rx_result": "unused",
         "eth_10bt": "unused",
         "i2c_txn": "RESULT_STB",
-        "swd_txn": "RESULT_STB"
+        "swd_txn": "RESULT_STB",
+        "usb_ls_device": "unused"
       },
       "shared_pin_rationale": ""
     }
@@ -2195,6 +2296,45 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "verification/cocotb/usb_ls_rx/usb_ls_rx_e0_supervisor.asm",
+      "profile": "usb_ls_rx_sup",
+      "patterns": [
+        "asm_ports",
+        "usb_ls_rx_handoff"
+      ]
+    },
+    {
+      "file": "verification/cocotb/usb_ls_rx/usb_ls_rx_e1_line.asm",
+      "profile": "usb_ls_rx_line",
+      "patterns": [
+        "asm_ports",
+        "usb_ls_rx_pair"
+      ]
+    },
+    {
+      "file": "verification/cocotb/usb_ls_rx/usb_ls_rx_e2_protocol.asm",
+      "profile": "usb_ls_rx_proto",
+      "patterns": [
+        "asm_ports",
+        "usb_ls_rx_nopins"
+      ]
+    },
+    {
+      "file": "verification/cocotb/usb_ls_rx/usb_ls_rx_e3_report.asm",
+      "profile": "usb_ls_rx_report",
+      "patterns": [
+        "asm_ports",
+        "usb_ls_rx_report_images"
+      ]
+    },
+    {
+      "file": "verification/cocotb/usb_ls_rx/test_usb_ls_rx.py",
+      "profile": "bench_usb_ls_rx",
+      "patterns": [
+        "bench_usb_ls_rx"
+      ]
+    },
+    {
       "file": "firmware/asm/dmx512_rx.asm",
       "profile": "dmx512_rx",
       "patterns": [
@@ -2295,6 +2435,44 @@ inventory is a hard failure.
       "patterns": [
         "bench_eth_10bt"
       ]
+    },
+    {
+      "file": "verification/cocotb/usb_ls_device/ep0_control.asm",
+      "profile": "usb_ls_device_control",
+      "patterns": [
+        "asm_ports",
+        "usb_ls_device_handoff"
+      ]
+    },
+    {
+      "file": "verification/cocotb/usb_ls_device/ep2_bytes.asm",
+      "profile": "usb_ls_device_tx",
+      "patterns": [
+        "asm_ports",
+        "usb_ls_device_drive"
+      ]
+    },
+    {
+      "file": "verification/cocotb/usb_ls_device/ep3_packets.asm",
+      "profile": "usb_ls_rx_proto",
+      "patterns": [
+        "asm_ports",
+        "usb_ls_rx_nopins"
+      ]
+    },
+    {
+      "file": "verification/test_usb_ls_device.py",
+      "profile": "bench_usb_ls_device",
+      "patterns": [
+        "bench_usb_ls_device"
+      ]
+    },
+    {
+      "file": "verification/duts/usb_ls_device_command_host.v",
+      "profile": "bench_usb_ls_device_hdl",
+      "patterns": [
+        "bench_usb_ls_device_hdl"
+      ]
     }
   ]
 }
@@ -2309,6 +2487,9 @@ inventory is a hard failure.
 | `uart_rx_mask` | first `LDI R1, imm` in `uart_rx*.asm` (the RX bit mask), every `LDI` immediately feeding `AND`/`OR`/`XOR`, and, as `spi_miso_mask`, the mask of each `IN Rx, <RX port>` sample; at least one such sample site must exist |
 | `dmx512_rx_mask` | first `LDI R1, imm` in `dmx512_rx.asm` equals the `dmx512_rx.RX` bit mask (`0x02` on `ui_in[1]`), and every `IN Rx, UI_IN` sample is isolated by `AND Rx, Ry` whose nearest `LDI Ry` is that mask (post-DR 0028 addition, #906) |
 | `dmx512_rx_strobes` | in `dmx512_rx.asm`: every `OUT UIO_OUT` writes `0x00` or one of the one-hot `CH1_STB` / `CH2_STB` / `CH3_STB` masks on `uio[5..7]` in `(CH1, CH2, CH3)` order (`UIO_DIR = 0xE0` checked by `runtime_pin_mode`), and three computed `(CH1, CH2, CH3)` `OUT UO_OUT` writes reach `dmx512_rx_result` (#906) |
+| `usb_ls_device_handoff` | E0's pair-mask assignment selects E2 and its configuration byte uses `uo_out[0]` |
+| `usb_ls_device_drive` | E2 preloads J, enables the shared pair, writes EOP J and releases both pins |
+| `bench_usb_ls_device`, `bench_usb_ls_device_hdl` | Python D+/D− indices and the compiled host's resolved inputs, output enables, drivers and pulls agree with the device phase |
 | `bench_dmx512_rx` | the DMX512 RX bench's `RX_PIN, RX_BIT` and `CH1_STB_BIT, CH2_STB_BIT, CH3_STB_BIT` constants name the table's `dmx512_rx` pins (#906) |
 | `nec_ir_rx_mask` | in `nec_ir_rx.asm`: the first `LDI R1, imm` is the IR_RX bit mask, each `IN Rx, UI_IN` sample is masked by an `AND Rx, Ry` whose nearest `LDI Ry` is that mask, and at least one `OUT UO_OUT` carries a computed (non-constant) byte — the decoded result (added by #488) |
 | `uart_rx_debug` | every `OUT UIO_OUT, Rx` in `uart_rx*.asm`: the source must be an `LDI` constant, a `SUB` countdown followed by `BNZ` (zero on loop exit), or the frame-error shape `IN`/`AND`/`XOR`/`SHF LEFT` on the RX mask register. Values are limited to 0 and the two `bench_debug.uart_rx` bits, both bits must be written, and one `OUT` to the result port must carry a non-constant value |
@@ -2789,6 +2970,22 @@ swapping. Every `uio` pad stays an input (`UIO_DIR = UIO_OD = 0x00`), so
 `usb_ls_tx` needs no `pin_modes` entry. The `usb_ls_images` and `bench_usb_ls`
 patterns hold the firmware and cocotb bench to this assignment.
 
+## Update of 2026-12-29 — Low-Speed USB 1.1 receive-only (DR 0035, #913)
+
+The `usb_ls_rx` phase covers the four-engine receiver whose images sit beside
+their bench in `verification/cocotb/usb_ls_rx/`. The host drives D+ on
+`uio[0]` and D− on `uio[1]` (`RX_DP`, `RX_DM`: inputs, never driven). Engine 3
+reports on `uo_out[7:0]` (`usb_ls_rx_result`), `RX_STATUS` on `uio[3]` and
+`RX_STROBE` on `uio[4]`, so the report image writes `UIO_DIR = 0x18`
+(`pin_modes.usb_ls_rx_report`) and `UIO_OD = 0`. Both report lines idle low,
+`uio_out`'s reset value, so there is no idle image to write before the driver
+is enabled; the checker requires the first `OUT UIO_OUT` to write 0 instead.
+Engine 0 hands `uio[4:3]` and `uo_out` to Engine 3 (`usb_ls_rx_handoff`),
+Engine 1 samples the pair (`usb_ls_rx_pair`), Engine 2 touches no pin
+(`usb_ls_rx_nopins`), and the bench's `RX_*_BIT` constants are held to the
+table (`bench_usb_ls_rx`). `uio[4]` is on DR 0030's bus row, so the phase is in
+that map's `bus.standalone_phases`: no flash slot may carry these images.
+
 ## Post-DR 0028 update of 2026-12-24 — Philips I2S stereo receiver (#907)
 
 *Post-freeze firmware addition on the ratified DR 0017 ISA (zero RTL, `src/`,
@@ -2975,3 +3172,16 @@ The bench's `P_PIN, P_BIT` and `N_PIN, N_BIT` are checked by the
 `bench_eth_10bt` profile. The frame itself -- Manchester timing, the FCS,
 TP_IDL and the lockstep of the pair -- is graded by the independent receiver
 (`verification/reference_models/ethernet_10bt.py`), not by these patterns.
+
+
+## Low-speed USB endpoint zero on the shared pair (#914)
+
+In the `usb_ls_device` phase, the banked loader starts E0's control program,
+the DR 0035 E1 line reader, E2's byte/line driver and E3's packet validator.
+E0 assigns `uio[0]` (D+) and `uio[1]` (D−) to E2 and reads both for bus
+reset. E1 samples the same pair. E2 preloads J, enables both push-pull
+drivers for its reply, drives two SE0 bits and one J bit, then releases both
+pins. Its drive/release `UIO_DIR` values are 0x03/0x00. `UIO_OD` resets
+to zero. The model pulls D− up and D+ down when both drivers release.
+E0 publishes configuration 0 or 1 on `uo_out[0]`. The serial loader's
+`uo_out` CRC readback precedes this run phase.

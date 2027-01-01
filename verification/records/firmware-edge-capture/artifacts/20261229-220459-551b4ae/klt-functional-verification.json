@@ -1,0 +1,116 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_firmware_edge_capture",
+  "status": "pass",
+  "test_count": 3,
+  "passed_count": 3,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_records_match_the_pins_exactly",
+      "status": "passed",
+      "sim_time_ns": 831250.0,
+      "real_time_s": 11.678
+    },
+    {
+      "name": "test_no_edge_is_lost_at_the_stated_rate",
+      "status": "passed",
+      "sim_time_ns": 376929.9999999999,
+      "real_time_s": 2.934
+    },
+    {
+      "name": "test_gap_longer_than_the_counter",
+      "status": "passed",
+      "sim_time_ns": 1327889.9999999998,
+      "real_time_s": 28.525
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/.klt/par-fv-request-firmware-edge-capture/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:daed3d7a0ed3868af748ddf49892dc58e2eb56c8d831ed982a1ee08541d36516"
+    },
+    "test_log": {
+      "path": "verification/.klt/par-fv-request-firmware-edge-capture/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:6279524268a020dbd2f6f24986ed28c1b5e738c900ff578ffe49f3ce55a34831"
+    },
+    "build_log": {
+      "path": "verification/.klt/par-fv-request-firmware-edge-capture/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "src/tt_um_2amlogic_protocol_emulator.v",
+        "scope": "repo",
+        "sha256": "c861fdbe954cbf694954185f4008a73515376ce3e896f9dd67b2c3822a029689"
+      },
+      {
+        "path": "rtl/protocol_core.v",
+        "scope": "repo",
+        "sha256": "d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a"
+      },
+      {
+        "path": "rtl/protocol_boot_rom.v",
+        "scope": "repo",
+        "sha256": "329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe"
+      },
+      {
+        "path": "rtl/protocol_program_memory.v",
+        "scope": "repo",
+        "sha256": "094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd"
+      },
+      {
+        "path": "rtl/protocol_engine_shim.v",
+        "scope": "repo",
+        "sha256": "43aa290999a937aa07bf773e5074daa18cd480e174c8273ddcda1aecdda21ff3"
+      },
+      {
+        "path": "rtl/protocol_extension.v",
+        "scope": "repo",
+        "sha256": "bcbc59bc984b15e94848f2101fe4804b2e691c8a24fe1094b5705acb924e4e6e"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
+        "scope": "repo",
+        "sha256": "c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        "scope": "repo",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.10",
+    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:90a036272203fbd999e23e927ba5579b498e69f55c2b26af539af01fdb1fa821"
+    },
+    "request_sha256": "60c1a5c317604ebad25e0f6fba267e556ccbc4d735afc249a007d6f4e9e27933"
+  }
+}

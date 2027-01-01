@@ -1,0 +1,11 @@
+{
+  "corner": "nom_typ_1p20V_25C",
+  "cell_alias_declarations": 16,
+  "timingcheck_blocks_removed": 1172,
+  "adapted_cells_sha256": "sha256:867bc7721aa08110f53540629ab2fe395cd2a1a0f8beac789d0c65c2b577f7d3",
+  "propagation_sdf_sha256": "sha256:f4de4ba99a49d8f6b693045de89677b9c52ac2f57410ad480d8408b7fe575d2c",
+  "iopaths": 51133,
+  "interconnects": 25956,
+  "command_stream_sha256": "sha256:7193d3b07a15a07b7587ddfdbf94c3fb9bbedc2c6065e1bbc7c9417e5fd3ab50",
+  "trace_sha256": "sha256:bf68c5046e61474f3dd9d8eb75db2d9de3dee02f103aefd02750b5cb73b6312c"
+}

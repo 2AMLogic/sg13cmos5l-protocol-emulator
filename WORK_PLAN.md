@@ -3,12 +3,12 @@
 This roadmap is generated from the current GitHub label state.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-28T07:14:26Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T04:15:54Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-_None._
+- **#833**: docs(flow): drop retired klt pin text from two runners, with the coupled re-mints *(held: champion ratification hold)*
 
 ## Very Important
 
@@ -52,27 +52,29 @@ Issues currently being built (`loom:building`).
 - **#886**: [Epic #862] Phase 2: Notice when the protocol changes, and let go of the old one
 - **#891**: [Epic #888] Phase 1: Two-step identification, so one small classifier does not have to know 15 protocols
 - **#895**: [Epic #888] Phase 2: DALI control gear and SWD target
-- **#913**: Low-Speed USB receive-only: Engines 0-2 firmware graded by an independent host model on the RTL top (DR 0031 Step 2a)
-- **#918**: [Epic #909] Phase 1: The large model, and the steps that compress it
-- **#1029**: Drop the per-event sequence counter from RunLogBuilder
+- **#898**: [Epic #889] Phase 1: The page around the scene: what it is, why it matters, the results
+- **#1041**: Remove unused classifier waveform and bytes forwarding methods from RecordedTrace
+- **#1056**: Stop retaining completed virtual-bus tasks in DiscreteEventSim
+- **#1068**: Skip the discarded analyzer parse in Board A hop rehearsals
+- **#1081**: Prevent recurrent stale signoff-baseline merges on main via merge.treeChecks and full multi-leaf signoff-baseline re-mint
+- **#1104**: asm.py crashes on zero-padded decimal .word data
+- **#1108**: Use one lookup for Board B accepted-protocol codes
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#995**: feat: add Phase 1 large model, compression steps, and rule verifier
-- **#1034**: refactor: sort run-log events by captured timestamp alone
-- **#1051**: Full-roster set and the one-step classifier result: one classifier cannot name the roster (#891)
-- **#1053**: Watch a held protocol, reject it on a name, say so on uo_out, name it again (#886)
-- **#1059**: Low-speed USB receive-only on the four-engine ISA: firmware, host model, RTL bench, DR 0034 (Part of #913)
-- **#1062**: Connect to SWD targets the way ARM IHI 0031G requires
-- **#1063**: Make the project page a full contest entry
+- **#1091**: Demo plays a recorded run; recognition section and derived figures on the home page *(held)*
+- **#1111**: refactor: remove redundant RecordedTrace classifier methods *(held)*
+- **#1113**: perf: defer parsing saved Board A traces to truth generation *(held)*
+- **#1116**: Use one lookup for Board B accepted-protocol codes *(held)*
+- **#1123**: Stop retaining completed virtual-bus tasks in DiscreteEventSim *(held)*
 
 ## Approved (Awaiting Merge)
 
-PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
+PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-_None._
+- **#833**: docs(flow): drop retired klt pin text from two runners, with the coupled re-mints — closes #813 *(held: champion ratification hold)*
 
 ## Proposed
 
@@ -86,30 +88,26 @@ Issues carrying `loom:curated`.
 - **#813**: Three flow runners still tell operators to install `klt` "at the exact commit layout/toolchain.json pins" — the pin was removed by #371 *(curated)*
 - **#870**: [Epic #862] Phase 3: End to end in simulation: hear CAN, load CAN, acknowledge *(curated)* *(held)*
 - **#872**: [Epic #863] Phase 1: Bench kit: parts, wiring and FPGA tools for two Icepi Zero boards *(curated)* *(held)*
+- **#875**: [Epic #863] Phase 3: Demo video and write-up section *(curated)* *(held)*
 - **#886**: [Epic #862] Phase 2: Notice when the protocol changes, and let go of the old one *(curated)*
 - **#891**: [Epic #888] Phase 1: Two-step identification, so one small classifier does not have to know 15 protocols *(curated)*
 - **#895**: [Epic #888] Phase 2: DALI control gear and SWD target *(curated)*
 - **#898**: [Epic #889] Phase 1: The page around the scene: what it is, why it matters, the results *(curated)*
-- **#899**: [Epic #889] Phase 2: Stretch: run the real chip design in the browser *(curated)* *(held)*
 - **#901**: [Epic #889] Phase 2: Live mode: the site follows the real boards *(curated)* *(held)*
-- **#902**: [Epic #888] Phase 3: Full roster hopping run in simulation *(curated)* *(held)*
-- **#910**: [Epic #909] Phase 1: Pilot: is there any effect at our size? *(curated)* *(held)*
-- **#911**: [Epic #909] Phase 2: Full comparison across budgets, with ablations *(curated)* *(held)*
-- **#913**: Low-Speed USB receive-only: Engines 0-2 firmware graded by an independent host model on the RTL top (DR 0031 Step 2a) *(curated)*
-- **#918**: [Epic #909] Phase 1: The large model, and the steps that compress it *(curated)*
-- **#921**: [Epic #909] Phase 2: Freeze the analysis plan before the full run *(curated)* *(held)*
 - **#922**: [Epic #909] Phase 3: Results, figures and tables from one script *(curated)* *(held)*
-- **#1060**: SWD host transactions skip the DPIDR read, debug power-up and access size that real targets need *(curated)* *(held)*
+- **#1081**: Prevent recurrent stale signoff-baseline merges on main via merge.treeChecks and full multi-leaf signoff-baseline re-mint *(curated)*
+- **#1104**: asm.py crashes on zero-padded decimal .word data *(curated)*
 
 ## Proposed (Architect / Hermit)
 
-- **#1023**: Remove the duplicate 10BASE-T generator check from the lint manifest *(hermit)* *(held)*
-- **#1024**: Remove the demo run log’s unused board attribution helper *(hermit)* *(held)*
-- **#1025**: Reuse the demo timeline view while playback is paused *(hermit)* *(held)*
-- **#1033**: Remove unused protocol and score collections from the demo timeline *(hermit)* *(held)*
-- **#1038**: Remove the SPI controller’s unused MISO history reader and timestamp *(hermit)* *(held)*
-- **#1041**: Remove unused classifier waveform and bytes forwarding methods from RecordedTrace *(hermit)* *(held)*
-- **#1056**: Stop retaining completed virtual-bus tasks in DiscreteEventSim *(hermit)* *(held)*
+- **#1101**: Remove unused browser simulation worker telemetry *(hermit)* *(held)*
+- **#1102**: Consolidate reactive bus oscillator scaling and retire the unused percentage constructor *(hermit)* *(held)*
+- **#1121**: Reuse the follow-demo simulation's recorded reply lengths *(hermit)*
+- **#1122**: Share waveform-to-pin scheduling across classifier RTL benches *(hermit)*
+- **#1124**: Remove unused lane-level snapshots from demo playback views *(hermit)*
+- **#1125**: Trim unused fields from decoded simulator observations *(hermit)*
+- **#1126**: Skip non-byte events when drawing demo byte sprites *(hermit)*
+- **#1127**: Copy LargeClassifierModel states with dataclasses.replace in the compression steps *(hermit)*
 
 ## Epics
 
@@ -123,15 +121,15 @@ Issues carrying `loom:curated`.
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 0 |
+| Operator merge-risk holds | 1 |
 | Very important | 1 |
 | Important | 11 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 7 |
-| Held, no other bucket | 9 |
-| PRs awaiting review | 7 |
-| Approved PRs awaiting merge | 0 |
-| Curated | 22 |
-| Architect / Hermit proposals | 7 |
+| In Progress (`loom:building`) | 11 |
+| Held, no other bucket | 10 |
+| PRs awaiting review | 5 |
+| Approved PRs awaiting merge | 1 |
+| Curated | 17 |
+| Architect / Hermit proposals | 8 |
 | Active epics | 5 |
 <!-- guide:plan-body:end -->

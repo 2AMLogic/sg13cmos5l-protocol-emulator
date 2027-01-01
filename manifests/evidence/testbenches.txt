@@ -2,6 +2,21 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# DR 0039 adds the second buffer, recorders and timer. The cold start
+# runs both RTL requests below. The two-board evidence also has an offline
+# check that rebuilds the firmware and regrades the captured pin changes.
+#
+# Refreshed 2026-12-28 for the memory expansion (DR 0037: 1,024-word program
+# memories, a shared 1,024-word buffer and a cycle counter; final layout gds run
+# 52359005000 at 222e0d44c). Twelve experiment lines are added at the end of this
+# file: the new RTL and gate-level benches, the formal run, and the runs on the
+# Icepi Zero FPGA boards. Board runs are FPGA evidence, not silicon. The cold
+# start for a board run needs the boards; its offline regrading does not.
+#
+# Refreshed 2026-12-29 for issue #910 (epic #909 Phase 1 pilot): a
+# `classifier-pilot` experiment line is added. It is a host study (no RTL, no
+# simulator); no RTL bench changes, so the cold-start result is carried.
+#
 # Refreshed 2026-12-26 for issue #928 (the 10BASE-T transmit frame of DR 0029
 # recovered by a second, separately designed receiver on its own clock): an
 # `eth-10bt-crosscheck` experiment line is added
@@ -331,6 +346,26 @@
 file  layout/toolchain.json
 file  scripts/setup-env.sh
 file  scripts/run-rtl-benches.sh
+file  fpga/icepi_zero/check_s6_record.py
+file  fpga/icepi_zero/examples/s6_buffer_loopback.asm
+file  scripts/check_capture_sync.py
+file  scripts/rtl-bench-inventory.txt
+file  verification/request-capture-watch-limits.json
+file  verification/request-capture-watch-model.json
+file  verification/request-s6-dr0039.json
+file  verification/s6_firmware_replay.py
+file  verification/test_capture_watch_limits.py
+file  verification/test_capture_watch_model.py
+file  verification/test_s6_dr0039_extensions.py
+file  verification/test_s6_pins.py
+file  verification/tb_s6_buffer_reset.v
+# Routed cold-boot checks, including the first launch edge after reset.
+file  flow/post_layout_end_to_end.py
+file  flow/run-post-layout-sdf-end-to-end.sh
+file  flow/test_post_layout_end_to_end.py
+file  verification/sdf_alignment.py
+file  verification/sdf_protocol_end_to_end.py
+file  verification/test_end_to_end_pins.py
 file  .github/workflows/ci.yml
 file  .github/workflows/gds.yaml
 
@@ -399,10 +434,39 @@ file  .github/workflows/gds.yaml
 #   post-layout-sdf-regression [PDK][LL]) and in depth by load-integrity.
 # T1 item 7, post-layout: experiment post-layout-sdf-regression [PDK][LL].
 
+## Low-speed USB endpoint-zero device (DR 0040, issue #914)
+
+# The serial loader installs three device banks and the existing DR 0035 line reader.
+file  flow/usb_ls_device_cvc.py
+file  flow/usb_ls_device_netlist.py
+file  flow/usb_ls_input_characterization.py
+file  spec/decision-records/sketches/0040_turnaround.py
+file  verification/cocotb/usb_ls_device/ep0_control.asm
+file  verification/cocotb/usb_ls_device/ep0_control.cycles.txt
+file  verification/cocotb/usb_ls_device/ep0_control.hex
+file  verification/cocotb/usb_ls_device/ep2_bytes.asm
+file  verification/cocotb/usb_ls_device/ep2_bytes.cycles.txt
+file  verification/cocotb/usb_ls_device/ep2_bytes.hex
+file  verification/cocotb/usb_ls_device/ep3_packets.asm
+file  verification/cocotb/usb_ls_device/ep3_packets.cycles.txt
+file  verification/cocotb/usb_ls_device/ep3_packets.hex
+file  verification/duts/usb_ls_device_command_host.v
+file  verification/request-usb-ls-device-timing-controls.json
+file  verification/request-usb-ls-device.json
+file  verification/test_usb_ls_device.py
+file  verification/usb_ls_device_commands.py
+file  verification/usb_ls_device_timing_controls.py
+
 ## Low-speed USB receive-only RTL bench (DR 0035, issue #913)
 
 # Cold start: klt functional-verification verification/request-usb-ls-rx.json --format json
-# The per-PR RTL gate runs this bench. Its dedicated evidence record is pending.
+# The per-PR RTL gate runs this bench; records are in experiment firmware-usb-ls-rx.
+# Netlist legs [PDK], need a klt with cocotb 2.1 (KLT_BIN):
+#   python3 flow/usb_ls_rx_netlist.py gates
+#   python3 flow/usb_ls_rx_netlist.py sdf --corner <corner>
+file  flow/usb_ls_rx_netlist.py
+file  verification/usb_ls_rx_pins.py
+file  verification/usb_ls_rx_envelope.py
 file  verification/request-usb-ls-rx.json
 file  verification/test_usb_ls_rx.py
 file  verification/reference_models/usb_ls.py
@@ -426,6 +490,7 @@ experiment  boot-rom  verification/test_boot_rom.py; `klt functional-verificatio
 experiment  boot-spi  verification/test_boot_spi.py; `klt functional-verification verification/request-boot-spi.json --format json`; controls `python3 verification/boot_spi_mutants.py --out <dir>`
 experiment  boot-uart  verification/test_boot_uart.py (independent host model verification/uart_boot_host.py); `klt functional-verification verification/request-boot-uart.json --format json`; count-complement rejection (issue #211) verification/test_boot_uart_count_alias.py, `klt functional-verification verification/request-boot-uart-count-alias.json --format json`; controls `python3 verification/boot_uart_mutants.py --out <dir>`
 experiment  classifier-contest  verification/test_classifier_contest_rtl.py + verification/duts/classifier_contest_top.v + verification/classifier/contest_protocol.json + scripts/render_classifier_contest.py; `klt functional-verification verification/request-classifier-contest.json --format json`; report/SVG freshness gate `python3 scripts/render_classifier_contest.py --check` and simulator-free self-test `python3 scripts/test_render_classifier_contest.py` (both in `npm run lint`); simultaneous 1,400-trace `--split test` RTL execution of `classify_rules.hex` and `classify_learned.hex`, cross-engine slot symmetry, 1-ps passive-bus check, and decision-rule + `WCTL UIO_DIR` mutant negative controls are tests in the bench (issue #869, epic #862 phase 2, DR 0033)
+experiment  classifier-pilot  verification/classifier_study/pilot.py (plan verification/classifier_study/PILOT_PLAN.md); host study, no RTL or simulator: `python3 verification/classifier_study/pilot.py --config study --workers 2 --out <dir>`; self-test `python3 verification/test_classifier_study.py` (in `npm run lint`) (issue #910, epic #909)
 experiment  control-space  verification/test_control_space.py; `klt functional-verification verification/request-control-space.json --format json`; controls `python3 verification/control_space_mutants.py --out <dir>`
 experiment  core-datapath  verification/test_protocol_emulator.py; `klt functional-verification verification/request-protocol-emulator.json --format json`
 experiment  die-area-baseline  `./flow/run-die-area-par.sh` [PDK] from the repository root; synthesizes both tops and runs `klt place-and-route` to the `place` stage with the program-memory SRAM macros and `tt_2am_owl_emblem` declared in `request.macros` (klt 0.9.0 or later: klt on PATH or `KLT_BIN=<klt>`); the SG13CMOS5L PDK, `ihp-sg13cmos5l`, is resolved by `klt pdk find`; native OpenROAD or the Docker wrapper on PATH satisfies the runner's `openroad` check; writes flow/die-area-par-results.json (gitignored; the record's artifacts freeze a copy); record 20261212-021635-420f513 measured both tops at placement -- a placement-stage area figure, not a signoff result
@@ -435,6 +500,7 @@ experiment  firmware-bus-devices  verification/test_firmware_bus_devices.py, ver
 experiment  firmware-classify-rules  verification/test_firmware_classify_rules.py + verification/classifier/{answers,rules,generate,score,traces}.py; `klt functional-verification verification/request-firmware-classify-rules.json --format json`; simulator-free self-test `python3 verification/test_classifier_rules.py` (in `npm run lint`); 1,400-trace `--split test` single-run RTL equivalence, 1-ps passive-bus check, cold SPI-flash boot with `supervisor.asm`, and comparator + `WCTL UIO_DIR` mutant negative controls are tests in the bench (issue #867, epic #862 phase 2)
 #
 experiment  firmware-classify-learned  verification/test_firmware_classify_learned.py + verification/classifier/ + firmware/tools/gen_classify_learned.py; `klt functional-verification verification/request-firmware-classify-learned.json --format json`; simulator-free exhaustive finite-input step equivalence & training reproducibility checks `python3 verification/test_classifier_learned.py` and `python3 verification/classifier/train.py --check` (in `npm run lint`); cold power-up SPI-flash Slot-1 integration with `supervisor.asm`, 14-cycle/bit NRZ rate measurement, 1,400-trace frozen test parity, and corrupted-weight negative control are tests in the bench (issue #868, epic #862 phase 2)
+experiment  firmware-classify-roster-tree  verification/test_firmware_classify_roster_tree.py + verification/duts/classify_rules_top.v + firmware/roster_tree/classify_roster.hex; `klt functional-verification verification/request-firmware-classify-roster-tree.json --format json` (Verilator); optionally run all shards with `CLASSIFY_ROSTER_SHARD=i/n` for `i=0..n-1` and set a separate `CLASSIFY_ROSTER_RESULTS_JSONL` per shard; checks pinned roster-v4 answer and commit-time parity and passive bus with negative controls (issue #891, DR 0037).
 experiment  firmware-gate-level  `PDK_ROOT=<pdk> ./flow/run-firmware-gate-level.sh --full --control-space --boot-rom --boot-spi --primitives --boot-uart --load-integrity` [PDK]; default netlist frozen in post-layout-sdf-regression/artifacts/20261212-022000-420f513/
 experiment  firmware-i2c  verification/test_firmware_i2c.py, test_firmware_i2c_sr.py, test_firmware_i2c_ack.py; `klt functional-verification verification/request-firmware-i2c.json --format json`, `... request-firmware-i2c-sr.json ...` and `... request-firmware-i2c-ack.json ...`; ACK-schedule controls `python3 verification/i2c_ack_schedule_mutants.py --out <dir>` (issue #258)
 experiment  firmware-loadseq  verification/test_loadseq.py, test_loadseq_top.py; `klt functional-verification verification/request-loadseq.json --format json` and `... request-loadseq-top.json ...`; `python3 firmware/tools/test_loadseq.py` (not in run-rtl-benches.sh; cold-started by hand for this audit, both pass)
@@ -442,6 +508,7 @@ experiment  firmware-midi  verification/test_firmware_midi.py + reference_models
 experiment  firmware-spi  verification/test_firmware_spi.py + the shared MOSI setup/hold grade verification/spi_mosi_timing.py (self-test `python3 verification/test_spi_mosi_timing.py`, in `npm run lint`); `klt functional-verification verification/request-firmware-spi.json --format json`; the zero-setup programs of the two earlier forms, verification/fixtures/spi_mode{0,1,2,3}_zero_setup.asm, are negative controls in the bench, which asserts the grade on both bursts of all four modes (issues #675, #679)
 experiment  firmware-spi-device  verification/test_firmware_spi_device.py + verification/duts/spi_pair_top.v + reference_models/spi.py + reference_models/spi_device.py (`DeviceConversation`, `check_device_miso_tristate`) + verification/spi_mosi_timing.py; `klt functional-verification verification/request-firmware-spi-device.json --format json`; model self-test `python3 verification/test_spi_device_model.py` (in `npm run lint`); over-ceiling (32 cyc/bit), mid-frame startup, 3-bit truncated CS, DR 0027 `ENG_CTRL` / `rst_n` mid-byte stop, three firmware mutants, and two-chip `build_bus_controller` <-> `spi_device_mode{0..3}.hex` runs across all four modes are tests in the bench; no gate-level cocotb leg (3-corner post-PnR SDF GLS runs in `scripts/run_silicon_assurance.py`, issue #893)
 experiment  firmware-supervisor  verification/test_firmware_supervisor.py + reference_models/spi_flash.py + reference_models/isa.py; `klt functional-verification verification/request-firmware-supervisor.json --format json`; cold power-up SPI-flash boot + Slot-1 Engine-1 bootstrap (`serial_loaded == 0`), mailbox slot loading, 16-bit / `0x0000` CRC-16 refusal, live stop/reload, and three mutated firmware negative controls are tests in the bench (issue #866, epic #862 phase 1)
+experiment  firmware-usb-ls-device  verification/test_usb_ls_device.py and the four bank images. Run `klt functional-verification verification/request-usb-ls-device.json --format json` for RTL and `python3 flow/usb_ls_device_netlist.py gates` for the frozen zero-delay gate netlist [PDK].
 experiment  fpga-can-handshake  FPGA bench, two wired pairs of physical Icepi Zero v1.3 boards, not silicon (#873); `python3 fpga/icepi_zero/run_icepi_zero.py --flash --bitstream <fpga.yaml CI artifact> --bench can-handshake --repeat 25 --pair <A1>,<B1> --pair <A2>,<B2> --evidence-out <out>` (needs the boards and wiring; no cold start in CI); recount from the saved traces: `score_can.py` in the newest record's artifacts
 experiment  fpga-clock-difference  FPGA bench, two wired pairs, not silicon (#873, #874); `python3 fpga/icepi_zero/clock_diff.py <Board A port> <Board B port> --out <json>` (needs the boards); simulation check without boards: `python3 fpga/icepi_zero/clock_diff.py --sim`
 experiment  fpga-follow-demo  FPGA bench, two wired pairs, not silicon (#874, #886); Board B `python3 fpga/icepi_zero/follow_demo.py --setup-b <port>`, then Board A `... --run-a <port> --seed <n> --count <n> --slot-s <s> --out <jsonl>` (needs the boards); recount from the saved logs: `follow_demo.py --report <jsonl>...`; link, firmware and controller in simulation: `python3 scripts/test_follow_demo.py`
@@ -469,6 +536,7 @@ experiment  firmware-modbus-client  verification/test_firmware_modbus_client.py 
 experiment  firmware-can  verification/test_firmware_can.py + reference_models/can_2a.py; `klt functional-verification verification/request-firmware-can.json --format json`; model self-test `python3 verification/test_can_2a_model.py`; generator gate `python3 firmware/tools/test_gen_can_2a.py` (CAN 2.0A node, issue #450)
 experiment  firmware-can-peer  verification/test_firmware_can_peer.py + reference_models/can_2a.py + firmware/tools/gen_can_peer.py; `klt functional-verification verification/request-firmware-can-peer.json --format json`; simulator-free generator gate `python3 firmware/tools/test_gen_can_peer.py` (in `npm run lint`); model-graded passive-silence / bad-frame recovery, two-chip mid-traffic startup conversation, sender timeout/error recovery, DR 0027 Engine 0 mid-reply stop, and mutated-firmware negative controls are tests in the bench; 3-corner post-PnR SDF coverage of both images is in `docs/data/silicon_assurance_summary.json` (issue #885)
 experiment  firmware-usb-ls  verification/test_firmware_usb_ls.py + reference_models/usb_ls.py; `klt functional-verification verification/request-firmware-usb-ls.json --format json`; model self-test `python3 verification/test_usb_ls_model.py` (in `npm run lint`); seven mutated firmware negative controls and the host-replaceable table check (trailing stuff bit + ZLP) are tests in the bench; no gate-level leg
+experiment  firmware-usb-ls-rx  verification/test_usb_ls_rx.py + verification/cocotb/usb_ls_rx/ + verification/reference_models/usb_ls.py; `klt functional-verification verification/request-usb-ls-rx.json --format json`; model self-test `python3 verification/test_usb_ls_model.py`; netlist legs [PDK] `python3 flow/usb_ls_rx_netlist.py gates` and `... sdf --corner <corner>` (DR 0035, issue #913; receive-only, modelled host)
 experiment  firmware-host-supervisor  verification/test_firmware_host_supervisor.py + firmware/tools/host_link.py + reference_models/{uart,spi,ws2812}.py; `klt functional-verification verification/request-firmware-host-supervisor.json --format json`; host-link self-test `python3 firmware/tools/test_host_link.py` (in `npm run lint`); corrupted-frame, bad-CRC hot-load, TX-pin-steal, running-target load refusal, and mutated-firmware P1 CRC-bypass negative controls are tests in the bench; 3-corner 4-state post-PnR SDF gate-level assurance in `scripts/run_silicon_assurance.py` (issue #944)
 experiment  firmware-host-txn  verification/test_firmware_host_txn.py + reference_models/{i2c,swd}.py + firmware/tools/host_txn.py; `klt functional-verification verification/request-firmware-host-txn.json --format json`; tool self-test `python3 firmware/tools/test_host_txn.py`
 experiment  firmware-i2s  verification/test_firmware_i2s.py + reference_models/i2s.py; `klt functional-verification verification/request-firmware-i2s.json --format json`; model self-test `python3 verification/test_i2s_model.py` (in `npm run lint`); mutant programs and the delayed-SD capture control are tests in the bench; no gate-level leg (issue #451)
@@ -492,6 +560,8 @@ experiment  program-load-phase  verification/test_program_memory.py; `klt functi
 experiment  program-memory-macro-feasibility  [PDK] `python3 flow/run-sram-macro-feasibility.py --out <file>`
 experiment  protocol-reference-models  verification/test_protocol_models.py; `klt functional-verification verification/request-protocol-models.json --format json`
 experiment  random-regression  verification/test_random_regression.py + verification/firmware_templates.py (self-test `python3 verification/test_firmware_templates.py`, in `npm run lint`, grades the rendered SPI pin writes without a simulator); `klt functional-verification verification/request-random-regression.json --format json`; `grade_spi` asserts the shared MOSI setup/hold grade (verification/spi_mosi_timing.py) and the pre-#679 SPI renderer (`render_spi_zero_setup`) is its negative control (issue #679)
+experiment  random-regression-gate-sdf  verification/sdf_protocol_random.py (a seeded slice of verification/test_random_regression.py); `./flow/run-gate-sdf-burst-random.sh flow/post-layout-sdf/<name>` (issue #1098)
+experiment  spi-burst-gate-sdf  verification/sdf_protocol_spi_burst.py (verification/test_firmware_spi_burst.py plus a pin-transition grade); `./flow/run-gate-sdf-burst-random.sh flow/post-layout-sdf/<name>` (issue #1098)
 experiment  reset-pin-through  verification/test_protocol_emulator.py (the same run as core-datapath); `klt functional-verification verification/request-protocol-emulator.json --format json`
 experiment  reset-power-up  `PDK_ROOT=<pdk> ./flow/run-reset-power-up-gate-level.sh` [PDK]; reset coverage `python3 verification/reset_coverage.py` (self-test in `npm run lint`)
 experiment  signoff-baseline  `scripts/signoff-report.sh --check-latest` (grading, not a measurement; CI signoff job)
@@ -550,3 +620,31 @@ experiment  uio-pad-model  verification/test_uio_pads.py + verification/uio_pads
 # and the formal properties, whose records' hashed inputs did not change.
 # Tools as in the #208 section above.
 experiment  firmware-end-to-end  verification/test_firmware_end_to_end.py + reference_models/{can_node,can_2a,spi_flash}.py + firmware/flash_layout_end_to_end.json; `klt functional-verification verification/request-firmware-end-to-end.json --format json`; node-model self-test `python3 verification/test_can_node_model.py` (in `npm run lint`); cold power-up, hear CAN or UART, load the named program, ACK a retried CAN frame; wrong-image and early-bus-drive negative controls and the unknown-noise-named-CAN counterexample are tests in the bench (issue #870, epic #862 phase 3)
+
+## Memory expansion (2026-12-28): DR 0037, final layout and FPGA boards
+
+experiment  memory-expansion  verification/test_memory_expansion.py; `klt functional-verification verification/request-memory-expansion.json --format json`
+experiment  firmware-edge-capture  verification/test_firmware_edge_capture.py + firmware/asm/edge_capture.asm; `klt functional-verification verification/request-firmware-edge-capture.json --format json`
+experiment  firmware-swd-target  verification/test_firmware_swd_target.py + firmware/asm/swd_target/; `klt functional-verification verification/request-firmware-swd-target.json --format json`
+experiment  firmware-swd-target-gate-level  verification/test_firmware_swd_target.py on the routed netlist; `flow/run-swd-target-gate-level.sh`
+experiment  lockstep-gate-level  flow/run_lockstep_gate_level.py: the RTL benches with the routed netlist compared every clock cycle; `python3 flow/run_lockstep_gate_level.py --netlist <netlist>`
+experiment  firmware-classifier-replay-uart  verification/test_firmware_classifier_replay_uart.py + firmware/asm/replay/; `klt functional-verification verification/request-firmware-classifier-replay-uart.json --format json`; exam `python3 verification/classifier/replay_uart_exam.py`
+experiment  classifier-chip-exam  verification/classifier/exam/run.py: 4,200 signals into the RTL pins, answers read from the pins; `python3 verification/classifier/exam/run.py <name> --scale 3`
+experiment  formal-spine  formal/verify_spine.py + verification/formal/run-serial-load-shift-in.sh; `python3 formal/verify_spine.py; verification/formal/run-serial-load-shift-in.sh`
+experiment  fpga-chip-classifier  fpga/icepi_zero/chip_classifier.py, two Icepi Zero boards; `python3 fpga/icepi_zero/chip_classifier.py (needs two boards)`
+experiment  fpga-timing-tolerance  fpga/icepi_zero/timing_sweep.py, two Icepi Zero boards; `python3 fpga/icepi_zero/timing_sweep.py (needs two boards; --build rebuilds the variants offline)`
+experiment  fpga-16-protocol-saleae  fpga/icepi_zero/run_fpga_host_txn.py + fpga/icepi_zero/grade_all_16_protocols.py; self-test scripts/test_fpga_turnkey_suites.py; `python3 fpga/icepi_zero/grade_all_16_protocols.py --regrade-traces <traces>`
+experiment  fpga-twoboard-host-txn  fpga/icepi_zero/run_fpga_twoboard_txn.py; self-test scripts/test_fpga_twoboard_txn.py; `python3 fpga/icepi_zero/run_fpga_twoboard_txn.py --regrade-traces <traces> --protocol all --out <report>`
+experiment  fpga-program-library  fpga/icepi_zero/examples/{flow_cases,capture_examples,recognize,bundle}.py; self-tests test_flow_cases.py and test_recognition.py; `python3 fpga/icepi_zero/examples/test_flow_cases.py; python3 fpga/icepi_zero/examples/test_recognition.py (offline); fpga/icepi_zero/examples/README.md for the boards`
+experiment  s6-dr0039  The standalone verification/tb_s6_buffer_reset.v contains the Icarus commands for checking all addresses before the first write and after another reset. verification/test_s6_dr0039_extensions.py + verification/s6_firmware_replay.py + verification/test_capture_watch_model.py. Run `python3 scripts/check_capture_sync.py`, `klt functional-verification verification/request-s6-dr0039.json --format json` and `klt functional-verification verification/request-capture-watch-model.json --format json`. Pin loopback and last reply in verification/test_s6_pins.py are also checked by flow/run_lockstep_gate_level.py.
+experiment  fpga-s6-recorders  fpga/icepi_zero/examples/s6_buffer_loopback.asm on two Icepi Zero boards at 50 MHz. Offline regrade with `python3 fpga/icepi_zero/check_s6_record.py`. For a new capture on each prepared board use `python3 verification/records/fpga-s6-recorders/artifacts/20261229-203805-c346d95/run_board.py --board <label> --port <port> --out <new-file> --repeat 20`.
+
+## Low-speed USB endpoint-zero device, more runs (DR 0040)
+
+experiment  usb-ls-device-routed-enumeration  verification/duts/usb_ls_device_command_host.v and verification/usb_ls_device_commands.py. Run `python3 flow/usb_ls_device_netlist.py LEG --timing-controls`, then `python3 verification/records/usb-ls-device-routed-enumeration/artifacts/20261230-172234-d373491/replay_sdf.py LEG`, for each of typ, slow and fast [PDK]. flow/usb_ls_device_cvc.py is the compiled runner for the earlier layout [PDK, OSS CVC].
+experiment  usb-ls-device-turnaround-controls  verification/usb_ls_device_timing_controls.py. Run `klt functional-verification verification/request-usb-ls-device-timing-controls.json --format json` for RTL, then `python3 flow/usb_ls_device_netlist.py LEG --timing-controls` for gates, typ, slow and fast [PDK].
+experiment  usb-ls-input-characterization  flow/usb_ls_input_characterization.py. Run `OMP_NUM_THREADS=1 python3 flow/usb_ls_input_characterization.py --pdk "$IHP_PDK/ihp-sg13cmos5l" --osdi psp103.osdi --jobs 2 --out capture.json` [PDK, ngspice, OpenVAF].
+experiment  s6-capture-limits  verification/test_capture_watch_limits.py. Run `klt functional-verification verification/request-capture-watch-limits.json --format json`. It finds each published recorder, CONTEND and MSG_COUNT limit from both sides on rtl/protocol_extension.v.
+experiment  i2c-rise-time  verification/test_firmware_i2c_rise_time.py + verification/i2c_rise_time.py. Run `python3 verification/test_i2c_rise_time.py` (in `npm run lint`) and `klt functional-verification verification/request-firmware-i2c-rise-time.json --format json`. RTL sweep of the six I2C images at pull-up rise times of 0, 120 and 300 ns (Fast) or 1,000 ns (Standard) (#821).
+experiment  usb-ls-device-cvc-port  verification/records/usb-ls-device-cvc-port/artifacts/*/cvc_port.py. Run `python3 <cvc_port.py> LEG VARIANT [--watch]` for slow, typ and fast with direct and process, from the root [PDK, OSS CVC].
+experiment  usb-ls-device-full-comparison  verification/records/usb-ls-device-full-comparison/artifacts/20261231-041439-bdb84d6/check.py regrades the saved pin traces of both routed simulators. Offline.

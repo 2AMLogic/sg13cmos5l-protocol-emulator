@@ -1,0 +1,21 @@
+{
+  "corner": "nom_slow_1p08V_125C",
+  "variant": "direct",
+  "simulator": "OSS CVC 7.00b",
+  "timing_checks": false,
+  "verdict": "FAIL 20375225002 packet 2 missing response",
+  "netlist_sha256": "sha256:8542c3ddfbefd2215972bd103ee2c865a39f274ae204d717a406f1e3ad016262",
+  "cells_sha256": "sha256:867bc7721aa08110f53540629ab2fe395cd2a1a0f8beac789d0c65c2b577f7d3",
+  "sdf_sha256": "sha256:59751d1d24102ba8cb7ce059408e5d11b5637b959321e0134d190e9f6ce0702e",
+  "command_sha256": "sha256:ac2ea2e6a64c07f38a6b005a657c875433a669e4bea7939d72dc3b9dc12b6665",
+  "trace_sha256": "sha256:648f255393b61e9c053de7059e2ad223031eb16d04cb618865e23cd51ceda763",
+  "adapted": {
+    "corner": "nom_slow_1p08V_125C",
+    "cell_alias_declarations": 16,
+    "timingcheck_blocks_removed": 1769,
+    "adapted_cells_sha256": "sha256:867bc7721aa08110f53540629ab2fe395cd2a1a0f8beac789d0c65c2b577f7d3",
+    "propagation_sdf_sha256": "sha256:59751d1d24102ba8cb7ce059408e5d11b5637b959321e0134d190e9f6ce0702e",
+    "iopaths": 67464,
+    "interconnects": 34191
+  }
+}

@@ -1,0 +1,810 @@
+{
+  "schema": "pe.sdf_protocol_report/1",
+  "protocol": "uart_tx",
+  "bench_module": "test_firmware_uart",
+  "alignment_ps": {
+    "clock_period": 20000,
+    "drive_offset": 6000,
+    "sample_offset": 16000,
+    "observe_offset": 5000
+  },
+  "captures": 7,
+  "captured_cycles": 186216,
+  "pin_events": {
+    "uo_out": {
+      "count": 119,
+      "zero_delay": 0,
+      "min_delay_ps": 1897,
+      "max_delay_ps": 1997
+    },
+    "uio_out": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    },
+    "uio_oe": {
+      "count": 0,
+      "zero_delay": 0,
+      "min_delay_ps": null,
+      "max_delay_ps": null
+    }
+  },
+  "contract_violation_count": 0,
+  "contract_violations": [],
+  "timing_controls": {},
+  "measurements": {
+    "uart_tx_drift": {
+      "units": {
+        "time": "ps (simulation time at the run's SDC clock)",
+        "drift": "percent of one nominal bit period",
+        "mean_bit_period": "ps per bit (delta-t / last-edge bit index)"
+      },
+      "clock_period_ps": 20000,
+      "aligned": true,
+      "pin": "uo_out[0]",
+      "images": [
+        {
+          "image": "uart_tx",
+          "cycles_per_bit": 50,
+          "nominal_bit_period_ps": 1000000,
+          "nominal_baud": 1000000.0,
+          "pin": "uo_out[0]",
+          "tx_initial": 0,
+          "capture_end_ps": 87806003,
+          "tx_edge_levels": [
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "tx_edges_ps": [
+            57867900,
+            63068000,
+            65067900,
+            66068000,
+            67067900,
+            69068000,
+            70067900,
+            71068000,
+            72067900,
+            77268000,
+            78267900,
+            79268000,
+            80267900,
+            81268000,
+            83267900,
+            84268000,
+            85267900
+          ],
+          "frames": [
+            {
+              "payload_hex": "0x5a",
+              "decoded_hex": "0x5a",
+              "stop_ok": true,
+              "t_start_ps": 63068000,
+              "edges_ps": [
+                63068000,
+                65067900,
+                66068000,
+                67067900,
+                69068000,
+                70067900,
+                71068000,
+                72067900
+              ],
+              "last_edge_bit_index": 9,
+              "last_edge_ps": 72067900,
+              "delta_t_ps": 8999900,
+              "mean_bit_period_ps": 999988.8888888889,
+              "mean_baud": 1000011.1112345693,
+              "drift_ps": -100,
+              "drift_pct": 0.01,
+              "model_drift_pct": 0.010000000000036379,
+              "pitch_error_ps": 0,
+              "within_bound": true
+            },
+            {
+              "payload_hex": "0xa5",
+              "decoded_hex": "0xa5",
+              "stop_ok": true,
+              "t_start_ps": 77268000,
+              "edges_ps": [
+                77268000,
+                78267900,
+                79268000,
+                80267900,
+                81268000,
+                83267900,
+                84268000,
+                85267900
+              ],
+              "last_edge_bit_index": 8,
+              "last_edge_ps": 85267900,
+              "delta_t_ps": 7999900,
+              "mean_bit_period_ps": 999987.5,
+              "mean_baud": 1000012.500156252,
+              "drift_ps": -100,
+              "drift_pct": 0.01,
+              "model_drift_pct": 0.010000000000036379,
+              "pitch_error_ps": null,
+              "within_bound": true
+            }
+          ],
+          "failures": [],
+          "negative_control": {
+            "scale": 1.025,
+            "decoded": [
+              "0x5a",
+              "0xa5"
+            ],
+            "drift_pct": [
+              22.489749999999912,
+              19.989749999999912
+            ],
+            "all_failed_check_frame": true
+          },
+          "pin_contract_violations": {
+            "count": 0,
+            "listed": []
+          }
+        },
+        {
+          "image": "uart_tx_115200",
+          "cycles_per_bit": 434,
+          "nominal_bit_period_ps": 8680000,
+          "nominal_baud": 115207.3732718894,
+          "pin": "uo_out[0]",
+          "tx_initial": 0,
+          "capture_end_ps": 405086003,
+          "tx_edge_levels": [
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "tx_edges_ps": [
+            144767900,
+            162208000,
+            179567900,
+            188248000,
+            196927900,
+            214288000,
+            222967900,
+            231648000,
+            240327900,
+            257768000,
+            266447900,
+            275128000,
+            283807900,
+            292488000,
+            309847900,
+            318528000,
+            327207900
+          ],
+          "frames": [
+            {
+              "payload_hex": "0x5a",
+              "decoded_hex": "0x5a",
+              "stop_ok": true,
+              "t_start_ps": 162208000,
+              "edges_ps": [
+                162208000,
+                179567900,
+                188248000,
+                196927900,
+                214288000,
+                222967900,
+                231648000,
+                240327900
+              ],
+              "last_edge_bit_index": 9,
+              "last_edge_ps": 240327900,
+              "delta_t_ps": 78119900,
+              "mean_bit_period_ps": 8679988.888888888,
+              "mean_baud": 115207.52074695437,
+              "drift_ps": -100,
+              "drift_pct": 0.001152073732718894,
+              "model_drift_pct": 0.0011520737327859534,
+              "pitch_error_ps": 0,
+              "within_bound": true
+            },
+            {
+              "payload_hex": "0xa5",
+              "decoded_hex": "0xa5",
+              "stop_ok": true,
+              "t_start_ps": 257768000,
+              "edges_ps": [
+                257768000,
+                266447900,
+                275128000,
+                283807900,
+                292488000,
+                309847900,
+                318528000,
+                327207900
+              ],
+              "last_edge_bit_index": 8,
+              "last_edge_ps": 327207900,
+              "delta_t_ps": 69439900,
+              "mean_bit_period_ps": 8679987.5,
+              "mean_baud": 115207.53918136403,
+              "drift_ps": -100,
+              "drift_pct": 0.001152073732718894,
+              "model_drift_pct": 0.0011520737327859534,
+              "pitch_error_ps": null,
+              "within_bound": true
+            }
+          ],
+          "failures": [],
+          "negative_control": {
+            "scale": 1.025,
+            "decoded": [
+              "0x5a",
+              "0xa5"
+            ],
+            "drift_pct": [
+              22.49881912442404,
+              19.99881912442404
+            ],
+            "all_failed_check_frame": true
+          },
+          "pin_contract_violations": {
+            "count": 0,
+            "listed": []
+          }
+        },
+        {
+          "image": "uart_tx_9600",
+          "cycles_per_bit": 5208,
+          "nominal_bit_period_ps": 104160000,
+          "nominal_baud": 9600.614439324117,
+          "pin": "uo_out[0]",
+          "tx_initial": 0,
+          "capture_end_ps": 3586766003,
+          "tx_edge_levels": [
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "tx_edges_ps": [
+            462047900,
+            670408000,
+            878727900,
+            982888000,
+            1087047900,
+            1295368000,
+            1399527900,
+            1503688000,
+            1607847900,
+            1816208000,
+            1920367900,
+            2024528000,
+            2128687900,
+            2232848000,
+            2441167900,
+            2545328000,
+            2649487900
+          ],
+          "frames": [
+            {
+              "payload_hex": "0x5a",
+              "decoded_hex": "0x5a",
+              "stop_ok": true,
+              "t_start_ps": 670408000,
+              "edges_ps": [
+                670408000,
+                878727900,
+                982888000,
+                1087047900,
+                1295368000,
+                1399527900,
+                1503688000,
+                1607847900
+              ],
+              "last_edge_bit_index": 9,
+              "last_edge_ps": 1607847900,
+              "delta_t_ps": 937439900,
+              "mean_bit_period_ps": 104159988.8888889,
+              "mean_baud": 9600.61546345531,
+              "drift_ps": -100,
+              "drift_pct": 9.600614439324117e-05,
+              "model_drift_pct": 9.6006144370888e-05,
+              "pitch_error_ps": 0,
+              "within_bound": true
+            },
+            {
+              "payload_hex": "0xa5",
+              "decoded_hex": "0xa5",
+              "stop_ok": true,
+              "t_start_ps": 1816208000,
+              "edges_ps": [
+                1816208000,
+                1920367900,
+                2024528000,
+                2128687900,
+                2232848000,
+                2441167900,
+                2545328000,
+                2649487900
+              ],
+              "last_edge_bit_index": 8,
+              "last_edge_ps": 2649487900,
+              "delta_t_ps": 833279900,
+              "mean_bit_period_ps": 104159987.5,
+              "mean_baud": 9600.615591471726,
+              "drift_ps": -100,
+              "drift_pct": 9.600614439324117e-05,
+              "model_drift_pct": 9.6006144370888e-05,
+              "pitch_error_ps": null,
+              "within_bound": true
+            }
+          ],
+          "failures": [],
+          "negative_control": {
+            "scale": 1.025,
+            "decoded": [
+              "0x5a",
+              "0xa5"
+            ],
+            "drift_pct": [
+              22.49990159370196,
+              19.99990159370196
+            ],
+            "all_failed_check_frame": true
+          },
+          "pin_contract_violations": {
+            "count": 0,
+            "listed": []
+          }
+        }
+      ]
+    },
+    "uart_tx_template_drift": {
+      "units": {
+        "time": "ps (simulation time at the run's SDC clock)",
+        "drift": "percent of one nominal bit period",
+        "mean_bit_period": "ps per bit (delta-t / last-edge bit index)"
+      },
+      "clock_period_ps": 20000,
+      "aligned": true,
+      "pin": "uo_out[0]",
+      "source": "firmware_templates.render_uart (the constrained-random suite's TX template)",
+      "images": [
+        {
+          "image": "uart_tx_template_100",
+          "cycles_per_bit": 100,
+          "nominal_bit_period_ps": 2000000,
+          "nominal_baud": 500000.0,
+          "pin": "uo_out[0]",
+          "tx_initial": 0,
+          "capture_end_ps": 3653466004,
+          "tx_edge_levels": [
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "tx_edges_ps": [
+            3597947901,
+            3603148001,
+            3607147901,
+            3609148001,
+            3611147901,
+            3615148001,
+            3617147901,
+            3619148001,
+            3621147901,
+            3626348001,
+            3628347901,
+            3630348001,
+            3632347901,
+            3634348001,
+            3638347901,
+            3640348001,
+            3642347901
+          ],
+          "frames": [
+            {
+              "payload_hex": "0x5a",
+              "decoded_hex": "0x5a",
+              "stop_ok": true,
+              "t_start_ps": 3603148001,
+              "edges_ps": [
+                3603148001,
+                3607147901,
+                3609148001,
+                3611147901,
+                3615148001,
+                3617147901,
+                3619148001,
+                3621147901
+              ],
+              "last_edge_bit_index": 9,
+              "last_edge_ps": 3621147901,
+              "delta_t_ps": 17999900,
+              "mean_bit_period_ps": 1999988.888888889,
+              "mean_baud": 500002.77779320994,
+              "drift_ps": -100,
+              "drift_pct": 0.005,
+              "model_drift_pct": 0.004999999999927241,
+              "pitch_error_ps": 0,
+              "within_bound": true
+            },
+            {
+              "payload_hex": "0xa5",
+              "decoded_hex": "0xa5",
+              "stop_ok": true,
+              "t_start_ps": 3626348001,
+              "edges_ps": [
+                3626348001,
+                3628347901,
+                3630348001,
+                3632347901,
+                3634348001,
+                3638347901,
+                3640348001,
+                3642347901
+              ],
+              "last_edge_bit_index": 8,
+              "last_edge_ps": 3642347901,
+              "delta_t_ps": 15999900,
+              "mean_bit_period_ps": 1999987.5,
+              "mean_baud": 500003.12501953135,
+              "drift_ps": -100,
+              "drift_pct": 0.005,
+              "model_drift_pct": 0.0050000000000181895,
+              "pitch_error_ps": null,
+              "within_bound": true
+            }
+          ],
+          "failures": [],
+          "negative_control": {
+            "scale": 1.025,
+            "decoded": [
+              "0x5a",
+              "0xa5"
+            ],
+            "drift_pct": [
+              22.494874999999958,
+              19.994874999999958
+            ],
+            "all_failed_check_frame": true
+          },
+          "source": {
+            "case": "uart_00",
+            "params": {
+              "period": 100,
+              "payloads": [
+                90,
+                165
+              ]
+            },
+            "asm_sha256": "afc5f6ba6d15d16fc99d40c8d3d330fc8a0aff72d8dd6568af63fb27ac040299",
+            "hex_sha256": "501a427aa08272297eb126138691de667c156bf1e80153f54d4cf38a0e159ebd",
+            "words": 34
+          },
+          "pin_contract_violations": {
+            "count": 0,
+            "listed": []
+          }
+        },
+        {
+          "image": "uart_tx_template_217",
+          "cycles_per_bit": 217,
+          "nominal_bit_period_ps": 4340000,
+          "nominal_baud": 230414.7465437788,
+          "pin": "uo_out[0]",
+          "tx_initial": 0,
+          "capture_end_ps": 3766966004,
+          "tx_edge_levels": [
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "tx_edges_ps": [
+            3664647901,
+            3669848001,
+            3678527901,
+            3682868001,
+            3687207901,
+            3695888001,
+            3700227901,
+            3704568001,
+            3708907901,
+            3714108001,
+            3718447901,
+            3722788001,
+            3727127901,
+            3731468001,
+            3740147901,
+            3744488001,
+            3748827901
+          ],
+          "frames": [
+            {
+              "payload_hex": "0x5a",
+              "decoded_hex": "0x5a",
+              "stop_ok": true,
+              "t_start_ps": 3669848001,
+              "edges_ps": [
+                3669848001,
+                3678527901,
+                3682868001,
+                3687207901,
+                3695888001,
+                3700227901,
+                3704568001,
+                3708907901
+              ],
+              "last_edge_bit_index": 9,
+              "last_edge_ps": 3708907901,
+              "delta_t_ps": 39059900,
+              "mean_bit_period_ps": 4339988.888888889,
+              "mean_baud": 230415.33644479376,
+              "drift_ps": -100,
+              "drift_pct": 0.002304147465437788,
+              "model_drift_pct": 0.0023041474654042584,
+              "pitch_error_ps": 0,
+              "within_bound": true
+            },
+            {
+              "payload_hex": "0xa5",
+              "decoded_hex": "0xa5",
+              "stop_ok": true,
+              "t_start_ps": 3714108001,
+              "edges_ps": [
+                3714108001,
+                3718447901,
+                3722788001,
+                3727127901,
+                3731468001,
+                3740147901,
+                3744488001,
+                3748827901
+              ],
+              "last_edge_bit_index": 8,
+              "last_edge_ps": 3748827901,
+              "delta_t_ps": 34719900,
+              "mean_bit_period_ps": 4339987.5,
+              "mean_baud": 230415.410182633,
+              "drift_ps": -100,
+              "drift_pct": 0.002304147465437788,
+              "model_drift_pct": 0.0023041474654042584,
+              "pitch_error_ps": null,
+              "within_bound": true
+            }
+          ],
+          "failures": [],
+          "negative_control": {
+            "scale": 1.025,
+            "decoded": [
+              "0x5a",
+              "0xa5"
+            ],
+            "drift_pct": [
+              22.497638248847906,
+              19.997638248847906
+            ],
+            "all_failed_check_frame": true
+          },
+          "source": {
+            "case": "uart_01",
+            "params": {
+              "period": 217,
+              "payloads": [
+                90,
+                165
+              ]
+            },
+            "asm_sha256": "2a3c2300b72d6547ccab25926f31e8e13fa50048587e9ac56bfdd0c9214d7cfd",
+            "hex_sha256": "237202b57773cf8bbe3d7db66f325213931373b2dafabd4ef2158f79de002e65",
+            "words": 34
+          },
+          "pin_contract_violations": {
+            "count": 0,
+            "listed": []
+          }
+        },
+        {
+          "image": "uart_tx_template_250",
+          "cycles_per_bit": 250,
+          "nominal_bit_period_ps": 5000000,
+          "nominal_baud": 200000.0,
+          "pin": "uo_out[0]",
+          "tx_initial": 0,
+          "capture_end_ps": 3893666004,
+          "tx_edge_levels": [
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "tx_edges_ps": [
+            3778147901,
+            3783348001,
+            3793347901,
+            3798348001,
+            3803347901,
+            3813348001,
+            3818347901,
+            3823348001,
+            3828347901,
+            3833548001,
+            3838547901,
+            3843548001,
+            3848547901,
+            3853548001,
+            3863547901,
+            3868548001,
+            3873547901
+          ],
+          "frames": [
+            {
+              "payload_hex": "0x5a",
+              "decoded_hex": "0x5a",
+              "stop_ok": true,
+              "t_start_ps": 3783348001,
+              "edges_ps": [
+                3783348001,
+                3793347901,
+                3798348001,
+                3803347901,
+                3813348001,
+                3818347901,
+                3823348001,
+                3828347901
+              ],
+              "last_edge_bit_index": 9,
+              "last_edge_ps": 3828347901,
+              "delta_t_ps": 44999900,
+              "mean_bit_period_ps": 4999988.888888889,
+              "mean_baud": 200000.4444454321,
+              "drift_ps": -100,
+              "drift_pct": 0.002,
+              "model_drift_pct": 0.001999999999970896,
+              "pitch_error_ps": 0,
+              "within_bound": true
+            },
+            {
+              "payload_hex": "0xa5",
+              "decoded_hex": "0xa5",
+              "stop_ok": true,
+              "t_start_ps": 3833548001,
+              "edges_ps": [
+                3833548001,
+                3838547901,
+                3843548001,
+                3848547901,
+                3853548001,
+                3863547901,
+                3868548001,
+                3873547901
+              ],
+              "last_edge_bit_index": 8,
+              "last_edge_ps": 3873547901,
+              "delta_t_ps": 39999900,
+              "mean_bit_period_ps": 4999987.5,
+              "mean_baud": 200000.50000125,
+              "drift_ps": -100,
+              "drift_pct": 0.002,
+              "model_drift_pct": 0.001999999999970896,
+              "pitch_error_ps": null,
+              "within_bound": true
+            }
+          ],
+          "failures": [],
+          "negative_control": {
+            "scale": 1.025,
+            "decoded": [
+              "0x5a",
+              "0xa5"
+            ],
+            "drift_pct": [
+              22.49794999999998,
+              19.99794999999998
+            ],
+            "all_failed_check_frame": true
+          },
+          "source": {
+            "case": "uart_02",
+            "params": {
+              "period": 250,
+              "payloads": [
+                90,
+                165
+              ]
+            },
+            "asm_sha256": "f0665c14c184de8a3286c09654a386cd963708951e99382b8f8e801162f35f7c",
+            "hex_sha256": "efaf216162e7dcd58ee86f99de38d413a8212737223f2f9ee11916e0f244cd4a",
+            "words": 34
+          },
+          "pin_contract_violations": {
+            "count": 0,
+            "listed": []
+          }
+        }
+      ]
+    }
+  }
+}

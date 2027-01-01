@@ -36,7 +36,7 @@
 #         Every mutant must be disproved by Z3 BMC, by ABC PDR, and (when
 #         present/required) by `rIC3`; a tool crash fails the gate.
 #   [6/8] Integrated exit-stall mutant, checked with ABC and optionally rIC3.
-#   [7/8] Replay 256 complete words followed by excess bits on the standalone
+#   [7/8] Replay 1,024 complete words followed by excess bits on the standalone
 #         harness. Suppressing only the final SRAM write must fail serial_commit.
 #   [8/8] Suppress the first core issue after loading WCTL PM_CRC_LO at address 0.
 #         Z3 must fail first_serial_issue and emit a trace on the integrated model.
@@ -354,7 +354,7 @@ run_mutant "mutant bit-stall" bit \
 
 echo "== [5/8] loader mutant addr-stall (commit write-address stalls when load_word == 0xA5A5) =="
 run_mutant "mutant addr-stall" addr \
-  's/^                wr_addr <= wr_addr + 8'"'"'d1;$/                wr_addr <= (load_word == 16'"'"'hA5A5) ? wr_addr : (wr_addr + 8'"'"'d1);/' 1
+  's/^                wr_addr <= wr_addr + 10'"'"'d1;$/                wr_addr <= (load_word == 16'"'"'hA5A5) ? wr_addr : (wr_addr + 10'"'"'d1);/' 1
 
 echo "== [6/8] integrated end-to-end mutant check (loader exit-stall disproved via integrated model) =="
 if elab_int_aig "$ART_DIR/mut-int-exit.aig" "$ART_DIR/protocol_program_memory_mut_exit.v"; then
@@ -368,7 +368,7 @@ else
 fi
 
 echo "== [7/8] last-word write at the SRAM pins =="
-# A directed trace reaches the 4096th serial bit cheaply. Constants below
+# A directed trace reaches the 16,384th serial bit cheaply. Constants below
 # apply only to this replay. The unbounded proofs use free loader inputs.
 replay_full_load () {
   local mem_v="$1" log="$2"
@@ -382,18 +382,18 @@ replay_full_load () {
     chformal -cover -remove
     async2sync
     chformal -lower
-    sim -q -clock clk -n 4116 -assert
+    sim -q -clock clk -n 16404 -assert
   " >"$log" 2>&1
 }
 
 final_mut="$ART_DIR/protocol_program_memory_mut_final.v"
-sed "s/\.A_WEN      (mem_wen_pin)/.A_WEN      (mem_wen_pin \&\& !(load_active \&\& wr_addr == 8'hff \&\& serial_in))/" \
+sed "s/\.A_WEN      (mem_wen_pin)/.A_WEN      (mem_wen_pin \&\& !(load_active \&\& wr_addr == 10'h3ff \&\& serial_in))/" \
   rtl/protocol_program_memory.v >"$final_mut"
 if [ "$(diff rtl/protocol_program_memory.v "$final_mut" | grep -c '^>')" -ne 1 ]; then
   echo "ERROR: final-write substitution must change exactly one line" >&2
   fail=1
 elif ! replay_full_load rtl/protocol_program_memory.v "$ART_DIR/full-load.log"; then
-  echo "Unmodified loader failed the 256-word replay" >&2
+  echo "Unmodified loader failed the 1,024-word replay" >&2
   fail=1
 elif replay_full_load "$final_mut" "$ART_DIR/mut-final.log" ||
      ! grep -Eq '^ERROR: Assertion formal_top_load_seq\.mon\.serial_commit .* failed\.$' "$ART_DIR/mut-final.log"; then

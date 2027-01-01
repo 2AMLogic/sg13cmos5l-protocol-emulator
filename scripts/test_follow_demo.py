@@ -27,6 +27,20 @@ def reply(records):
 
 
 class LinkTest(unittest.TestCase):
+    def test_set_link_returns_applied_flags_over_uart(self):
+        # Include reserved high bits: the reply reports only implemented flags.
+        lines = []
+        requests = (("A", 0x03), ("B", 0x03), ("A", 0xf7), ("B", 0x0b))
+        for board, flags in requests:
+            lines.extend([f"{board} a5", f"{board} {F.CMD_SET_LINK:02x}", f"{board} {flags:02x}",
+                          f"{board.lower()} 3"])
+        a, b = runner._run_twoboard_iverilog_script(lines)
+        for board, flags in requests:
+            cursor = a if board == "A" else b
+            self.assertEqual(cursor.take(3), bytes([0x5a, 0x86, flags & 0x0f]))
+        a.assert_done()
+        b.assert_done()
+
     def test_link_across_clock_offsets(self):
         iverilog, vvp = runner.find_sim_tool("iverilog"), runner.find_sim_tool("vvp")
 

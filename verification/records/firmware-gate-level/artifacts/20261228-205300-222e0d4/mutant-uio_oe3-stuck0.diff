@@ -1,0 +1,6 @@
+@@ -14,0 +15,2 @@
++ wire pad_fault_uio_oe3_unconnected;
++ assign uio_oe[3] = 1'b0;
+@@ -117730 +117732 @@
+-    .X(uio_oe[3]));
++    .X(pad_fault_uio_oe3_unconnected));

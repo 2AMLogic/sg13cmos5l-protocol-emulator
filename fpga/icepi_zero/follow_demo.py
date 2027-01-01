@@ -247,6 +247,20 @@ def run_sim(kinds, slot_ms, seed=1):
     return rows
 
 
+def check_stage_capacity(cmd, features):
+    if cmd[1] in (runner.CMD_STAGE_PROG, runner.CMD_STAGE_BANK):
+        # STAGE_BANK inserts a bank ID before the two-byte word count.
+        offset = 3 if cmd[1] == runner.CMD_STAGE_BANK else 2
+        runner.check_program_capacity(int.from_bytes(cmd[offset:offset + 2], "big"), features)
+
+
+def check_reply(cmd, rsp, n):
+    if len(rsp) != n or rsp[0] != 0x5A or rsp[1] != (cmd[1] | 0x80):
+        raise RuntimeError(f"command {cmd[:4].hex()}: reply {rsp[:8].hex() or 'none'}")
+    if cmd[1] == CMD_SET_LINK and rsp[2] != cmd[2]:
+        raise RuntimeError(f"SET_LINK requested 0x{cmd[2]:02x}, bridge applied 0x{rsp[2]:02x}")
+
+
 class Link:
     """Host-bridge transactions on a real port."""
 
@@ -254,6 +268,7 @@ class Link:
         self.ser = runner.open_serial_port(port=port, baud=runner.DEFAULT_BAUD, timeout=3.0).__enter__()
         self.ser.reset_input_buffer()
         self.retries = 0
+        self.features = 0
 
     def resync(self):
         """After lost USB bytes the bridge still waits for the rest of a command: fill it up, then ping."""
@@ -273,10 +288,12 @@ class Link:
         return self.once(cmd, n)
 
     def once(self, cmd, n):
+        check_stage_capacity(cmd, self.features)
         self.ser.write(cmd)
         rsp = self.ser.read(n)
-        if len(rsp) != n or rsp[0] != 0x5A or rsp[1] != (cmd[1] | 0x80):
-            raise RuntimeError(f"command {cmd[:4].hex()}: reply {rsp[:8].hex() or 'none'}")
+        check_reply(cmd, rsp, n)
+        if cmd[1] == runner.CMD_PING:
+            _, _, self.features = C.decode_ping(rsp)
         if cmd[1] == runner.CMD_STAGE_PROG:
             words = [int.from_bytes(cmd[i:i + 2], "big") for i in range(4, len(cmd), 2)]
             if int.from_bytes(rsp[4:6], "big") != runner.compute_pm_crc(words):
@@ -287,14 +304,15 @@ class Link:
         return [self.xfer(c, n) for c, n in cmds]
 
     def log(self):
-        for _ in range(2):
+        for attempt in range(3):
             try:
                 raw = self.read_log()
                 decode_log(raw)
                 return raw
             except RuntimeError:
+                if attempt == 2:
+                    raise
                 self.resync()
-        return self.read_log()
 
     def read_log(self):
         self.ser.write(C.encode_read_trace(0, 2048))

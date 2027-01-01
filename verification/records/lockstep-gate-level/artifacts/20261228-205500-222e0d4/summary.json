@@ -1,0 +1,124 @@
+{
+ "netlist": "tt_um_2amlogic_protocol_emulator.v",
+ "netlist_sha256": "9f4a893376fe0314e8ae120edadaa84bc1fcf20d1066c692dfaa75c680018a6f",
+ "flow": "LibreLane (Tiny Tapeout gds workflow) netlist beside the RTL; Icarus + cocotb, zero-delay",
+ "ok": true,
+ "runs": [
+  {
+   "module": "test_firmware_classifier",
+   "test": "test_protocols_match_the_model",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 2622295,
+   "memory_write_cycles": 72381,
+   "tests": [
+    [
+     "test_protocols_match_the_model",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_classifier",
+   "test": "test_corner_cases_match_the_model",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 3955656,
+   "memory_write_cycles": 15950,
+   "tests": [
+    [
+     "test_corner_cases_match_the_model",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_classifier",
+   "test": "test_protocols_match_the_model",
+   "kind": "control",
+   "as_required": true,
+   "cycles_compared": 32823,
+   "memory_write_cycles": 2047,
+   "tests": [
+    [
+     "test_protocols_match_the_model",
+     false
+    ]
+   ],
+   "first_difference": [
+    "LOCKSTEP DIFFERENCE u_eng2_pm.A_ADDR bit 1 rtl 0000000000011011 gate 0000000000101001 at 656510000 after 32823 cycles"
+   ],
+   "inputs_held_at_0": 1
+  },
+  {
+   "module": "test_firmware_edge_capture",
+   "test": "test_records_match_the_pins_exactly",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 41560,
+   "memory_write_cycles": 509,
+   "tests": [
+    [
+     "test_records_match_the_pins_exactly",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_edge_capture",
+   "test": "test_no_edge_is_lost_at_the_stated_rate",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 18844,
+   "memory_write_cycles": 1417,
+   "tests": [
+    [
+     "test_no_edge_is_lost_at_the_stated_rate",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_edge_capture",
+   "test": "test_gap_longer_than_the_counter",
+   "kind": "golden",
+   "as_required": true,
+   "cycles_compared": 66392,
+   "memory_write_cycles": 23,
+   "tests": [
+    [
+     "test_gap_longer_than_the_counter",
+     true
+    ]
+   ],
+   "first_difference": [],
+   "inputs_held_at_0": 0
+  },
+  {
+   "module": "test_firmware_edge_capture",
+   "test": "test_records_match_the_pins_exactly",
+   "kind": "control",
+   "as_required": true,
+   "cycles_compared": 322,
+   "memory_write_cycles": 18,
+   "tests": [
+    [
+     "test_records_match_the_pins_exactly",
+     false
+    ]
+   ],
+   "first_difference": [
+    "LOCKSTEP DIFFERENCE u_ext.A_DIN bit 0 rtl 0011111000000001 gate 0000001000000000 at 6490000 after 322 cycles"
+   ],
+   "inputs_held_at_0": 1
+  }
+ ]
+}

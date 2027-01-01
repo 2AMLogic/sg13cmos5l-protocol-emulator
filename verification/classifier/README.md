@@ -405,3 +405,8 @@ vocabulary to cover all sixteen members.
 | `roster_set.json` | seed, composition and SHA-256 of the frozen set |
 | `../test_classifier_roster.py` | vocabulary, format, pinned hash, encoders against the reference models, scorer hand cases |
 | `../test_firmware_classify_roster.py` | every roster trace replayed on the RTL against `rules.classify` (`request-firmware-classify-roster.json`) |
+| `roster_tree.py`, `roster_tree.json` | the roster-capable one-step candidate (DR 0038): host model and fitted tree |
+| `train_roster_tree.py` | fits and chooses that tree on generator seeds other than `roster-v4`'s; `--check` refits |
+| `roster_members.py` | scores answers given in member names |
+| `../test_classifier_roster_tree.py` | its node encoding, image, scoring and committed tree |
+| `../test_firmware_classify_roster_tree.py` | every roster trace replayed on the RTL against `roster_tree.classify` (`request-firmware-classify-roster-tree.json`) |
