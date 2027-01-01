@@ -671,8 +671,8 @@ rise time, because the line first has to reach 0.3 VDD. At `t_r = 300 ns`
 about 211 ns; an RC `t_f = 300 ns` would take 426 ns and leave 1,174 ns
 low), the phases last 1,300 ns and 673 ns, against the 1,300 ns and 600 ns
 floors of UM10204 Rev. 7 Table 11; over the 27 compliant loads in the
-`ngspice-47` PSP103 pad audit, the simulated `sg13cmos5l_io` pads measure at
-most 16.5 ns `t_f` and 29.3 ns from drive to 0.3 VDD. `i2c_std.asm` uses
+`ngspice-47` PSP103 pad audit, the simulated `sg13cmos5l_io` pads measure less
+than 16.6 ns `t_f` and 29.4 ns from drive to 0.3 VDD. `i2c_std.asm` uses
 the same instruction stream on the
 Standard-mode budget (low = 258, high = 242 — a 500-cycle clock, i.e. no
 faster than the 100 kHz Standard-mode ceiling at the unconfirmed nominal

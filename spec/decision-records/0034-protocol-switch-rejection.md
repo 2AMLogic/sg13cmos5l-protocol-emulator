@@ -228,11 +228,15 @@ cannot publish a later pin event into that trace.
 | `false_rejections` (proposed) | **Confirmed**, with the amendment above: the hours come from long steady traces, not from the frozen test set, whose traces are milliseconds long. |
 | DR 0033's 1 % gate | **Not claimed for this record.** DR 0033 records that neither classifier met the gate on five protocols and limits the claim to `i2c`, `spi` and `ws2812`. Wrong names and false rejections are reported here as measured. |
 
-**Amended 2027-01-01 (review of #1094).** The RTL does not run one cold switch
-per pair. `test_firmware_protocol_switch.py` exercises the two handoffs, CAN to
-UART and UART to CAN, in one cold boot (section 5.6). The two rate-change
-pairs, `uart` to `uart` and `can` to `can`, are measured on the host model
-only.
+**Amended 2027-01-01 (reviews of #1094 and #1139).** Two readings above are
+superseded:
+
+- "Supported protocols": under the section 2.5 amendment the watch supervisor
+  holds only UART and CAN. I²C, SPI and WS2812 display their name, load no
+  image and are not held.
+- "One switch per pair" on the RTL: `test_firmware_protocol_switch.py` runs the
+  two handoffs, CAN to UART and UART to CAN, in one cold boot (section 5.6).
+  The two rate-change pairs are measured on the host model only.
 
 Clock basis for every time: the `klt functional-verification` Icarus RTL
 run at the 20 ns nominal period, and the cycle-exact host model at the same
@@ -357,10 +361,11 @@ All six rates were remeasured with `switch_measure.py --write`, with the
 traffic on W2 and the other wires high. An earlier run on 2027-01-01 had it
 on W0, where the supervisor's UART framing check (section 2.5, amendment)
 can never match, so that run did not exercise the check. On W2 it does match
-now and then. In the first 10 s of each trace, CAN at 1 Mbit/s was read as
-UART 105 times in 100 s, at 125 kbit/s once, and at 500 kbit/s never. Each
-counts as one burst of contrary evidence. In the full hour no two came
-without a CAN verdict between them, so nothing was dropped. The CAN
+now and then: `test_steady_traffic_reaches_the_framing_check` replays one
+second of 1 Mbit/s CAN in which the supervisor counts contrary evidence and
+keeps CAN. The committed results hold drops and hours only, so this record
+claims no rate for such misreadings. An earlier text gave counts per rate;
+they are withdrawn because no committed script produced them. The CAN
 generator includes the final stuff bit when required, following the
 2026-12-29 correction. The switch corpus keeps its recorded encoding.
 The scorer counts every drop of a correctly held name.
@@ -380,7 +385,7 @@ explain the CAN drop observed on the boards in #1055.
 
 One observation per direction, from the first edge of the new protocol on
 W2, `klt functional-verification` with Icarus 13.0 at the 20 ns clock
-(S.6, commit `86b8ac5`):
+(S.6, commit `d994f5d`):
 
 | Switch | Rejection µs | Acceptance µs |
 |---|---:|---:|
@@ -396,7 +401,7 @@ The status pins held UART until CAN traffic resumed. With the previous peer
 the same bench fails: UART is rejected 37 requests into the first run.
 Across both handoffs the pins showed `0x44, 0x80, 0x42, 0x80, 0x44`.
 Each transition was within one clock of the model on the captured wires.
-[Cold-boot record](../../verification/records/firmware-end-to-end/records/20270101-084452-86b8ac5.md)
+[Cold-boot record](../../verification/records/firmware-end-to-end/records/20270101-123506-d994f5d.md)
 
 The CAN node sends three frames per step. A probe with twelve queued frames
 from cold boot, with no switch, ended in repeated node bit errors after
@@ -445,8 +450,8 @@ same clock as `uart_peer.asm`. It asks the wire two questions:
 1. **Is the line free?** It samples W2 four clocks before its start bit. If
    W2 is low, someone else is driving, and it skips the reply.
 2. **Is this our own echo?** It samples W2 again 25 clocks into the start
-   bit. If W2 is high, it completes the reply. If W2 is low, it releases W1,
-   pulls it low once more and releases it again, and samples W2 25 clocks
+   bit. If W2 is high, it completes the reply. If W2 is low, it drives W1
+   high, low once more and high again, and samples W2 25 clocks
    after each edge. Only if W2 follows every edge is it a transceiver.
 
 If W2 follows, the peer stops driving and listens. If not, the low was noise:
@@ -455,10 +460,12 @@ answered. Nothing is remembered from one reply to the next, and no decision
 depends on the width of a received pulse.
 
 The two probe pulses are 0.58 and 0.54 µs long. Counting from the start bit,
-W1 changes at clocks 0, 29, 58 and 85, so the peer releases the line for good
-at 1.70 µs. It takes the last sample, which confirms the echo, at clock 110
-(2.20 µs). Both fit in one recessive bit at 125 kbit/s, and neither pulse is
-as long as a UART start bit. The 25-clock spacing (0.5 µs) allows for a
+W1 changes at clocks 0, 29, 58 and 85, so its last edge is at 1.70 µs. The
+last sample, which confirms the echo, is at clock 110 (2.20 µs). Both fit in
+one recessive bit at 125 kbit/s, and neither pulse is as long as a UART start
+bit. The peer drives W1 throughout (`UIO_DIR` bit 5 set, `UIO_OD` clear): high
+is recessive at the transceiver's input, and the pin itself is released only
+when the supervisor stops the engine. The 25-clock spacing (0.5 µs) allows for a
 transceiver loop delay of up to 0.255 µs.
 
 While quiet, the peer returns to receiving after 256 consecutive high
