@@ -31,8 +31,9 @@ With `--rerun`, for every stale record that names request file(s):
    with `supersedes` = the stale record's ID, `git_revision` = HEAD, and every
    tracked input hash recomputed from the tree. Store-held inputs retain
    their manifest and digest, which check 9 validates for every record.
-   The old record stays intact. The new record's prose is the old record's, with the
-   `# Record` heading, Record ID, Result, Run configuration, klt provenance,
+   The old record is never edited or deleted. The new record's prose is the
+   old record's, with the `# Record` heading, Record ID, Design provenance,
+   Result, Run configuration, klt provenance,
    Timestamp / author and Supersedes rewritten (klt's version and commit come
    from the new envelopes; Run configuration is generated from this run's
    toolchain and CPU count, never inherited from the predecessor, which may
@@ -598,11 +599,15 @@ def render_record(old_text: str, old_meta: dict, new_id: str, revision: str,
     arts = ", ".join(f"`{n}`" for names in artifact_names.values() for n in names)
     where = (f"Raw outputs stored via the artifact store (manifest `{stored}`, not in git): {arts}"
              if stored else f"Artifacts in `artifacts/{new_id}/`: {arts}")
-    where_link = (f"manifest `{stored}`" if stored else f"artifacts `artifacts/{new_id}/`")
+    where_link = f"artifacts `artifacts/{new_id}/`"
     ts = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     ids_listed = ", ".join(f"`{i}`" for i in old_ids)
     replacements = {
         "Record ID": f"- **Record ID**: {new_id}",
+        "Design provenance": (
+            f"- **Design provenance**: Revision `{revision}`. The recorded input hashes "
+            "identify the files used for this run."
+        ),
         "Run configuration": run_configuration(
             envelopes, versions, usable_cpus() if cpus is None else cpus),
         "klt provenance": f"- **klt provenance**: {', '.join(identities)}.",
@@ -620,7 +625,19 @@ def render_record(old_text: str, old_meta: dict, new_id: str, revision: str,
             f"(same request file(s)); no claim text was edited by the tool."
         ),
     }
-    if len(old_ids) == 1:
+    if stored:
+        # The old Links block can point at an unrelated manifest or at
+        # tracked outputs. Neither describes the stored run.
+        replacements["Links"] = f"- **Links**: [Run manifest](../../../../{stored})."
+        # Drop only the writer's previous object table, preserving other
+        # prose. The new table is appended by mint after publication.
+        old_text = re.sub(
+            r"(?m)^(?:Stored objects \(manifest [^\n]+\n\n)?"
+            r"\| name \| size \| sha256 \|\n\|---\|---\|---\|\n"
+            r"(?:\| `[^\n]+` \| [0-9]+ \| `[0-9a-f]{64}` \|(?:\n|$))+",
+            "", old_text)
+        link_note = ""
+    elif len(old_ids) == 1:
         link_note = (f"  - Re-mint of `records/{old_id}.md` (superseded, untouched); "
                      f"{where_link}.")
     else:
@@ -630,7 +647,7 @@ def render_record(old_text: str, old_meta: dict, new_id: str, revision: str,
         old_text, old_meta, new_id=new_id,
         supersedes=old_ids[0] if len(old_ids) == 1 else old_ids,
         revision=revision, klt_version=versions or "unreported", replacements=replacements,
-        link_notes=[link_note], retarget_ids=old_ids)
+        link_notes=[link_note] if link_note else [], retarget_ids=old_ids)
 
 
 def mint(entry: dict, envelopes: dict[str, dict], xmls: dict[str, str | None],
@@ -683,6 +700,15 @@ def mint(entry: dict, envelopes: dict[str, dict], xmls: dict[str, str | None],
             entry["experiment"].replace("/", "-"), new_id,
             [art_dir / n for ns in names.values() for n in ns], klt)
         manifest_rel = str(manifest.relative_to(REPO_ROOT))
+        # A stored run pins its own manifest. A predecessor can still
+        # point at a much older run, so match the experiment, not old_id.
+        prefix = f"manifests/artifacts/{entry['experiment']}-"
+        inputs = old_meta["provenance"]["inputs"]
+        inputs[:] = [i for i in inputs if not (
+            i["path"].startswith(prefix) and i["path"].endswith(".manifest.json")
+            and cr.RECORD_ID_RE.fullmatch(i["path"][len(prefix):].removesuffix(".manifest.json"))
+        )]
+        inputs.append({"path": manifest_rel})
         summary = artifact_store.summary_markdown(manifest, entries)
     text = render_record(old_text, old_meta, new_id, revision, envelopes, names,
                          now, [s[0] for s in entry["stale"]], klt_version, manifest_rel)

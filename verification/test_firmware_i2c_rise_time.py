@@ -5,7 +5,7 @@ Runs the three I2C firmware bench scenarios on the unmodified RTL top
 (`tt_um_2amlogic_protocol_emulator`) through the finite-slew pad model
 (`verification/uio_pads.py`, `i2c_board(..., rise_time_ns=t_r, fall_time_ns=t_f)`):
 
-  1. Controller write (`i2c_fast.asm` 70/55, `i2c_std.asm` 258/242) with both
+  1. Controller write (`i2c_fast.asm` 80/55, `i2c_std.asm` 258/242) with both
      address-ACK outcomes (`test_firmware_i2c.drive_peripheral`).
   2. Write -> repeated START -> read (`i2c_{fast,std}_sr.asm` fixed-count and
      `i2c_{fast,std}_sr_poll.asm` SCL-polling, unstretched and stretched;
@@ -56,7 +56,9 @@ except ImportError:
 REPO_ROOT = find_repo_root(globals().get("__file__"))
 
 import i2c_rise_time as irt
+from firmware_artifacts import parse_hex_image
 from reference_models.i2c import check_transfer
+from test_i2c_fast_write_timing import BASELINE
 from test_firmware_i2c import (
     ADDRESS,
     CAPTURE_MARGIN_CYCLES,
@@ -209,7 +211,7 @@ def _poll_extra_cycles(rise_ns: float) -> int:
 
 @cocotb.test()
 async def test_i2c_write_rise_time_sweep(dut):
-    """Sweep `i2c_fast` (70/55) and `i2c_std` (258/242) at t_r = 0, 120 ns and
+    """Sweep `i2c_fast` (80/55) and `i2c_std` (258/242) at t_r = 0, 120 ns and
     UM10204 maximums (300 ns Fast, 1000 ns Standard), both ACK outcomes."""
     cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
 
@@ -249,11 +251,11 @@ async def test_i2c_write_rise_time_sweep(dut):
 
                 if mode.fast_mode:
                     assert rep_bin.ok and rep_thr.ok, f"{tag}: unexpected failure {rep_bin} / {rep_thr}"
-                    assert rep_thr.measurements["t_LOW(min)"] == 1400.0
+                    assert rep_thr.measurements["t_LOW(min)"] == 1600.0
                     assert rep_thr.measurements["t_HIGH(min)"] == 1100.0 - t_r
                     assert rep_thr.measurements["t_HD;STA(min)"] == 1300.0
                     assert rep_thr.measurements["t_SU;STO"] == 1200.0 - t_r
-                    assert rep_thr.measurements["t_SCL(min)"] == 2500.0
+                    assert rep_thr.measurements["t_SCL(min)"] == 2700.0
                     assert rep_thr.margins["t_SU;DAT(min)"] >= 1000.0
                 else:
                     assert rep_thr.measurements["t_LOW(min)"] == 5160.0
@@ -389,7 +391,7 @@ async def test_i2c_sr_rise_time_sweep(dut):
 @cocotb.test()
 async def test_i2c_ack_rise_time_sweep(dut):
     """Sweep `test_firmware_i2c_ack` early and late responders on `i2c_fast`
-    (70/55) and `i2c_std` (258/242) at t_r = 0, 120 ns and UM10204 maximums
+    (80/55) and `i2c_std` (258/242) at t_r = 0, 120 ns and UM10204 maximums
     (300 ns Fast, 1000 ns Standard), checking white-box Z-flag ACK sampling
     and `t_SU;DAT` margins. The latest responder exceeds the unstretched
     `t_VD;ACK` maximum and tests controller tolerance of a late ACK."""
@@ -514,14 +516,14 @@ async def test_i2c_rise_time_negative_controls(dut):
     )
     rep_bin_ok, rep_thr_ok = _grade_pads(pads_tf_ok, t0_ok, 120.0, 20.0, True)
     assert rep_bin_ok.ok and rep_thr_ok.ok
-    assert rep_thr_ok.measurements["t_LOW(min)"] == 1380.0
+    assert rep_thr_ok.measurements["t_LOW(min)"] == 1580.0
     assert rep_thr_ok.measurements["t_HD;STA(min)"] == 1280.0
     assert rep_thr_ok.measurements["t_HIGH(min)"] == 980.0
 
     pads_tf_fail, t0_tf, _ = await _run_on_slew_board(
         dut,
-        tag="negctl i2c_fast tr=120ns tf=120ns",
-        words=fast_words,
+        tag="negctl frozen 70/55 i2c_fast tr=120ns tf=120ns",
+        words=parse_hex_image(BASELINE),
         run_cycles=base_cycles,
         rise_ns=120.0,
         fall_ns=120.0,

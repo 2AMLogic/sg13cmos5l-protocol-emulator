@@ -939,12 +939,13 @@ RENDER_REVISION = "1" * 40
 # rerun renders were re-pinned for #789, when **Run configuration** stopped
 # being inherited and became generated from the run (pinned at 8 CPUs here so
 # the digest does not depend on the machine), and for #1123 when the re-run
-# also stopped inheriting the predecessor's klt identity.
+# also stopped inheriting the predecessor's klt identity. #1139 binds the
+# Design provenance bullet to the re-run's revision in both storage modes.
 GOLDEN_DIGESTS = {
-    "rerun-own": "ae4ff49f2adce40e55f8c8803f12d61ed41fa686d984cd67b582d366eb7e91e1",
-    "rerun-grand": "ae4ff49f2adce40e55f8c8803f12d61ed41fa686d984cd67b582d366eb7e91e1",
-    "stored-multi-own": "720eccfe01b347ea50f736ca9311738b6f71796b20ba47485ba9bf4825ec7426",
-    "stored-multi-grand": "720eccfe01b347ea50f736ca9311738b6f71796b20ba47485ba9bf4825ec7426",
+    "rerun-own": "4ea30599f8b9b0714fdf6eeed2c40fca0124d14aecf4d9a6e5db5f09a54f0897",
+    "rerun-grand": "4ea30599f8b9b0714fdf6eeed2c40fca0124d14aecf4d9a6e5db5f09a54f0897",
+    "stored-multi-own": "bcd9271eaa9642cbf1daba98b6afa742d6a973224d77842b7defe3c569223204",
+    "stored-multi-grand": "bcd9271eaa9642cbf1daba98b6afa742d6a973224d77842b7defe3c569223204",
     "collapse-own": "a21cc41434a02e3b068d0777fc0505f0693c0985b570d9b6d493954ead958500",
     "collapse-grand": "a21cc41434a02e3b068d0777fc0505f0693c0985b570d9b6d493954ead958500",
 }
@@ -1026,6 +1027,12 @@ def shared_renderer_cases(failures: list) -> None:
 
     single, multi, collapse = (rendered["rerun-own"], rendered["stored-multi-own"],
                                rendered["collapse-own"])
+    for record in (single, multi):
+        design = rr._field_text(rr._split_blocks(rr._prose_body(record)), "Design provenance")
+        meta = json.loads(record.split("record-meta", 1)[1].split("-->", 1)[0])
+        check("re-run design provenance names only the current revision",
+              meta["git_revision"] == RENDER_REVISION
+              and RENDER_REVISION in design and "0" * 40 not in design, design, failures)
     check("one supersedes id is written as a scalar",
           f'"supersedes": "{OLD_ID}"' in single, single, failures)
     check("several supersedes ids are written as a list",
@@ -1412,6 +1419,19 @@ def run_cases(failures: list) -> int:
             r = lint(repo, require_append_only=False)
             check("stored record passes the real linter", r.returncode == 0,
                   r.stdout + r.stderr, failures)
+
+            (repo / "rtl/dut.v").write_text(NEW_RTL + "// next revision\n", encoding="utf-8")
+            T._commit(repo, "change rtl again")
+            code, out = tool(repo, "--rerun", "--klt", str(repo / "klt-stub"),
+                             "--artifact-store", "demo", broker="http://broker.invalid")
+            second = records(repo)[-1]
+            text = T.record_path(repo, "demo", second).read_text(encoding="utf-8")
+            manifest = f"manifests/artifacts/demo-{second}.manifest.json"
+            check("repeat store replaces the prior manifest pin, link and table",
+                  code == 0 and second != new[0] and f'demo-{new[0]}.manifest.json' not in text
+                  and f'"path": "{manifest}"' in text
+                  and f"[Run manifest](../../../../{manifest})" in text
+                  and text.count("| name | size | sha256 |") == 1, text + out, failures)
 
     # Sanitized XML must still parse (#192): a literal `<repo>` in an attribute
     # is not well-formed XML, so the XML path escapes the placeholder.

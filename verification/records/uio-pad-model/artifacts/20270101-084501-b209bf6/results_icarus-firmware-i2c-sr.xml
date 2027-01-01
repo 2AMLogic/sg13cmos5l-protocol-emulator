@@ -1,0 +1,10 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_sr_images_fresh" classname="test_firmware_i2c_sr" file="&lt;repo&gt;/verification/test_firmware_i2c_sr.py" lineno="326" time="0.06192493438720703" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_sr_exact_programs_pass_model_with_negative_controls" classname="test_firmware_i2c_sr" file="&lt;repo&gt;/verification/test_firmware_i2c_sr.py" lineno="356" time="19.04842734336853" sim_time_ns="2047661.0" ratio_time="107497.64078097856" />
+    <testcase name="test_sr_poll_programs_stretch" classname="test_firmware_i2c_sr" file="&lt;repo&gt;/verification/test_firmware_i2c_sr.py" lineno="423" time="19.81928539276123" sim_time_ns="2174881.0" ratio_time="109735.59121331139" />
+    <testcase name="test_sr_uio_od_left_at_reset_cannot_drive_the_bus" classname="test_firmware_i2c_sr" file="&lt;repo&gt;/verification/test_firmware_i2c_sr.py" lineno="519" time="8.11892580986023" sim_time_ns="1393921.0" ratio_time="171687.8602717515" />
+    <testcase name="test_sr_model_nominal_repeated_start_passes" classname="test_firmware_i2c_sr" file="&lt;repo&gt;/verification/test_firmware_i2c_sr.py" lineno="567" time="0.0005717277526855469" sim_time_ns="0.0" ratio_time="0.0" />
+  </testsuite>
+</testsuites>

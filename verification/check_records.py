@@ -57,7 +57,8 @@ Checks, per record `verification/records/<experiment>/records/<record-id>.md`:
    manifest must stay exactly as committed), must be
    either untracked-before (a pure addition) or unchanged, relative to the
    merge-base with `origin/main` (or `--base-ref`). Any modification,
-   rename, or deletion fails. If the base cannot be resolved, this
+   rename, or deletion fails. New random-regression summaries must pin their
+   own artifact-store manifests (DR 0022). If the base cannot be resolved, this
    check prints SKIP unless `--require-append-only` is given, in which
    case it fails.
 6. **No symlinks** -- no tracked entry under `verification/records/` may
@@ -127,6 +128,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import hashlib
 import json
 import os
 import posixpath
@@ -977,6 +979,33 @@ def _fail_or_skip(msg: str, require: bool) -> list[str]:
     return []
 
 
+def regression_manifest_errors(record: Path) -> list[str]:
+    """Check both sides of a new run's pin at HEAD, even if a later run
+    in the same diff already supersedes it and skips freshness checks."""
+    manifest = f"manifests/artifacts/random-regression-{record.stem}.manifest.json"
+    try:
+        data = subprocess.check_output(
+            ["git", "cat-file", "blob", f"HEAD:{manifest}"],
+            cwd=REPO_ROOT, stderr=subprocess.PIPE,
+        )
+    except subprocess.CalledProcessError:
+        return [f"{record}: missing {manifest} at HEAD (DR 0022)"]
+
+    try:
+        text = run_git("cat-file", "blob", f"HEAD:{record}")
+        inputs = _extract_meta_block(text, record)["provenance"]["inputs"]
+    except (subprocess.CalledProcessError, UnicodeError, LintError, KeyError, TypeError):
+        return [f"{record}: cannot read the committed provenance inputs"]
+    digest = "sha256:" + hashlib.sha256(data).hexdigest()
+    if isinstance(inputs, list) and any(
+        isinstance(item, dict) and item.get("path") == manifest
+        and item.get("content_hash") == digest for item in inputs
+    ):
+        return []
+    return [f"{record}: a new random-regression record must pin its own manifest "
+            f"`{manifest}` with {digest} (DR 0022)"]
+
+
 def check_append_only(
     base_ref: str, require: bool, base_sha: str | None = None
 ) -> list[str]:
@@ -1012,13 +1041,23 @@ def check_append_only(
         return _fail_or_skip(f"append-only check: `git diff` failed ({detail})", require)
 
     errors = []
+    regression = Path(RECORDS_ROOT_POSIX) / "random-regression"
     for line in diff.splitlines():
         if not line.strip():
             continue
         parts = line.split("\t")
         status = parts[0]
         if status.startswith("A"):
-            continue  # pure addition -- allowed
+            # Apply DR 0022 only to additions, preserving pre-store history.
+            added = Path(parts[1].lstrip('"'))
+            if added.is_relative_to(regression / "artifacts"):
+                errors.append(
+                    f"{parts[1]}: new random-regression outputs belong in the artifact "
+                    "store (DR 0022). Commit only the manifest and record summary."
+                )
+            elif added.parent == regression / "records" and added.suffix == ".md":
+                errors.extend(regression_manifest_errors(added))
+            continue
         paths = parts[1:]
         errors.append(
             f"append-only violation: `{status}` on {', '.join(paths)} "

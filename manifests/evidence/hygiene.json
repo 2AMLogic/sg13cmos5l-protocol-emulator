@@ -52,7 +52,7 @@
         "role": "hygiene",
         "path": "README.md",
         "passed": true,
-        "content_hash": "sha256:1b9c06ecda9f03551beefeb51e349bbf53ab1a7406bd6a204ee558e25e1224cc"
+        "content_hash": "sha256:f9297138387c96d301fc98457eb6c564de03001bda17dca005628049ce45137c"
       },
       {
         "check": "present",
@@ -80,7 +80,7 @@
         "role": "hygiene",
         "path": "manifests/evidence/testbenches.txt",
         "passed": true,
-        "content_hash": "sha256:95b4a8596c48f700a399f0c4a0d8d4533218bcecb1acb7f821cc9f5e2f7bfa04"
+        "content_hash": "sha256:bb00805143f6e9e3e41bdac36fb8929dcd4d7364a5bf164d17e9aef75659b6fc"
       },
       {
         "check": "present",
@@ -94,14 +94,14 @@
         "role": "hygiene",
         "path": "spec/target-spec.md",
         "passed": true,
-        "content_hash": "sha256:9714fa4c7a49364d92ce5c35140fedf963d567ba49e71c2ff492161cc9c9035c"
+        "content_hash": "sha256:e19e3bd55beb13c2c9cf2149d1cbebf4c270f27f6b92b762ce24ad2467a22ddb"
       },
       {
         "check": "present",
         "role": "hygiene",
         "path": "verification/check_records.py",
         "passed": true,
-        "content_hash": "sha256:81a8e95c7c857eca0a980b02d7ea88824e58ba36393c32c05c67185ddabccb0c"
+        "content_hash": "sha256:974535a43cd845b260119b83921475beb1ad344161e6a0bc1356ed2b4ce47ace"
       },
       {
         "check": "command",
