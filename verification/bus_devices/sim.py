@@ -61,7 +61,6 @@ class DiscreteEventSim:
         self._seq: int = 0
         self._timer_heap: list[tuple[int, int, Callable[[], None]]] = []
         self._watchers: list[_TaskHandle] = []
-        self._tasks: list[_TaskHandle] = []
 
     @property
     def now_ns(self) -> float:
@@ -74,7 +73,6 @@ class DiscreteEventSim:
 
     def spawn(self, coro: Coroutine[Any, Any, Any], *, name: str = "task") -> _TaskHandle:
         task = _TaskHandle(coro, name)
-        self._tasks.append(task)
         self.schedule_at_ps(self.now_ps, lambda: self._step(task, None))
         return task
 
