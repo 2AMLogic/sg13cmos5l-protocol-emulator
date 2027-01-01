@@ -272,10 +272,17 @@ def verify_custody(manifest: Path, klt: list[str] | None = None,
     return reported
 
 
-def _is_tracked(rel_path: str) -> bool:
+def is_tracked(rel_path: str) -> bool:
     proc = subprocess.run(["git", "ls-files", "-z", "--error-unmatch", "--", rel_path],
                           cwd=REPO_ROOT, capture_output=True)
     return proc.returncode == 0 and bool(proc.stdout)
+
+
+def has_stored_entry(name: str) -> bool:
+    """A run may store only some outputs, or use legacy staging names."""
+    manifest = run_manifest_for(name)
+    return manifest is not None and manifest.is_file() and any(
+        entry["name"] == name for entry in _read_entries(manifest))
 
 
 def stored_entry(name: str) -> tuple[Path, dict]:
@@ -314,7 +321,7 @@ def restore(name: str, klt: list[str] | None = None, dest_root: Path | None = No
     `dest_root` when given. Any fetch or hash failure raises
     `ArtifactStoreError` -- the caller stops, it does not read something else."""
     klt = klt or ["klt"]
-    if _is_tracked(name):
+    if is_tracked(name):
         path = REPO_ROOT / name
         if not path.is_file():
             raise ArtifactStoreError(f"{name} is tracked but missing from this checkout")
@@ -396,10 +403,7 @@ def restore_request(request: Path, klt: list[str] | None = None) -> list[Path]:
     LVS). Anything else stops with `ArtifactStoreError`."""
     paths = []
     for name in request_inputs(request):
-        manifest = run_manifest_for(name)
-        stored = manifest is not None and manifest.is_file() and any(
-            e.get("name") == name for e in _read_entries(manifest))
-        if _is_tracked(name) or stored:
+        if has_stored_entry(name) or is_tracked(name):
             paths.append(restore(name, klt))
         elif (REPO_ROOT / name).is_file():
             _refuse_symlink(REPO_ROOT / name, name)

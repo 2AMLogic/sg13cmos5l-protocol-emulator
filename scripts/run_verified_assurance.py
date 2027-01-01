@@ -58,17 +58,24 @@ def verified_reports(klt: list[str] | None = None) -> list[Path]:
     for rid in live_record_ids(root):
         name = f"verification/records/{EXPERIMENT}/artifacts/{rid}/klt-drc.json"
         manifest = artifact_store.run_manifest_for(name)
-        if not (root / name).exists() and not manifest.is_file():
-            continue  # this record has no such report; the audit does not read one
-        reports.append(artifact_store.restore(name, klt))
-        committed = ["git", "diff", "--quiet", "HEAD", "--", name, str(manifest)]
+        manifest_rel = manifest.relative_to(root).as_posix()
+        # Check for deletions before deciding this run never had a report.
+        committed = ["git", "diff", "--quiet", "HEAD", "--", name, manifest_rel]
         if subprocess.run(committed, cwd=root).returncode:
             raise artifact_store.ArtifactStoreError(f"{name} or its manifest differs from the committed file")
+        # git diff does not see untracked files. A local manifest cannot
+        # establish which bytes the audit is supposed to read.
+        if manifest.is_symlink() or (manifest.exists() and not artifact_store.is_tracked(manifest_rel)):
+            raise artifact_store.ArtifactStoreError(f"{manifest} must be a tracked regular file")
+        if (root / name).exists() or artifact_store.has_stored_entry(name):
+            reports.append(artifact_store.restore(name, klt))
     return reports
 
 
 def main() -> int:
-    if any(arg.split("=")[0] == "--klt-drc-json" for arg in sys.argv[1:]):
+    # The audit's argparse parser also accepts abbreviated long options.
+    if any(arg.startswith("--") and "--klt-drc-json".startswith(arg.partition("=")[0])
+           for arg in sys.argv[1:]):
         print("ERROR: --klt-drc-json bypasses the report of record", file=sys.stderr)
         return 2
     try:

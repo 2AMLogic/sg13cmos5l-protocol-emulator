@@ -362,6 +362,44 @@ class CustodyTests(StoreFixture):
 
 
 class RestoreTests(StoreFixture):
+    def test_assurance_ignores_a_legacy_manifest_without_the_requested_report(self) -> None:
+        # Like the live bare-macro comparison, this run stored other DRC
+        # outputs using staging paths. Only the later run has klt-drc.json.
+        experiment = "librelane-gds-signoff-check"
+        legacy = "20261029-041827-063c7fd"
+        other = self.staged / "klt-drc-block.json"
+        other.write_bytes(b'{"status": "violations", "total": 4484}\n')
+        self.store.store(experiment, legacy, [other], self.klt)
+        base = self.repo / "verification/records" / experiment
+        (base / "records").mkdir(parents=True)
+        for rid in (legacy, RUN_ID):
+            (base / "records" / f"{rid}.md").write_text('<!-- record-meta {"supersedes": null} -->')
+        report = base / "artifacts" / RUN_ID / "klt-drc.json"
+        report.parent.mkdir(parents=True)
+        report.write_bytes(DRC)
+        subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                        "commit", "-qm", "two live runs"], cwd=self.repo, check=True)
+
+        launcher = self.repo / "scripts/run_verified_assurance.py"
+        launcher.parent.mkdir()
+        shutil.copyfile(SCRIPT_DIR.parent / "scripts" / launcher.name, launcher)
+        launcher.with_name("run_silicon_assurance.py").write_text("def main(): return 0\n")
+
+        def audit(*args: str) -> subprocess.CompletedProcess:
+            return subprocess.run([sys.executable, str(launcher), *args], cwd=self.repo,
+                                  text=True, capture_output=True)
+
+        result = audit()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr.strip(), f"verified {report}")
+        self.assertEqual(audit("--klt-drc=other.json").returncode, 2)
+        untracked, _ = self.store.store(experiment, RUN_ID, [other], self.klt)
+        self.assertEqual(audit().returncode, 1)
+        untracked.unlink()
+        report.unlink()
+        self.assertEqual(audit().returncode, 1)
+
     def test_a_stored_object_is_fetched_and_verified(self) -> None:
         self.put_run()
         path = self.store.restore(f"{RUN_DIR}/layout.gds", self.klt)
