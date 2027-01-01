@@ -905,7 +905,9 @@ capture, PVT corner sweeps, or Monte Carlo.
     layout (`content_hash_pin: stale`) or an object the store cannot serve
     (`artifact_unavailable`) fails the check. Both replay modes reject a
     report of record with any `artifact_unavailable` item or a missing or
-    mismatched pin for a cited `artifact:` file. An actual DRC verdict of
+    mismatched pin for a cited `artifact:` file. For the stored GDS, item 2's
+    graded `artifact_binding` must quote the URI from the layout envelope
+    and the same digest as the citation. An actual DRC verdict of
     `unmet` / `check_failed` with its pin verified remains a valid grade.
   - `signoff-report.offline.json`, the same grading with no broker
     (`scripts/signoff-report.sh --no-broker --out FILE`), in which each

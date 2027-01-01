@@ -577,7 +577,7 @@
         "role": "testbench",
         "path": "scripts/signoff-report.sh",
         "passed": true,
-        "content_hash": "sha256:c7f2e8259b78655e9c6592d21d556c221f072dae26c9dd90d03ee2edcbbe708f"
+        "content_hash": "sha256:65bdecd2d6b4d1b534ee5d751252eab5d21313e5a4f31041da8a0d603a4dd10a"
       },
       {
         "check": "present",

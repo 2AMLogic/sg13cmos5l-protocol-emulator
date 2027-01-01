@@ -591,6 +591,10 @@ class StoreHeldEvidenceTests(unittest.TestCase):
         artifacts = f"verification/records/signoff-baseline/artifacts/{self.RECORD}"
         self.report = self.root / artifacts / "signoff-report.json"
         self.offline = self.root / artifacts / "signoff-report.offline.json"
+        self.layout_row = ("2", "met", None, {
+            **self.evidence["2"], "input_verified": True,
+            "artifact_binding": {"path": {"path": self.gds["uri"], "scope": "repo"},
+                                 "content_hash": pin, "input_verified": True}})
         self.tracked_row = ("5", "met", None, {"file": "reports/sta.json"})
         # klt quotes an unmet check's citation under detail.cited_evidence,
         # with the pin it verified against the fetched bytes.
@@ -598,9 +602,7 @@ class StoreHeldEvidenceTests(unittest.TestCase):
             "cited_evidence": {"file": self.drc["uri"], "content_hash": pin},
             "content_hash_pin": "verified"})
         self.write(self.report.relative_to(self.root), _report([
-            ("2", "met", None, {"file": "manifests/evidence/layout-gds.json"}),
-            self.drc_row,
-            self.tracked_row]))
+            self.layout_row, self.drc_row, self.tracked_row]))
         self.write(self.offline.relative_to(self.root), _report([
             ("2", "unmet", "artifact_unavailable", None),
             ("3", "unmet", "artifact_unavailable", None),
@@ -701,7 +703,7 @@ class StoreHeldEvidenceTests(unittest.TestCase):
 
     def test_the_two_reports_must_agree_on_every_tracked_item(self):
         self.write(self.report.relative_to(self.root), _report([
-            ("2", "met", None, {"file": "manifests/evidence/layout-gds.json"}),
+            self.layout_row,
             self.drc_row,
             ("5", "unmet", "check_failed", {"file": "reports/sta.json"})]))
         self.git_add()
@@ -712,7 +714,7 @@ class StoreHeldEvidenceTests(unittest.TestCase):
 
     def test_an_offline_report_that_grades_nothing_as_store_held_fails(self):
         self.write(self.offline.relative_to(self.root), _report([
-            ("2", "met", None, {"file": "manifests/evidence/layout-gds.json"}),
+            self.layout_row,
             self.drc_row,
             self.tracked_row]))
         self.git_add()
@@ -766,11 +768,27 @@ class StoreHeldEvidenceTests(unittest.TestCase):
 
     def test_a_pin_the_report_of_record_does_not_quote_fails(self):
         self.write(self.report.relative_to(self.root), _report([
-            ("2", "met", None, {"file": "manifests/evidence/layout-gds.json"}),
-            ("3", "unmet", "check_failed", None),
-            self.tracked_row]))
+            self.layout_row, ("3", "unmet", "check_failed", None), self.tracked_row]))
         self.git_add()
         self.assert_rejected_in_both_modes(f"does not quote {self.drc['uri']}")
+
+    def test_the_layout_envelope_must_quote_the_stored_input_and_its_pin(self):
+        original = self.report.read_text()
+        for change in ("missing citation", "missing binding", "wrong URI", "wrong pin"):
+            with self.subTest(change=change):
+                report = json.loads(original)
+                row = report["items"][0]
+                if change == "missing citation":
+                    row["citation"] = None
+                elif change == "missing binding":
+                    del row["citation"]["artifact_binding"]
+                elif change == "wrong URI":
+                    row["citation"]["artifact_binding"]["path"]["path"] = self.drc["uri"]
+                else:
+                    row["citation"]["artifact_binding"]["content_hash"] = "sha256:" + "ab" * 32
+                self.write(self.report.relative_to(self.root), report)
+                self.git_add()
+                self.assert_rejected_in_both_modes(self.gds["uri"])
 
     def test_a_uri_without_its_pin_is_insufficient(self):
         report = json.loads(self.report.read_text())

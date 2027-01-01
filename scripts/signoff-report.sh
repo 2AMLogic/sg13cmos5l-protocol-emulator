@@ -356,84 +356,8 @@ resolve_record_report() {
 # between that report and its optional offline companion. Apply the same
 # checks to a new broker render before publishing it.
 validate_store_report() {
-  python3 - "$MANIFEST" "$1" "${2:-}" <<'PYREPORT' >&2
-import json, sys
-
-manifest, report, companion = sys.argv[1:]
-
-def load(path):
-    with open(path) as f:
-        return json.load(f)
-
-def rows(path):
-    result = {}
-    for item in load(path)["items"]:
-        key = (item["tier"], item["id"], item.get("partition"))
-        if key in result:
-            raise ValueError(f"{path} repeats {key}")
-        result[key] = item
-    return result
-
-def pins(node):
-    """The stored files and their layout pins, including detail.cited_evidence."""
-    if isinstance(node, dict):
-        ref = node.get("file")
-        if isinstance(ref, str) and ref.startswith("artifact:"):
-            yield ref, node.get("content_hash")
-        for value in node.values():
-            if isinstance(value, (dict, list)):
-                yield from pins(value)
-    elif isinstance(node, list):
-        for value in node:
-            yield from pins(value)
-    elif isinstance(node, str) and node.startswith("artifact:"):
-        yield node, None  # bare file citation without a pin
-
-def compare_offline(store, offline):
-    if store.keys() != offline.keys():
-        yield "the two reports list different items"
-    held = False
-    for key, item in offline.items():
-        if item.get("reason") == "artifact_unavailable":
-            held = True
-        elif key in store:
-            for field in ("status", "reason", "citation"):
-                if store[key].get(field) != item.get(field):
-                    yield (f"{key[0]} item {key[1]}: `{field}` differs between the two reports, "
-                           "and the item is not store-held")
-    if not held:
-        yield "the offline report has no store-held (artifact_unavailable) item, yet the manifest cites stored evidence"
-
-try:
-    store = rows(report)
-    problems = [
-        f"{tier} item {item_id}: artifact_unavailable in the broker report"
-        for (tier, item_id, _), item in store.items()
-        if item.get("reason") == "artifact_unavailable"
-    ]
-    graded = {}
-    for item in store.values():
-        for uri, pin in pins(item):
-            if isinstance(pin, str) and pin:
-                graded.setdefault((str(item["id"]), uri), set()).add(pin)
-    for item_id, evidence in load(manifest)["evidence"].items():
-        for uri, pin in pins(evidence):
-            quoted = graded.get((item_id, uri))
-            if not pin:
-                problems.append(f"{manifest} cites {uri} without a content_hash pin")
-            elif not quoted:
-                problems.append(f"item {item_id}: the report of record does not quote {uri} with a content_hash pin")
-            elif pin not in quoted:
-                problems.append(f"{manifest} pins {uri} to {pin}, but the report of record graded it "
-                                f"against {', '.join(sorted(quoted))} -- a different layout")
-    if companion:
-        problems.extend(compare_offline(store, rows(companion)))
-except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-    sys.exit(f"error: cannot validate store-held evidence ({exc})")
-for problem in problems:
-    print(f"error: {report}: {problem}")
-sys.exit(1 if problems else 0)
-PYREPORT
+  python3 "$SCRIPT_DIR/check_artifact_manifests.py" --cited-by "$MANIFEST" \
+    --check-report "$1" ${2:+--offline-report "$2"}
 }
 
 if [[ "$CHECK_LATEST" -eq 1 || ( "$DIFF_VS" -eq 1 && -z "$DIFF_VS_TARGET" ) ]]; then
