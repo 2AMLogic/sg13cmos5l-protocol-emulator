@@ -14,8 +14,14 @@ Every record comes from a probed signal:
 - protocol switches: board A's marker, with the protocol the script told it to play;
 - board B's names: its status pins; its program load: the write strobe of engine 2 to the
   "program running" status pin;
-- round trips: board A's right/wrong result pins. The bytes are decoded here from the lanes,
-  and the export fails if a "right" result does not fit the decoded bytes.
+- round trips: board A's right/wrong result pins. The senders change their byte after every
+  attempt, so the bytes of each attempt are decoded here from the lanes during that attempt.
+  None are worked out from the script's first value. The export fails if a "right" result has
+  no decoded bytes or does not fit them. Two kinds of failed attempt have no byte to show and
+  get no round trip; `header.notes` counts them.
+
+Every captured edge is in the log. Nothing is trimmed, so the log holds no `dropped_edge_span`;
+a run too long for the browser's size limit fails instead.
 """
 
 from __future__ import annotations
@@ -176,6 +182,7 @@ def build(rows, slots, *, seed: int, git_commit: str, date_utc: str, uart_reply_
     a_uart, b_uart, spi, i2c = None, None, None, None
     frames_a, frames_b, i2c_frames = [], [], []
     pending = None                      # A's verdict, waiting for the bytes to arrive
+    no_byte = {"i2c": 0, "spi": 0}      # failed attempts that have no byte to show
 
     def moved(direction, value, at):
         builder.add_byte_transfer(at, board="a", direction=direction, protocol=kind, data=[value],
@@ -202,6 +209,7 @@ def build(rows, slots, *, seed: int, git_commit: str, date_utc: str, uart_reply_
         """Board A's verdict at `t`, with the bytes its exchange put on the lanes."""
         decode(t + SETTLE_NS)
         sent = reply = None
+        octets = ()
         if kind == "uart" and frames_a:
             sent_at, sent = frames_a[-1]
             reply = frames_b[-1][1] if frames_b and frames_b[-1][0] > sent_at else None
@@ -218,8 +226,10 @@ def build(rows, slots, *, seed: int, git_commit: str, date_utc: str, uart_reply_
                 reply = octets[3][0] if len(octets) == 4 and octets[2][1] else None
                 expect = sent ^ 0xFF
         if sent is None:
-            if good and not (kind == "spi" and len(frames_a) == 1):
-                raise ValueError(f"slot {slot} {kind} at {t} ns: a right result with no decoded bytes")
+            unanswered = kind == "i2c" and [ack for _, ack in octets] == [False]
+            if good or not (unanswered or kind == "spi" and len(frames_a) == 1):
+                raise ValueError(f"slot {slot} {kind} at {t} ns: a result with no decoded bytes")
+            no_byte[kind] += 1
             return
         if good and reply != expect:
             raise ValueError(f"slot {slot} {kind} at {t} ns: result is right, decoded {sent:#04x} -> {reply}")
@@ -281,7 +291,11 @@ def build(rows, slots, *, seed: int, git_commit: str, date_utc: str, uart_reply_
 
     if slot != len(slots) - 1:
         raise ValueError(f"the trace holds {slot + 1} switches, expected {len(slots)}")
-    return builder.build_records()
+    records = builder.build_records()
+    records[0]["notes"] += (
+        f" Failed attempts without a round_trip record, as they have no byte to show: {no_byte['i2c']} I2C"
+        f" (address not acknowledged, no data sent) and {no_byte['spi']} SPI (first byte of a slot, nothing to answer).")
+    return records
 
 
 def main() -> int:
@@ -297,9 +311,11 @@ def main() -> int:
         simulate(SLOTS, SEED, args.trace)
     records = build(read_trace(args.trace or args.from_trace), SLOTS, seed=SEED,
                     git_commit=args.git_commit, date_utc=args.date_utc)
-    records = run_log.trim_run_log(records, max_edges_per_window=4096, max_bytes=MAX_BYTES)
+    size = len(run_log.format_jsonl(records).encode("utf-8"))
+    if size > MAX_BYTES:
+        raise SystemExit(f"the run log is {size} bytes, over the browser's {MAX_BYTES}: shorten SLOTS")
     run_log.write_run_log(args.out, records)
-    print(f"wrote {args.out}: {len(records)} records, {args.out.stat().st_size} bytes")
+    print(f"wrote {args.out}: {len(records)} records, {size} bytes")
     return 0
 
 
