@@ -107,7 +107,7 @@
     "track5_sta_timing": "Setup WS +0.096 ns slow / +6.333 ns typ / +8.389 ns fast (fmax 60.35..148.82 MHz); Hold WS +0.6340 ns slow / +0.3060 ns typ / +0.1153 ns fast (0 violations)",
     "track6_physical_signoff": "12.29 mV worst VPWR IR drop (1.02% of 1.20 V), 9.27 mV avg across 227 Metal4 strap columns; 0 LVS, 0 antenna, 0 KLayout SG13CMOS5L DRC violations",
     "wall_clock_elapsed_s": 6941.39,
-    "track1_all_firmware_image_corner_runs": "156/156 PASS"
+    "track1_all_firmware_image_corner_runs": "159/159 PASS"
   },
   "tracks": {
     "track1_post_pnr_sdf_protocols": {
@@ -132,6 +132,7 @@
         "classifier_replay",
         "classify_learned",
         "classify_rules",
+        "dali_gear",
         "dali_master",
         "demo_roundtrip",
         "dmx512_rx",
@@ -196,10 +197,10 @@
       "canonical_protocol_suite_count": 17,
       "canonical_protocol_corner_runs": 51,
       "canonical_protocol_corner_passes": 51,
-      "firmware_image_count": 52,
-      "total_sdf_corner_runs": 156,
-      "passed_sdf_corner_runs": 156,
-      "total_rtl_reference_runs": 52,
+      "firmware_image_count": 53,
+      "total_sdf_corner_runs": 159,
+      "passed_sdf_corner_runs": 159,
+      "total_rtl_reference_runs": 53,
       "total_x_or_z_errors": 0,
       "total_rtl_lockstep_mismatches": 0,
       "total_iss_lockstep_mismatches": 0,
@@ -401,6 +402,7 @@
           "protocol_id": "dali_tx",
           "primary_image": "dali_master",
           "verified_images": [
+            "dali_gear",
             "dali_master"
           ],
           "word_count": 230,
@@ -1063,6 +1065,108 @@
                 "verdict_byte_hex": "0x02",
                 "verdict_protocol": "uart",
                 "summary": "Classified 115.2 kbaud 8N1 UART burst on W2 (uio[6]) -> 0x02 (uart) with 1-ps clean uio_oe==0x00"
+              },
+              "rtl_lockstep_mismatches": 0
+            }
+          }
+        },
+        {
+          "image": "dali_gear",
+          "hex_file": "firmware/build/dali_gear.hex",
+          "hex_sha256": "06452d0f9032835d4e03fa999b0d616ccac55ba8246ab67560882d0b4a8efcbc",
+          "stdcell_verilog_sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735",
+          "udp_verilog_sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055",
+          "protocol_suite": "dali_tx",
+          "word_count": 250,
+          "run_cycles": 2350000,
+          "expected_pm_crc_hex": "0x2145",
+          "rtl_reference": {
+            "pass": true,
+            "sdf_annotated": false,
+            "load_pm_crc_observed_hex": "0x2145",
+            "x_or_z_errors_run_phase": 0,
+            "iss_lockstep_mismatches": 0,
+            "output_transitions": 17,
+            "min_clk_to_out_ns": 0.0,
+            "max_clk_to_out_ns": 0.0,
+            "setup_margin_to_16ns_sample_ns": 16.0,
+            "elapsed_s": 63.03,
+            "samples_digest_sha256": "cd4f00c398389a9817b1cfc06b877ea104ed1b49d7f5a1a2a7020c382ec32645",
+            "protocol_check": {
+              "decoder": "reference_models.dali_controller.grade_backward_edges",
+              "violations": 0,
+              "power_on_level_hex": "0xfe",
+              "backward_reply_hex": "0xa5",
+              "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5"
+            }
+          },
+          "corners": {
+            "nom_slow_1p08V_125C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "sdf_corner": "nom_slow_1p08V_125C",
+              "sdf_triplet_flag": "-Tmax",
+              "load_pm_crc_observed_hex": "0x2145",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 29,
+              "min_clk_to_out_ns": 2.769,
+              "max_clk_to_out_ns": 6.873,
+              "setup_margin_to_16ns_sample_ns": 9.127,
+              "elapsed_s": 1107.74,
+              "samples_digest_sha256": "cd4f00c398389a9817b1cfc06b877ea104ed1b49d7f5a1a2a7020c382ec32645",
+              "protocol_check": {
+                "decoder": "reference_models.dali_controller.grade_backward_edges",
+                "violations": 0,
+                "power_on_level_hex": "0xfe",
+                "backward_reply_hex": "0xa5",
+                "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_typ_1p20V_25C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "sdf_corner": "nom_typ_1p20V_25C",
+              "sdf_triplet_flag": "-Ttyp",
+              "load_pm_crc_observed_hex": "0x2145",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 29,
+              "min_clk_to_out_ns": 1.767,
+              "max_clk_to_out_ns": 4.312,
+              "setup_margin_to_16ns_sample_ns": 11.688,
+              "elapsed_s": 1097.65,
+              "samples_digest_sha256": "cd4f00c398389a9817b1cfc06b877ea104ed1b49d7f5a1a2a7020c382ec32645",
+              "protocol_check": {
+                "decoder": "reference_models.dali_controller.grade_backward_edges",
+                "violations": 0,
+                "power_on_level_hex": "0xfe",
+                "backward_reply_hex": "0xa5",
+                "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5"
+              },
+              "rtl_lockstep_mismatches": 0
+            },
+            "nom_fast_1p32V_m40C": {
+              "pass": true,
+              "sdf_annotated": true,
+              "sdf_corner": "nom_fast_1p32V_m40C",
+              "sdf_triplet_flag": "-Tmin",
+              "load_pm_crc_observed_hex": "0x2145",
+              "x_or_z_errors_run_phase": 0,
+              "iss_lockstep_mismatches": 0,
+              "output_transitions": 28,
+              "min_clk_to_out_ns": 1.177,
+              "max_clk_to_out_ns": 2.837,
+              "setup_margin_to_16ns_sample_ns": 13.163,
+              "elapsed_s": 1101.7,
+              "samples_digest_sha256": "cd4f00c398389a9817b1cfc06b877ea104ed1b49d7f5a1a2a7020c382ec32645",
+              "protocol_check": {
+                "decoder": "reference_models.dali_controller.grade_backward_edges",
+                "violations": 0,
+                "power_on_level_hex": "0xfe",
+                "backward_reply_hex": "0xa5",
+                "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5"
               },
               "rtl_lockstep_mismatches": 0
             }
