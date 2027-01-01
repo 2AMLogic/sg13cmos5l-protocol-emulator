@@ -1,5 +1,9 @@
 {
   "committed_names": 357,
+  "held_at_switch": {
+    "can to uart": 55,
+    "uart to can": 38
+  },
   "pairs": {
     "can to can: accept": {
       "defined": 36,
@@ -55,43 +59,41 @@
   "same_protocol_traces": 240,
   "steady": {
     "false_rejections": 0,
-    "hours": 0.20000333333333334,
+    "hours": 1.0000166666666668,
     "per_rate": {
       "steady-can-1000000": {
         "false_rejections": 0,
-        "hours": 0.03333388888888889,
-        "traces": 2
+        "hours": 0.16666944444444445,
+        "traces": 10
       },
       "steady-can-125000": {
         "false_rejections": 0,
-        "hours": 0.03333388888888889,
-        "traces": 2
+        "hours": 0.16666944444444445,
+        "traces": 10
       },
       "steady-can-500000": {
         "false_rejections": 0,
-        "hours": 0.03333388888888889,
-        "traces": 2
+        "hours": 0.16666944444444445,
+        "traces": 10
       },
       "steady-uart-19200": {
         "false_rejections": 0,
-        "hours": 0.03333388888888889,
-        "traces": 2
+        "hours": 0.16666944444444445,
+        "traces": 10
       },
       "steady-uart-38400": {
         "false_rejections": 0,
-        "hours": 0.03333388888888889,
-        "traces": 2
+        "hours": 0.16666944444444445,
+        "traces": 10
       },
       "steady-uart-9600": {
         "false_rejections": 0,
-        "hours": 0.03333388888888889,
-        "traces": 2
+        "hours": 0.16666944444444445,
+        "traces": 10
       }
     },
-    "revision": "e8dd8e30328ad1efee6255555d4bbd9d769613f9",
-    "scorer": "score.false_rejections (at most one drop per trace)",
-    "source": "verification/classifier/switch_results.json",
-    "status": "historical"
+    "seed": 886002,
+    "status": "current"
   },
   "switch_traces": 480,
   "wrong_names": 45
