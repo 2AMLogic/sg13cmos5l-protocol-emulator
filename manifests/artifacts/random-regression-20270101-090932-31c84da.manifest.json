@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "sha256": "470e0612764551664828d18a494537dc2d385c0c6f81ce69bd3c7a9c75e76fd4",
+      "size": 4618,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.15",
+        "loom.repo": "2AMLogic/sg13cmos5l-protocol-emulator",
+        "commit": "8d03532d4f17f62fd9bd3fa756a042784d7c9071"
+      },
+      "uri": "artifact:evidence/2AMLogic__sg13cmos5l-protocol-emulator/47/470e0612764551664828d18a494537dc2d385c0c6f81ce69bd3c7a9c75e76fd4",
+      "name": "verification/.artifact-scratch/20270101-090932-31c84da/klt-functional-verification.json",
+      "media_type": "application/json"
+    },
+    {
+      "sha256": "b9838049208350d714ab7da75a07bc88459c76c8796f98badf361beadda5bb6a",
+      "size": 8459,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.15",
+        "loom.repo": "2AMLogic/sg13cmos5l-protocol-emulator",
+        "commit": "8d03532d4f17f62fd9bd3fa756a042784d7c9071"
+      },
+      "uri": "artifact:evidence/2AMLogic__sg13cmos5l-protocol-emulator/b9/b9838049208350d714ab7da75a07bc88459c76c8796f98badf361beadda5bb6a",
+      "name": "verification/.artifact-scratch/20270101-090932-31c84da/results_icarus.xml",
+      "media_type": "application/xml"
+    },
+    {
+      "sha256": "31a57127b14e9db643168c5f22f12acc5f1a4bfeaa56109490d812e67aad524e",
+      "size": 97212,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.15",
+        "loom.repo": "2AMLogic/sg13cmos5l-protocol-emulator",
+        "commit": "8d03532d4f17f62fd9bd3fa756a042784d7c9071"
+      },
+      "uri": "artifact:evidence/2AMLogic__sg13cmos5l-protocol-emulator/31/31a57127b14e9db643168c5f22f12acc5f1a4bfeaa56109490d812e67aad524e",
+      "name": "verification/.artifact-scratch/20270101-090932-31c84da/seed-20261009.tar.gz",
+      "media_type": "application/x-tar"
+    }
+  ]
+}

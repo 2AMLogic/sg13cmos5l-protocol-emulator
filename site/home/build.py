@@ -65,7 +65,7 @@ PAGES = "https://2amlogic.github.io/sg13cmos5l-protocol-emulator/"
 NAMES = {"uart": "UART", "can": "CAN", "i2c": "I²C", "spi": "SPI", "ws2812": "WS2812"}
 # Name, rate as the README's protocol table gives it, program, row in that table.
 PROTOCOLS = [
-    ("UART", "1 Mbaud", "uart_tx", 1), ("SPI, all four modes", "12.5 MHz", "spi_mode0_burst3", 3), ("I²C", "400 kHz", "i2c_fast", 4),
+    ("UART", "1 Mbaud", "uart_tx", 1), ("SPI, all four modes", "12.5 MHz", "spi_mode0_burst3", 3), ("I²C", "370.4 kHz", "i2c_fast", 4),
     ("WS2812 LEDs", "793.7 kbit/s", "ws2812", 5), ("PS/2 device", "12.2–12.4 kHz", "ps2_device", 6),
     ("SWD debug probe", "5.56 MHz", "swd_probe", 7), ("Low-speed USB, sending", "1.515 Mbit/s", "usb_ls_tx", 8),
     ("CAN 2.0A", "125 kbit/s", "can_2a", 9), ("1-Wire", "15.0–16.6 kbit/s", "onewire_master", 10),

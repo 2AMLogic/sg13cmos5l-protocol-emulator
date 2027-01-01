@@ -442,6 +442,55 @@ def case_new_record_is_a_pure_addition(repo: Path) -> None:
     _commit_record(repo, "20260105-000000-abc1234", msg="fixture: add a new record")
 
 
+def case_unstored_regression(repo: Path) -> None:
+    # No manifest exists for this run, so checking manifest entries alone
+    # would miss every one of these files.
+    raw = repo / "verification/records/random-regression/artifacts" / NEW_ID
+    raw.mkdir(parents=True)
+    for name in ("seed-20261009.tar.gz", "results_icarus.xml", "klt-functional-verification.json"):
+        (raw / name).write_bytes(b"raw output")
+    _commit(repo, "fixture: publish raw regression without a manifest")
+
+
+def case_historical_regression(repo: Path) -> None:
+    case_unstored_regression(repo)
+    _commit_record(repo, experiment="random-regression")
+    _git(repo, "update-ref", BASE_REF, "HEAD")
+    case_new_record_is_a_pure_addition(repo)
+
+
+def case_stored_regression(repo: Path, *, pin: bool = True, supersedes=None) -> None:
+    rel = f"manifests/artifacts/random-regression-{NEW_ID}.manifest.json"
+    manifest = repo / rel
+    manifest.parent.mkdir(parents=True)
+    digest = _sha256_text("abc").removeprefix("sha256:")
+    data = json.dumps({"schema_version": 1, "entries": [{
+        "name": "run.log", "size": 3, "sha256": digest, "kind": "evidence",
+        "uri": f"artifact:evidence/owner__repo/{digest[:2]}/{digest}",
+    }]}) + "\n"
+    manifest.write_text(data, encoding="utf-8")
+    _commit_record(repo, experiment="random-regression", supersedes=supersedes,
+                   inputs=[(rel, _sha256_text(data))] if pin else None,
+                   links=f"[Run manifest](../../../../{rel})")
+
+
+def case_missing_first_manifest(repo: Path) -> None:
+    # A later run in the same PR supersedes this one. Both need a manifest.
+    first = "20260101-000000-abc1234"
+    _write_record(repo, first, experiment="random-regression")
+    case_stored_regression(repo, supersedes=first)
+
+
+def case_changed_regression_manifest(repo: Path) -> None:
+    case_stored_regression(repo)
+    path = repo / f"manifests/artifacts/random-regression-{NEW_ID}.manifest.json"
+    original = path.read_text(encoding="utf-8")
+    path.write_text(original.rstrip(), encoding="utf-8")
+    _commit(repo, "fixture: change the manifest bytes after pinning")
+    # A working-tree match must not hide a mismatch at HEAD.
+    path.write_text(original, encoding="utf-8")
+
+
 # --- #183 second review: symlinks, degenerate inputs, crash cases ----------
 
 
@@ -973,6 +1022,18 @@ CASES = [
         "which has no record",
     ),
     (
+        "new regression outputs without a manifest fail",
+        case_unstored_regression,
+        1,
+        "new random-regression outputs belong in the artifact store",
+    ),
+    (
+        "the base branch's regression outputs are grandfathered",
+        case_historical_regression,
+        0,
+        "no append-only violations",
+    ),
+    (
         "adding a new record is allowed",
         case_new_record_is_a_pure_addition,
         0,
@@ -1203,6 +1264,34 @@ def case_diverged_additions(repo: Path) -> None:
 
 
 STRICT_DIFF_CASES = [
+    (
+        "a superseded new regression still needs its own manifest",
+        case_missing_first_manifest,
+        _base_sha_of_fixture,
+        1,
+        "missing manifests/artifacts/random-regression-20260101-000000-abc1234.manifest.json",
+    ),
+    (
+        "a link alone does not pin a new regression manifest",
+        lambda repo: case_stored_regression(repo, pin=False),
+        None,
+        1,
+        "must pin its own manifest",
+    ),
+    (
+        "the committed regression manifest must match the pinned bytes",
+        case_changed_regression_manifest,
+        _base_sha_of_fixture,
+        1,
+        "must pin its own manifest",
+    ),
+    (
+        "a new regression with its own pinned manifest passes",
+        case_stored_regression,
+        None,
+        0,
+        "no append-only violations",
+    ),
     (
         "an unavailable --base-sha commit fails explicitly",
         case_valid,

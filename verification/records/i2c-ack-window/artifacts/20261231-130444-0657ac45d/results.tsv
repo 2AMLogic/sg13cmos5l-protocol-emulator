@@ -1,0 +1,47 @@
+prove	i2c_fast	ACK	CLEAN	3680	f0871654b35fc245
+pdr	i2c_fast	ACK	Properties:		All	=	10.	Proved	=	2.	Disproved	=	0.	Undecided	=	8.			Time	=				60.24	sec
+cover	i2c_fast	ACK	addr_ack_sampled	REACHED	1442	replay:sim	posedge	1441	cover:addr_ack_sampled
+cover	i2c_fast	ACK	addr_nack_sampled	UNREACHED
+cover	i2c_fast	ACK	data_ack_sampled	REACHED	2567	replay:sim	posedge	2566	cover:data_ack_sampled
+cover	i2c_fast	ACK	data_nack_sampled	REACHED	2567	replay:sim	posedge	2566	cover:data_nack_sampled
+cover	i2c_fast	ACK	addr_nack_stop_no_data	UNREACHED
+cover	i2c_fast	ACK	data_ack_stop	REACHED	2723	replay:sim	posedge	2722	cover:data_ack_stop
+cover	i2c_fast	ACK	data_nack_stop	REACHED	2723	replay:sim	posedge	2722	cover:data_nack_stop
+cover	i2c_fast	ACK	addr_ack_after_former_sample	REACHED	1442	replay:sim	posedge	1441	cover:addr_ack_after_former_sample
+cover	i2c_fast	ACK	addr_ack_withdrawn_after_former_sample	UNREACHED
+cover	i2c_fast	ACK	data_ack_after_former_sample	REACHED	2567	replay:sim	posedge	2566	cover:data_ack_after_former_sample
+cover	i2c_fast	ACK	data_ack_withdrawn_after_former_sample	REACHED	2567	replay:sim	posedge	2566	cover:data_ack_withdrawn_after_former_sample
+cover	i2c_fast	ACK	addr_ack_low_phase_changes_3plus	REACHED	1413	replay:sim	posedge	1412	cover:addr_ack_low_phase_changes_3plus
+prove	i2c_fast	NACK	CLEAN	3680	6991cc668ad4b1f1
+pdr	i2c_fast	NACK	Properties:		All	=	10.	Proved	=	2.	Disproved	=	0.	Undecided	=	8.			Time	=				60.15	sec
+cover	i2c_fast	NACK	addr_ack_sampled	UNREACHED
+cover	i2c_fast	NACK	addr_nack_sampled	REACHED	1442	replay:sim	posedge	1441	cover:addr_nack_sampled
+cover	i2c_fast	NACK	data_ack_sampled	UNREACHED
+cover	i2c_fast	NACK	data_nack_sampled	UNREACHED
+cover	i2c_fast	NACK	addr_nack_stop_no_data	REACHED	1598	replay:sim	posedge	1597	cover:addr_nack_stop_no_data
+cover	i2c_fast	NACK	data_ack_stop	UNREACHED
+cover	i2c_fast	NACK	data_nack_stop	UNREACHED
+cover	i2c_fast	NACK	addr_ack_after_former_sample	UNREACHED
+cover	i2c_fast	NACK	addr_ack_withdrawn_after_former_sample	REACHED	1442	replay:sim	posedge	1441	cover:addr_ack_withdrawn_after_former_sample
+cover	i2c_fast	NACK	data_ack_after_former_sample	UNREACHED
+cover	i2c_fast	NACK	data_ack_withdrawn_after_former_sample	UNREACHED
+cover	i2c_fast	NACK	addr_ack_low_phase_changes_3plus	REACHED	1413	replay:sim	posedge	1412	cover:addr_ack_low_phase_changes_3plus
+mutant	i2c_fast	early_orig_addr	ACK	REJECTED	1354	a2_in_window	replay:sim	posedge	1353	a2_in_window	hex:a596864abe06df08
+mutant	i2c_fast	early_orig_addr	NACK	REJECTED	1354	a2_in_window	replay:sim	posedge	1353	a2_in_window	hex:a596864abe06df08
+mutant	i2c_fast	early_orig_data	ACK	REJECTED	2479	a2_in_window	replay:sim	posedge	2478	a2_in_window	hex:50c44b3bf6ae46f1
+mutant	i2c_fast	at_rise_addr	ACK	REJECTED	1413	a2_in_window	replay:sim	posedge	1412	a2_in_window	hex:71156891bee0232d
+mutant	i2c_fast	at_rise_addr	NACK	REJECTED	1413	a2_in_window	replay:sim	posedge	1412	a2_in_window	hex:71156891bee0232d
+mutant	i2c_fast	at_rise_data	ACK	REJECTED	2538	a2_in_window	replay:sim	posedge	2537	a2_in_window	hex:1edb00a20ab7505b
+mutant	i2c_fast	late_addr	ACK	REJECTED	1449	a3_missing_sample	replay:sim	posedge	1448	a2_in_window	hex:90faff5b9635262e
+mutant	i2c_fast	late_addr	NACK	REJECTED	1449	a3_missing_sample	replay:sim	posedge	1448	a2_in_window	hex:90faff5b9635262e
+mutant	i2c_fast	late_data	ACK	REJECTED	2581	a3_missing_sample	replay:sim	posedge	2580	a2_in_window	hex:efd648a8995a9ad8
+mutant	i2c_fast	missing_addr	ACK	REJECTED	1458	a3_missing_sample	replay:sim	posedge	1457	a3_missing_sample	hex:e004037f0513c093
+mutant	i2c_fast	missing_addr	NACK	REJECTED	1458	a3_missing_sample	replay:sim	posedge	1457	a3_missing_sample	hex:e004037f0513c093
+mutant	i2c_fast	missing_data	ACK	REJECTED	2583	a3_missing_sample	replay:sim	posedge	2582	a3_missing_sample	hex:3ae86d9a49adfdd8
+mutant	i2c_fast	extra_addr	ACK	REJECTED	1442	a3_extra_sample	replay:sim	posedge	1441	a3_extra_sample	hex:0e9844650d7b13ab
+mutant	i2c_fast	extra_addr	NACK	REJECTED	1442	a3_extra_sample	replay:sim	posedge	1441	a3_extra_sample	hex:0e9844650d7b13ab
+mutant	i2c_fast	extra_data	ACK	REJECTED	2567	a3_extra_sample	replay:sim	posedge	2566	a3_extra_sample	hex:b5d0dc968f539267
+mutant	i2c_fast	sda_driven_addr	ACK	REJECTED	1333	a1_sda_released	replay:sim	posedge	1332	a1_sda_released	hex:4cfbea6c456fc25f
+mutant	i2c_fast	sda_driven_addr	NACK	REJECTED	1333	a1_sda_released	replay:sim	posedge	1332	a1_sda_released	hex:4cfbea6c456fc25f
+mutant	i2c_fast	sda_driven_data	ACK	REJECTED	2458	a1_sda_released	replay:sim	posedge	2457	a1_sda_released	hex:87f8da39a9b6afdf
+mutant	i2c_fast	nack_ignored	NACK	REJECTED	1583	a4_no_data_after_nack	replay:sim	posedge	1582	a4_no_data_after_nack	hex:82ff4b7ccb30e921

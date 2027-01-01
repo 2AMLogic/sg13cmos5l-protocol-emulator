@@ -659,11 +659,21 @@ python3 verification/midi_mutants.py
 
 The I2C third of issue #23's batch, implementing DR 0001's "Per-protocol
 cycle-budget sketch → I2C". `i2c_fast.asm` paces the Fast-mode budget
-(low = 70, high = 55 core cycles per SCL clock — the 125-cycle / 400 kHz
-period of the sketch; t_LOW 1.40 µs against UM10204 Table 10's 1.3 µs
-floor, +7.7 %, and t_HIGH 1.10 µs against 0.6 µs. DR 0001's sketch and
-the program until issue #272 had 65 / 60, t_LOW exactly on the floor
-with zero margin); `i2c_std.asm` is the same instruction stream on the
+with 80 cycles low and 55 high. At the nominal 20 ns core period each
+clock takes 2,700 ns, about 370 kHz; 400 kHz is a maximum, not a required
+rate. In the finite-slew pad model the low phase at 0.3 VDD lasts at least
+1,600 ns minus the drive-to-0.3 VDD fall delay (passed unscaled in the
+sweep; an RC-shaped 0.7-0.3 VDD fall time `t_f` takes `1.42 × t_f` to reach
+0.3 VDD). The high phase at 0.7 VDD lasts 1,100 ns minus the delay from
+release to 0.7 VDD. On an RC pull-up that delay is 1.42 times the 30-70 %
+rise time, because the line first has to reach 0.3 VDD. At `t_r = 300 ns`
+(0.3-0.7 VDD) and a 300 ns drive-to-0.3 VDD fall delay (an RC `t_f` of
+about 211 ns; an RC `t_f = 300 ns` would take 426 ns and leave 1,174 ns
+low), the phases last 1,300 ns and 673 ns, against the 1,300 ns and 600 ns
+floors of UM10204 Rev. 7 Table 11; over the 27 compliant loads in the
+`ngspice-47` PSP103 pad audit, the simulated `sg13cmos5l_io` pads measure less
+than 16.6 ns `t_f` and 29.4 ns from drive to 0.3 VDD. `i2c_std.asm` uses
+the same instruction stream on the
 Standard-mode budget (low = 258, high = 242 — a 500-cycle clock, i.e. no
 faster than the 100 kHz Standard-mode ceiling at the unconfirmed nominal
 50 MHz clock; both phases clear UM10204 Table 10's t_LOW / t_HIGH minima of
@@ -746,15 +756,15 @@ state each phase's exact length — the bench cross-checks all 41):
 
 | Phase (Fast / Standard) | Instructions | Cycles |
 |---|---|---|
-| data-clock low | `OUT`+`WAIT 67`/`255`+`OR` | **70 / 258** |
+| data-clock low | `OUT`+`WAIT 77`/`255`+`OR` | **80 / 258** |
 | data-clock high | `OUT`+`SHF`+`WAIT 46`/`233`+`MOV`+4x`SHF`+`AND` | **55 / 242** |
-| ACK low (no sample since issue #258) | `OUT`+`WAIT 67`/`255`+`LDI` | **70 / 258** |
+| ACK low (no sample since issue #258) | `OUT`+`WAIT 77`/`255`+`LDI` | **80 / 258** |
 | address ACK high (incl. the `IN` sample), either branch path | `OUT`+`WAIT`+`IN`+`AND`+`WAIT`+`BNZ`, then `LDI`+`MOV`+4x`SHF`+`AND` (ACK) or `LDI`+`WAIT 5` (NACK) | **55 / 242** |
 | data ACK high (incl. the `IN` sample) | `OUT`+`WAIT`+`IN`+`AND`+`WAIT`+`LDI` | **55 / 242** |
 | START hold (t_HD;STA) | `OUT`+`WAIT`+`LDI`+`MOV`+4x`SHF`+`AND` | **65 / 205** |
 | STOP setup (t_SU;STO) | `OUT`+`WAIT`+`LDI` | **60 / 205** |
 
-Every data/ACK clock is low + high = **125 / 500** cycles, fall to fall;
+Every data/ACK clock is low + high = **135 / 500** cycles, fall to fall;
 the reference model bounds each clock's complete period by UM10204 Table
 10's f_SCL maximum (2500 ns Fast, 10000 ns Standard at the nominal 20 ns
 clock), independently of the t_LOW / t_HIGH minima (issue #125).
@@ -2603,7 +2613,7 @@ that polls the SCL line (`i2c_{fast,std}_sr_poll.asm`) simply waits.
   asserts that exact count.
 - Timing: none of its own. It follows the controller's clock; a
   controller with `t_LOW` and `t_HIGH` of at least 20 cycles is followed.
-  The committed controllers run 70/55 (Fast) and 258/242 (Standard), and
+  The committed write controllers run 80/55 (Fast) and 258/242 (Standard), and
   both grades are recorded under `verification/records/firmware-i2c-target/`.
 
 Evidence: `verification/test_firmware_i2c_target.py` against the

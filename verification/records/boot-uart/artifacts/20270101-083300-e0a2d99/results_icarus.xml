@@ -1,0 +1,27 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_boot_image_chain_and_host_agreement" classname="test_boot_uart" file="&lt;home&gt;/GitHub/.loom-step-tmp/sg13cmos5l-protocol-emulator/1309723-1798791590/t/clone-c/verification/test_boot_uart.py" lineno="408" time="0.01080012321472168" sim_time_ns="20.0" ratio_time="1851.8307247400605" />
+    <testcase name="test_nominal_load_runs_the_image" classname="test_boot_uart" file="&lt;home&gt;/GitHub/.loom-step-tmp/sg13cmos5l-protocol-emulator/1309723-1798791590/t/clone-c/verification/test_boot_uart.py" lineno="442" time="0" sim_time_ns="0" ratio_time="0">
+      <skipped />
+    </testcase>
+    <testcase name="test_row10_tolerance_edges" classname="test_boot_uart" file="&lt;home&gt;/GitHub/.loom-step-tmp/sg13cmos5l-protocol-emulator/1309723-1798791590/t/clone-c/verification/test_boot_uart.py" lineno="494" time="0" sim_time_ns="0" ratio_time="0">
+      <skipped />
+    </testcase>
+    <testcase name="test_bad_images_never_run" classname="test_boot_uart" file="&lt;home&gt;/GitHub/.loom-step-tmp/sg13cmos5l-protocol-emulator/1309723-1798791590/t/clone-c/verification/test_boot_uart.py" lineno="548" time="0" sim_time_ns="0" ratio_time="0">
+      <skipped />
+    </testcase>
+    <testcase name="test_garbage_before_the_magic_is_ignored" classname="test_boot_uart" file="&lt;home&gt;/GitHub/.loom-step-tmp/sg13cmos5l-protocol-emulator/1309723-1798791590/t/clone-c/verification/test_boot_uart.py" lineno="683" time="0" sim_time_ns="0" ratio_time="0">
+      <skipped />
+    </testcase>
+    <testcase name="test_end_to_end_protocol_program_over_uart" classname="test_boot_uart" file="&lt;home&gt;/GitHub/.loom-step-tmp/sg13cmos5l-protocol-emulator/1309723-1798791590/t/clone-c/verification/test_boot_uart.py" lineno="698" time="0" sim_time_ns="0" ratio_time="0">
+      <skipped />
+    </testcase>
+    <testcase name="test_full_image_and_warm_start" classname="test_boot_uart" file="&lt;home&gt;/GitHub/.loom-step-tmp/sg13cmos5l-protocol-emulator/1309723-1798791590/t/clone-c/verification/test_boot_uart.py" lineno="731" time="0" sim_time_ns="0" ratio_time="0">
+      <skipped />
+    </testcase>
+    <testcase name="test_fallthroughs_into_the_uart_load" classname="test_boot_uart" file="&lt;home&gt;/GitHub/.loom-step-tmp/sg13cmos5l-protocol-emulator/1309723-1798791590/t/clone-c/verification/test_boot_uart.py" lineno="764" time="0" sim_time_ns="0" ratio_time="0">
+      <skipped />
+    </testcase>
+  </testsuite>
+</testsuites>
