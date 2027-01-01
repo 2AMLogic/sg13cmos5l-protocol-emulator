@@ -1,0 +1,6 @@
+SWITCH latency to uart: first edge 15380270.0 ns; rejection 197.9 us; acceptance 373.6 us (1 observation each)
+SWITCH latency to can: first edge 17041790.0 ns; rejection 2009.4 us; acceptance 2578.2 us (1 observation each)
+SWITCH (klt-flow Icarus RTL, 20 ns clock): classifier start edge 111178; status [(3395060.001, '0x44'), (15578180.001, '0x80'), (15753860.001, '0x42'), (19051140.001, '0x80'), (19619940.001, '0x44')] (absolute simulation ns); UART replies ['0xfc', '0x5a', '0xda', '0xf', '0xbd']; node acknowledged 6, received 5; CAN traffic restarted at 17038340.001 ns; flash [(3, 0, 512), (3, 1024, 514), (3, 4096, 514), (3, 2048, 514), (3, 4096, 514)]
+SWITCH negative control (rejections removed): caught: control: rejections removed: firmware ['0x42', '0x44', '0x42'] vs model ['0x42', '0x80', '0x44', '0x80', '0x42']
+SWITCH negative control (a rejection moved by 200 us): caught: control: a rejection moved by 200 us: status 0x80 at 202000.0 ns, model 2005.0 ns
+SWITCH negative control (a rejection reported as an acceptance): caught: control: a rejection reported as an acceptance: firmware ['0x42', '0x44', '0x44', '0x44', '0x42'] vs model ['0x42', '0x80', '0x44', '0x80', '0x42']

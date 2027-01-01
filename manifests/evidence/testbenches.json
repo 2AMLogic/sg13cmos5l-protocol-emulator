@@ -745,21 +745,21 @@
         "role": "testbench",
         "path": "verification/bus_devices/recorder.py",
         "passed": true,
-        "content_hash": "sha256:ed3f303f5ac9551c2a4e4a2e6606e7578d7fc307a34399b8b77c393279e2053c"
+        "content_hash": "sha256:932dc58000ee33692eb29e4279d966157ceea3cdda2f0298f3a0c1f771a024d2"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/sim.py",
         "passed": true,
-        "content_hash": "sha256:cb732752d0e32aefc8cc105001bfd4ba688aef5f54fd3891116c3cd80abdd201"
+        "content_hash": "sha256:1c3ce2a1aaf252e2d1ec7d42532c9b5a556a7d1b37fdf6e5b4261d50a2af9e60"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/spi_devices.py",
         "passed": true,
-        "content_hash": "sha256:761aae4f8d3a63d0a1b09d039c81c985f3a9af37a4d66f6098445075db07be03"
+        "content_hash": "sha256:a50700276a7d4c458fe2f93038db8500ce31b88f0489abadfbff92e13aa33a1a"
       },
       {
         "check": "present",
@@ -1424,7 +1424,7 @@
         "role": "testbench",
         "path": "verification/remint_records.py",
         "passed": true,
-        "content_hash": "sha256:47f53ad5dd422acbd67ab99c40a7a83220b5744e9684c8160b29b3f2fd043702"
+        "content_hash": "sha256:27860508bcd34c61dcbf41282231d461da84396645fe624e18db4efc15592626"
       },
       {
         "check": "present",
@@ -2131,7 +2131,7 @@
         "role": "testbench",
         "path": "verification/test_bus_devices.py",
         "passed": true,
-        "content_hash": "sha256:dc8b58c84101bce022bfbc2b6577fa834504a5480abf53979af19ef55b664237"
+        "content_hash": "sha256:ea54407262e6c60ae1c35547ec5d84093988fdb0d87ee17498ceca82622cacb3"
       },
       {
         "check": "present",
@@ -2467,7 +2467,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_protocol_switch.py",
         "passed": true,
-        "content_hash": "sha256:99366f195c9b5bf3544f79664256dba4a6c78e157757d3455770c35acf169871"
+        "content_hash": "sha256:3eee6ae41beaf24896bbf894f1fae1ad1a6bedfd117aad2d39f2f9a6445942fa"
       },
       {
         "check": "present",

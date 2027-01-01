@@ -1,0 +1,9 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_images_and_switch_flash" classname="test_firmware_protocol_switch" file="<repo>/verification/test_firmware_protocol_switch.py" lineno="293" time="0.0023734569549560547" sim_time_ns="20.0" ratio_time="8426.527373179308" />
+    <testcase name="test_hear_can_talk_switch_to_uart_and_back" classname="test_firmware_protocol_switch" file="<repo>/verification/test_firmware_protocol_switch.py" lineno="307" time="65.79602813720703" sim_time_ns="23238320.0" ratio_time="353187.2767690509" />
+    <testcase name="test_names_without_peer_images" classname="test_firmware_protocol_switch" file="<repo>/verification/test_firmware_protocol_switch.py" lineno="474" time="14.944508790969849" sim_time_ns="4944200.0" ratio_time="330837.23721903196" />
+    <testcase name="test_negative_control_the_comparison_can_fail" classname="test_firmware_protocol_switch" file="<repo>/verification/test_firmware_protocol_switch.py" lineno="495" time="0.0002925395965576172" sim_time_ns="40.0" ratio_time="136733.62673186633" />
+  </testsuite>
+</testsuites>
