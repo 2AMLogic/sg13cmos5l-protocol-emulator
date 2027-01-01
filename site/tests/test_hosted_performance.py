@@ -29,7 +29,8 @@ class HostedPerformance(unittest.TestCase):
         (self.site / "percussion.json").write_text(json.dumps(info))
         self.page = self.site / "black-page.html"
         self.page.write_text(performance.render(info))
-        (self.site / "index.html").write_text(f'<a class="listen" href="{PLAYER}">▶ Listen to the recording</a>')
+        self.home = self.site / "index.html"
+        self.home.write_text((Path(performance.__file__).parent / "template.html").read_text())
 
     def test_public_assembly_is_standalone(self):
         page = self.page.read_text()
@@ -91,13 +92,22 @@ class HostedPerformance(unittest.TestCase):
         self.assertEqual(page.count('class="listen"'), 1)
         self.assertIn('<a class="listen" href="#player">', page)
         self.assertNotIn(PLAYER, page)
-        self.assertEqual((self.site / "index.html").read_text(),
-                         '<a class="listen" href="black-page.html#player">▶ Listen to the recording</a>')
+        self.assertNotIn(PLAYER, self.home.read_text())
+        self.assertIn('<a class="listen" href="black-page.html#player">', self.home.read_text())
+
+    def test_host_without_recording_has_no_links_to_its_empty_player(self):
+        add_performance(self.site, None)
+        for path in (self.page, self.home):
+            html = path.read_text()
+            self.assertNotIn(PLAYER, html)
+            self.assertNotIn('class="listen"', html)
+        self.assertIn('data-recording="" hidden', self.page.read_text())
+        self.assertIn('href="black-page.html#assembly"', self.home.read_text())
+        self.assertFalse(list(self.site.glob("*.mp3")))
 
     def test_other_copies_link_to_the_hosted_player(self):
         self.assertEqual(self.page.read_text().count(f'href="{PLAYER}"'), 2)
-        home = (Path(performance.__file__).parent / "template.html").read_text()
-        self.assertEqual(home.count(f'href="{PLAYER}"'), 1)
+        self.assertEqual(self.home.read_text().count(f'href="{PLAYER}"'), 1)
 
 
 if __name__ == "__main__":
