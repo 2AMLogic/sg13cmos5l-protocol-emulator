@@ -6,12 +6,11 @@ Trace contract (aligned with epic #862 / issue #864):
   (`initial` in `{0, 1}` plus chronologically ordered `(time_ns, level)` transitions)
   for exact picosecond/float-ns reference-model grading, and converts cleanly to
   `verification.classifier.traces.Trace` / `Wire` / `Waveform` (whole-nanosecond
-  edges, canonical `set_bytes` / `trace_bytes` JSONL format, and label-free
-  `trace.waveform()` classifier views).
-- Classifier inputs (`RecordedTrace.to_classifier_input()` and
-  `RecordedTrace.to_classifier_waveform()`) expose **only** the logical wires,
-  watch duration, and sample resolution — protocol label, bit rate, seed, and
-  device parameters stay strictly separate on the label side.
+  edges and canonical `set_bytes` / `trace_bytes` serialization).
+- Call `Trace.waveform()` on the result of `RecordedTrace.to_classifier_trace()`
+  for a classifier view containing only logical wires, watch duration, and
+  sample resolution. Both this view and the `RecordedTrace.to_classifier_input()`
+  dictionary exclude protocol label, bit rate, seed, and device parameters.
 """
 
 from __future__ import annotations
@@ -101,38 +100,6 @@ class RecordedTrace:
             bit_time_ns=bit_time_ns,
             time_resolution_ns=time_resolution_ns,
             switches=switches,
-        )
-
-    def to_classifier_waveform(
-        self,
-        *,
-        duration_ns: int | None = None,
-        bit_time_ns: float | None = None,
-        time_resolution_ns: int | None = 1,
-    ) -> clf_traces.Waveform:
-        """Return `#864`'s label-free `Waveform` view for protocol classifiers."""
-        return self.to_classifier_trace(
-            duration_ns=duration_ns,
-            bit_time_ns=bit_time_ns,
-            time_resolution_ns=time_resolution_ns,
-        ).waveform()
-
-    def to_classifier_bytes(
-        self,
-        *,
-        duration_ns: int | None = None,
-        bit_time_ns: float | None = None,
-        time_resolution_ns: int | None = 1,
-        switches: Sequence[tuple[int, str]] = (),
-    ) -> bytes:
-        """Serialize as one canonical `#864` JSON trace line (`traces.trace_bytes`)."""
-        return clf_traces.trace_bytes(
-            self.to_classifier_trace(
-                duration_ns=duration_ns,
-                bit_time_ns=bit_time_ns,
-                time_resolution_ns=time_resolution_ns,
-                switches=switches,
-            )
         )
 
     @classmethod
