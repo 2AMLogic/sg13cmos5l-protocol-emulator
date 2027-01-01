@@ -16,6 +16,7 @@
         38400
       ]
     },
+    "rx_wire": "W2, the other three high",
     "seconds_per_trace": 60,
     "seed": 886002,
     "traces_per_rate": 10
