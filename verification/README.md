@@ -1279,9 +1279,11 @@ plus a name/size/sha256 table in the record. With no `$KLT_ARTIFACT_BROKER`, no
 `klt artifact put` or an unreachable broker the writer exits nonzero and commits
 nothing; there is no fallback to committing bytes. `scripts/check_artifact_manifests.py`
 (in `npm run lint`) rejects non-`artifact:` URIs, bucket/account names, and
-stored bytes that are also committed. The append-only check also rejects new
-files in `verification/records/random-regression/artifacts/` even if the
-writer omitted the manifest. Files already on the base branch stay in place.
+stored bytes that are also committed. The append-only check rejects new files
+in `verification/records/random-regression/artifacts/`. Each new
+`random-regression` record must pin its own committed manifest by path and
+SHA-256 in `provenance.inputs`, even if another run in the same PR supersedes
+it. Records already on the base branch stay in place.
 See [DR 0022](../spec/decision-records/0022-evidence-artifact-store.md) and
 [`manifests/artifacts/README.md`](../manifests/artifacts/README.md).
 
