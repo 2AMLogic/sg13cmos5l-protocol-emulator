@@ -479,6 +479,8 @@ def test_track3_spice_pad_audit_cross_consistency(summary_path: Path = SUMMARY_J
 
     i2c_m = t3["i2c_fast_mode_400khz_um10204"]
     assert i2c_m["um10204_valid_rc_loads_tr_le_300ns"] == 9
+    assert i2c_m["firmware_write_80_55_pass_ratio"] == "9/9"
+    assert i2c_m["rejected_80_45_pass_ratio"] == "8/9"
     assert i2c_m["firmware_70_55_pass_count"] == 9
     assert i2c_m["firmware_70_55_pass_ratio"] == "9/9"
     assert i2c_m["legacy_62_63_fail_count_on_valid_loads"] == 6
