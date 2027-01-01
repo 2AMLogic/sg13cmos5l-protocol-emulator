@@ -30,7 +30,7 @@ and `scripts/check_ratification_gate.py`; see [`spec/README.md`](../README.md)
 | [`0038-one-step-roster-candidate.md`](0038-one-step-roster-candidate.md) | `Proposed 2026-12-28` | The roster-capable one-step candidate for #891 gave 16.30 % wrong names on `roster-v4`. The one-step test fails and DR 0036 admits step two. |
 | [`0039-second-buffer-pin-change-capture-and-watch-timer.md`](0039-second-buffer-pin-change-capture-and-watch-timer.md) | `Ratified 2026-12-31` | A second shared buffer, pin-change recorders and a response timer for S.6 |
 | [`0040-low-speed-usb-endpoint-zero.md`](0040-low-speed-usb-endpoint-zero.md) | `Proposed 2026-12-30` | Shared-pair EP0 enumeration with a digital host, counted turnaround, bus reset and transistor-level input characterization (#914). |
-| [`0041-two-step-classifier.md`](0041-two-step-classifier.md) | `Proposed 2026-12-29` | The two-step candidate for #891, loaded from flash with no RTL change, gave 6.80 % wrong names on `roster-v4` (one step: 16.30 %). It still fails the 1.00 % limit and `spi` misses the 50 % threshold. |
+| [`0041-two-step-classifier.md`](0041-two-step-classifier.md) | `Proposed 2026-12-29` | The two-step candidate for #891, loaded from flash with no RTL change, gave 6.30 % wrong names on `roster-v4` (one step: 16.30 %). It still fails the 1.00 % limit and `spi` misses the 50 % threshold. |
 
 ## `Ratified` decision records
 

@@ -5,7 +5,8 @@ reviews (`docs/ratification-gate.md`). It changes no RTL, no ISA file, no
 target-spec value and no reading in
 [`roster_protocol.json`](../../verification/classifier/roster_protocol.json),
 and makes no target-spec row met.
-Date: 2026-12-29
+Date: 2026-12-29; figures corrected 2026-12-31 (see "The load time")
+Numbering: drafted as 0038; renumbered because `main` then used 0038 to 0040.
 Issues: #891 (phase 1 of epic #888)
 Follows: DR [`0038`](0038-one-step-roster-candidate.md), which admitted a
 second step, and DR [`0036`](0036-two-step-identification-roster-set.md).
@@ -31,8 +32,17 @@ matters most: **the transmitter repeats its message** after 5 ms of idle.
 Traffic during the load is lost, so a message sent once cannot be named by
 step two.
 
-The fit assumed a 52,500-cycle load. The RTL measured 52,487 to 52,490 cycles
-by slot, and the model was set to the measured values before scoring.
+### The load time
+
+The fit assumed a 52,500-cycle load. In the RTL the load takes 52,485 cycles,
+plus one for each set bit of the slot number, plus 0 to 3 cycles until the
+supervisor's four-cycle mailbox poll sees the command. The model computes this
+for each trace, and the from-flash test requires the exact cycle.
+
+The first replay used one load time per family and left out the poll. That
+started step two up to a few cycles off and changed some answers: it gave 68
+wrong names where the corrected model and RTL give 63. Trees and readings are
+unchanged.
 
 ## Result on `roster-v4`
 
@@ -41,18 +51,18 @@ gives the replay of every trace against the host model.
 
 | One-step condition (DR 0036) | One step (DR 0038) | Two steps | Verdict |
 |---|---|---|---|
-| Wrong names at most 1.00 % | 163 / 1,000 | 68 / 1,000 = 6.80 % [5.40, 8.53] | **fails** |
+| Wrong names at most 1.00 % | 163 / 1,000 | 63 / 1,000 = 6.30 % [4.95, 7.98] | **fails** |
 | Each member named exactly on at least 50 % | `spi`, `swd`, `jtag` below | `spi` 18 / 50 below | **fails** |
 | Fits 256 words | 236 | 214 to 236 per image | passes |
 | Minimum-recognition floor | passes | passes | passes |
 
 | Reading | One step | Two steps |
 |---|---|---|
-| Known traffic, member named | 596 / 800 | 670 / 800 |
-| Known traffic, family named | 656 / 800 | 715 / 800 |
-| Unknown traffic named | 49 / 200 | 9 / 200 |
+| Known traffic, member named | 596 / 800 | 672 / 800 |
+| Known traffic, family named | 656 / 800 | 717 / 800 |
+| Unknown traffic named | 49 / 200 | 6 / 200 |
 
-The 9 unknown traces given a name are all USB full-speed. Noise, idle, stuck
+The 6 unknown traces given a name are all USB full-speed. Noise, idle, stuck
 and 10BASE-T got none. The 40 idle traces got no answer at all.
 
 `spi` was called `jtag` on 30 of 50 traces. Both are clocked buses on four
@@ -60,15 +70,15 @@ wires, and the features (pulse-width histogram, shortest width, wire count,
 idle level) do not say which wire does what. This was not tuned away after
 scoring.
 
-**Time**, over the 693 traces named exactly (known and unknown), in cycles at
+**Time**, over the 672 known traces whose member is named exactly, in cycles at
 the unconfirmed 50 MHz nominal clock, measured from the first edge:
 
 | Part | Median | p95 |
 |---|---:|---:|
-| Step one | 15,684 | 1,171,473 |
-| Load from flash | 52,489 | 52,490 |
-| Step two | 202,849 | 957,562 |
-| Total | 259,718 (5.19 ms) | 2,030,300 (40.6 ms) |
+| Step one | 15,684 | 1,168,041 |
+| Load from flash | 52,488 | 52,490 |
+| Step two | 202,282 | 922,200 |
+| Total | 258,717 (5.17 ms) | 2,002,108 (40.0 ms) |
 
 The one-step candidate's median over exact member names was 0.40 ms. Step two
 is slow mostly because it starts mid-message and then waits for 18 edges or

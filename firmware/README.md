@@ -2409,11 +2409,11 @@ Step one (flash slot 1, Engine 1) names the family and posts the load command
 for that family's step-two image (slot `0x20`..`0x24`). The unchanged
 `supervisor.asm` loads it from flash into Engine 1, and step two names the
 member. All six images run `classify_roster.asm`'s code with their own tree.
-The hand-over takes 52,487 to 52,490 cycles, so the bus must repeat its
+The hand-over takes 52,486 to 52,491 cycles, so the bus must repeat its
 message for step two to hear it.
 
 It does better than one step and **still fails DR 0036's test** (DR 0041):
-6.8 % wrong names, and `spi` named exactly on 18 of 50 traces. The images are
+6.3 % wrong names, and `spi` named exactly on 18 of 50 traces. The images are
 not in `flash_layout.json`, and no peer program has been shown to stay passive
 behind them.
 
