@@ -101,11 +101,12 @@ coverage.
   `uart_peer_watch`, `can_peer`). The CAN node gets acknowledgements and replies.
   Silence and one damaged CAN frame leave CAN held. A 1-Mbaud UART stream
   then causes rejection, pin release and UART acceptance. The status pins
-  hold UART through 413 requests with starts at least 50 µs apart: 180 of
-  `0x00` in groups of ten, 180 of `0xFC`, then `0x80` and a mix. W2 is pulled
-  low before or during the start of five replies. Three of those are
-  skipped and two aborted. The bench checks that all 408 clean requests get
-  the correct XOR byte.
+  hold UART through 573 requests with starts at least 50 µs apart: 340 of
+  `0x00` in groups of ten, 180 of `0xFC`, then `0x80` and a mix. Eight replies
+  are disturbed on W2: three skipped, two aborted, and three whose noise
+  matches the peer's own probe pulses. Two of those are consecutive, and the
+  peer leaves the next request unanswered. The bench checks that the other 564
+  clean requests get the correct XOR byte.
   CAN traffic then resumes with that peer loaded and causes rejection, pin
   release, a CAN acceptance and a CAN-peer load.
   A second cold boot identifies I²C and SPI with Engine 2 stopped and the
