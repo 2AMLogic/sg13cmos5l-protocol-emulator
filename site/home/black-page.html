@@ -120,6 +120,20 @@
       #play {
         min-width: 99px;
       }
+      .listen {
+        display: inline-block;
+        color: var(--bg);
+        background: var(--t);
+        font-weight: 750;
+        text-decoration: none;
+        border: 0;
+        border-radius: 6px;
+        padding: 11px 18px;
+        margin: 4px 0 16px;
+      }
+      .listen:hover {
+        filter: brightness(1.12);
+      }
       #player.broadcast {
         border-block: 1px solid var(--line);
         padding: 20px 0;
@@ -608,6 +622,7 @@
           How do you turn a protocol engine into a drummer? Change its program. The FPGA timed every
           stroke, and a computer played the drum sounds from the measured pulses.
         </p>
+        <a class="listen" id="listen-hosted" href="https://2ampe4.2amlogic.com/black-page.html#player">▶ Listen to the recording</a>
       </div>
       <div class="badge"><b id="total"></b>drum hits<br /><b id="instants"></b>distinct instants</div>
     </div>
@@ -679,6 +694,7 @@
         <h2 id="assembly-title">One engine, three jobs</h2>
         <span class="small">Instruction simulation · 50 MHz</span>
       </section>
+      <a class="listen" href="https://2ampe4.2amlogic.com/black-page.html#player">▶ Listen to the recording</a>
       <p>
         One engine plays a whole bar because it knows every stroke in advance. The same five instructions
         trigger any combination of drums. Switch programs to see how the pins change jobs.
