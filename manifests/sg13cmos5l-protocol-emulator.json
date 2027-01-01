@@ -40,11 +40,11 @@
       "not_applicable": {
         "spec": {
           "file": "spec/target-spec-ratified.json",
-          "content_hash": "sha256:4b3724186cb158119f6091b2da4cdee2ea4e319c65253729283011b415a2677a"
+          "content_hash": "sha256:0891fb0a8689911f3228e6d9937377440e1b797a54ec7ffb3366ac7d846552eb"
         },
         "statement": {
           "file": "spec/statistical-claims-na.json",
-          "content_hash": "sha256:9a32fb77c1b601b0384dbb19c22a3c5ff5d36c52bfda9e384cc162918bbb6dde"
+          "content_hash": "sha256:3778f8ddd951bb0619643267af2a7d8f0b69812f461c5d04518f99ee417373c6"
         }
       }
     },
