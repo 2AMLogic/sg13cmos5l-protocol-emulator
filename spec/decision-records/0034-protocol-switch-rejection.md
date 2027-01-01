@@ -228,6 +228,12 @@ cannot publish a later pin event into that trace.
 | `false_rejections` (proposed) | **Confirmed**, with the amendment above: the hours come from long steady traces, not from the frozen test set, whose traces are milliseconds long. |
 | DR 0033's 1 % gate | **Not claimed for this record.** DR 0033 records that neither classifier met the gate on five protocols and limits the claim to `i2c`, `spi` and `ws2812`. Wrong names and false rejections are reported here as measured. |
 
+**Amended 2027-01-01 (review of #1094).** The RTL does not run one cold switch
+per pair. `test_firmware_protocol_switch.py` exercises the two handoffs, CAN to
+UART and UART to CAN, in one cold boot (section 5.6). The two rate-change
+pairs, `uart` to `uart` and `can` to `can`, are measured on the host model
+only.
+
 Clock basis for every time: the `klt functional-verification` Icarus RTL
 run at the 20 ns nominal period, and the cycle-exact host model at the same
 period. 50 MHz is target-spec row 4, unconfirmed on silicon (DR 0033).
@@ -448,9 +454,11 @@ after 5 µs of idle the peer receives again, so the sender's retry is
 answered. Nothing is remembered from one reply to the next, and no decision
 depends on the width of a received pulse.
 
-The two probe pulses are 0.58 and 0.54 µs long and end 2.3 µs after the start
-bit began. That fits in one recessive bit at 125 kbit/s, and neither is as
-long as a UART start bit. The 25-clock spacing (0.5 µs) allows for a
+The two probe pulses are 0.58 and 0.54 µs long. Counting from the start bit,
+W1 changes at clocks 0, 29, 58 and 85, so the peer releases the line for good
+at 1.70 µs. It takes the last sample, which confirms the echo, at clock 110
+(2.20 µs). Both fit in one recessive bit at 125 kbit/s, and neither pulse is
+as long as a UART start bit. The 25-clock spacing (0.5 µs) allows for a
 transceiver loop delay of up to 0.255 µs.
 
 While quiet, the peer returns to receiving after 256 consecutive high
