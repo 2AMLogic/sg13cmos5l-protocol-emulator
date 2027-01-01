@@ -336,18 +336,19 @@ by side; a mismatch is a finding, not a figure to choose between.
   falling-edge variant that passes the once-per-cycle model and fails only the
   between-edge model, which is why a once-per-cycle result is not a claim about
   behaviour between edges.
-- **I2C ACK window (row 12).** The bounded proof for the 80/45 Fast write
-  covers both address outcomes through 3,680 frames, reaches all 12 covers
+- **I2C ACK window (row 12).** The bounded proof for the 80/55 Fast write
+  covers both address outcomes through 3,860 frames, reaches all 12 covers
   and detects all 13 firmware mutants. The archived Standard proof covers
-  11,216 frames. [ACK-window record](../../verification/records/i2c-ack-window/records/20261231-161925-b93efb21e.md).
+  11,216 frames. [ACK-window record](../../verification/records/i2c-ack-window/records/20270101-083800-e0a2d99.md).
   At a 20 ns core period, the Fast write holds SCL low for at least 1,300 ns
-  across 480 complete lows in the finite-slew simulation. The silicon-assurance
+  and high for at least 673 ns in the finite-slew simulation, which charges the
+  full RC delay from release to 0.7 VDD against the high. The silicon-assurance
   audit also decodes the repaired write at all three routed SDF corners and
   matches the RTL at every sample. Its SDF measurements use digital pins.
   [Silicon-assurance results](../data/silicon_assurance_summary.json).
-  [Fast-write timing record](../../verification/records/firmware-i2c/records/20261231-161300-b93efb2.md).
-  The separate transistor-level pad audit used the earlier 70/55 split. All
-  nine rise-time-qualified RC loads passed at each of its three corners.
+  [Fast-write timing record](../../verification/records/firmware-i2c/records/20270101-084330-b209bf6.md).
+  The committed transistor-level pad audit covers the 70/55 split of the
+  repeated-START images, not this 80/55 split.
   [SPICE pad measurements](../data/spice_pad_audit.json).
 
 ## 5. Delay annotation on the earlier layout

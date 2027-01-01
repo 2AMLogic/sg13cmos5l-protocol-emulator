@@ -216,19 +216,24 @@ coverage.
 - `test_i2c_fast_write_timing.py` checks the shipped Fast write on the
   four-engine RTL with a 20 ns clock. Replay with
   `klt functional-verification verification/request-i2c-fast-write-timing.json`.
-  It also loads the frozen 70/55 image as a failing control. The pad model uses
+  Two controls must fail. The frozen 70/55 image misses the low minimum on slow
+  falls, and an 80/45 image misses the high minimum at 1.5 kΩ / 200 pF. The pad model uses
   one fixed rise time and one fixed fall time on both pulled-up lines per run,
   with an unstretched clock and a reactive open-drain target. The sweep crosses
   20, 120 and 300 ns independently and includes a sub-cycle timing point.
   Each data, ACK/NACK and pre-STOP low lasts 80 cycles from pull to release.
   The 0.3 VDD falling crossing is delayed by the bus fall time and the 0.3 VDD
-  rising crossing occurs at release. Thus the lower bound throughout the modeled
-  range is 1,600 − 300 = 1,300 ns. At 0.7 VDD the shortest high is
-  900 − 300 = 600 ns. The low/high split preserves the 2,500 ns period.
+  rising crossing is taken at release, the earliest it can be. Thus the lower bound
+  throughout the modeled range is 1,600 − 300 = 1,300 ns. Each high pays for the
+  whole delay from release to 0.7 VDD. On an RC pull-up that is 1.42 times the
+  30-70 % rise time, so the shortest high is 1,100 − 427 = 673 ns. The period is
+  2,700 ns. The bench also replays the 27 step responses of the transistor-level
+  pad audit whose rise time Fast-mode allows (nine loads at three corners).
   The bench checks START hold, STOP setup and data setup at their respective
   Table 11 thresholds and verifies the controller's ACK sample. This envelope
-  describes the finite-slew RTL pad model at the nominal clock. The separate
-  transistor-level RC sweep is recorded in `docs/data/spice_pad_audit.json`.
+  describes the finite-slew RTL pad model at the nominal clock. The
+  committed transistor-level audit (`docs/data/spice_pad_audit.json`) does not
+  cover this split.
 - `test_firmware_i2c_ack.py` — the I2C write programs' ACK slots (issue
   #258), on the pad model like its sibling `test_firmware_i2c.py` (which
   it imports and leaves unchanged): statically, each ACK `IN` sits

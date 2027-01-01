@@ -659,10 +659,13 @@ python3 verification/midi_mutants.py
 
 The I2C third of issue #23's batch, implementing DR 0001's "Per-protocol
 cycle-budget sketch → I2C". `i2c_fast.asm` paces the Fast-mode budget
-with 80 cycles low and 45 high. At the nominal 20 ns core period each
-clock takes 2,500 ns. In the finite-slew pad model the low phase at 0.3 VDD
-lasts 1,600 ns minus the fall time. The high phase at 0.7 VDD lasts 900 ns
-minus the rise time. At the Fast-mode 300 ns bounds these meet the respective
+with 80 cycles low and 55 high. At the nominal 20 ns core period each
+clock takes 2,700 ns, about 370 kHz; 400 kHz is a maximum, not a required
+rate. In the finite-slew pad model the low phase at 0.3 VDD lasts at least
+1,600 ns minus the fall time. The high phase at 0.7 VDD lasts 1,100 ns minus
+the delay from release to 0.7 VDD. On an RC pull-up that delay is 1.42 times
+the 30-70 % rise time, because the line first has to reach 0.3 VDD. At the
+Fast-mode 300 ns bounds the phases last 1,300 ns and 673 ns, against the
 1,300 ns and 600 ns floors of UM10204 Rev. 7 Table 11. `i2c_std.asm` uses
 the same instruction stream on the
 Standard-mode budget (low = 258, high = 242 — a 500-cycle clock, i.e. no
@@ -711,7 +714,7 @@ with assemble-time `WAIT` literals.
 
 **Where the ACK is sampled (issue #258).** Both ACK slots are sampled in
 the middle of the ninth SCL **high** phase — the `IN` is 30 cycles after
-the rise and 15 before the fall on Fast, 121 / 121 on Standard — where
+the rise and 25 before the fall on Fast, 121 / 121 on Standard — where
 UM10204 requires SDA to be stable. The ACK low phases carry no sample: a
 peripheral may answer anywhere in them, up to t_SU;DAT before the rise.
 Until #258 the `IN` sat in the ACK *low* phase, 22 (Fast) / 32
@@ -719,7 +722,7 @@ Until #258 the `IN` sat in the ACK *low* phase, 22 (Fast) / 32
 a NACK (the address branch then sent STOP instead of the data byte); the
 benches' peripheral answered one cycle after the fall and never showed
 it. The address `BNZ` keeps its place in the high phase, so both branch
-paths keep the ninth high at exactly 45 / 242 cycles. Rederiving that
+paths keep the ninth high at exactly 55 / 242 cycles. Rederiving that
 for #258 found that Standard's NACK path had held it 284 cycles since
 issue #125 (a `WAIT 47` where `WAIT 5` belonged): legal, since UM10204
 sets no t_HIGH maximum, but not the stated budget, and invisible to the
@@ -748,14 +751,14 @@ state each phase's exact length — the bench cross-checks all 41):
 | Phase (Fast / Standard) | Instructions | Cycles |
 |---|---|---|
 | data-clock low | `OUT`+`WAIT 77`/`255`+`OR` | **80 / 258** |
-| data-clock high | `OUT`+`SHF`+`WAIT 36`/`233`+`MOV`+4x`SHF`+`AND` | **45 / 242** |
+| data-clock high | `OUT`+`SHF`+`WAIT 46`/`233`+`MOV`+4x`SHF`+`AND` | **55 / 242** |
 | ACK low (no sample since issue #258) | `OUT`+`WAIT 77`/`255`+`LDI` | **80 / 258** |
-| address ACK high (incl. the `IN` sample), either branch path | `OUT`+`WAIT`+`IN`+`AND`+`WAIT`+`BNZ`, then `LDI`+`MOV`+4x`SHF`+`AND` (ACK) or `LDI`+`WAIT 5` (NACK) | **45 / 242** |
-| data ACK high (incl. the `IN` sample) | `OUT`+`WAIT`+`IN`+`AND`+`WAIT`+`LDI` | **45 / 242** |
+| address ACK high (incl. the `IN` sample), either branch path | `OUT`+`WAIT`+`IN`+`AND`+`WAIT`+`BNZ`, then `LDI`+`MOV`+4x`SHF`+`AND` (ACK) or `LDI`+`WAIT 5` (NACK) | **55 / 242** |
+| data ACK high (incl. the `IN` sample) | `OUT`+`WAIT`+`IN`+`AND`+`WAIT`+`LDI` | **55 / 242** |
 | START hold (t_HD;STA) | `OUT`+`WAIT`+`LDI`+`MOV`+4x`SHF`+`AND` | **65 / 205** |
 | STOP setup (t_SU;STO) | `OUT`+`WAIT`+`LDI` | **60 / 205** |
 
-Every data/ACK clock is low + high = **125 / 500** cycles, fall to fall;
+Every data/ACK clock is low + high = **135 / 500** cycles, fall to fall;
 the reference model bounds each clock's complete period by UM10204 Table
 10's f_SCL maximum (2500 ns Fast, 10000 ns Standard at the nominal 20 ns
 clock), independently of the t_LOW / t_HIGH minima (issue #125).
@@ -2604,7 +2607,7 @@ that polls the SCL line (`i2c_{fast,std}_sr_poll.asm`) simply waits.
   asserts that exact count.
 - Timing: none of its own. It follows the controller's clock; a
   controller with `t_LOW` and `t_HIGH` of at least 20 cycles is followed.
-  The committed write controllers run 80/45 (Fast) and 258/242 (Standard), and
+  The committed write controllers run 80/55 (Fast) and 258/242 (Standard), and
   both grades are recorded under `verification/records/firmware-i2c-target/`.
 
 Evidence: `verification/test_firmware_i2c_target.py` against the
