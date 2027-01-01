@@ -25,6 +25,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from unittest.mock import patch
 
+import check_records as cr
 import test_check_records as T
 
 REQ = "verification/request-demo.json"
@@ -335,7 +336,7 @@ def cached_report_cases(failures: list) -> None:
 
 
 def build_collapsible(tmp: Path, leaves: int = 2, claim_vary: bool = False,
-                      with_request: bool = False) -> Path:
+                      with_request: bool = False, stored_drc: bool = False) -> Path:
     """Experiment `signoff-baseline` with N interchangeable live leaves
     (identical inputs, claim and result), optionally hashing a request
     file, optionally one leaf asserting a different claim."""
@@ -344,6 +345,10 @@ def build_collapsible(tmp: Path, leaves: int = 2, claim_vary: bool = False,
     if with_request:
         (repo / REQ).write_text('{"schema": "demo"}\n', encoding="utf-8")
         inputs.append((REQ, T._sha256_text('{"schema": "demo"}\n')))
+    if stored_drc:
+        entry = T._store_entry("klt-drc.json", *T.STORE_OBJECTS["klt-drc.json"])
+        T._write_store_manifest(repo, [entry])
+        inputs.append((entry["name"], "sha256:" + entry["sha256"], T.STORE_MANIFEST))
     records_dir(repo, "signoff-baseline").mkdir(parents=True)
     for i in range(leaves):
         rid = f"20260101-{i:06d}-abc1234"
@@ -386,6 +391,32 @@ def collapse_cases(failures: list) -> None:
         code, out = tool(repo, "--collapse", "signoff-baseline", "--rerun")
         check("--collapse and --rerun are mutually exclusive",
               code == 2 and "mutually exclusive" in out, out, failures)
+
+    with fixture_repo(build_collapsible, stored_drc=True) as repo:
+        drc = f"{T.STORE_DIR}/klt-drc.json"
+        r = lint(repo)
+        check("the baseline cites a valid store-held DRC report absent from the checkout",
+              r.returncode == 0 and not (repo / drc).exists(), r.stdout, failures)
+        stale(repo)
+        code, out = tool(repo, "--collapse", "signoff-baseline")
+        new = [rid for rid in records(repo, "signoff-baseline") if rid not in LEAF_IDS]
+        check("--collapse refreshes tracked inputs without fetching the DRC report",
+              code == 0 and len(new) == 1 and not (repo / drc).exists(), out, failures)
+        if new:
+            draft = T.record_path(repo, "signoff-baseline", new[0])
+            text = draft.read_text(encoding="utf-8")
+            previous = T.record_path(repo, "signoff-baseline", LEAF_IDS[0])
+            old = cr._extract_meta_block(previous.read_text(encoding="utf-8"), previous)
+            inputs = cr._extract_meta_block(text, draft)["provenance"]["inputs"]
+            check("the successor keeps the stored input's path, hash and manifest",
+                  inputs == [{"path": "rtl/dut.v", "content_hash": T._sha256_text(NEW_RTL)},
+                             old["provenance"]["inputs"][1]],
+                  text, failures)
+            draft.write_text(text.replace("(fill in)", "fixture re-run"), encoding="utf-8")
+            T._commit(repo, "fill the successor citing stored evidence")
+            r = lint(repo)
+            check("filled collapse mint with a store-held input passes the real linter",
+                  r.returncode == 0, r.stdout, failures)
 
     with fixture_repo(build_collapsible, make_stale=True) as repo:
         olds = {rid: T.record_path(repo, "signoff-baseline", rid).read_text(encoding="utf-8")

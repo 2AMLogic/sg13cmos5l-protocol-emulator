@@ -39,7 +39,8 @@
 #     through the broker, verifies its sha256 and size, and grades it. The
 #     report of record is the record's `signoff-report.json`; --check-latest
 #     compares against it, so a changed verdict, a report bound to another
-#     layout or an object the store cannot serve is a drift and exits 1.
+#     layout or an object the store cannot serve fails the check. A broker
+#     render also fails before publication if any item is unavailable.
 #   no broker (hosted CI, or --no-broker): the bytes cannot be read, and klt
 #     grades each store-held item `unmet` / `artifact_unavailable` -- never
 #     met. That grading is compared against the record's
@@ -54,7 +55,9 @@
 #     bytes), so the pin is bound here instead: each `artifact:` URI the
 #     manifest cites must carry the pin the report of record graded it
 #     against. A manifest re-pointed at another layout fails on a host with
-#     no broker too.
+#     no broker too. Both modes require a report of record with no unavailable
+#     items and a matching pin for each cited artifact file. Use --no-broker
+#     explicitly to write an offline report when minting a record.
 #
 # Exit codes:
 #   0  Report rendered (klt exitted 0 = every item met, or 3 = at least one
@@ -72,7 +75,7 @@
 #      route; klayout-tools #2249/#2258). An envelope without `fresh` (an
 #      older klt) falls back to the standalone render, and so does a failed
 #      check when --out asked for a file (the requested report is written
-#      even then). A newer klt may additionally
+#      even then, unless the broker grade is incomplete). A newer klt may additionally
 #      report non-graded checklist movement in the same check envelope
 #      (optional doc_drift / doc_drift_fields keys, issue #502); the runner
 #      prints every supplied entry on stderr and STILL exits 0 -- that
@@ -256,6 +259,10 @@ if [[ -f "$MANIFEST" ]]; then
       echo "-- store-held evidence: grading through the artifact broker ($(( ${#STORE_ARGS[@]} / 2 )) manifest(s)); each cited object is fetched and sha256-verified before it is read" >&2
     else
       STORE_MODE="offline"
+      if [[ "$NO_BROKER" -eq 0 && "$CHECK_LATEST" -eq 0 && -n "$OUT" ]]; then
+        echo "error: writing a report of record requires KLT_ARTIFACT_BROKER. Use --no-broker --out FILE to render the offline report." >&2
+        exit 1
+      fi
       echo "-- store-held evidence: no artifact broker here; store-held items grade unmet/artifact_unavailable and are NOT verified from bytes by this run. Replay them on a worker with store access: scripts/signoff-report.sh --check-latest" >&2
     fi
   fi
@@ -298,8 +305,6 @@ render_fresh() {
       echo "error: klt signoff exitted $KLT_RC (unknown)." >&2
       exit 1 ;;
   esac
-
-  echo "klt signoff rendered OK (exit $KLT_RC; grader: $GRADER_ID)" >&2
 }
 
 # Write the check envelope's `fresh` report to $2 exactly as klt writes a
@@ -346,6 +351,91 @@ resolve_record_report() {
   printf '%s\n' "$report"
 }
 
+# A matching pair of unavailable grades proves nothing. Check the broker
+# report on its own, even on an offline host, before allowing differences
+# between that report and its optional offline companion. Apply the same
+# checks to a new broker render before publishing it.
+validate_store_report() {
+  python3 - "$MANIFEST" "$1" "${2:-}" <<'PYREPORT' >&2
+import json, sys
+
+manifest, report, companion = sys.argv[1:]
+
+def load(path):
+    with open(path) as f:
+        return json.load(f)
+
+def rows(path):
+    result = {}
+    for item in load(path)["items"]:
+        key = (item["tier"], item["id"], item.get("partition"))
+        if key in result:
+            raise ValueError(f"{path} repeats {key}")
+        result[key] = item
+    return result
+
+def pins(node):
+    """The stored files and their layout pins, including detail.cited_evidence."""
+    if isinstance(node, dict):
+        ref = node.get("file")
+        if isinstance(ref, str) and ref.startswith("artifact:"):
+            yield ref, node.get("content_hash")
+        for value in node.values():
+            if isinstance(value, (dict, list)):
+                yield from pins(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from pins(value)
+    elif isinstance(node, str) and node.startswith("artifact:"):
+        yield node, None  # bare file citation without a pin
+
+def compare_offline(store, offline):
+    if store.keys() != offline.keys():
+        yield "the two reports list different items"
+    held = False
+    for key, item in offline.items():
+        if item.get("reason") == "artifact_unavailable":
+            held = True
+        elif key in store:
+            for field in ("status", "reason", "citation"):
+                if store[key].get(field) != item.get(field):
+                    yield (f"{key[0]} item {key[1]}: `{field}` differs between the two reports, "
+                           "and the item is not store-held")
+    if not held:
+        yield "the offline report has no store-held (artifact_unavailable) item, yet the manifest cites stored evidence"
+
+try:
+    store = rows(report)
+    problems = [
+        f"{tier} item {item_id}: artifact_unavailable in the broker report"
+        for (tier, item_id, _), item in store.items()
+        if item.get("reason") == "artifact_unavailable"
+    ]
+    graded = {}
+    for item in store.values():
+        for uri, pin in pins(item):
+            if isinstance(pin, str) and pin:
+                graded.setdefault((str(item["id"]), uri), set()).add(pin)
+    for item_id, evidence in load(manifest)["evidence"].items():
+        for uri, pin in pins(evidence):
+            quoted = graded.get((item_id, uri))
+            if not pin:
+                problems.append(f"{manifest} cites {uri} without a content_hash pin")
+            elif not quoted:
+                problems.append(f"item {item_id}: the report of record does not quote {uri} with a content_hash pin")
+            elif pin not in quoted:
+                problems.append(f"{manifest} pins {uri} to {pin}, but the report of record graded it "
+                                f"against {', '.join(sorted(quoted))} -- a different layout")
+    if companion:
+        problems.extend(compare_offline(store, rows(companion)))
+except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    sys.exit(f"error: cannot validate store-held evidence ({exc})")
+for problem in problems:
+    print(f"error: {report}: {problem}")
+sys.exit(1 if problems else 0)
+PYREPORT
+}
+
 if [[ "$CHECK_LATEST" -eq 1 || ( "$DIFF_VS" -eq 1 && -z "$DIFF_VS_TARGET" ) ]]; then
   LATEST="$(git ls-files -- "$RECORDS_GLOB" | sort | tail -1)"
   if [[ -z "$LATEST" ]]; then
@@ -353,12 +443,14 @@ if [[ "$CHECK_LATEST" -eq 1 || ( "$DIFF_VS" -eq 1 && -z "$DIFF_VS_TARGET" ) ]]; 
     exit 1
   fi
   RECORD_ID="$(basename "$LATEST" .md)"
-  COMMITTED="$(resolve_record_report "$RECORD_ID")"
+  REPORT_OF_RECORD="$(resolve_record_report "$RECORD_ID")"
+  COMMITTED="$REPORT_OF_RECORD"
+  OFFLINE_REPORT=""
   if [[ "$STORE_MODE" == "offline" ]]; then
     # The offline report sits beside the report of record. Without it there
     # is nothing this host can verify, and that is a failure, not a skip.
-    STORE_GRADED="$COMMITTED"
-    COMMITTED="${STORE_GRADED%.json}.offline.json"
+    OFFLINE_REPORT="${REPORT_OF_RECORD%.json}.offline.json"
+    COMMITTED="$OFFLINE_REPORT"
     if [[ -z "$(git ls-files -- "$COMMITTED")" || ! -f "$COMMITTED" ]]; then
       echo "error: the manifest cites store-held evidence and there is no artifact broker here, but record $RECORD_ID has no committed offline report ($COMMITTED)." >&2
       echo "  A grade that cannot be performed is not a pass. Mint the record on a worker with" >&2
@@ -366,66 +458,10 @@ if [[ "$CHECK_LATEST" -eq 1 || ( "$DIFF_VS" -eq 1 && -z "$DIFF_VS_TARGET" ) ]]; 
       echo "  and scripts/signoff-report.sh --no-broker --out signoff-report.offline.json." >&2
       exit 1
     fi
-    # The report of record and the offline report may differ only on the
-    # store-held items (offline: unmet/artifact_unavailable) and on the
-    # totals that follow from them.
-    # A store-held citation's pin is bound the same way: the offline grading
-    # cannot read it, so each `artifact:` URI the manifest cites must carry
-    # the pin the report of record graded it against.
-    if ! python3 - "$STORE_GRADED" "$COMMITTED" "$MANIFEST" <<'PYPAIR' >&2
-import json, sys
-
-def load(path):
-    with open(path) as f:
-        return json.load(f)
-
-def rows(path):
-    return {(i.get("tier"), i.get("id"), i.get("partition")): i for i in load(path)["items"]}
-
-def pins(node, found):
-    """The content_hash pins under `node`, by the artifact: URI they pin."""
-    if isinstance(node, dict):
-        ref = node.get("file")
-        if isinstance(ref, str) and ref.startswith("artifact:"):
-            found.setdefault(ref, set()).add(str(node.get("content_hash")))
-        for value in node.values():
-            pins(value, found)
-    elif isinstance(node, list):
-        for value in node:
-            pins(value, found)
-    return found
-
-try:
-    store, offline = rows(sys.argv[1]), rows(sys.argv[2])
-    cited = pins(load(sys.argv[3]), {})
-except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-    sys.exit(f"error: cannot compare the two committed reports ({exc})")
-problems = []
-graded = pins(list(store.values()), {})
-for uri in sorted(cited):
-    if uri not in graded:
-        print(f"-- store-held evidence: the report of record does not quote {uri}; its content_hash pin is NOT checked by this run")
-    elif not cited[uri] <= graded[uri]:
-        problems.append(f"{sys.argv[3]} pins {uri} to {', '.join(sorted(cited[uri]))}, but the report of record graded it against {', '.join(sorted(graded[uri]))} -- a different layout")
-if set(store) != set(offline):
-    problems.append("the two reports list different items")
-held = 0
-for key in sorted(set(store) & set(offline), key=str):
-    a, b = store[key], offline[key]
-    if b.get("reason") == "artifact_unavailable":
-        held += 1
-        continue
-    for field in ("status", "reason", "citation"):
-        if a.get(field) != b.get(field):
-            problems.append(f"{key[0]} item {key[1]}: `{field}` differs between the two reports, and the item is not store-held")
-if not held:
-    problems.append("the offline report has no store-held (artifact_unavailable) item, yet the manifest cites stored evidence")
-for problem in problems:
-    print(f"error: {sys.argv[1]} vs {sys.argv[2]}: {problem}")
-sys.exit(1 if problems else 0)
-PYPAIR
-    then
-      echo "error: record $RECORD_ID's report of record, its offline report and $MANIFEST disagree outside what the store holds; re-mint both reports on a worker with store access." >&2
+  fi
+  if [[ "$STORE_MODE" != "tracked" ]]; then
+    if ! validate_store_report "$REPORT_OF_RECORD" "$OFFLINE_REPORT"; then
+      echo "error: record $RECORD_ID needs a graded report with matching pins. Re-mint on a worker with store access." >&2
       exit 1
     fi
   fi
@@ -483,12 +519,21 @@ fi
 # wanted: for --out whatever the check said (the requested report is written
 # even when the check fails), or for stdout / --diff-vs when the check
 # matched. A failed check with no report and no --out needs no render.
-if [[ "$FRESH_FROM_CHECK" -eq 0 && ( "$CHECK_LATEST" -eq 0 || -n "$OUT" || "$CHECK_RC" -eq 0 ) ]]; then
-  render_fresh
+if [[ "$CHECK_LATEST" -eq 0 || -n "$OUT" || "$CHECK_RC" -eq 0 ]]; then
+  if [[ "$FRESH_FROM_CHECK" -eq 0 ]]; then
+    render_fresh
+  fi
+  # Both a standalone render and a check's fresh report can supply --out.
+  if [[ "$STORE_MODE" == "store" ]]; then
+    validate_store_report "$FRESH"
+  fi
+  if [[ "$FRESH_FROM_CHECK" -eq 0 ]]; then
+    echo "klt signoff rendered OK (exit $KLT_RC; grader: $GRADER_ID)" >&2
+  fi
 fi
 
 if [[ -n "$OUT" ]]; then
-  if [[ "$OUT" -ef "${COMMITTED:-}" || "$OUT" -ef "${BASELINE:-}" ]]; then
+  if [[ "$OUT" -ef "${COMMITTED:-}" || "$OUT" -ef "${BASELINE:-}" || "$OUT" -ef "${REPORT_OF_RECORD:-}" ]]; then
     echo "error: --out '$OUT' refers to a comparison input. Choose a different output file." >&2
     exit 1
   fi

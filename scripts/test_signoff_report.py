@@ -83,7 +83,7 @@ GRADED_DRIFT = [{"field": "t1_met_count", "committed": 1, "fresh": 2}]
 
 
 def run_wrapper(envelope, check_rc, render_rc=0, *, args=("--check-latest",),
-                script=SCRIPT, check_path="", broker=None):
+                script=SCRIPT, check_path="", broker=None, render_report=RENDER_REPORT):
     """Run the signoff wrapper against a scripted klt.
 
     `envelope` is what the fixture's --check prints; None prints nothing
@@ -108,7 +108,7 @@ def run_wrapper(envelope, check_rc, render_rc=0, *, args=("--check-latest",),
             KLT_FIXTURE_CHECK_STDOUT="" if envelope is None else json.dumps(envelope),
             KLT_FIXTURE_CHECK_RC=str(check_rc),
             KLT_FIXTURE_CHECK_PATH=str(check_path),
-            KLT_FIXTURE_RENDER_STDOUT=RENDER_REPORT,
+            KLT_FIXTURE_RENDER_STDOUT=render_report,
             KLT_FIXTURE_RENDER_RC=str(render_rc),
         )
         if broker is not None:
@@ -625,7 +625,9 @@ class StoreHeldEvidenceTests(unittest.TestCase):
         subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
 
     def invoke(self, *args, broker, check_path, envelope=None, check_rc=0):
-        envelope = {"status": "match", "fresh": FRESH_REPORT} if envelope is None else envelope
+        if envelope is None:
+            fresh = json.loads(check_path.read_text()) if check_path.exists() else FRESH_REPORT
+            envelope = {"status": "match", "fresh": fresh}
         return run_wrapper(envelope, check_rc, args=args or ("--check-latest",),
                            script=self.script, check_path=check_path, broker=broker)
 
@@ -640,7 +642,7 @@ class StoreHeldEvidenceTests(unittest.TestCase):
         self.assert_store_args(result)
         self.assertEqual(result.broker_seen, [True])
         self.assertIn("grading through the artifact broker", result.stderr)
-        self.assertEqual(result.stdout, FRESH_REPORT_TEXT)
+        self.assertEqual(result.stdout, self.report.read_text())
 
     def test_a_changed_verdict_wrong_layout_or_unavailable_report_fails_the_replay(self):
         for field, fresh in [("items.3.status", "met"),
@@ -739,16 +741,84 @@ class StoreHeldEvidenceTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("NOT checked by this run", result.stderr)
 
-    def test_a_pin_the_report_of_record_does_not_quote_is_named_as_unchecked(self):
+    def assert_rejected_in_both_modes(self, diagnostic):
+        for broker, target in [("", self.offline), ("http://broker.invalid", self.report)]:
+            with self.subTest(broker=broker):
+                # Even a grader matching the saved report cannot vindicate a skipped grade.
+                result = self.invoke(broker=broker, check_path=target)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertNotIn("no drift", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_unavailable_layout_fails_even_when_the_drc_pin_is_verified(self):
+        self.write(self.report.relative_to(self.root), _report([
+            ("2", "unmet", "artifact_unavailable", None), self.drc_row, self.tracked_row]))
+        self.git_add()
+        self.assert_rejected_in_both_modes("item 2: artifact_unavailable")
+
+    def test_an_offline_report_cannot_serve_as_the_report_of_record(self):
+        shutil.copyfile(self.offline, self.report)
+        self.git_add()
+        self.assert_rejected_in_both_modes("item 3: artifact_unavailable")
+        self.repin("sha256:" + "ab" * 32)
+        self.assert_rejected_in_both_modes("item 3: artifact_unavailable")
+
+    def test_a_pin_the_report_of_record_does_not_quote_fails(self):
         self.write(self.report.relative_to(self.root), _report([
             ("2", "met", None, {"file": "manifests/evidence/layout-gds.json"}),
             ("3", "unmet", "check_failed", None),
             self.tracked_row]))
         self.git_add()
-        result = self.invoke(broker="", check_path=self.offline)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f"does not quote {self.drc['uri']}", result.stderr)
-        self.assertIn("NOT checked by this run", result.stderr)
+        self.assert_rejected_in_both_modes(f"does not quote {self.drc['uri']}")
+
+    def test_a_uri_without_its_pin_is_insufficient(self):
+        report = json.loads(self.report.read_text())
+        del report["items"][1]["detail"]["cited_evidence"]["content_hash"]
+        self.write(self.report.relative_to(self.root), report)
+        self.git_add()
+        self.assert_rejected_in_both_modes(f"does not quote {self.drc['uri']}")
+
+    def test_minting_offline_requires_explicit_no_broker(self):
+        out = self.root / "signoff-report.json"
+        result = self.invoke("--out", out, broker="", check_path=self.report)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("--no-broker", result.stderr)
+        self.assertFalse(out.exists())
+
+    def test_offline_replay_cannot_overwrite_the_report_of_record(self):
+        before = self.report.read_bytes()
+        result = self.invoke("--check-latest", "--out", self.report, broker="", check_path=self.offline)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("comparison input", result.stderr)
+        self.assertEqual(self.report.read_bytes(), before)
+
+    def test_unavailable_fresh_report_from_check_is_not_published(self):
+        out = self.root / "signoff-report.json"
+        envelope = {"status": "drifted", "fresh": json.loads(self.offline.read_text())}
+        result = self.invoke("--check-latest", "--out", out, broker="http://broker.invalid",
+                             check_path=self.report, envelope=envelope, check_rc=3)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("artifact_unavailable", result.stderr)
+        self.assertEqual(grading_passes(result), (1, 0))
+        self.assertFalse(out.exists())
+
+    def test_broker_render_rejects_unavailable_evidence_before_writing(self):
+        out = self.root / "signoff-report.json"
+
+        def render(report):
+            return run_wrapper(None, 0, render_rc=3, args=("--out", out),
+                               script=self.script, broker="http://broker.invalid",
+                               render_report=report.read_text())
+
+        # Both are klt exit 3. Only the first has a real DRC verdict.
+        graded = render(self.report)
+        self.assertEqual(graded.returncode, 0, graded.stderr)
+        self.assertEqual(out.read_bytes(), self.report.read_bytes())
+        unavailable = render(self.offline)
+        self.assertEqual(unavailable.returncode, 1, unavailable.stderr)
+        self.assertIn("artifact_unavailable", unavailable.stderr)
+        self.assertEqual(out.read_bytes(), self.report.read_bytes())
 
     def test_a_cited_uri_no_manifest_names_fails_before_any_grading(self):
         self.evidence["3"]["file"] = "artifact:evidence/owner__repo/ab/" + "ab" * 32

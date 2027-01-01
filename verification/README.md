@@ -1303,7 +1303,11 @@ in its body, the manifest path and each object's name, size and sha256
 (`artifact_store.py` prints that table). Producing commands and check
 results are the **Run configuration** and **Result** fields, as always. A
 later record of another experiment (an ERC run on the same layout) cites the
-stored GDS through the owning run's manifest.
+stored GDS through the owning run's manifest. When a tracked input changes,
+`remint_records.py` refreshes tracked hashes and keeps each stored input's
+path, manifest and digest intact. Drafting the successor with `--collapse
+signoff-baseline` needs no local copy of the stored report. Grading the
+evidence for the new record still requires the broker.
 
 **Four checks, and what each one proves.**
 

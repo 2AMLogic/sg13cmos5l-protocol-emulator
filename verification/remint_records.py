@@ -29,8 +29,9 @@ With `--rerun`, for every stale record that names request file(s):
    `hostname` blanked before any digest of it is taken, and the envelope's
    `results_xml` digest recomputed over the published bytes, #789),
    with `supersedes` = the stale record's ID, `git_revision` = HEAD, and every
-   input hash recomputed from the tree. The old record is never edited or
-   deleted. The new record's prose is the old record's, with the
+   tracked input hash recomputed from the tree. Store-held inputs retain
+   their manifest and digest, which check 9 validates for every record.
+   The old record stays intact. The new record's prose is the old record's, with the
    `# Record` heading, Record ID, Result, Run configuration, klt provenance,
    Timestamp / author and Supersedes rewritten (klt's version and commit come
    from the new envelopes; Run configuration is generated from this run's
@@ -196,7 +197,7 @@ def stale_report(records: list[tuple[Path, dict]]) -> list[dict]:
             continue
         stale, requests = [], []
         for item in inputs:
-            if cr.input_error(path, item):
+            if cr.input_error(path, item) or cr.is_stored_input(item):
                 continue
             rel = item["path"]
             if REQUEST_RE.match(rel):
@@ -460,7 +461,7 @@ def _rewrite_record(old_text: str, old_meta: dict, *, new_id: str, supersedes,
     """The record-rewriting pipeline both renderers share. Clones `old_meta`
     as the successor's -- `record_id`, `supersedes` exactly as passed
     (scalar or list), `git_revision`, an optional `klt_version`, and every
-    input hash recomputed from the tree -- then rewrites the prose block by
+    tracked input hash recomputed from the tree -- then rewrites the prose block by
     block: a field in `replacements` is replaced, keeping its trailing blank
     lines; the Links block's own lines have the `artifacts/<id>/` references
     of `retarget_ids` pointed at the successor's directory, and `link_notes`
@@ -477,7 +478,10 @@ def _rewrite_record(old_text: str, old_meta: dict, *, new_id: str, supersedes,
         meta["provenance"]["klt_version"] = klt_version
     _follow_request_sources(meta["provenance"]["inputs"])
     for item in meta["provenance"]["inputs"]:
-        item["content_hash"] = sha256_of(REPO_ROOT / item["path"])
+        # A stored input is pinned by its append-only manifest (check 9).
+        # Its tree path can be absent or contain an untracked local copy.
+        if not cr.is_stored_input(item):
+            item["content_hash"] = sha256_of(REPO_ROOT / item["path"])
     if blocks is None:
         blocks = _split_blocks(_prose_body(old_text))
     out = []

@@ -903,7 +903,10 @@ capture, PVT corner sweeps, or Monte Carlo.
     from the fetched, hash-verified bytes. `--check-latest` on a worker with
     `$KLT_ARTIFACT_BROKER` replays it: a changed verdict, a pin to another
     layout (`content_hash_pin: stale`) or an object the store cannot serve
-    (`artifact_unavailable`) is a drift and exits 1.
+    (`artifact_unavailable`) fails the check. Both replay modes reject a
+    report of record with any `artifact_unavailable` item or a missing or
+    mismatched pin for a cited `artifact:` file. An actual DRC verdict of
+    `unmet` / `check_failed` with its pin verified remains a valid grade.
   - `signoff-report.offline.json`, the same grading with no broker
     (`scripts/signoff-report.sh --no-broker --out FILE`), in which each
     store-held item is `unmet` / `artifact_unavailable`. Hosted CI has no
@@ -912,6 +915,11 @@ capture, PVT corner sweeps, or Monte Carlo.
     fails, the two reports must agree on every item that is not store-held,
     and each URI the manifest cites must carry the pin the report of record
     graded it against (the offline grading cannot read that pin).
+
+  Use `scripts/signoff-report.sh --out FILE` with the broker configured to
+  write the report of record. The wrapper stops before writing if a fetch
+  fails. To write the offline companion, pass `--no-broker` explicitly.
+  Hosted CI selects the offline report automatically for `--check-latest`.
 
   Mint both on a worker with store access, after `python3
   verification/artifact_store.py --verify-custody MANIFEST` has reported
