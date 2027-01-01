@@ -1,0 +1,358 @@
+Python 3.12.13
+<home>/pdks/tools/oss-cad-suite/bin/iverilog
+<home>/pdks/tools/oss-cad-suite/bin/vvp
+be9d3505257812b1bb0695c4835a26a79d3cf032
+ fpga/icepi_zero/host_bridge.v     | 22 +++++++++++-----------
+ fpga/icepi_zero/run_icepi_zero.py | 19 ++++++++++++++++---
+ scripts/test_icepi_zero_fpga.py   | 22 ++++++++++++++++++++++
+ 3 files changed, 49 insertions(+), 14 deletions(-)
+ce8b628d9cde6714a070fab6cd2f2a120b84ec6a0702b1c6166380f2a431b1dd  fpga/icepi_zero/host_bridge.v
+2ebcfd7e2982275469cb06d1a072a3b7cd5387749c8f53529a5cad9e376c7c2b  fpga/icepi_zero/run_icepi_zero.py
+e3e69122cf8b8b3fa8bdfdfbc12c6d5fbc651c681be053c2f5bcc64cca8a6007  scripts/test_icepi_zero_fpga.py
+test_bench_doc_and_unmodified_asic_rtl_invariants (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_bench_doc_and_unmodified_asic_rtl_invariants) ... ok
+test_bench_doc_flash_layout_and_flash_pin_statements (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_bench_doc_flash_layout_and_flash_pin_statements)
+#984 + #1017: the wrapper BRAM holds 16,384 bytes (fitting the 12,288-byte DR 0030 ... ok
+test_bench_doc_writes_and_compares_the_whole_layout (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_bench_doc_writes_and_compares_the_whole_layout)
+Rehearses Section 4.3 without a programmer: its `python3 -c` snippet runs, its flashrom ... ok
+test_build_metrics_and_docs_data_meet_4engine_50mhz (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_build_metrics_and_docs_data_meet_4engine_50mhz) ... ok
+test_cli_host_mask_default_and_override_without_board (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_cli_host_mask_default_and_override_without_board)
+Verify `--host-mask` defaults to 0xFF and passes overrides to `--port` runs ... usage: python3 -m unittest [-h] [--flash] [--write-flash]
+                           [--ftdi-serial FTDI_SERIAL] [--verify-bitstream]
+                           [--bitstream BITSTREAM] [--port PORT]
+                           [--port-b PORT_B] [--read-pins] [--baud BAUD]
+                           [--host-mask HOST_MASK] [--can-wired-and]
+                           [--flash-image FLASH_IMAGE] [--external-flash]
+                           [--program PROGRAM] [--bank1 BANK1] [--bank2 BANK2]
+                           [--bank3 BANK3]
+                           [--grade {can_2a,dmx512,i2c_fast,i2c_std,multi_engine_loopback,s6_buffer_loopback,spi_mode0,spi_mode1,spi_mode2,spi_mode3,uart_115200,uart_9600,uart_tx,usb_ls,ws2812}]
+                           [--cycles CYCLES] [--strap {0,1,2,3}] [--boot-rom]
+                           [--bench {smoke,can-handshake,identify,hop}]
+                           [--seed SEED] [--slots SLOTS]
+                           [--mean-interval-s MEAN_INTERVAL_S]
+                           [--reload-mode {supervisor,host-bridge}]
+                           [--hop-trace HOP_TRACE]
+                           [--build-board-a-flash BUILD_BOARD_A_FLASH]
+                           [--evidence-out EVIDENCE_OUT] [--sim-loopback]
+                           [--pair A,B] [--repeat REPEAT] [--stacked-pi-guard]
+python3 -m unittest: error: argument --host-mask: byte value '0x100' out of range 0x00..0xFF
+ok
+test_darwin_termios_requests_one_megabaud_via_iossiospeed (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_darwin_termios_requests_one_megabaud_via_iossiospeed) ... ok
+test_failed_pair_preserves_concurrent_peer (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_failed_pair_preserves_concurrent_peer) ... FAIL [pair-1] smoke: short SSH serial reply
+ok
+test_failed_second_phase_keeps_verified_first_phase (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_failed_second_phase_keeps_verified_first_phase) ... FAIL [pair-1] connected_ack: arming B
+FAIL [pair-1] can_flash_boot_slot: arming B
+ok
+test_flash_cli_ftdi_serial_selection (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_flash_cli_ftdi_serial_selection) ... ok
+test_flash_transcript_truncation_and_trailing_byte (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_flash_transcript_truncation_and_trailing_byte) ... ok
+test_host_bridge_bench_and_flash_staging_codec (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_host_bridge_bench_and_flash_staging_codec) ... ok
+test_host_bridge_codec_multibank_crc_and_rle (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_host_bridge_codec_multibank_crc_and_rle) ... ok
+test_identify_refuses_external_flash (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_identify_refuses_external_flash)
+`--external-flash` boots can_2a with the W25Q128JV module wired, and can_2a drives ... ok
+test_iverilog_16k_flash_bram_no_4k_wraparound (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_iverilog_16k_flash_bram_no_4k_wraparound) ... warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+ok
+test_iverilog_full_layout_uart_to_spi (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_iverilog_full_layout_uart_to_spi) ... warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+ok
+test_iverilog_loads_and_runs_four_page_images (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_iverilog_loads_and_runs_four_page_images)
+1,024 words per bank stage, load and check, and page 3 of bank 0 runs (DR 0037). ... warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+ok
+test_iverilog_loads_every_bank_at_both_staging_depths (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_iverilog_loads_every_bank_at_both_staging_depths)
+Each bank keeps its own words with 256-word and 1,024-word banks. ... <scratch>/icepi_zero_sim_vo42bsva/prog_depth.v:1: warning: timescale for set_prog_depth inherited from another file.
+<scratch>/bridge/s6-suite/fpga/icepi_zero/tb_icepi_zero_loopback.v:29: ...: The inherited timescale is here.
+warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+<scratch>/icepi_zero_sim_zehe5pr2/prog_depth.v:1: warning: timescale for set_prog_depth inherited from another file.
+<scratch>/bridge/s6-suite/fpga/icepi_zero/tb_icepi_zero_loopback.v:29: ...: The inherited timescale is here.
+warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+ok
+test_iverilog_s6_buffer_loopback (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_iverilog_s6_buffer_loopback)
+Stage the DR 0039 pad fixture via UART and grade both SRAMs from RLE. ... warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+ok
+test_iverilog_sim_loopback_single_and_multi_engine (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_iverilog_sim_loopback_single_and_multi_engine) ... warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+ok
+test_large_flash_requires_confirmed_capacity_before_writes (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_large_flash_requires_confirmed_capacity_before_writes) ... ok
+test_loopback_transcript_monitor_and_trailing_byte (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_loopback_transcript_monitor_and_trailing_byte) ... ok
+test_lpf_peer_can_and_uart_rx_pullups (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_lpf_peer_can_and_uart_rx_pullups) ... ok
+test_lpf_pin_uniqueness_and_hardware_map (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_lpf_pin_uniqueness_and_hardware_map) ... ok
+test_metrics_match_placed_bitstream (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_metrics_match_placed_bitstream) ... skipped 'requires a fresh ECP5 build'
+test_missing_local_endpoint_never_selects_default_programmer (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_missing_local_endpoint_never_selects_default_programmer) ... ok
+test_missing_ssh_config_prevents_programming (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_missing_ssh_config_prevents_programming) ... ok
+test_openfpgaloader_board_and_legacy_ft231x_fallback (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_openfpgaloader_board_and_legacy_ft231x_fallback) ... ok
+test_pair_programming_once_per_board (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_pair_programming_once_per_board) ... usage: python3 -m unittest [-h] [--flash] [--write-flash]
+                           [--ftdi-serial FTDI_SERIAL] [--verify-bitstream]
+                           [--bitstream BITSTREAM] [--port PORT]
+                           [--port-b PORT_B] [--read-pins] [--baud BAUD]
+                           [--host-mask HOST_MASK] [--can-wired-and]
+                           [--flash-image FLASH_IMAGE] [--external-flash]
+                           [--program PROGRAM] [--bank1 BANK1] [--bank2 BANK2]
+                           [--bank3 BANK3]
+                           [--grade {can_2a,dmx512,i2c_fast,i2c_std,multi_engine_loopback,s6_buffer_loopback,spi_mode0,spi_mode1,spi_mode2,spi_mode3,uart_115200,uart_9600,uart_tx,usb_ls,ws2812}]
+                           [--cycles CYCLES] [--strap {0,1,2,3}] [--boot-rom]
+                           [--bench {smoke,can-handshake,identify,hop}]
+                           [--seed SEED] [--slots SLOTS]
+                           [--mean-interval-s MEAN_INTERVAL_S]
+                           [--reload-mode {supervisor,host-bridge}]
+                           [--hop-trace HOP_TRACE]
+                           [--build-board-a-flash BUILD_BOARD_A_FLASH]
+                           [--evidence-out EVIDENCE_OUT] [--sim-loopback]
+                           [--pair A,B] [--repeat REPEAT] [--stacked-pi-guard]
+python3 -m unittest: error: --flash cannot be combined with a --pair rehearsal
+usage: python3 -m unittest [-h] [--flash] [--write-flash]
+                           [--ftdi-serial FTDI_SERIAL] [--verify-bitstream]
+                           [--bitstream BITSTREAM] [--port PORT]
+                           [--port-b PORT_B] [--read-pins] [--baud BAUD]
+                           [--host-mask HOST_MASK] [--can-wired-and]
+                           [--flash-image FLASH_IMAGE] [--external-flash]
+                           [--program PROGRAM] [--bank1 BANK1] [--bank2 BANK2]
+                           [--bank3 BANK3]
+                           [--grade {can_2a,dmx512,i2c_fast,i2c_std,multi_engine_loopback,s6_buffer_loopback,spi_mode0,spi_mode1,spi_mode2,spi_mode3,uart_115200,uart_9600,uart_tx,usb_ls,ws2812}]
+                           [--cycles CYCLES] [--strap {0,1,2,3}] [--boot-rom]
+                           [--bench {smoke,can-handshake,identify,hop}]
+                           [--seed SEED] [--slots SLOTS]
+                           [--mean-interval-s MEAN_INTERVAL_S]
+                           [--reload-mode {supervisor,host-bridge}]
+                           [--hop-trace HOP_TRACE]
+                           [--build-board-a-flash BUILD_BOARD_A_FLASH]
+                           [--evidence-out EVIDENCE_OUT] [--sim-loopback]
+                           [--pair A,B] [--repeat REPEAT] [--stacked-pi-guard]
+python3 -m unittest: error: board endpoints must name separate boards
+ok
+test_parallel_pair_rehearsal (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_parallel_pair_rehearsal) ... warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: warning: Some design elements have no explicit time unit and/or
+<scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: 
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+<scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+ok
+test_posix_termios_serial_fallback_over_pty_without_pyserial (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_posix_termios_serial_fallback_over_pty_without_pyserial)
+Exercise stdlib POSIX `termios` + `select` fallback over a real OS pty pair ... ok
+test_program_staging_respects_ping_bank_capacity (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_program_staging_respects_ping_bank_capacity) ... ok
+test_remote_programming_checks_gpio_before_sram_and_flash (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_remote_programming_checks_gpio_before_sram_and_flash) ... ok
+test_serial_only_checks_effective_uart_before_dispatch (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_serial_only_checks_effective_uart_before_dispatch) ... ok
+test_single_bench_validates_board_targets_before_programming (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_single_bench_validates_board_targets_before_programming) ... ok
+test_sram_and_artwork_shims_match_foundry_signatures (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_sram_and_artwork_shims_match_foundry_signatures) ... ok
+test_ssh_programmer_aliases_rejected_before_any_write (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_ssh_programmer_aliases_rejected_before_any_write) ... ok
+test_ssh_timeout_eof_and_nonzero_exit (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_ssh_timeout_eof_and_nonzero_exit) ... ok
+test_stage_flash_accepts_12k_layout_and_rejects_over_16k (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_stage_flash_accepts_12k_layout_and_rejects_over_16k) ... ok
+test_termios_rejects_4098_and_accepts_115200_baud (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_termios_rejects_4098_and_accepts_115200_baud) ... skipped 'Linux termios baud rates'
+test_turnkey_bench_commands_rehearsed_in_iverilog (scripts.test_icepi_zero_fpga.IcepiZeroFpgaTests.test_turnkey_bench_commands_rehearsed_in_iverilog) ... warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+warning: Some design elements have no explicit time unit and/or
+       : time precision. This may cause confusing timing results.
+       : Affected design elements are:
+       :   -- module RM_IHPSG13_1P_1024x16_c2_bm_bist declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:31
+       :   -- module host_bridge declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/host_bridge.v:80
+       :   -- module icepi_zero_top declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/icepi_zero_top.v:42
+       :   -- module lane_link declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/lane_link.v:28
+       :   -- module protocol_boot_rom declared here: <scratch>/bridge/s6-suite/rtl/protocol_boot_rom.v:30
+       :   -- module protocol_core declared here: <scratch>/bridge/s6-suite/rtl/protocol_core.v:303
+       :   -- module protocol_engine_shim declared here: <scratch>/bridge/s6-suite/rtl/protocol_engine_shim.v:40
+       :   -- module protocol_extension declared here: <scratch>/bridge/s6-suite/rtl/protocol_extension.v:43
+       :   -- module protocol_program_memory declared here: <scratch>/bridge/s6-suite/rtl/protocol_program_memory.v:164
+       :   -- module spi_flash_bram declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/spi_flash_bram.v:29
+       :   -- module tt_2am_owl_emblem declared here: <scratch>/bridge/s6-suite/fpga/icepi_zero/sram_1024x16_ecp5.v:84
+       :   -- module tt_um_2amlogic_protocol_emulator declared here: <scratch>/bridge/s6-suite/src/tt_um_2amlogic_protocol_emulator.v:43
+ok
+
+----------------------------------------------------------------------
+Ran 40 tests in 368.204s
+
+OK (skipped=2)
+FAIL [smoke] 2 pairs, 2 verified frames, 1 errors. <scratch>/tmpjhhzufo6/pairs.json
+FAIL [can-handshake] 1 pairs, 1 verified frames, 1 errors. <scratch>/tmpouquj31d/partial.json
+FAIL [identify] 1 pairs, 2 verified frames, 1 errors. <scratch>/tmpy45_ffud/partial.json
+PASS [smoke] 2 pairs, 4 verified frames, 0 errors. <scratch>/tmpw61_oqt1/pairs.json
+PASS [smoke] 2 pairs, 8 verified frames, 0 errors. <scratch>/tmp61st1o0g/pairs.json

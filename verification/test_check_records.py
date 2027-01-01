@@ -682,6 +682,12 @@ def case_scalar_and_list_supersede_mixed(repo: Path) -> None:
     _commit(repo, "fixture: scalar and list supersessions of the same leaf")
 
 
+def case_stale_sibling_baseline(repo: Path) -> None:
+    """Two branches supersede the same base. Only the newer record cites the merged RTL."""
+    _write_record(repo, LEAF_2, supersedes=LEAF_1)
+    _commit_record(repo, NEW_ID, inputs=_update_rtl(repo), supersedes=LEAF_1)
+
+
 def case_gitlink_record(repo: Path) -> None:
     """A tracked mode-160000 entry matching the record pathspec used to
     crash with FileNotFoundError / IsADirectoryError (#187)."""
@@ -1101,6 +1107,12 @@ CASES = [
         case_scalar_and_list_supersede_mixed,
         0,
         "PASS: all records valid",
+    ),
+    (
+        "a fresh branch baseline leaves its stale sibling live after a merge",
+        case_stale_sibling_baseline,
+        1,
+        f"demo/records/{LEAF_2}.md: provenance hash for `rtl/dut.v` is stale",
     ),
     (
         "a stale layout/toolchain.json hash is exempt from freshness",

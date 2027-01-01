@@ -1,0 +1,27 @@
+Yosys 0.69+272 (git sha1 230fb23f8, Release, Clang /usr/bin/clang++ 21.1.8)
+Archived source SHA-256: b880c4e7f302ea49bc747b01873c09a8c7606e70e5fb9c368d346480adc85b60
+Corrected source SHA-256: 9d9e50ae519e858af3dcb74120cdab564cca4321673383c5d067fcc0333c3037
+framed
+10. Executing EQUIV_INDUCT pass.
+Found 42 unproven $equiv cells in module equiv:
+  Proving existence of base case for step 1. (12421 clauses over 4742 variables)
+  Proving induction step 1. (28059 clauses over 10539 variables)
+  Proof for induction step holds. Entire workset of 42 cells proven!
+Proved 42 previously unproven $equiv cells.
+
+11. Executing EQUIV_STATUS pass.
+Found 106 $equiv cells in equiv:
+  Of those cells 106 are proven and 0 are unproven.
+  Equivalence successfully proven!
+raw
+10. Executing EQUIV_INDUCT pass.
+Found 32 unproven $equiv cells in module equiv:
+  Proving existence of base case for step 1. (4180 clauses over 1637 variables)
+  Proving induction step 1. (9995 clauses over 3803 variables)
+  Proof for induction step holds. Entire workset of 32 cells proven!
+Proved 32 previously unproven $equiv cells.
+
+11. Executing EQUIV_STATUS pass.
+Found 69 $equiv cells in equiv:
+  Of those cells 69 are proven and 0 are unproven.
+  Equivalence successfully proven!

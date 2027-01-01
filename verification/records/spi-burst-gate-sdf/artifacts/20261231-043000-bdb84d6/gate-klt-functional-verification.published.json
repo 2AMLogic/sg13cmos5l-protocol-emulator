@@ -1,0 +1,124 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "sdf_protocol_spi_burst",
+  "status": "pass",
+  "test_count": 5,
+  "passed_count": 5,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_burst3_image_is_fresh",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.001
+    },
+    {
+      "name": "test_mode0_three_byte_burst_under_one_cs",
+      "status": "passed",
+      "sim_time_ns": 39261.0,
+      "real_time_s": 0.542
+    },
+    {
+      "name": "test_zero_setup_program_is_rejected_negative_control",
+      "status": "passed",
+      "sim_time_ns": 38260.99999999999,
+      "real_time_s": 0.49
+    },
+    {
+      "name": "test_mosi_timing_grade_on_model_waveforms",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.001
+    },
+    {
+      "name": "test_burst3_time_resolved_pin_grade",
+      "status": "passed",
+      "sim_time_ns": 77540.99999999999,
+      "real_time_s": 1.03
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/records/spi-burst-gate-sdf/artifacts/20261231-043000-bdb84d6/gate-results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:6c967eac860ab156b8d73f3e28d6c8e3e96d090e911fc5f6e4545b30e54b3c05"
+    },
+    "test_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:46b49aebc9c208038f83d83124a9f33e140c1556de851ec12fa2c2f4efdfbbe7"
+    },
+    "build_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:6f7e66a258d771e19c6cd608854857326a94dedae21a1315f511467cc250fb33"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "runs": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "7603db69a73324b3b388c68fd612097fef73f4ead11caa556ddfed531d49254b"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "b0adbc84c8f78feb01c3d8d9d55e9818ee6502347d336f3a1f846e6a5d64e0a2"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "9ccbb919900e186a3c255d40e08d512a03a8b54895a66378b8c31402337eaf0d"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.15",
+    "klt_git_commit": "1b91a1d15f443eec46f0f42506c2b3ff4dcd9fcf",
+    "klt_reinstall_spec": "klayout-tools==0.10.15",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:f902d47ed439e5a21e07e2f73139f529957a25ceffd1db28dc52771da9c3964b"
+    },
+    "request_sha256": "e50a6e5fda0b45fa63180f2b649287b0b912eb99e2ec52dff591c515c53487b8"
+  }
+}

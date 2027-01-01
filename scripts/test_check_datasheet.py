@@ -278,6 +278,14 @@ class ReadmeCatalogDrift(TreeTestCase):
         errs = check_datasheet.check_protocol_catalog(self.root)
         self.assertTrue(any("duplicate key 'eth_10bt_p'" in e for e in errs), errs)
 
+    def test_catalog_matches_receive_bank_assignment(self):
+        path = self.root / "firmware/protocol_catalog.json"
+        doc = json.loads(path.read_text())
+        doc["images"]["usb_ls_rx_e3_report"]["bank"] = 2
+        path.write_text(json.dumps(doc))
+        errors = check_datasheet.check_protocol_catalog(self.root)
+        self.assertTrue(any("usb_ls_rx_e3_report must match roster bank 3" in e for e in errors), errors)
+
     def test_protocol_catalog_json_checked_against_firmware(self):
         cat_path = self.root / "firmware" / "protocol_catalog.json"
         doc = json.loads(cat_path.read_text(encoding="utf-8"))
@@ -331,8 +339,10 @@ class AssuranceCountDrift(TreeTestCase):
         runner = scripts_dir / "run_silicon_assurance.py"
         # Keep the docstring: the checker grades the run counts quoted in it.
         docstring = ast.get_docstring(ast.parse(runner.read_text(encoding="utf-8")), clean=False)
+        elsewhere, _ = check_datasheet._load_images_checked_elsewhere(self.root)
         runner.write_text(
-            f'''"""{docstring}"""\nPENDING_COVERAGE_IMAGES: dict[str, str] = {mapping!r}\n''',
+            f'''"""{docstring}"""\nPENDING_COVERAGE_IMAGES: dict[str, str] = {mapping!r}\n'''
+            f"IMAGES_CHECKED_ELSEWHERE: dict[str, str] = {elsewhere!r}\n",
             encoding="utf-8",
         )
 
@@ -409,14 +419,28 @@ class AssuranceCountDrift(TreeTestCase):
     def test_multi_engine_and_pending_images_count_in_readme_but_not_single_engine_audit(self):
         pending, pending_errs = check_datasheet._load_pending_coverage_images(self.root)
         self.assertEqual(pending_errs, [])
+        elsewhere, elsewhere_errs = check_datasheet._load_images_checked_elsewhere(self.root)
+        self.assertEqual(elsewhere_errs, [])
         multi_stems = set(self._track1()["multi_engine_sdf"]["covered_firmware_images"])
         self.assertIn("eth_10bt_p", multi_stems)
         self.assertIn("eth_10bt_n", multi_stems)
         self.assertEqual(
             self.committed_image_count() - self.image_count(),
-            len(multi_stems | set(pending)),
+            len(multi_stems | set(pending) | set(elsewhere)),
         )
         self.assertEqual(check_datasheet.check_assurance_counts(self.root), [])
+
+    def test_image_checked_elsewhere_needs_a_record_and_an_image(self):
+        # `verification` is a link to the checkout: edit the list, never the records.
+        runner = self.root / "scripts/run_silicon_assurance.py"
+        text = runner.read_text(encoding="utf-8")
+        entry = '"swd_target": "firmware-swd-target-gate-level"'
+        self.assertIn(entry, text)
+        runner.write_text(text.replace(entry, '"swd_target": "no-such-experiment"'), encoding="utf-8")
+        (self.root / "firmware/build/edge_capture.hex").unlink()
+        errs = check_datasheet.check_assurance_counts(self.root)
+        self.assertTrue(any("swd_target" in e and "no record" in e for e in errs), errs)
+        self.assertTrue(any("missing firmware/build/edge_capture.hex" in e for e in errs), errs)
 
     def test_missing_pending_list_is_an_error(self):
         (self.root / "scripts/run_silicon_assurance.py").unlink()
@@ -477,6 +501,7 @@ class AssuranceCountDrift(TreeTestCase):
         import hashlib
 
         base_pending, _ = check_datasheet._load_pending_coverage_images(self.root)
+        elsewhere, _ = check_datasheet._load_images_checked_elsewhere(self.root)
         n = self.committed_image_count()
         extra_hex = self.root / "firmware/build/lockstep_demo.hex"
         extra_hex.write_text("1090\n", encoding="utf-8")
@@ -487,7 +512,8 @@ class AssuranceCountDrift(TreeTestCase):
         demos = doc["tracks"]["track1_post_pnr_sdf_protocols"]["multi_engine_sdf"]["demos"]
         stems_to_bind = sorted(set(base_pending) | {"lockstep_demo"})
         self.edit("docs/submission/verification.md",
-                  f"covers all {n - len(base_pending)} loadable images", f"covers all {n + 1} loadable images")
+                  f"covers all {n - len(base_pending) - len(elsewhere)} loadable images",
+                  f"covers all {n + 1 - len(elsewhere)} loadable images")
         banks = {}
         for idx, stem in enumerate(stems_to_bind):
             hpath = self.root / "firmware/build" / f"{stem}.hex"

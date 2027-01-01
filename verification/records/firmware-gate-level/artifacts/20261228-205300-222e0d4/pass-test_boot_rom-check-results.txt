@@ -1,0 +1,3 @@
+  testsuite 'all': failures=0 errors=0 executed=7
+  total: failures=0 errors=0 executed=7
+PASS: <repo>/flow/firmware-gate-level/pass/test_boot_rom/results.xml reports zero failures and zero errors

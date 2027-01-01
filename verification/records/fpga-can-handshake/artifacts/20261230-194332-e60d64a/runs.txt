@@ -1,0 +1,46 @@
+6 can 01 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:41:40Z
+6 can 02 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:41:50Z
+6 can 03 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:42:00Z
+6 can 04 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:42:10Z
+6 can 05 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:42:20Z
+6 can 06 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:42:30Z
+6 can 07 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:42:40Z
+6 can 08 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:42:50Z
+6 can 09 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:43:01Z
+6 can 10 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:43:11Z
+6 can 11 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:43:21Z
+6 can 12 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:43:31Z
+6 can 13 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:43:41Z
+6 can 14 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:43:51Z
+6 can 15 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:44:01Z
+6 can 16 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:44:12Z
+6 can 17 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:44:22Z
+6 can 18 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:44:32Z
+6 can 19 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:44:42Z
+6 can 20 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:44:52Z
+6 can 21 rc 1 FAIL [can-handshake] 1 pairs, 0 verified frames, 1 errors. /private/tmp/claude-501/s/42263 2026-12-30T18:45:02Z
+7 can second start 2026-12-30T19:10:09Z
+7 can 01 rc 1 FAIL [can-handshake] 1 pairs, 32 verified frames, 1 errors. /private/tmp/claude-501/s/4226 2026-12-30T19:13:51Z
+7 can 02 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/tmp/claude-501/s/4226 2026-12-30T19:19:47Z
+7 can 03 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/t 2026-12-30T19:25:56Z
+8 moved to the second computer by operator request 2026-12-30T19:26:14Z
+8 can on studio start 2026-12-30T19:27:20Z
+8 can 04 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:28:14Z
+8 can 05 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:29:07Z
+8 can 06 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:30:03Z
+8 can 07 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:30:58Z
+8 can 08 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:31:50Z
+8 can 09 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:32:43Z
+8 can 10 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:33:36Z
+8 can 11 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:34:28Z
+8 can 12 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:35:21Z
+8 can 13 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:36:15Z
+8 can 14 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:37:09Z
+8 can 15 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:38:03Z
+8 can 16 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:38:59Z
+8 can 17 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:39:55Z
+8 can 18 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:40:52Z
+8 can 19 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:41:45Z
+8 can 20 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:42:38Z
+8 can 21 rc 0 PASS [can-handshake] 1 pairs, 50 verified frames, 0 errors. /private/v 2026-12-30T19:43:31Z
+CAN DONE 2026-12-30T19:43:32Z

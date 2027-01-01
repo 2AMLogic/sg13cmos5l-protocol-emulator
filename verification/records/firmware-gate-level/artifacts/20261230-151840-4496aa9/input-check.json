@@ -1,0 +1,9 @@
+{
+  "predecessor": "verification/records/firmware-gate-level/records/20261229-161105-95e4c65.md",
+  "sha256": "sha256:576b8cb7999a40168033539a4a2521fcc31fcc9091cced3f8ef133fb01ed711f",
+  "matching_input_pins": 119,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": []
+}

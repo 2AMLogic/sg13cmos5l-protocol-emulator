@@ -1,0 +1,17 @@
+     -.--ns INFO     gpi                                ..mbed/gpi_embed.cpp:94   in _embed_init_python              Using Python 3.13.9 interpreter at /opt/homebrew/opt/python@3.13/bin/python3.13
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:79   in gpi_print_registered_impl       VPI registered
+     0.00ns INFO     cocotb                             Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb                             Seeding Python random module with supplied seed 1
+     0.00ns INFO     cocotb                             Initialized cocotb v2.0.1 from /opt/homebrew/lib/python3.13/site-packages/cocotb
+     0.00ns INFO     cocotb                             Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_edge_capture.test_gap_longer_than_the_counter (1/1)
+                                                            A gap past 65,536 cycles wraps the time stamp and nothing else.
+1327890.00ns INFO     cocotb.regression                  test_firmware_edge_capture.test_gap_longer_than_the_counter passed
+1327890.00ns INFO     cocotb.regression                  *********************************************************************************************************************
+                                                         ** TEST                                                         STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                         *********************************************************************************************************************
+                                                         ** test_firmware_edge_capture.test_gap_longer_than_the_counter   PASS     1327890.00          94.65      14029.71  **
+                                                         *********************************************************************************************************************
+                                                         ** TESTS=1 PASS=1 FAIL=0 SKIP=0                                           1327890.00          94.65      14029.58  **
+                                                         *********************************************************************************************************************
+LOCKSTEP END cycles 66392 writes 23

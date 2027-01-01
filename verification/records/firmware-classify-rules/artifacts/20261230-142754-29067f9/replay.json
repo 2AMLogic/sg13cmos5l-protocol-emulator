@@ -1,0 +1,115 @@
+{
+  "engine": "Icarus 13.0",
+  "traces": 1000,
+  "full_answers_sha256": "sha256:2be76c01409f5f1f61a7992125d843c3096355a2e0a98fad3dcca52557c9dc8b",
+  "shards": {
+    "0/8": {
+      "rows": 125,
+      "answers_sha256": "sha256:1cc9968a371b21cbf2f4ee6efff71b226a73525d28133506916fa34ffdebae7b",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 171743830.0,
+          "real_time_s": 381.109
+        }
+      ]
+    },
+    "1/8": {
+      "rows": 125,
+      "answers_sha256": "sha256:03b04a9df628d26b5ed8d16fc48474b37dadd585254b8a74bc901af33fd87abd",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 189281770.0,
+          "real_time_s": 432.884
+        }
+      ]
+    },
+    "2/8": {
+      "rows": 125,
+      "answers_sha256": "sha256:270c0fbd72e47691245a88b14d68e5c1598283507d336096bff3e13c47bcc12f",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 169635790.0,
+          "real_time_s": 396.166
+        }
+      ]
+    },
+    "3/8": {
+      "rows": 125,
+      "answers_sha256": "sha256:046e1bc29c09e10138dd12ba0030ad3b55568628505f61d3e626722ba4f2459b",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 186529810.0,
+          "real_time_s": 420.743
+        }
+      ]
+    },
+    "4/8": {
+      "rows": 125,
+      "answers_sha256": "sha256:82056efa6e80f19b347a31af29e294baa17ac838135d06838ce468937281fadd",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 172534990.0,
+          "real_time_s": 393.752
+        }
+      ]
+    },
+    "5/8": {
+      "rows": 125,
+      "answers_sha256": "sha256:f198c24e173284120453657b87d419bba4638ff3f0cc6a60325f2ce6d54ec333",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 167637430.0,
+          "real_time_s": 397.698
+        }
+      ]
+    },
+    "6/8": {
+      "rows": 125,
+      "answers_sha256": "sha256:a263654feaa09995c1a1ca1b84975f5093204d1abacebaacad518a7e39b6fa0e",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 176884690.0,
+          "real_time_s": 414.42
+        }
+      ]
+    },
+    "7/8": {
+      "rows": 125,
+      "answers_sha256": "sha256:535f1d0ace7c7898e78203629b6f535222758d40cfd91a0324ac0bbcd973bba3",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 187603990.0,
+          "real_time_s": 428.653
+        }
+      ]
+    },
+    "702/1000": {
+      "rows": 1,
+      "answers_sha256": "sha256:80f5165213ec217ece38ce8526fbea02b251f1ccfc6a11cbefa0819d1142f582",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 247790.0,
+          "real_time_s": 4.075
+        }
+      ]
+    }
+  }
+}

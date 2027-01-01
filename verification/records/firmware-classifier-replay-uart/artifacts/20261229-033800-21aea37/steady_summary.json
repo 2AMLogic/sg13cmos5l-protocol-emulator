@@ -1,0 +1,53 @@
+{
+  "seed": "uart-replay-s5-steady-final",
+  "mode": "steady_uart",
+  "signals": 400,
+  "images_sha256": "5fc33fcd3d39e51740fa34e44233f5bbcaf67566a226e354bf251389a109f389",
+  "signals_sha256": "2161a9c4610c5f533ee57cccbccff1db15de9403b72a752ad114de715b91eb08",
+  "uio_violations": 0,
+  "full_recovery_count": 211,
+  "full_recovery_pct": 52.75,
+  "full_recovery_ci95": [
+    47.85,
+    57.59
+  ],
+  "silent_wrong_count": 0,
+  "silent_wrong_pct": 0.0,
+  "silent_wrong_ci95": [
+    0.0,
+    0.95
+  ],
+  "lost_count": 109,
+  "lost_pct": 27.25,
+  "lost_reasons": {
+    "0x03": 55,
+    "0x04": 46,
+    "0x01": 8
+  },
+  "classifier_non_uart_count": 80,
+  "classifier_non_uart_pct": 20.0,
+  "t_name_to_first_byte_us": {
+    "min": 30.96,
+    "median": 60.46,
+    "p90": 74.14,
+    "max": 286.96
+  },
+  "t_name_to_first_byte_bits": {
+    "min": 0.04,
+    "median": 1.18,
+    "p90": 13.0,
+    "max": 30.8
+  },
+  "t_name_to_last_byte_us": {
+    "min": 291.04,
+    "median": 16777.62,
+    "p90": 140269.6,
+    "max": 558288.06
+  },
+  "t_name_to_last_byte_bits": {
+    "min": 36.11,
+    "median": 364.29,
+    "p90": 623.91,
+    "max": 1816.34
+  }
+}

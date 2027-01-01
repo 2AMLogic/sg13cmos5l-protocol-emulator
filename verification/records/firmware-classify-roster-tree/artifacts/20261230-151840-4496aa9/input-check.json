@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/firmware-classify-roster-tree/records/20261230-004500-f5b1dc8.md",
+  "sha256": "sha256:c6e31f55107b5fd5fafdcfc56ea03addc13aeab1e4929e155296510f27839a8a",
+  "matching_input_pins": 75,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/firmware-classify-roster-tree/artifacts/20261230-004500-f5b1dc8/klt-functional-verification-icarus-03of100.json",
+      "sha256": "sha256:4c9cd89ec4d9cdf84ceaad0c395270b708f5b7c7c111ca08ff46d13073293206",
+      "tests": 1
+    }
+  ]
+}

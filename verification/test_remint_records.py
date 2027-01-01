@@ -103,6 +103,7 @@ def stub_with_junit(doc: str, report: str | None = None) -> str:
             "mkdir -p verification/.klt\n"
             f"printf '%s' '{payload}' | base64 -d > verification/.klt/results.xml\n"
             "echo '{\"status\":\"pass\",\"engine\":\"icarus\",\"test_count\":2,\"passed_count\":2,"
+            "\"provenance\":{\"klt_version\":\"1.2.3\",\"klt_git_commit\":\"123456789abcdef\"},"
             "\"environment\":{\"engine\":\"icarus\",\"engine_version\":\"13.0\","
             "\"cocotb_version\":\"2.1.0\",\"results_xml\":" + doc + "}}'\n")
 
@@ -906,12 +907,13 @@ RENDER_REVISION = "1" * 40
 # (b93a1a547), so they pin the contract the shared helper has to keep. The
 # rerun renders were re-pinned for #789, when **Run configuration** stopped
 # being inherited and became generated from the run (pinned at 8 CPUs here so
-# the digest does not depend on the machine); nothing else in them moved.
+# the digest does not depend on the machine), and for #1123 when the re-run
+# also stopped inheriting the predecessor's klt identity.
 GOLDEN_DIGESTS = {
-    "rerun-own": "6a073e9e7700ea0199c9d72ddbefe4d1f3517226bd1db71a76d3c875dd4cfe5f",
-    "rerun-grand": "6a073e9e7700ea0199c9d72ddbefe4d1f3517226bd1db71a76d3c875dd4cfe5f",
-    "stored-multi-own": "d32d0eed221ef435971608f321830084a8f77fc0513cea4a01cd98dca4019f45",
-    "stored-multi-grand": "d32d0eed221ef435971608f321830084a8f77fc0513cea4a01cd98dca4019f45",
+    "rerun-own": "ae4ff49f2adce40e55f8c8803f12d61ed41fa686d984cd67b582d366eb7e91e1",
+    "rerun-grand": "ae4ff49f2adce40e55f8c8803f12d61ed41fa686d984cd67b582d366eb7e91e1",
+    "stored-multi-own": "720eccfe01b347ea50f736ca9311738b6f71796b20ba47485ba9bf4825ec7426",
+    "stored-multi-grand": "720eccfe01b347ea50f736ca9311738b6f71796b20ba47485ba9bf4825ec7426",
     "collapse-own": "a21cc41434a02e3b068d0777fc0505f0693c0985b570d9b6d493954ead958500",
     "collapse-grand": "a21cc41434a02e3b068d0777fc0505f0693c0985b570d9b6d493954ead958500",
 }
@@ -988,7 +990,7 @@ def shared_renderer_cases(failures: list) -> None:
     live_hash = rr.sha256_of(rr.REPO_ROOT / "rtl/protocol_core.v")
     for name, text in rendered.items():
         digest = hashlib.sha256(text.replace(live_hash, "<live-hash>").encode("utf-8")).hexdigest()
-        check(f"shared renderer: {name} is byte-identical to the pre-#708 render",
+        check(f"shared renderer: {name} matches the expected record bytes",
               digest == GOLDEN_DIGESTS[name], text, failures)
 
     single, multi, collapse = (rendered["rerun-own"], rendered["stored-multi-own"],
@@ -1002,8 +1004,9 @@ def shared_renderer_cases(failures: list) -> None:
           collapse, failures)
     check("a klt version is recorded into provenance",
           '"klt_version": "9.9.9"' in single, single, failures)
-    check("no klt version leaves the predecessor's provenance.klt_version",
-          '"klt_version": "0.0.0-selftest"' in multi, multi, failures)
+    check("an unreported klt version does not inherit the predecessor's identity",
+          '"klt_version": "unreported"' in multi
+          and "- **klt provenance**: klt (version unreported)." in multi, multi, failures)
     check("input hashes are refreshed from the tree in every render",
           all(text.count(live_hash) == 1 for text in rendered.values()), "", failures)
     check("one compiled record-meta pattern serves _prose_body and the renderers",
@@ -1118,8 +1121,15 @@ def published_report_cases(failures: list) -> None:
         recorded = envelope["environment"]["results_xml"]["sha256"]
         check("the envelope's results_xml digest describes the published bytes",
               recorded == "sha256:" + hashlib.sha256(published).hexdigest(), recorded, failures)
-        prose = T.record_path(repo, "demo", new[0]).read_text(encoding="utf-8").split("-->", 1)[1]
-        expected = (f"`klt functional-verification {REQ} --format json`; klt 9.9.9; "
+        text = T.record_path(repo, "demo", new[0]).read_text(encoding="utf-8")
+        prose = text.split("-->", 1)[1]
+        provenance = envelope["provenance"]
+        version = provenance["klt_version"]
+        check("the record cites the version and commit of the published envelope",
+              f'"klt_version": "{version}"' in text
+              and f"- **klt provenance**: klt {version} (`{provenance['klt_git_commit']}`)." in prose,
+              text, failures)
+        expected = (f"`klt functional-verification {REQ} --format json`; klt {version}; "
                     f"(icarus 13.0, cocotb 2.1.0); {cpus}.")
         check("Run configuration names the request, the toolchain and this machine's CPU count",
               _run_configuration(prose) == expected, _run_configuration(prose), failures)

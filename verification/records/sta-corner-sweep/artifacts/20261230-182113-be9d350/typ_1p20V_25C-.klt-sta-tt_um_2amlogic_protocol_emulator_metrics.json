@@ -1,0 +1,19 @@
+{
+	"timing__setup__ws": 6.54085,
+	"timing__hold__ws": 0.400913,
+	"timing__setup__tns": 0,
+	"timing__hold__tns": 0,
+	"timing__fmax__clock:clk": 9.87572e+07,
+	"timing__fmax": 9.87572e+07,
+	"power__internal__total": 0.0103388,
+	"power__switching__total": 0.0021435,
+	"power__leakage__total": 2.41082e-05,
+	"power__total": 0.0125064,
+	"clock__skew__setup": 1.04001,
+	"flow__warnings__count": 13,
+	"flow__errors__count": 4,
+	"flow__warnings__count:STA-0101": 8,
+	"flow__warnings__count:STA-0361": 4,
+	"flow__warnings__count:STA-2402": 1,
+	"flow__warnings__type_count": 3
+}

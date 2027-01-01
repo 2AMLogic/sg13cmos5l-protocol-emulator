@@ -1,0 +1,18 @@
+     -.--ns INFO     gpi                                ..mbed/gpi_embed.cpp:94   in _embed_init_python              Using Python 3.13.9 interpreter at /opt/homebrew/opt/python@3.13/bin/python3.13
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:79   in gpi_print_registered_impl       VPI registered
+     0.00ns INFO     cocotb                             Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb                             Seeding Python random module with supplied seed 1
+     0.00ns INFO     cocotb                             Initialized cocotb v2.0.1 from /opt/homebrew/lib/python3.13/site-packages/cocotb
+     0.00ns INFO     cocotb                             Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_classifier.test_protocols_match_the_model (1/1)
+656510.00ns WARNING  cocotb.regression                  test_firmware_classifier.test_protocols_match_the_model failed
+656510.00ns INFO     cocotb.regression                  *****************************************************************************************************************
+                                                        ** TEST                                                     STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        *****************************************************************************************************************
+                                                        ** test_firmware_classifier.test_protocols_match_the_model   FAIL      656510.00           5.33     123216.99  **
+                                                        *****************************************************************************************************************
+                                                        ** TESTS=1 PASS=0 FAIL=1 SKIP=0                                        656510.00           5.33     123144.31  **
+                                                        *****************************************************************************************************************
+LOCKSTEP DIFFERENCE u_eng2_pm.A_ADDR bit 1 rtl 0000000000011011 gate 0000000000101001 at 656510000 after 32823 cycles
+<repo>/flow/lockstep-gate-level/test_firmware_classifier-test_protocols_match_the_model-control/shadow.v:12: $finish called at 656510000 (1ps)
+LOCKSTEP END cycles 32823 writes 2047

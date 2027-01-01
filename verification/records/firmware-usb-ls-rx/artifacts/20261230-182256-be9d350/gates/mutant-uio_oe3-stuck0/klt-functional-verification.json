@@ -1,0 +1,86 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "usb_ls_rx_pins",
+  "status": "fail",
+  "test_count": 1,
+  "passed_count": 0,
+  "failed_count": 1,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_report_pins_and_no_drive_on_the_pair",
+      "status": "failed",
+      "sim_time_ns": 192960.0,
+      "real_time_s": 1.937,
+      "error_type": "AssertionError",
+      "error_message": "pin check: uio_oe was not 0x18 (1593 cycles)"
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/records/firmware-usb-ls-rx/artifacts/20261230-182256-be9d350/gates/mutant-uio_oe3-stuck0/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:8ea49c1a1e6677f8c83db04cfd1bee210ef46a3c7a83d177eade07a5e8850436"
+    },
+    "test_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:3fb8a7f9337ba85921f661c84a8aaca40032b8164bff65f9310905861dfc5b9f"
+    },
+    "build_log": {
+      "path": null,
+      "scope": "external",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "3115f0286672da87d21a7d5dcd3f87f7dcb7abb4b349d4f06d505a0243e9cac5"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "2da324eedd0373c40ef82e2aa444ac283d148f85f58933d657926a8c11e7d84a"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.10",
+    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:2b0f41a7691cc620fffc0fa68555c60bed6b126a59320b6926080b5b8dcb2a48"
+    },
+    "request_sha256": "417ebc3fafdfbd9d942d16c8f5b54fa505ac9e8c8b5b3612436d0ea0c80d18f6"
+  }
+}

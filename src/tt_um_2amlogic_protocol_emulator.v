@@ -8,9 +8,9 @@
  *
  *   - Four independent ISA engines (`Engines 0..3`), each pairing one
  *     byte-identical `protocol_core` (`rtl/protocol_core.v`, DR 0001 /
- *     DR 0005 / DR 0012 / DR 0013 / DR 0015), one `256 x 16` SRAM-backed
+ *     DR 0005 / DR 0012 / DR 0013 / DR 0015), one `1024 x 16` SRAM-backed
  *     `protocol_program_memory` (`rtl/protocol_program_memory.v`,
- *     `RM_IHPSG13_1P_256x16_c2_bm_bist`), and one `protocol_engine_shim`
+ *     `RM_IHPSG13_1P_1024x16_c2_bm_bist`, four 256-word pages, DR 0037), and one `protocol_engine_shim`
  *     (`rtl/protocol_engine_shim.v`) implementing the 1-cycle DR 0027
  *     control space `0x1A..0x1F` with zero modifications to `protocol_core.v`.
  *
@@ -26,6 +26,10 @@
  *     `MBOX_DATA`, `0x1E` `MBOX_STATUS`), supervisor engine-enable & target
  *     control (`0x1A` `ENG_CTRL`), banked `MODE=1` serial load (`ui_in[3:2]`),
  *     and runtime supervisor secondary-SRAM writes (`0x1F` `SEC_PM_LO`).
+ *
+ *   - Program pages, a 1,024-word buffer one engine writes and another reads,
+ *     and a free-running cycle counter (`u_ext`, `rtl/protocol_extension.v`,
+ *     DR 0037), at control indices `0x20..0x29`.
  *
  *   - At reset, `eng_run_mask = 4'b0001`, `cfg_target_eng = 2'd0`,
  *     `uo_mask[0] = 8'hFF`, `uio_mask[0] = 8'hFF`, and `uo_mask[1..3] =
@@ -164,6 +168,34 @@ module tt_um_2amlogic_protocol_emulator (
   wire sec_pm_we_3 = sec_pm_write_cmd && (cfg_target_eng == 2'd3) && !eng_run_mask[3];
 
   // ------------------------------------------------------------------
+  // DR 0037 + DR 0039: program pages, dual shared buffers, 24-bit cycle
+  // counter, pin-change capture, and response-window timer (0x20..0x3B).
+  // ------------------------------------------------------------------
+  wire [3:0]  ext_run_strobe;
+  wire [31:0] ext_rdata;
+  wire [7:0]  ext_fetch_page, ext_data_page;
+  wire [7:0]  uio_od;
+
+  protocol_extension u_ext (
+      .clk        (clk),
+      .rst_n      (rst_n),
+      .eng_rst_n  ({eng3_rst_n, eng2_rst_n, eng1_rst_n, rst_n}),
+      .run_strobe (ext_run_strobe),
+      .wctl       ({eng3_ext_wctl, eng2_ext_wctl, eng1_ext_wctl, eng0_ext_wctl}),
+      .rctl       ({eng3_ext_rctl, eng2_ext_rctl, eng1_ext_rctl, eng0_ext_rctl}),
+      .addr       ({eng3_ext_addr, eng2_ext_addr, eng1_ext_addr, eng0_ext_addr}),
+      .wdata      ({eng3_pm_wdata[7:0], eng2_pm_wdata[7:0], eng1_pm_wdata[7:0], pm_wdata[7:0]}),
+      .pin_ui_in  (ui_in),
+      .pin_uio_in (uio_in),
+      .pin_uio_out(uio_out),
+      .pin_uio_oe (uio_oe),
+      .pin_uio_od (uio_od),
+      .rdata      (ext_rdata),
+      .fetch_page (ext_fetch_page),
+      .data_page  (ext_data_page)
+  );
+
+  // ------------------------------------------------------------------
   // Boot ROM (Engine 0 only; DR 0013 layer 2).
   // ------------------------------------------------------------------
   protocol_boot_rom u_boot_rom (
@@ -182,6 +214,8 @@ module tt_um_2amlogic_protocol_emulator (
       .mode_pin     (ui_in[7]),
       .serial_in    (ui_in[0]),
       .load_en      (ui_in[3:2] == 2'd0),
+      .fetch_page   (ext_fetch_page[1:0]),
+      .data_page    (ext_data_page[1:0]),
       .fetch_addr   (fetch_addr),
       .fetch_en     (pm_fetch),
       .instr_word   (raw_instr_word_0),
@@ -209,6 +243,7 @@ module tt_um_2amlogic_protocol_emulator (
       .ext_wctl_valid (eng0_ext_wctl),
       .ext_rctl_valid (eng0_ext_rctl),
       .ext_ctl_addr   (eng0_ext_addr),
+      .run_strobe     (ext_run_strobe[0]),
       .shim_executing (eng0_shim_exec)
   );
 
@@ -245,6 +280,8 @@ module tt_um_2amlogic_protocol_emulator (
       .mode_pin     (ui_in[7]),
       .serial_in    (ui_in[0]),
       .load_en      (ui_in[3:2] == 2'd1),
+      .fetch_page   (ext_fetch_page[3:2]),
+      .data_page    (eng_run_mask[1] ? ext_data_page[3:2] : ext_data_page[1:0]),
       .fetch_addr   (eng1_fetch_addr),
       .fetch_en     (eng1_active && eng1_pm_fetch),
       .instr_word   (raw_instr_word_1),
@@ -272,6 +309,7 @@ module tt_um_2amlogic_protocol_emulator (
       .ext_wctl_valid (eng1_ext_wctl),
       .ext_rctl_valid (eng1_ext_rctl),
       .ext_ctl_addr   (eng1_ext_addr),
+      .run_strobe     (ext_run_strobe[1]),
       .shim_executing (eng1_shim_exec)
   );
 
@@ -308,6 +346,8 @@ module tt_um_2amlogic_protocol_emulator (
       .mode_pin     (ui_in[7]),
       .serial_in    (ui_in[0]),
       .load_en      (ui_in[3:2] == 2'd2),
+      .fetch_page   (ext_fetch_page[5:4]),
+      .data_page    (eng_run_mask[2] ? ext_data_page[5:4] : ext_data_page[1:0]),
       .fetch_addr   (eng2_fetch_addr),
       .fetch_en     (eng2_active && eng2_pm_fetch),
       .instr_word   (raw_instr_word_2),
@@ -335,6 +375,7 @@ module tt_um_2amlogic_protocol_emulator (
       .ext_wctl_valid (eng2_ext_wctl),
       .ext_rctl_valid (eng2_ext_rctl),
       .ext_ctl_addr   (eng2_ext_addr),
+      .run_strobe     (ext_run_strobe[2]),
       .shim_executing (eng2_shim_exec)
   );
 
@@ -371,6 +412,8 @@ module tt_um_2amlogic_protocol_emulator (
       .mode_pin     (ui_in[7]),
       .serial_in    (ui_in[0]),
       .load_en      (ui_in[3:2] == 2'd3),
+      .fetch_page   (ext_fetch_page[7:6]),
+      .data_page    (eng_run_mask[3] ? ext_data_page[7:6] : ext_data_page[1:0]),
       .fetch_addr   (eng3_fetch_addr),
       .fetch_en     (eng3_active && eng3_pm_fetch),
       .instr_word   (raw_instr_word_3),
@@ -398,6 +441,7 @@ module tt_um_2amlogic_protocol_emulator (
       .ext_wctl_valid (eng3_ext_wctl),
       .ext_rctl_valid (eng3_ext_rctl),
       .ext_ctl_addr   (eng3_ext_addr),
+      .run_strobe     (ext_run_strobe[3]),
       .shim_executing (eng3_shim_exec)
   );
 
@@ -439,52 +483,58 @@ module tt_um_2amlogic_protocol_emulator (
                                 (cfg_target_eng == 2'd2) ? eng2_pm_crc[7:0] :
                                                            eng3_pm_crc[7:0];
 
+  // The shim uses these only for 0x1A..0x3F, so bit 5 and the low bits select the
+  // register (`0x1A..0x1F` have bit 5 = 0; `0x20..0x3F` have bit 5 = 1).
   always @(*) begin
-    case (eng0_ext_addr)
-      CTL_ENG_CTRL:     eng0_ext_rdata = {cfg_target_eng, 2'd0, eng_run_mask};
-      CTL_PIN_UO_MASK:  eng0_ext_rdata = uo_mask_0;
-      CTL_PIN_UIO_MASK: eng0_ext_rdata = uio_mask_0;
-      CTL_MBOX_DATA:    eng0_ext_rdata = mbox_data_0;
-      CTL_MBOX_STATUS:  eng0_ext_rdata = {mbox_valid[0], 1'b0, mbox_dest_0, mbox_valid};
-      CTL_SEC_PM_LO:    eng0_ext_rdata = target_pm_crc_lo;
-      default:          eng0_ext_rdata = 8'h00;
+    case (eng0_ext_addr[2:0])
+      CTL_ENG_CTRL[2:0]:      eng0_ext_rdata = {cfg_target_eng, 2'd0, eng_run_mask};
+      CTL_PIN_UO_MASK[2:0]:   eng0_ext_rdata = uo_mask_0;
+      CTL_PIN_UIO_MASK[2:0]:  eng0_ext_rdata = uio_mask_0;
+      CTL_MBOX_DATA[2:0]:     eng0_ext_rdata = mbox_data_0;
+      CTL_MBOX_STATUS[2:0]:   eng0_ext_rdata = {mbox_valid[0], 1'b0, mbox_dest_0, mbox_valid};
+      CTL_SEC_PM_LO[2:0]:     eng0_ext_rdata = target_pm_crc_lo;
+      default:                eng0_ext_rdata = 8'h00;
     endcase
+    if (eng0_ext_addr[5]) eng0_ext_rdata = ext_rdata[7:0];
   end
 
   always @(*) begin
-    case (eng1_ext_addr)
-      CTL_ENG_CTRL:     eng1_ext_rdata = {cfg_target_eng, 2'd1, eng_run_mask};
-      CTL_PIN_UO_MASK:  eng1_ext_rdata = uo_mask_1;
-      CTL_PIN_UIO_MASK: eng1_ext_rdata = uio_mask_1;
-      CTL_MBOX_DATA:    eng1_ext_rdata = mbox_data_1;
-      CTL_MBOX_STATUS:  eng1_ext_rdata = {mbox_valid[1], 1'b0, mbox_dest_1, mbox_valid};
-      CTL_SEC_PM_LO:    eng1_ext_rdata = target_pm_crc_lo;
-      default:          eng1_ext_rdata = 8'h00;
+    case (eng1_ext_addr[2:0])
+      CTL_ENG_CTRL[2:0]:      eng1_ext_rdata = {cfg_target_eng, 2'd1, eng_run_mask};
+      CTL_PIN_UO_MASK[2:0]:   eng1_ext_rdata = uo_mask_1;
+      CTL_PIN_UIO_MASK[2:0]:  eng1_ext_rdata = uio_mask_1;
+      CTL_MBOX_DATA[2:0]:     eng1_ext_rdata = mbox_data_1;
+      CTL_MBOX_STATUS[2:0]:   eng1_ext_rdata = {mbox_valid[1], 1'b0, mbox_dest_1, mbox_valid};
+      CTL_SEC_PM_LO[2:0]:     eng1_ext_rdata = target_pm_crc_lo;
+      default:                eng1_ext_rdata = 8'h00;
     endcase
+    if (eng1_ext_addr[5]) eng1_ext_rdata = ext_rdata[15:8];
   end
 
   always @(*) begin
-    case (eng2_ext_addr)
-      CTL_ENG_CTRL:     eng2_ext_rdata = {cfg_target_eng, 2'd2, eng_run_mask};
-      CTL_PIN_UO_MASK:  eng2_ext_rdata = uo_mask_2;
-      CTL_PIN_UIO_MASK: eng2_ext_rdata = uio_mask_2;
-      CTL_MBOX_DATA:    eng2_ext_rdata = mbox_data_2;
-      CTL_MBOX_STATUS:  eng2_ext_rdata = {mbox_valid[2], 1'b0, mbox_dest_2, mbox_valid};
-      CTL_SEC_PM_LO:    eng2_ext_rdata = target_pm_crc_lo;
-      default:          eng2_ext_rdata = 8'h00;
+    case (eng2_ext_addr[2:0])
+      CTL_ENG_CTRL[2:0]:      eng2_ext_rdata = {cfg_target_eng, 2'd2, eng_run_mask};
+      CTL_PIN_UO_MASK[2:0]:   eng2_ext_rdata = uo_mask_2;
+      CTL_PIN_UIO_MASK[2:0]:  eng2_ext_rdata = uio_mask_2;
+      CTL_MBOX_DATA[2:0]:     eng2_ext_rdata = mbox_data_2;
+      CTL_MBOX_STATUS[2:0]:   eng2_ext_rdata = {mbox_valid[2], 1'b0, mbox_dest_2, mbox_valid};
+      CTL_SEC_PM_LO[2:0]:     eng2_ext_rdata = target_pm_crc_lo;
+      default:                eng2_ext_rdata = 8'h00;
     endcase
+    if (eng2_ext_addr[5]) eng2_ext_rdata = ext_rdata[23:16];
   end
 
   always @(*) begin
-    case (eng3_ext_addr)
-      CTL_ENG_CTRL:     eng3_ext_rdata = {cfg_target_eng, 2'd3, eng_run_mask};
-      CTL_PIN_UO_MASK:  eng3_ext_rdata = uo_mask_3;
-      CTL_PIN_UIO_MASK: eng3_ext_rdata = uio_mask_3;
-      CTL_MBOX_DATA:    eng3_ext_rdata = mbox_data_3;
-      CTL_MBOX_STATUS:  eng3_ext_rdata = {mbox_valid[3], 1'b0, mbox_dest_3, mbox_valid};
-      CTL_SEC_PM_LO:    eng3_ext_rdata = target_pm_crc_lo;
-      default:          eng3_ext_rdata = 8'h00;
+    case (eng3_ext_addr[2:0])
+      CTL_ENG_CTRL[2:0]:      eng3_ext_rdata = {cfg_target_eng, 2'd3, eng_run_mask};
+      CTL_PIN_UO_MASK[2:0]:   eng3_ext_rdata = uo_mask_3;
+      CTL_PIN_UIO_MASK[2:0]:  eng3_ext_rdata = uio_mask_3;
+      CTL_MBOX_DATA[2:0]:     eng3_ext_rdata = mbox_data_3;
+      CTL_MBOX_STATUS[2:0]:   eng3_ext_rdata = {mbox_valid[3], 1'b0, mbox_dest_3, mbox_valid};
+      CTL_SEC_PM_LO[2:0]:     eng3_ext_rdata = target_pm_crc_lo;
+      default:                eng3_ext_rdata = 8'h00;
     endcase
+    if (eng3_ext_addr[5]) eng3_ext_rdata = ext_rdata[31:24];
   end
 
   // ------------------------------------------------------------------
@@ -667,7 +717,7 @@ module tt_um_2amlogic_protocol_emulator (
                             (eng2_uio_dir      & uio_mask_2) |
                             (eng3_uio_dir      & uio_mask_3);
 
-  wire [7:0] uio_od       = (eng0_uio_od       & uio_mask_0) |
+  assign uio_od       = (eng0_uio_od       & uio_mask_0) |
                             (eng1_uio_od       & uio_mask_1) |
                             (eng2_uio_od       & uio_mask_2) |
                             (eng3_uio_od       & uio_mask_3);

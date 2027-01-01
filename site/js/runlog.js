@@ -8,14 +8,6 @@ export const SOURCE_LABELS = {
   synthetic: "Hand-made, not a run",
 };
 export const DIRS = ["a_to_b", "b_to_a"];
-export const BOARD_EVENTS = {
-  switch: "A",
-  rejected: "B",
-  accepted: "B",
-  score: "B",
-  round_trip: "A",
-  one_way_decode: "B",
-};
 
 const UNIFIED_SOURCES = {
   simulation: "simulation",
@@ -385,8 +377,8 @@ function validateUnified(records) {
       if (typeof rec.protocol !== "string" || rec.protocol.length === 0) {
         throw new LogError(`line ${lineNo} (engine_load): protocol must be a non-empty string`);
       }
-      if (rec.word_count !== undefined && rec.word_count !== null && (!isInt(rec.word_count) || rec.word_count < 1 || rec.word_count > 256)) {
-        throw new LogError(`line ${lineNo} (engine_load): word_count must be 1..256`);
+      if (rec.word_count !== undefined && rec.word_count !== null && (!isInt(rec.word_count) || rec.word_count < 1 || rec.word_count > 1024)) {
+        throw new LogError(`line ${lineNo} (engine_load): word_count must be 1..1024`);
       }
       if (rec.pm_crc !== undefined && rec.pm_crc !== null && (typeof rec.pm_crc !== "string" || !/^0x[0-9a-f]{4}$/.test(rec.pm_crc))) {
         throw new LogError(`line ${lineNo} (engine_load): pm_crc must match 0x<4 hex>`);
@@ -557,9 +549,4 @@ export function loadRunLog(url) {
     if (!response.ok) throw new LogError(`could not load ${url}: ${response.status}`);
     return response.text();
   }).then(parseRunLog);
-}
-
-export function boardOf(event) {
-  if (event.kind === "edge" || event.kind === "byte") return event.board ?? (event.dir === "a_to_b" ? "A" : "B");
-  return (Object.hasOwn(BOARD_EVENTS, event.kind) ? BOARD_EVENTS[event.kind] : event.board) ?? null;
 }

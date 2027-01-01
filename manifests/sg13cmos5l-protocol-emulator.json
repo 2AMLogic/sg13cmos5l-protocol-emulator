@@ -4,20 +4,38 @@
   "evidence": {
     "1": {
       "file": "manifests/evidence/design-sources.json",
-      "content_hash": "sha256:5b693229e0ca90136ffa744ef665288d2cbcd9ed7ca63bec1ceba82465d7f650"
+      "content_hash": "sha256:d1e908a715cce0331fbeaa7a8273340506948c142fa90444d191d62b3750d189"
     },
     "2": {
       "file": "manifests/evidence/layout-gds.json",
-      "content_hash": "sha256:f10b82a22d21bf7cff3cf8e2e4d0be507d7c73399e8f5f91aed8370ab722c835"
+      "content_hash": "sha256:263498124cf0e1ea368b440549a2332049e7e6704184e6d51c37e2a7ee0f38a1"
     },
     "3": {
-      "file": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-drc.json",
-      "content_hash": "sha256:f10b82a22d21bf7cff3cf8e2e4d0be507d7c73399e8f5f91aed8370ab722c835"
+      "file": "verification/records/librelane-gds-signoff-check/artifacts/20261230-182120-be9d350/klt-drc.json",
+      "content_hash": "sha256:263498124cf0e1ea368b440549a2332049e7e6704184e6d51c37e2a7ee0f38a1"
     },
     "4": {
-      "file": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/klt-lvs-klt-netlist.json",
-      "content_hash": "sha256:38069a65e14f0a8e52dd065222c9b95dba4935f71592e106d058dd6bcb1925a4"
+      "file": "verification/records/librelane-gds-signoff-check/artifacts/20261230-182120-be9d350/klt-lvs-klt-netlist.json",
+      "content_hash": "sha256:fa5525eb002644ec9dce988d9c8767c6d5f602139ee400a3920816ceaad12946"
     },
+    "5": [
+      {
+        "file": "verification/records/sta-corner-sweep/artifacts/20261230-182113-be9d350/slow_1p08V_125C-sta-output.json",
+        "content_hash": "sha256:2a8d9b9086287993b06f13d22f492b4943d5cf876cd75a87228fe982f49ce04a"
+      },
+      {
+        "file": "verification/records/sta-corner-sweep/artifacts/20261230-182113-be9d350/typ_1p20V_25C-sta-output.json",
+        "content_hash": "sha256:2a8d9b9086287993b06f13d22f492b4943d5cf876cd75a87228fe982f49ce04a"
+      },
+      {
+        "file": "verification/records/sta-corner-sweep/artifacts/20261230-182113-be9d350/fast_1p32V_m40C-sta-output.json",
+        "content_hash": "sha256:2a8d9b9086287993b06f13d22f492b4943d5cf876cd75a87228fe982f49ce04a"
+      },
+      {
+        "file": "verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350/klt-functional-verification-nom_typ_1p20V_25C.json",
+        "content_hash": "sha256:ef6fcbaa095b0074c3d99b79a8c4a0aee44fc5cf087703ef98872947d062b4fc"
+      }
+    ],
     "6": {
       "not_applicable": {
         "spec": {
@@ -31,16 +49,16 @@
       }
     },
     "7": {
-      "file": "verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513/klt-functional-verification-nom_typ_1p20V_25C.json",
-      "content_hash": "sha256:f9db3a3298f6bfc1b671d8ea4d9b74b33fed2ef0f175d11c94c552f1a2ac4d7a"
+      "file": "verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350/klt-functional-verification-nom_typ_1p20V_25C.json",
+      "content_hash": "sha256:ef6fcbaa095b0074c3d99b79a8c4a0aee44fc5cf087703ef98872947d062b4fc"
     },
     "8": {
       "file": "manifests/evidence/characterization.json",
-      "content_hash": "sha256:289574df9a5891000c48084b4c33b82a6e285f49b49e50819aa7b4e784d54430"
+      "content_hash": "sha256:c97ddb4a1d38286855c39903b7b878d25fe75c02dc5f9d9f47f0faa27c17e0a6"
     },
     "9": {
       "file": "manifests/evidence/testbenches.json",
-      "content_hash": "sha256:2d71fa862c1399058f49fc3778dcf5a9708b4d6abb5fd55e624271ebdb4ed2e7"
+      "content_hash": "sha256:76ee5742d21f809fd0fa87295f9d74a741e5ca11cc09d5b601dbc4ab27281e51"
     },
     "10": {
       "file": "manifests/evidence/hygiene.json",
@@ -48,12 +66,12 @@
     },
     "11": [
       {
-        "file": "verification/records/librelane-erc/artifacts/20261212-021605-420f513/klt-erc.json",
-        "content_hash": "sha256:f10b82a22d21bf7cff3cf8e2e4d0be507d7c73399e8f5f91aed8370ab722c835"
+        "file": "verification/records/librelane-erc/artifacts/20261230-182125-be9d350/klt-erc.json",
+        "content_hash": "sha256:263498124cf0e1ea368b440549a2332049e7e6704184e6d51c37e2a7ee0f38a1"
       },
       {
-        "file": "verification/records/power-par-pdn/artifacts/20261212-021640-420f513/par-tt-um-2amlogic-protocol-emulator-response.json",
-        "content_hash": "sha256:2e6534e94a2b02eeda497990a498599a44ee9a31ca90308549051beaed834881"
+        "file": "verification/records/power-par-pdn/artifacts/20261230-182130-be9d350/par-tt-um-2amlogic-protocol-emulator-response.json",
+        "content_hash": "sha256:3458abe643fec1f49924c0f1b820bea7b5efd17cb44994a77cea37af92613463"
       }
     ]
   }

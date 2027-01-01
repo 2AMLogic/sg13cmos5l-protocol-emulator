@@ -1,0 +1,11 @@
+{
+  "command_sha256": "ac2ea2e6a64c07f38a6b005a657c875433a669e4bea7939d72dc3b9dc12b6665",
+  "expected_sha256": "aa872fc861ac07f99e38e8124eb5050aa68f087d438957a39fbd7176efe6346d",
+  "normalized_sdf_sha256": "sha256:7616bc36937b6719ee90b9fcb7d55791e4e59c3b0ba7fc9401fa7c9ef42f4c25",
+  "sdf_corner": "nom_typ_1p20V_25C",
+  "simulated_ps": 43152328281,
+  "simulator": "Icarus 13.0",
+  "sram_output_paths": 96,
+  "trace_sha256": "7a4db0398ef97760bef9e9962f1d1ec77a57d3d50667cea583499dd1f236fab7",
+  "warnings_timing_checks_unsupported": 1769
+}

@@ -1,0 +1,27 @@
+{
+  "simulator": "Icarus 13.0",
+  "flags": [
+    "-g2012",
+    "-gspecify",
+    "-Ttyp",
+    "-ginterconnect",
+    "-s",
+    "host_tile",
+    "-s",
+    "annotate"
+  ],
+  "corner": "nom_fast_1p32V_m40C",
+  "sdf_preparation": "klt 0.10.14 split (klt_sdf_safe.sdf, then klt_sdf_deferred_bus_ports.sdf)",
+  "normalized_sdf_sha256": "sha256:9047e9b8598fb1bd93964d23579a28f5add40a7b74febf0bad12933e5d21b78f",
+  "iopaths": 39703,
+  "interconnects": 31184,
+  "warnings": {
+    "klt_sdf_safe.sdf:N: TIMINGCHECK not supported.": 1346,
+    "warning: Timing checks are not supported. Delayed reference and data signals become copies of the original ref": 69,
+    "warning: Timing checks are not supported.": 39
+  },
+  "command_stream_sha256": "sha256:cd5687f1b6859a57fa6229e14ed19a2b79a98d6a3d1dbfd728228659969e5474",
+  "trace_sha256": "sha256:73a7b3df30aa40718dd23c4cd878449e73c70b80f726706a9fa6ad3bc79b3e7c",
+  "host_result": "PASS entire host stream 2845506597",
+  "simulated_ps": 2845506597
+}

@@ -604,10 +604,14 @@ def _(fx):
             if p["pin"] == "uio[4]":
                 p["electrical_role"] = "input"
                 p["protocol_roles"]["i2s_rx"] = "unused"
+                p["protocol_roles"]["usb_ls_rx"] = "unused"
+            elif p["pin"] == "uio[5]":  # the USB receive strobe moves off uio[4] too
+                p["protocol_roles"]["usb_ls_rx"] = "RX_STROBE"
             elif p["pin"] == "uo_out[4]":
                 p["protocol_roles"]["i2s_rx"] = "L_HI_STB"
                 p["shared_pin_rationale"] = "fixture test"
         t["pin_modes"]["i2s_rx"]["uio_dir"] = "0xE0"
+        t["pin_modes"]["usb_ls_rx_report"]["uio_dir"] = "0x28"
         t["inventory"] = [
             e for e in t["inventory"]
             if e["file"] not in ("firmware/asm/i2s_rx.asm", "verification/test_firmware_i2s_rx.py")
@@ -927,6 +931,74 @@ concrete_mutation_case(
 
 table_move_case("USB LS DM moved in the table alone", "usb_ls_tx",
                 "uo_out[1]", "uo_out[2]", "USB_DM", "firmware/asm/usb_ls_tx.asm")
+
+_RX = "verification/cocotb/usb_ls_rx/"
+concrete_mutation_case(
+    "USB LS RX line engine sample mask on the wrong pins",
+    _RX + "usb_ls_rx_e1_line.asm",
+    "        LDI   R3, 0x03          ; D+/D- mask",
+    "        LDI   R3, 0x06          ; MUTATED",
+    "D+/D- sample mask",
+)
+concrete_mutation_case(
+    "USB LS RX bench D- on the wrong pin",
+    _RX + "test_usb_ls_rx.py",
+    "RX_DM_BIT = 1\n",
+    "RX_DM_BIT = 2\n",
+    "RX_DM_BIT is ['2']",
+)
+concrete_mutation_case(
+    "USB LS RX reporter drive mask (UIO_DIR) mutated",
+    _RX + "usb_ls_rx_e3_report.asm",
+    "        LDI    R1, 0x18          ; drive uio[4:3]",
+    "        LDI    R1, 0x19          ; MUTATED: also drives D+",
+    "WCTL UIO_DIR is 0x19",
+)
+concrete_mutation_case(
+    "USB LS RX pin hand-off mask (PIN_UIO_MASK) mutated",
+    _RX + "usb_ls_rx_e0_supervisor.asm",
+    "        LDI    R0, 0x18         ; uio[4:3] -> Engine 3",
+    "        LDI    R0, 0x08         ; MUTATED",
+    "WCTL PIN_UIO_MASK is 0x08",
+)
+concrete_mutation_case(
+    "USB LS RX supervisor assigns both masks to the wrong engine",
+    _RX + "usb_ls_rx_e0_supervisor.asm",
+    "LDI    R0, 0xB0",
+    "LDI    R0, 0xA0",
+    "select report engine",
+)
+_DEVICE = "verification/cocotb/usb_ls_device/"
+concrete_mutation_case(
+    "USB device supervisor gives the pair to E1",
+    _DEVICE + "ep0_control.asm",
+    "LDI R0, 0xA0",
+    "LDI R0, 0x90",
+    "select E2",
+)
+concrete_mutation_case(
+    "USB device continues driving after EOP",
+    _DEVICE + "ep2_bytes.asm",
+    "WCTL UIO_DIR, R0        ; release",
+    "WCTL UIO_DIR, R1        ; release",
+    "UIO_DIR is 0x02",
+)
+concrete_mutation_case(
+    "USB device HDL host swaps device output enables",
+    "verification/duts/usb_ls_device_command_host.v",
+    "assign dp = uio_oe[0]",
+    "assign dp = uio_oe[1]",
+    "DEV_DP on uio[0]",
+)
+concrete_mutation_case(
+    "USB device HDL host swaps resolved inputs",
+    "verification/duts/usb_ls_device_command_host.v",
+    "{6'b0, dm, dp}",
+    "{6'b0, dp, dm}",
+    "resolved pair must feed uio_in[1:0]",
+)
+table_move_case("USB LS RX D+ moved in the table alone", "usb_ls_rx",
+                "uio[0]", "uio[2]", "RX_DP", "test_usb_ls_rx.py")
 
 
 # 10BASE-T transmit (DR 0029 item 1, issue #949): two images in lockstep.
@@ -2947,7 +3019,7 @@ def _(fx):
     metadata = {"prof_info"}
     concrete = {
         "prof_uart_tx", "prof_uart_rx", "prof_spi", "prof_i2c", "prof_i2c_gen",
-        "prof_demo", "prof_i2c_target", "prof_supervisor", "prof_classifier", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
+        "prof_demo", "prof_i2c_target", "prof_supervisor", "prof_classifier", "prof_recorder", "prof_ws2812", "prof_ws2812_rx", "prof_ps2", "prof_onewire",
         "prof_dmx512", "prof_dmx512_rx", "prof_nec_ir",
         "prof_nec_ir_rx",
         "prof_uart_row", "prof_swd", "prof_can", "prof_modbus", "prof_i2s", "prof_bench_i2s",
@@ -2958,7 +3030,10 @@ def _(fx):
         "prof_bench_i2c", "prof_bench_i2c_sr", "prof_bench_load", "prof_top",
         "prof_core", "prof_isa_ports", "prof_dali", "prof_bench_dali",
         "prof_usb_ls_tx", "prof_bench_usb_ls",
-        "prof_host_supervisor", "prof_bench_host_supervisor",
+        "prof_usb_ls_rx_sup", "prof_usb_ls_rx_line", "prof_usb_ls_rx_proto",
+        "prof_usb_ls_rx_report", "prof_bench_usb_ls_rx",
+        "prof_usb_ls_device_control", "prof_usb_ls_device_tx", "prof_bench_usb_ls_device",
+        "prof_bench_usb_ls_device_hdl", "prof_host_supervisor", "prof_bench_host_supervisor",
         "prof_i2s_rx", "prof_bench_i2s_rx",
         "prof_jtag", "prof_bench_jtag", "prof_i2c_txn", "prof_swd_txn",
         "prof_eth_10bt_p", "prof_eth_10bt_n", "prof_bench_eth_10bt",
@@ -3786,6 +3861,27 @@ concrete_mutation_case(
     "LDI   R0, 0x00\n        WCTL  MBOX_STATUS, R0",
     "LDI   R0, 0x20\n        WCTL  MBOX_STATUS, R0",
     "`WCTL MBOX_STATUS` writes 0x20, expected 0x00 (Engine 0)",
+)
+concrete_mutation_case(
+    "recorder: enabling a uio pin fails",
+    "firmware/asm/edge_capture.asm",
+    "WCTL BUF_HI, R2",
+    "WCTL BUF_HI, R2\n        WCTL UIO_DIR, R2",
+    "writes UIO_DIR; a recorder must leave every pin undriven",
+)
+concrete_mutation_case(
+    "recorder: claiming a uio pin fails",
+    "firmware/asm/edge_capture.asm",
+    "WCTL BUF_HI, R2",
+    "WCTL BUF_HI, R2\n        WCTL PIN_UIO_MASK, R2",
+    "writes PIN_UIO_MASK; a recorder must leave every pin undriven",
+)
+concrete_mutation_case(
+    "recorder: driving a port fails",
+    "firmware/asm/edge_capture.asm",
+    "WCTL BUF_HI, R2",
+    "WCTL BUF_HI, R2\n        OUT UO_OUT, R2",
+    "OUT to port UO_OUT; the table allows [] for this profile",
 )
 
 

@@ -119,6 +119,16 @@ coverage.
   clk edge launched, measures their skew and each line's error from the 50 ns
   grid, and checks no transition inside a burst moves one line alone; the
   raw times are never fed to `decode()`.
+- `sdf_protocol_spi_burst.py` and `sdf_protocol_random.py` — gate-level and
+  post-layout entry points for the three-byte SPI mode-0 burst bench and the
+  seeded constrained-random regression (issue #1098), used only by
+  `flow/run-gate-sdf-burst-random.sh`. Both benches are unchanged; the
+  wrappers apply the `sdf_protocol_alignment` alignment when `PE_ALIGN_*` is
+  set and patch nothing at zero delay. The burst wrapper adds a grade of MOSI
+  setup/hold and byte-boundary gaps from the settled board-side `uio_in` transitions,
+  with the zero-setup program as its negative control.
+  The bench's bounds apply to the measured picoseconds
+  (`spi_burst_pin_grade.py`, self-test `test_spi_burst_pin_grade.py`).
 - `test_eth_10bt_crosscheck.py` — the 10BASE-T transmit frame checked by a
   second, separately designed receiver (issue #928): the pinned, unmodified
   `vendor/gf180-eth-10-100/eth_10baset.v` (see its `README.md` for commit,
@@ -395,6 +405,12 @@ gates. The host-side loader is issue #118.
   Simulator-free: `python3 verification/test_classifier_traces.py`,
   `python3 verification/test_classifier_score.py`,
   `python3 verification/test_sigrok_import.py` (all three in `npm run lint`).
+- `classifier_study/pilot.py` — the Phase 1 **pilot** of epic #909 (issue
+  #910): four arms (direct, distilled, compressed, direct with the same rules)
+  at 128 and 256 words, one shared kernel, 10 seeds, fixed plan in
+  `classifier_study/PILOT_PLAN.md`, results in `records/classifier-pilot/`.
+  Simulator-free self-test: `python3 verification/test_classifier_study.py`
+  (in `npm run lint`).
 - `classifier_study/` — the shared study harness for epic #909
   (*"Compress or Train Small? Fitting a Classifier into 256 Instructions"*,
   issue #917; `classifier_study/README.md`). `harness.py` defines the
@@ -1100,12 +1116,14 @@ produced it. `--rerun [--only EXPERIMENT] [--klt CMD]` re-runs just those
 requests with `klt functional-verification` and mints superseding records
 (new ID, `supersedes` = the stale record, artifacts under `artifacts/<new-id>/`).
 Old records are never touched. The new prose is copied from the old record
-with Record ID, Result, Run configuration, Timestamp and Supersedes rewritten
+with Record ID, Result, Run configuration, klt provenance, Timestamp and Supersedes rewritten
 and the Links block's `artifacts/<old-id>/` references retargeted to
 `artifacts/<new-id>/` (#588). **Run configuration** is generated from this
 run -- the request(s) re-run, the toolchain the envelopes report and the CPU
 count -- and never inherited, since the predecessor's may describe the worker
-it ran on (#789). The results XML is published with its `hostname` blanked
+it ran on (#789). The klt provenance bullet reports the version and commit
+from the new envelopes, using `klt --version` when an envelope omits the version.
+The results XML is published with its `hostname` blanked
 (see "Run-host names" below); review the Claim before committing. Records
 with no request file are reported and must be re-minted by hand. Self-test:
 `test_remint_records.py`.

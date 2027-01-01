@@ -1,0 +1,6 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_roster_tree_equivalence_and_negative_controls" classname="test_firmware_classify_roster_tree" file="verification/test_firmware_classify_roster_tree.py" lineno="59" time="278.2829351425171" sim_time_ns="381101710.0" ratio_time="1369475.6733999026" />
+  </testsuite>
+</testsuites>

@@ -1,0 +1,20 @@
+{
+  "predecessor": "verification/records/boot-uart/records/20261229-162223-95e4c65.md",
+  "sha256": "sha256:7391688ddf153f4538899c2db407899ffbbdfb3c5edac59500914a1e880fb5d0",
+  "matching_input_pins": 37,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/boot-uart/artifacts/20261229-162223-95e4c65/test_boot_image_chain_and_host_agreement.json",
+      "sha256": "sha256:c8c0510690c0e607165ce98433a74da5e18065d9ddcaaf13483dfe1406b24c44",
+      "tests": 1
+    },
+    {
+      "file": "verification/records/boot-uart/artifacts/20261229-162223-95e4c65/test_full_image_and_warm_start.json",
+      "sha256": "sha256:9f1b46308e187fa8089d10e2603448132f66158ab6705cf0d7fc57b9795b4d02",
+      "tests": 1
+    }
+  ]
+}

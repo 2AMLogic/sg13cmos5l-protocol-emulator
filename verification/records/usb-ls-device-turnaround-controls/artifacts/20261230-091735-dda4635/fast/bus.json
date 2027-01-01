@@ -1,0 +1,16 @@
+{
+  "early": {
+    "delay_operand": 12,
+    "host_j_ns": 101531.0,
+    "first_k_ns": 102621.18,
+    "turnaround_ns": 1090.179999999993,
+    "assertion": "early first K: 1090.180 ns < 1333.333 ns"
+  },
+  "late": {
+    "delay_operand": 185,
+    "host_j_ns": 216711.0,
+    "first_k_ns": 221281.18,
+    "turnaround_ns": 4570.179999999993,
+    "assertion": "late first K: 4570.180 ns > 4333.333 ns"
+  }
+}

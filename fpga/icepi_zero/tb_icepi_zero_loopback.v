@@ -5,7 +5,7 @@
  * Pure 8N1 Serial UART Wire Transceiver Testbench for `icepi_zero_top`.
  *
  * Exercises the exact synthesizable FPGA top (`icepi_zero_top.v` +
- * `host_bridge.v` + `sram_256x16_ecp5.v` + unmodified
+ * `host_bridge.v` + `sram_1024x16_ecp5.v` + unmodified
  * `tt_um_2amlogic_protocol_emulator.v`) over its physical pins ONLY:
  *   - 50.000 MHz (`20 ns` period) `clk_50mhz` crystal clock
  *   - `usb_rx` / `usb_tx` 8N1 serial lines at 1,000,000 baud (`50` clks/bit)

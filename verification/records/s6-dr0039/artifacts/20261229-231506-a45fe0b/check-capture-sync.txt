@@ -1,0 +1,1 @@
+PASS: all 16 pins reach the capture and watch hardware through two flip-flops

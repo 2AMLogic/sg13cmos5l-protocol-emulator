@@ -98,19 +98,42 @@ test("the die-art viewer has local images across the full tilt range", () => {
   const attribute = key => Math.round(Number(tilt.match(new RegExp(key + '="([0-9.]+)"'))?.[1]) * 10);
   const [min, max, step] = ["min", "max", "step"].map(attribute);
   assert.deepEqual([min, max, step], [120, 150, 1]);
-  const images = ["bright", "bright-covered"];
+  const images = ["bright", "bright-covered", "s6/bright"];
   for (const mode of ["owl", "wordmark"]) {
     assert.ok(section.includes('data-mode="' + mode + '"'));
-    for (let angle = min; angle <= max; angle += step) images.push(mode + "-" + angle);
+    for (let angle = min; angle <= max; angle += step) {
+      images.push(mode + "-" + angle, "s6/" + mode + "-" + angle);
+    }
   }
   for (const name of images) {
     const bytes = readFileSync(resolve(SITE, "home/die-art", name + ".webp"));
     assert.equal(bytes.toString("ascii", 8, 12), "WEBP", name);
     assert.equal(bytes.readUInt32LE(4) + 8, bytes.length, name);
   }
-  assert.match(section, /loading="lazy"[^>]*src="die-art\/owl-135.webp"/);
+  assert.match(section, /loading="lazy"[^>]*src="die-art\/s6\/owl-135\.webp"/);
+  assert.match(section, /<source srcset="die-art\/s6\/owl-135\.svg"/);
+  assert.match(section, /id="art-track" aria-pressed="true"/);
+  assert.match(section, /id="art-optical" aria-pressed="false"/);
+  assert.match(section, /data-layout="s6" aria-pressed="true"/);
+  assert.match(section, /data-layout="s5" aria-pressed="false"/);
   assert.doesNotMatch(read("home/die-art/art.js"), /["'](?:https?:)?\/\//);
   for (const [_, url] of read("home/die-art/art.css").matchAll(/url\("([^"]+)"\)/g)) {
     assert.ok(isLocal(url) && existsSync(resolve(SITE, "home/die-art", url)), url);
+  }
+});
+
+test("S.6 track detail covers every metal stroke and tilt in the release preview", () => {
+  const data = JSON.parse(read("home/track-art.json"));
+  assert.equal(data.layout, read("home/die-art/s6/layout.sha256").trim());
+  const layers = [...read("home/die-art/s6/metal.svg").matchAll(/<path fill="(#[0-9a-f]+)" d="([^"]+)"/g)];
+  for (const [mode, color] of [["owl", "#45cecd"], ["wordmark", "#f2a943"]]) {
+    const {paths, colors} = data[mode];
+    const metal = layers.find(([, fill]) => fill === color)[2];
+    assert.equal(paths.join("").match(/M/g).length, metal.match(/M/g).length);
+    for (let angle = 120; angle <= 150; angle++) {
+      assert.equal(colors[angle].length, paths.length);
+      assert.ok(colors[angle].every(c => /^#[0-9a-f]{6}$/.test(c)));
+    }
+    assert.notDeepEqual(colors[120], colors[150]);
   }
 });

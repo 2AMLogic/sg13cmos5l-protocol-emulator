@@ -1,0 +1,18 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_target_image_fresh_and_pin_clean" classname="test_firmware_swd_target" file="&lt;repo&gt;/verification/test_firmware_swd_target.py" lineno="198" time="0.008250951766967773" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_target_dpidr_write_posted_readback_and_multi_address" classname="test_firmware_swd_target" file="&lt;repo&gt;/verification/test_firmware_swd_target.py" lineno="224" time="101.11882185935974" sim_time_ns="4112861.0" ratio_time="40673.54548216887">
+      <failure error_type="AssertionError" error_msg="[('dpidr', 'OK'), ('ctrl_clean', 'OK'), ('select', 'OK'), ('csw_posted', 'OK'), ('csw_rdbuff', 'OK'), ('tar_04_w', 'OK'), ...]&#10;assert False&#10; +  where False = all(&lt;generator object test_target_dpidr_write_posted_readback_and_multi_address.&lt;locals&gt;.&lt;genexpr&gt; at 0x106c85560&gt;)" />
+    </testcase>
+    <testcase name="test_target_wait_and_retry_write_and_readback" classname="test_firmware_swd_target" file="&lt;repo&gt;/verification/test_firmware_swd_target.py" lineno="279" time="43.77194380760193" sim_time_ns="1746501.0000000005" ratio_time="39900.010099544255">
+      <failure error_type="AssertionError" error_msg="assert None == 3735928559&#10; +  where None = TransferResult(label='rdbuff', request_byte=189, rn_w=1, ack='NONE', ack_bits=(1, 1, 1), ack_history=['NONE'], read_data=None, read_parity_bit=None, read_parity_ok=None, write_data_sent=None, target_drove_ack=False).read_data" />
+    </testcase>
+    <testcase name="test_target_fault_sticky_error_bad_parity_and_abort_recovery" classname="test_firmware_swd_target" file="&lt;repo&gt;/verification/test_firmware_swd_target.py" lineno="314" time="103.44914603233337" sim_time_ns="4389041.000000001" ratio_time="42427.039452101344">
+      <failure error_type="AssertionError" error_msg="assert None == 1437217740&#10; +  where None = TransferResult(label='rdbuff_verify_intact', request_byte=189, rn_w=1, ack='NONE', ack_bits=(1, 1, 1), ack_history=['NONE'], read_data=None, read_parity_bit=None, read_parity_ok=None, write_data_sent=None, target_drove_ack=False).read_data" />
+    </testcase>
+    <testcase name="test_target_negative_controls_must_fail" classname="test_firmware_swd_target" file="&lt;repo&gt;/verification/test_firmware_swd_target.py" lineno="386" time="147.59759402275085" sim_time_ns="5955461.0" ratio_time="40349.3094818471">
+      <failure error_type="AssertionError" error_msg="NEGCTL-2 failed to fail: expected corrupted 0xBAD0BEEF, got TransferResult(label='', request_byte=189, rn_w=1, ack='NONE', ack_bits=(1, 1, 1), ack_history=['NONE'], read_data=None, read_parity_bit=None, read_parity_ok=None, write_data_sent=None, target_drove_ack=False)&#10;assert ('NONE' == 'OK')&#10; +  where 'NONE' = TransferResult(label='', request_byte=189, rn_w=1, ack='NONE', ack_bits=(1, 1, 1), ack_history=['NONE'], read_data=None, read_parity_bit=None, read_parity_ok=None, write_data_sent=None, target_drove_ack=False).ack" />
+    </testcase>
+  </testsuite>
+</testsuites>

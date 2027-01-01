@@ -12,6 +12,60 @@ passive multi-protocol bus classifier:
 
 ---
 
+## Recognize and replay
+
+The [interactive recording](../site/recognition.html) and [board instructions](../fpga/icepi_zero/examples/README.md) show the rules classifier with a second program that records edges concurrently. Build the contest site to use the recording from disk. The section below describes this three-engine demonstration. The original single-classifier wiring, mailbox and individual branches follow in sections 1–3.
+
+```mermaid
+flowchart TD
+    A["Engine 0 starts the same three programs on every run"] --> B["Engine 1 samples four input lines"]
+    A --> C["Engine 2 watches the same lines"]
+    B --> D["Write timestamp, levels and changed mask into shared SRAM"]
+    D --> E{"384 changes recorded?"}
+    E -- Yes --> L["Stop and flag an incomplete burst"]
+    E -- No --> B
+    C --> F["Reject glitches and measure pulse lengths"]
+    F --> G{"What changed?"}
+    G -- "No reliable pattern" --> U["Report unknown"]
+    G -- "One line" --> N["Idle level, width, harmonics and stuffing tests"]
+    G -- "Several lines" --> M["Count active wires and check gaps"]
+    N --> H{"Recognized?"}
+    M --> H
+    H -- No --> U
+    H -- Yes --> I["Send UART, CAN, I²C, SPI or WS2812 verdict to Engine 0"]
+    I --> J["Read complete records from word zero"]
+    D -. "Writer continues during readout" .-> J
+    J --> K["Host decodes the returned edges using the reported protocol"]
+    K --> P["Check the entire message, including the first byte"]
+```
+
+### What crossed the handoff
+
+Two Icepi Zero boards independently ran these five deterministic waveforms at 50 MHz. The boards returned identical sequences. These figures count changes, excluding the sampled initial level. One change can involve more than one wire.
+
+| Protocol | Verdict clock | Earlier changes | All changes | Decoded from the returned records |
+|---|---:|---:|---:|---|
+| UART | 36,152 | 19 | 28 | `55 A6 69 81` at 31,250 baud |
+| CAN | 5,507 | 25 | 34 | Identifier `123`, data `12 34 56 78`, valid CRC and ACK |
+| I²C | 5,777 | 22 | 98 | Write `A5 69 3C` to address `52`, four acknowledgments |
+| SPI | 2,942 | 25 | 66 | Mode 0, MOSI `9F 00 00 00` and MISO `00 EF 41 15` |
+| WS2812 | 4,391 | 46 | 96 | Two GRB pixels, `1F 2E 3D` and `F0 E1 D2` |
+| Total per board | | 137 | 322 | No missing, duplicated or out-of-order changes |
+
+For UART the first transition was recorded 713.04 µs before the verdict. Starting a receiver at the verdict would miss the beginning of the message. [Engine 0](../fpga/icepi_zero/examples/replay_rules.asm) instead starts with the first stored timestamp. Capture continues while the read pointer catches up. The same routine handles both queued and later changes.
+
+[Engine 1](../firmware/asm/edge_capture.asm) writes two words per change. It commits the timestamp first, then the sampled levels and the mask of changed pins. Engine 0 reads the write pointer as a snapshot and rounds it down to an even word count. It exposes the classifier's answer on UO, followed by the initial level and one `A5 5A` marker per record. Relative to the `5A` marker the timestamp bytes appear at +2 and +4 clocks, then the levels and changed mask at +10 and +12. UIO output and enable remain zero.
+
+The [grader](../fpga/icepi_zero/examples/recognize.py) reconstructs each record from those pins. It removes the known program load, CRC and sampling offset from the 16-bit counter. The [host decoder](../fpga/icepi_zero/examples/flow_cases.py) selects a receiver using the observed verdict. Only after decoding does the grader compare the payload, edge count, levels and timing to the input. All returned transitions were within two sample clocks (40 ns) of their sources. The [raw replies](../site/sample/recognition.json) support offline verification.
+
+### Limits and negative controls
+
+* The recorder polls every three clocks while idle and needs eleven clocks after a change. Pulses between samples may be lost. The bursts fit one 16-bit timestamp interval and the receiver uses known pin order, serial rate settings and SPI mode.
+* The physical ring holds 512 changes. This firmware stops when the write pointer reaches 384 changes, reserving headroom. A dense input caused `EE` at clock 10,050. The grader rejects the incomplete burst. Silence produced `C0` at clock 179,495 and no payload.
+* The FPGA test circuit supplies digital inputs. These tests establish first-frame recovery for the five shown messages. The wider classification exams still include unknown or mistaken verdicts. A wrong name, an undersampled pulse or an overwritten buffer can prevent recovery.
+* The separately tested 64-record software queue is a host model. The demonstration above decodes records returned from the chip's shared SRAM.
+
+
 ## 1. Bus-Wire Mapping & Passive-Listening Invariant (DR 0030 §§2–4)
 
 The classifier runs on **Engine 1** (`PIN_UIO_MASK = 0x00`, `PIN_UO_MASK = 0x00`)
@@ -147,8 +201,8 @@ of truth"):
    used by the cocotb classifier benches).
 2. **Tiny Tapeout LibreLane post-route OpenSTA (`gds.yaml` flow)**: closes the
    shipped 8×4 layout at `60 MHz` (`16.67 ns/cycle`) over nominal SPEF
-   (`+3.37 ns` worst setup slack, `librelane-corner-timing` record
-   `20261224-075836-a6c2ee3`).
+   (`+0.5404 ns` worst setup slack at 60 MHz, `+3.8737 ns` with 4 ns I/O delays at 50 MHz,
+   `librelane-corner-timing` record `20261230-182110-be9d350`).
 3. **Icepi Zero Lattice ECP5 FPGA synthesis/place-and-route flow**: closes at
    `52.98 MHz` (`18.88 ns/cycle`, `fpga/icepi_zero/README.md`).
 

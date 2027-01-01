@@ -1,0 +1,43 @@
+--- <repo>/verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350/tt_um_2amlogic_protocol_emulator.v	2026-12-30 05:17:51
++++ <repo>/flow/ws2812-gate-level/mutant-wait_cnt0-stuck0.v	2026-12-30 09:18:25
+@@ -71898,18 +71898,18 @@
+     .A1(net4343),
+     .A2(net323));
+  sg13cmos5l_xnor2_1 _15625_ (.Y(_08378_),
+-    .A(\u_core.wait_cnt[0] ),
++    .A(1'b0),
+     .B(net1492));
+- sg13cmos5l_nor2_1 _15626_ (.A(\u_core.wait_cnt[0] ),
++ sg13cmos5l_nor2_1 _15626_ (.A(1'b0),
+     .B(\u_core.wait_cnt[1] ),
+     .Y(_08379_));
+- sg13cmos5l_and2_1 _15627_ (.A(\u_core.wait_cnt[0] ),
++ sg13cmos5l_and2_1 _15627_ (.A(1'b0),
+     .B(\u_core.wait_cnt[1] ),
+     .X(_08380_));
+  sg13cmos5l_xor2_1 _15628_ (.B(_08378_),
+     .A(\u_core.wait_cnt[1] ),
+     .X(_08381_));
+- sg13cmos5l_nor3_1 _15629_ (.A(\u_core.wait_cnt[0] ),
++ sg13cmos5l_nor3_1 _15629_ (.A(1'b0),
+     .B(\u_core.wait_cnt[2] ),
+     .C(\u_core.wait_cnt[1] ),
+     .Y(_08382_));
+@@ -74259,7 +74259,7 @@
+  sg13cmos5l_nor2_1 _16246_ (.A(\u_core.wait_cnt[4] ),
+     .B(net3503),
+     .Y(_08917_));
+- sg13cmos5l_and4_1 _16247_ (.A(\u_core.wait_cnt[0] ),
++ sg13cmos5l_and4_1 _16247_ (.A(1'b0),
+     .B(_06301_),
+     .C(_08916_),
+     .D(_08917_),
+@@ -119323,7 +119323,7 @@
+     .X(net4638));
+  sg13cmos5l_dlygate4sd3_1 hold4640 (.A(_01584_),
+     .X(net4639));
+- sg13cmos5l_dlygate4sd3_1 hold4641 (.A(\u_core.wait_cnt[0] ),
++ sg13cmos5l_dlygate4sd3_1 hold4641 (.A(1'b0),
+     .X(net4640));
+  sg13cmos5l_dlygate4sd3_1 hold4642 (.A(_01085_),
+     .X(net4641));
