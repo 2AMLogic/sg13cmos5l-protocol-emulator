@@ -88,9 +88,11 @@ The [FPGA scope](http://127.0.0.1:8080/demo/captures.html) lets visitors switch 
 
 The die image shows S.6. The viewer opens on the compact S.6 crest (86.4 × 83.16 µm). Switch to S.5 to compare the original 288 × 264.6 µm cell. Both draw the owl in vertical Metal3 gratings and the wordmark in horizontal Metal2 gratings. The magnifier shows the GDS rectangles. The comparison dialog also offers the first four-trace sketch at 13.5°. Those traces are decorative.
 
-The simulation looks down at the artwork with a numerical aperture of 0.016. It averages over nearby tracks and uses one exposure per layout for both directions across 31 tilts from 12° to 15°. Bright field uses overhead light. The colors and brightness await measurements on fabricated silicon. Only the original view offers a Metal4 overlay, from the reference route in `routing.json`.
+S.6 opens in **Track detail**. This vector drawing shows one band per grating period, with the predicted color averaged over the exposed metal in that period. Each band follows the length of the actual track. Metal3 blocks part of the light from Metal2, so different strokes of a letter can have different brightness. The steps in the owl reflect the small number of tracks available. Use **Inspect metal** to see the actual line widths and gaps.
 
-For both previews the builder checks `layout.sha256`. The S.6 digest must match `art/tt_2am_owl_emblem.gds` and the S.5 digest must match the cell from `222e0d44c`. These checks identify the artwork. Full-chip timing and physical checks have separate evidence.
+Choose **Optical simulation** to see how the original preview blends neighboring tracks. The model looks down at the artwork with a numerical aperture of 0.016. Both views share the same color model and exposure across both directions and all 31 tilts from 12° to 15°. Bright field uses overhead light. The colors and brightness await measurements on fabricated silicon. Only S.5 offers a Metal4 overlay, from the reference route in `routing.json`.
+
+For both previews the builder checks `layout.sha256`. The S.6 digest must match `art/tt_2am_owl_emblem.gds` and the S.5 digest must match the cell from `222e0d44c`. The renderer saves the S.6 digest, band geometry and tilt palettes together in `track-art.json`. The site build checks that digest and expands the palettes into 62 SVGs, leaving the release images unchanged. These checks identify the artwork. Full-chip timing and physical checks have separate evidence.
 
 ## Refresh the optical data
 
