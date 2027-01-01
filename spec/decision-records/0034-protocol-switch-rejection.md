@@ -454,7 +454,7 @@ same clock as `uart_peer.asm`. It asks the wire two questions:
    high, low once more and high again, and samples W2 25 clocks
    after each edge. Only if W2 follows every edge is it a transceiver.
 
-If W2 follows, the peer stops driving and listens. If not, the low was noise:
+If W2 follows, the peer holds W1 high and listens. If not, the low was noise:
 after 5 µs of idle the peer receives again, so the sender's retry is
 answered. Nothing is remembered from one reply to the next, and no decision
 depends on the width of a received pulse.
@@ -489,6 +489,9 @@ probe pulses.
 the 25-clock sampling interval. Noise that is high, low, high, low and high
 at the five samples would be taken for an echo. Each disturbed reply costs
 the sender one retry, so noise on every reply still stops the conversation.
+On the host model a long unbroken run of such noise can also end it: with no
+replies on W1, some request bytes look like CAN, and the chip drops UART and
+may then name CAN. The review of #1075 found this.
 A CAN bus that stays busy draws another two-pulse probe after every 128 low
 episodes, and one returning after a long idle may see one too. The reverse
 handoff measurement covers the 125 kbit/s transceiver configuration of
