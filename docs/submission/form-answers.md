@@ -243,7 +243,7 @@ Evidence and limits
 - art/README.md explains how crossed gratings in two metal layers encode an owl and the 2AM LOGIC wordmark. Their appearance under directional light is modeled.
 - site/README.md describes the interactive run viewer and its illustrative sample.
 
-One planned application is the Workbench IO board-debug tool at https://github.com/2AMLogic/workbench-io
+Workbench IO is an open-hardware board-debug tool designed around this chip (boards, housing, simulated firmware and a control software mockup; separate repository, nothing built yet) at https://github.com/2AMLogic/workbench-io
 ```
 <!-- form-answer:Q17:end -->
 

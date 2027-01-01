@@ -123,6 +123,8 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 }
 #percussion .two{align-items:center}
 #percussion h2{text-wrap:balance}
+#percussion .listen{display:inline-block;background:var(--cy);color:var(--bg);font-weight:750;text-decoration:none;padding:11px 18px;border-radius:7px;margin:4px 0 16px}
+#percussion .listen:hover{filter:brightness(1.12)}
 #percussion .bar-plot{height:130px;display:flex;align-items:end;gap:5px;border-bottom:1px solid var(--line);padding-top:5px}
 #percussion .bar-plot span{flex:1;background:#5baaaa;border-radius:3px 3px 0 0}
 #percussion .bar-plot span:nth-last-child(2){background:var(--or)}
@@ -291,6 +293,7 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <h2>From motor control to <em>The Black Page</em></h2>
 <p>The same engine that sends a motor command can keep time through Frank Zappa’s nested tuplets. We changed the code, loading one program per bar of Jeff Tincher’s drum arrangement on an Icepi Zero. The FPGA fired @@HITS@@ drum triggers at @@INSTANTS@@ distinct instants. Every edge matched our transcription.</p>
 <p class="dim">We ran each bar separately at accelerated speed. The computer used the measured pin timings to play the drums at the original tempo.</p>
+<a class="listen" href="https://2ampe4.2amlogic.com/black-page.html#player">▶ Listen to the recording</a><br>
 <a href="black-page.html">Explore the 30-bar timing study →</a><br>
 <a href="black-page.html#assembly">Switch programs and step through the assembly →</a></div>
 <a href="black-page.html" class="bar-link"><div class="bar-plot" aria-hidden="true">@@PROGRAMS@@</div>
