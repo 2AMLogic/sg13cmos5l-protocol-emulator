@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 HOST = "https://2ampe4.2amlogic.com/"
+PLAYER = HOST + "black-page.html#player"
 PAGES = "https://2amlogic.github.io/sg13cmos5l-protocol-emulator/"
 
 
@@ -77,13 +78,17 @@ def add_performance(assets, recording):
     player = (HERE / "recording.js").read_text(encoding="utf-8")
     page = page.replace("default-src 'none';", "default-src 'none'; connect-src 'self';")
     page = page.replace('data-recording=""', f'data-recording="{filename}"')
+    # Other copies link to this player. Here the top link would sit right above it.
+    remote = f'<a class="listen" id="listen-hosted" href="{PLAYER}">▶ Listen to the recording</a>'
+    if page.count(remote) != 1 or page.count(PLAYER) != 2:
+        raise ValueError("Missing links to the hosted player")
+    page = page.replace(remote, "").replace(PLAYER, "#player")
     study.write_text(page.replace(marker, f"<script>{player}</script>"), encoding="utf-8")
     index = assets / "index.html"
     home = index.read_text(encoding="utf-8")
-    link = "Explore the 30-bar timing study →"
-    if home.count(link) != 1:
-        raise ValueError("Missing timing study link")
-    index.write_text(home.replace(link, "Listen to the recording and explore all 30 bars →"), encoding="utf-8")
+    if home.count(PLAYER) != 1:
+        raise ValueError("Missing link to the hosted player")
+    index.write_text(home.replace(PLAYER, "black-page.html#player"), encoding="utf-8")
 
 
 def stage(layout, ref, out, *, recording=None):

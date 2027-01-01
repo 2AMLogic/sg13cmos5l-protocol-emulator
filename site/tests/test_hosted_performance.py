@@ -10,7 +10,7 @@ import wave
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "home"))
 import performance
-from cloudflare.stage import add_performance
+from cloudflare.stage import PLAYER, add_performance
 
 
 class HostedPerformance(unittest.TestCase):
@@ -29,7 +29,7 @@ class HostedPerformance(unittest.TestCase):
         (self.site / "percussion.json").write_text(json.dumps(info))
         self.page = self.site / "black-page.html"
         self.page.write_text(performance.render(info))
-        (self.site / "index.html").write_text("Explore the 30-bar timing study →")
+        (self.site / "index.html").write_text(f'<a class="listen" href="{PLAYER}">▶ Listen to the recording</a>')
 
     def test_public_assembly_is_standalone(self):
         page = self.page.read_text()
@@ -88,7 +88,16 @@ class HostedPerformance(unittest.TestCase):
         self.assertIn('id="local-data"></script>', page)
         self.assertNotIn(str(self.root), page)
         self.assertNotIn("bar,rise_clock", page)
-        self.assertIn("Listen to the recording", (self.site / "index.html").read_text())
+        self.assertEqual(page.count('class="listen"'), 1)
+        self.assertIn('<a class="listen" href="#player">', page)
+        self.assertNotIn(PLAYER, page)
+        self.assertEqual((self.site / "index.html").read_text(),
+                         '<a class="listen" href="black-page.html#player">▶ Listen to the recording</a>')
+
+    def test_other_copies_link_to_the_hosted_player(self):
+        self.assertEqual(self.page.read_text().count(f'href="{PLAYER}"'), 2)
+        home = (Path(performance.__file__).parent / "template.html").read_text()
+        self.assertEqual(home.count(f'href="{PLAYER}"'), 1)
 
 
 if __name__ == "__main__":
