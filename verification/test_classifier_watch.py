@@ -136,7 +136,10 @@ class Images(unittest.TestCase):
             for fall, rise in zip(changes[::2], changes[1::2]):
                 self.assertLess(rise[0] - fall[0], 50, f"seed {seed}: completed a start bit")
 
-    def test_watch_uart_peer_goes_deaf_only_after_two_collisions(self):
+    def test_watch_uart_peer_goes_quiet_only_on_its_own_echo(self):
+        """RXD following every TXD edge is a transceiver: one such request
+        quiets the peer until a long idle. The same collision from noise does
+        not, whichever of the four samples it reaches."""
         from firmware_artifacts import parse_hex_image
         from reference_models import isa, uart
         from reference_models.waveform import Signal
@@ -149,40 +152,86 @@ class Images(unittest.TestCase):
             return [frame.data for frame in uart.UartDecoder(1_000_000).decode(line)]
 
         peer = isa.Machine(image)
-        collision = drive_uart_peer(peer, uart_request(0x80), can_bus=True)
-        self.assertEqual([value for _, value in collision], [0, 1])
-        self.assertEqual(replies(peer, uart_request(0xFC)), [0xA6])   # one strike: answered
-        for _ in range(2):                                            # two in a row
-            drive_uart_peer(peer, uart_request(0x80), can_bus=True)
+        echoed = drive_uart_peer(peer, uart_request(0x80), can_bus=True)
+        self.assertEqual([value for _, value in echoed], [0, 1, 0, 1])
         self.assertEqual(replies(peer, uart_request(0xFC)), [])
         self.assertEqual(drive_uart_peer(peer, [1] * 15_000), [])     # 300 us
         self.assertEqual(replies(peer, uart_request(0x80)), [0xDA])
 
-    def test_shipped_sender_recovers_from_a_disturbed_stop_bit(self):
-        """Disturb a request and its immediate retry, not two different bytes."""
-        for disturbed, misses in (((17,), 1), ((17, 18), 3)):
-            with self.subTest(disturbed=disturbed):
-                good, failed = sender_against_watch_peer(600_000, False, disturbed)
-                self.assertEqual(failed, misses)
-                self.assertGreater(good, 256)
+        start = drive_uart_peer(isa.Machine(image), uart_request(0x80))[0][0]
+        pulses = set()
+        for begin in range(-10, 130, 7):                              # around our START
+            for width in (6, 30, 60, 120):
+                peer = isa.Machine(image)
+                noisy = uart_request(0x80)
+                noisy[start + begin:start + begin + width] = [0] * width
+                for _ in range(3):
+                    pulses.add(len(drive_uart_peer(peer, noisy)))
+                self.assertEqual(replies(peer, uart_request(0xFC)), [0xA6], (begin, width))
+        self.assertLessEqual({0, 2, 4}, pulses)   # skipped, dropped at once, dropped late
 
-    def test_bounded_retry_on_a_can_length_uart_pulse(self):
-        """Attempt 39 is 0x80. Its 8 us low could also be a 125 kbit/s CAN bit.
-        Disable the count-based retry in a copy of the image to prove the
-        consecutive disturbance actually exercises that path."""
+    def test_grouped_retries_after_noise_keep_uart_selected(self):
+        """Two disturbed requests, then clean retries in groups of ten, at
+        bytes whose long lows look like CAN bits. The supervisor must never
+        see enough silent traffic to name CAN. An image that goes quiet when
+        RXD stays low after the release must fail the same check."""
         import asm
         src = Path(__file__).resolve().parent.parent / "firmware/asm/watch/uart_peer_watch.asm"
         program = asm.assemble_file(src)
-        branch, = [i for i in program.instructions if i.text == "BZ retry"]
+        released = program.labels["echo"] + 5
+        self.assertEqual(program.instructions[released].text, "BZ rearm")
+        eager = list(program.words)
+        eager[released] = eager[released] & 0xFF00 | program.labels["deaf"]
+        for byte in (0x00, 0x80, 0xFC):
+            # 9.75 us reaches the sample before START, 10.4 us the one in it
+            for offset in (487, 520):
+                answered, events = grouped_retries(program.words, byte, offset)
+                self.assertEqual(answered, 78, f"{byte:#04x} noise at {offset}")
+                self.assertNotIn("can", [name for _, name in events])
+        answered, events = grouped_retries(eager, 0x00, 520)
+        self.assertLess(answered, 78)
+        self.assertIn("can", [name for _, name in events])
+
+    def test_shipped_sender_recovers_from_a_disturbed_stop_bit(self):
+        """Disturb a request and its immediate retry, not two different bytes.
+        Attempt 39 is 0x80, whose 8 us low could also be a CAN bit."""
+        for disturbed in ((17,), (17, 18), (39, 40)):
+            with self.subTest(disturbed=disturbed):
+                good, failed = sender_against_watch_peer(600_000, False, disturbed)
+                self.assertEqual(failed, len(disturbed))
+                self.assertGreater(good, 256)
+
+    def test_quiet_peer_answers_again_within_128_low_episodes(self):
+        """After a real echo, UART returns to the wires with no long idle.
+        Without the episode count, in a copy of the image, it never answers."""
+        import asm
+        from reference_models import isa
+        src = Path(__file__).resolve().parent.parent / "firmware/asm/watch/uart_peer_watch.asm"
+        program = asm.assemble_file(src)
+        count = program.labels["busy"] + 2
+        self.assertEqual(program.instructions[count].text, "BZ rearm")
         mutant = list(program.words)
-        mutant[branch.addr] = branch.word & 0xFF00 | (branch.addr + 1)
-        good, failed = sender_against_watch_peer(600_000, False, (39, 40))
-        self.assertGreater(good, 256)
-        self.assertGreaterEqual(failed, 128)
-        self.assertLessEqual(failed, 130)
-        stuck, losses = sender_against_watch_peer(600_000, False, (39, 40), peer_words=mutant)
-        self.assertEqual(stuck, 38)
-        self.assertGreater(losses, 130)
+        mutant[count] = mutant[count] & 0xFF00 | (count + 1)
+        for words, recovers in ((program.words, True), (mutant, False)):
+            peer = isa.Machine(words)
+            drive_uart_peer(peer, uart_request(0x80), can_bus=True)
+            first = next((n for n in range(200) if drive_uart_peer(peer, uart_request(0x00))), None)
+            self.assertEqual(first is not None, recovers)
+            if recovers:
+                self.assertTrue(100 < first <= 129, first)
+
+    def test_steady_traffic_reaches_the_framing_check(self):
+        """The steady set drives W2 and holds the other wires high, the only
+        placement the supervisor's 0xB0 start-bit check can match. This second
+        of 1 Mbit/s CAN does match it, and CAN stays held."""
+        from classifier import switch_measure
+        kind, rate, seed, index = next(j for j in switch_measure.steady_jobs() if j[:2] == ("can", 1_000_000))
+        trace = switch_measure.steady_trace(kind, rate, 1, random.Random(seed), index)
+        self.assertEqual([len(w.edges) > 0 for w in trace.wires], [False, False, True, False])
+        self.assertEqual([w.initial for w in trace.wires], [1, 1, 1, 1])
+        judge = watch.chain(trace.waveform())
+        self.assertIn("contrary", [action for _, _, action in judge.log])
+        self.assertEqual(switch_measure.drops(trace, watch.result(trace, judge)), (0, 0))
 
     def test_supervisor_stream_and_crc_check_match_the_frozen_loader(self):
         root = Path(__file__).resolve().parent.parent / "firmware" / "asm"
@@ -190,6 +239,34 @@ class Images(unittest.TestCase):
             src = path.read_text().split("spi_word:\n", 1)[1]
             return src.split("        ; CRC verified", 1)[0].replace("poll_new", "poll_mbox")
         self.assertEqual(stream(root / "supervisor.asm"), stream(root / "watch" / "supervisor_watch.asm"))
+
+
+def grouped_retries(words, byte, noise_at):
+    """`(clean requests answered, [(t_ns, name)])` for 80 requests 50 us
+    apart with 150 us more after every tenth. W2 is held low for 60 clocks
+    from `noise_at` clocks after the first two starts. The watch chain judges
+    the peer's own pins."""
+    from reference_models import isa, uart
+    from reference_models.waveform import Signal
+    levels, starts = [1] * 1500, []
+    for index in range(80):
+        starts.append(len(levels))
+        frame = [b for b in [0] + [(byte >> i) & 1 for i in range(8)] + [1] for _ in range(50)]
+        levels += frame + [1] * (2000 + 7500 * (index % 10 == 9))
+    for start in starts[:2]:
+        levels[start + noise_at:start + noise_at + 60] = [0] * 60
+    changes = drive_uart_peer(isa.Machine(words), levels)
+    line = Signal(1)
+    for clock, level in changes:
+        line.add(clock * watch.CLK_PERIOD_NS, level)
+    good = sum(frame.data == byte ^ 0x5A for frame in uart.UartDecoder(1_000_000).decode(line))
+    edges = tuple((c * watch.CLK_PERIOD_NS, v) for c, v in enumerate(levels) if c and v != levels[c - 1])
+    # a registered output is seen by the clock edge after the one that set it
+    w1 = tuple((c * watch.CLK_PERIOD_NS + 1, v) for c, v in changes)
+    idle = traces.Wire(1, ())
+    waveform = traces.Waveform((idle, traces.Wire(1, w1), traces.Wire(1, edges), idle),
+                               len(levels) * watch.CLK_PERIOD_NS)
+    return good, watch.chain(waveform).timeline
 
 
 def sender_against_watch_peer(clocks, lose_first_0x80_reply, disturbed=(), *, peer_words=None):

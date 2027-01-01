@@ -1,12 +1,13 @@
-; i2c_fast.asm -- bit-banged I2C controller, Fast-mode 400 kHz phase budget
+; i2c_fast.asm -- bit-banged I2C controller, Fast-mode phase budget
 ; (issue #73, part of #23).
 ;
 ; Implements `spec/decision-records/0001-isa.md` section "Per-protocol
 ; cycle-budget sketch -> I2C (controller, Fast-mode 400 kHz)": SCL period
 ; 125 cycles at the target 50 MHz core clock. DR 0001's sketch allocates
 ; low = 65 (the UM10204 Table 10 Fast-mode t_LOW minimum, 1.3 us, with zero
-; margin) / high = 60; this program runs low = 80 / high = 45 (issue #1132,
-; see "Cycle accounting"). t_HIGH's minimum is 30 cycles. Standard-mode
+; margin) / high = 60; this program runs low = 80 / high = 55 (issue #1132,
+; see "Cycle accounting"), a 135-cycle clock of about 370 kHz. 400 kHz is a
+; maximum, not a required rate. t_HIGH's minimum is 30 cycles. Standard-mode
 ; is the sibling program `i2c_std.asm` -- same instruction stream, larger
 ; phase literals.
 ;
@@ -64,32 +65,35 @@
 ; ends it, so the section's cycle count IS the phase's measured length:
 ;
 ;   data-clock low phase   OUT(fall) + WAIT 77 (=78) + OR        = 80
-;   data-clock high phase  OUT(rise) + SHF + WAIT 36 (=37)
-;                          + MOV + 4x SHF + AND                  = 45
-;   last bit's high phase  OUT(rise) + WAIT 42 (=43) + MOV       = 45
+;   data-clock high phase  OUT(rise) + SHF + WAIT 46 (=47)
+;                          + MOV + 4x SHF + AND                  = 55
+;   last bit's high phase  OUT(rise) + WAIT 52 (=53) + MOV       = 55
 ;                            (no SHF/AND: the ACK prep is one MOV)
 ;   ACK low phase          OUT(fall) + WAIT 77 (=78) + LDI       = 80
 ;                            (no sample in the low phase, issue #258)
 ;   address ACK high       OUT(rise) + WAIT 28 (=29) + IN + AND
-;                          + WAIT 4 (=5) + BNZ, then either
+;                          + WAIT 14 (=15) + BNZ, then either
 ;                          LDI + MOV + 4x SHF + AND (ACK, falls
-;                          through)                               = 45
+;                          through)                               = 55
 ;                          or LDI + WAIT 5 (=6) at stop_from_addr
-;                          (NACK, branch taken)                   = 45
+;                          (NACK, branch taken)                   = 55
 ;                            (IN at high offset 30 on both paths)
 ;   data ACK high          OUT(rise) + WAIT 28 (=29) + IN + AND
-;                          + WAIT 11 (=12) + LDI                  = 45
+;                          + WAIT 21 (=22) + LDI                  = 55
 ;   START hold             OUT(START) + WAIT 56 (=57) + LDI
 ;                          + MOV + 4x SHF + AND                  = 65
 ;                            (UM10204 t_HD;STA minimum: 30 cycles)
 ;   STOP setup             OUT(SCL rise) + WAIT 57 (=58) + LDI   = 60
 ;                            (UM10204 t_SU;STO minimum: 30 cycles)
 ;
-; Issue #1132: each 125-cycle clock allocates 80 cycles low and 45 high.
-; At 20 ns/core cycle the modeled 0.3 VDD low is 1600 ns minus bus fall
-; time, and the 0.7 VDD high is 900 ns minus rise time. Both meet the
-; Table 11 floors with up to 300 ns on either edge, including the low
-; before STOP. Both ACK samples remain at high offset 30.
+; Issue #1132: each 135-cycle clock allocates 80 cycles low and 55 high,
+; so f_SCL is at most 370.4 kHz at 20 ns/core cycle. The modeled 0.3 VDD
+; low is 1600 ns minus bus fall time. The 0.7 VDD high is 1100 ns minus the
+; delay from release to 0.7 VDD. On an RC pull-up that delay is 1.20 RC, or
+; 1.42 times the 30-70 % rise time, because the line first needs 0.36 RC to
+; reach 0.3 VDD. Both phases meet the Table 11 floors with 300 ns on either
+; edge, including the low before STOP. Both ACK samples remain at high
+; offset 30.
 ;
 ; Every timing-critical delay is an assemble-time literal. Nothing that
 ; produces protocol timing branches on pin data -- the single BNZ is the
@@ -126,14 +130,14 @@
 .cyclesec i2c_abit1_high
         OUT   UIO_OUT, R3     ; SCL rises: bit 1 sampled on the line
         SHF   R0, LEFT        ; bit 2 into position
-        WAIT  36              ; 37 cycles
+        WAIT  46              ; 47 cycles
         MOV   R3, R0
         SHF   R3, RIGHT
         SHF   R3, RIGHT
         SHF   R3, RIGHT
         SHF   R3, RIGHT       ; R0's MSB -> SDA (bit 3)
         AND   R3, R1          ; R3 = SDA(bit 2), SCL low
-.endcyclesec                   ; t_HIGH = 45
+.endcyclesec                   ; t_HIGH = 55
 .cyclesec i2c_abit2_low
         OUT   UIO_OUT, R3
         WAIT  77
@@ -142,7 +146,7 @@
 .cyclesec i2c_abit2_high
         OUT   UIO_OUT, R3
         SHF   R0, LEFT
-        WAIT  36
+        WAIT  46
         MOV   R3, R0
         SHF   R3, RIGHT
         SHF   R3, RIGHT
@@ -158,7 +162,7 @@
 .cyclesec i2c_abit3_high
         OUT   UIO_OUT, R3
         SHF   R0, LEFT
-        WAIT  36
+        WAIT  46
         MOV   R3, R0
         SHF   R3, RIGHT
         SHF   R3, RIGHT
@@ -174,7 +178,7 @@
 .cyclesec i2c_abit4_high
         OUT   UIO_OUT, R3
         SHF   R0, LEFT
-        WAIT  36
+        WAIT  46
         MOV   R3, R0
         SHF   R3, RIGHT
         SHF   R3, RIGHT
@@ -190,7 +194,7 @@
 .cyclesec i2c_abit5_high
         OUT   UIO_OUT, R3
         SHF   R0, LEFT
-        WAIT  36
+        WAIT  46
         MOV   R3, R0
         SHF   R3, RIGHT
         SHF   R3, RIGHT
@@ -206,7 +210,7 @@
 .cyclesec i2c_abit6_high
         OUT   UIO_OUT, R3
         SHF   R0, LEFT
-        WAIT  36
+        WAIT  46
         MOV   R3, R0
         SHF   R3, RIGHT
         SHF   R3, RIGHT
@@ -222,7 +226,7 @@
 .cyclesec i2c_abit7_high
         OUT   UIO_OUT, R3
         SHF   R0, LEFT
-        WAIT  36
+        WAIT  46
         MOV   R3, R0
         SHF   R3, RIGHT
         SHF   R3, RIGHT
@@ -237,9 +241,9 @@
 .endcyclesec
 .cyclesec i2c_abit8_high
         OUT   UIO_OUT, R3     ; last address clock rises
-        WAIT  42              ; 43 cycles (the ACK prep is one MOV)
+        WAIT  52              ; 53 cycles (the ACK prep is one MOV)
         MOV   R3, R1          ; 0x08: SDA released for the ACK slot
-.endcyclesec                   ; t_HIGH = 45
+.endcyclesec                   ; t_HIGH = 55
 ; ------------------------------------- address ACK slot (the branch point)
 ; Issue #258: the ACK bit is sampled INSIDE the ninth SCL high, never in
 ; its low phase. The peripheral may put its ACK on SDA anywhere in the low
@@ -257,13 +261,13 @@
                                ; for the whole high phase
         WAIT  28              ; 29 cycles
         IN    R3, UIO_IN      ; sample the bus at high offset 30: 30
-                               ; cycles after the rise, 15 before the
+                               ; cycles after the rise, 25 before the
                                ; fall (taints R3; the rise pins in R3 are
                                ; already on the pads)
         AND   R3, R1          ; isolate SDA (bit 3); sets Z. Nothing from
                                ; here to the BNZ writes the flags (WAIT
                                ; does not)
-        WAIT  4              ; 5 cycles: the BNZ is at offset 37,
+        WAIT  14              ; 15 cycles: the BNZ is at offset 47,
                                ; then either path takes seven cycles
         BNZ   stop_from_addr  ; SDA read 1 = NACK -> STOP. The one
                                ; sanctioned data-dependent branch; the
@@ -275,7 +279,7 @@
         SHF   R3, RIGHT
         SHF   R3, RIGHT       ; R0's MSB -> SDA (bit 3)
         AND   R3, R1          ; R3 = SDA(bit 1 = 0), SCL low
-.endcyclesec                   ; t_HIGH = 45
+.endcyclesec                   ; t_HIGH = 55
 ; ------------------------------------------------ data byte 0x5A, MSB first
 .cyclesec i2c_dbit1_low
         OUT   UIO_OUT, R3     ; SCL falls; SDA falls (bit 1 = 0) in low
@@ -285,7 +289,7 @@
 .cyclesec i2c_dbit1_high
         OUT   UIO_OUT, R3
         SHF   R0, LEFT
-        WAIT  36
+        WAIT  46
         MOV   R3, R0
         SHF   R3, RIGHT
         SHF   R3, RIGHT
@@ -301,7 +305,7 @@
 .cyclesec i2c_dbit2_high
         OUT   UIO_OUT, R3
         SHF   R0, LEFT
-        WAIT  36
+        WAIT  46
         MOV   R3, R0
         SHF   R3, RIGHT
         SHF   R3, RIGHT
@@ -317,7 +321,7 @@
 .cyclesec i2c_dbit3_high
         OUT   UIO_OUT, R3
         SHF   R0, LEFT
-        WAIT  36
+        WAIT  46
         MOV   R3, R0
         SHF   R3, RIGHT
         SHF   R3, RIGHT
@@ -333,7 +337,7 @@
 .cyclesec i2c_dbit4_high
         OUT   UIO_OUT, R3
         SHF   R0, LEFT
-        WAIT  36
+        WAIT  46
         MOV   R3, R0
         SHF   R3, RIGHT
         SHF   R3, RIGHT
@@ -349,7 +353,7 @@
 .cyclesec i2c_dbit5_high
         OUT   UIO_OUT, R3
         SHF   R0, LEFT
-        WAIT  36
+        WAIT  46
         MOV   R3, R0
         SHF   R3, RIGHT
         SHF   R3, RIGHT
@@ -365,7 +369,7 @@
 .cyclesec i2c_dbit6_high
         OUT   UIO_OUT, R3
         SHF   R0, LEFT
-        WAIT  36
+        WAIT  46
         MOV   R3, R0
         SHF   R3, RIGHT
         SHF   R3, RIGHT
@@ -381,7 +385,7 @@
 .cyclesec i2c_dbit7_high
         OUT   UIO_OUT, R3
         SHF   R0, LEFT
-        WAIT  36
+        WAIT  46
         MOV   R3, R0
         SHF   R3, RIGHT
         SHF   R3, RIGHT
@@ -396,9 +400,9 @@
 .endcyclesec
 .cyclesec i2c_dbit8_high
         OUT   UIO_OUT, R3     ; last data clock rises
-        WAIT  42              ; 43 cycles
+        WAIT  52              ; 53 cycles
         MOV   R3, R1          ; 0x08: SDA released for the ACK slot
-.endcyclesec                   ; t_HIGH = 45
+.endcyclesec                   ; t_HIGH = 55
 ; ------------------------------- data ACK slot (sampled, not branched on:
 ; ------------------------------- the transfer ends after one byte either
 ; ------------------------------- way -- the branch lives on the address
@@ -414,9 +418,9 @@
         IN    R3, UIO_IN      ; sample at high offset 30, as the address ACK
         AND   R3, R1          ; isolate SDA; sets Z (no branch reads it: the
                                ; Z flag holds this reading to HALT)
-        WAIT  11              ; 12 cycles
+        WAIT  21              ; 22 cycles
         LDI   R3, 0x08        ; SDA released, SCL still high
-.endcyclesec                   ; t_HIGH = 45
+.endcyclesec                   ; t_HIGH = 55
 ; ------------------------------------------------- STOP from the data ACK
 .cyclesec i2c_stop_data_low
         OUT   UIO_OUT, R3     ; SCL falls; SDA still released
@@ -438,12 +442,12 @@
 ; ---------- to from i2c_ack1_high's BNZ: same sequence, own copy, so the
 ; ---------- taken-branch path needs no extra JMP whose cycle would then
 ; ---------- have to be subtracted from a phase budget. LDI + WAIT 5 land
-; ---------- the SCL fall exactly 45 cycles after the ACK clock's rise.)
+; ---------- the SCL fall exactly 55 cycles after the ACK clock's rise.)
 stop_from_addr:
         LDI   R3, 0x08        ; SDA released, SCL still high
         WAIT  5               ; 6 cycles (the 4 the ACK path spends on SHFs)
 .cyclesec i2c_stop_addr_low
-        OUT   UIO_OUT, R3     ; SCL falls (at ACK-rise + 45 exactly)
+        OUT   UIO_OUT, R3     ; SCL falls (at ACK-rise + 55 exactly)
         LDI   R3, 0x00        ; SDA low during the low period
         OUT   UIO_OUT, R3
         WAIT  75

@@ -131,9 +131,15 @@
           "worst_v_ol_v": 0.09073,
           "worst_t_r_ns": 19.3228,
           "worst_t_f_ns": 1.3273,
+          "fast_mode_80_55_all_corners_pass": true,
+          "fast_mode_80_55_min_t_low_ns": 1605.051,
+          "fast_mode_80_55_min_t_high_ns": 1073.011,
           "fast_mode_70_55_all_corners_pass": true,
           "fast_mode_70_55_min_t_low_ns": 1405.051,
           "fast_mode_70_55_min_t_high_ns": 1073.011,
+          "fast_mode_80_45_all_corners_pass": true,
+          "fast_mode_80_45_min_t_low_ns": 1605.051,
+          "fast_mode_80_45_min_t_high_ns": 873.011,
           "fast_mode_legacy_62_63_all_corners_pass": false,
           "fast_mode_legacy_62_63_min_t_low_ns": 1245.051,
           "fast_mode_legacy_62_63_min_t_high_ns": 1233.011,
@@ -146,9 +152,15 @@
           "worst_v_ol_v": 0.09073,
           "worst_t_r_ns": 63.8062,
           "worst_t_f_ns": 4.1822,
+          "fast_mode_80_55_all_corners_pass": true,
+          "fast_mode_80_55_min_t_low_ns": 1617.43,
+          "fast_mode_80_55_min_t_high_ns": 1011.345,
           "fast_mode_70_55_all_corners_pass": true,
           "fast_mode_70_55_min_t_low_ns": 1417.43,
           "fast_mode_70_55_min_t_high_ns": 1011.345,
+          "fast_mode_80_45_all_corners_pass": true,
+          "fast_mode_80_45_min_t_low_ns": 1617.43,
+          "fast_mode_80_45_min_t_high_ns": 811.345,
           "fast_mode_legacy_62_63_all_corners_pass": false,
           "fast_mode_legacy_62_63_min_t_low_ns": 1257.43,
           "fast_mode_legacy_62_63_min_t_high_ns": 1171.345,
@@ -161,9 +173,15 @@
           "worst_v_ol_v": 0.09073,
           "worst_t_r_ns": 127.3541,
           "worst_t_f_ns": 8.2905,
+          "fast_mode_80_55_all_corners_pass": true,
+          "fast_mode_80_55_min_t_low_ns": 1635.149,
+          "fast_mode_80_55_min_t_high_ns": 923.234,
           "fast_mode_70_55_all_corners_pass": true,
           "fast_mode_70_55_min_t_low_ns": 1435.149,
           "fast_mode_70_55_min_t_high_ns": 923.234,
+          "fast_mode_80_45_all_corners_pass": true,
+          "fast_mode_80_45_min_t_low_ns": 1635.181,
+          "fast_mode_80_45_min_t_high_ns": 723.22,
           "fast_mode_legacy_62_63_all_corners_pass": false,
           "fast_mode_legacy_62_63_min_t_low_ns": 1275.143,
           "fast_mode_legacy_62_63_min_t_high_ns": 1083.237,
@@ -176,9 +194,15 @@
           "worst_v_ol_v": 0.09073,
           "worst_t_r_ns": 254.45,
           "worst_t_f_ns": 16.5116,
+          "fast_mode_80_55_all_corners_pass": true,
+          "fast_mode_80_55_min_t_low_ns": 1671.406,
+          "fast_mode_80_55_min_t_high_ns": 746.631,
           "fast_mode_70_55_all_corners_pass": true,
           "fast_mode_70_55_min_t_low_ns": 1471.406,
           "fast_mode_70_55_min_t_high_ns": 746.631,
+          "fast_mode_80_45_all_corners_pass": false,
+          "fast_mode_80_45_min_t_low_ns": 1672.209,
+          "fast_mode_80_45_min_t_high_ns": 546.25,
           "fast_mode_legacy_62_63_all_corners_pass": true,
           "fast_mode_legacy_62_63_min_t_low_ns": 1311.056,
           "fast_mode_legacy_62_63_min_t_high_ns": 906.796,
@@ -191,9 +215,15 @@
           "worst_v_ol_v": 0.09073,
           "worst_t_r_ns": 508.6421,
           "worst_t_f_ns": 32.9539,
+          "fast_mode_80_55_all_corners_pass": false,
+          "fast_mode_80_55_min_t_low_ns": 1752.083,
+          "fast_mode_80_55_min_t_high_ns": 389.566,
           "fast_mode_70_55_all_corners_pass": false,
           "fast_mode_70_55_min_t_low_ns": 1552.083,
           "fast_mode_70_55_min_t_high_ns": 389.566,
+          "fast_mode_80_45_all_corners_pass": false,
+          "fast_mode_80_45_min_t_low_ns": 1756.413,
+          "fast_mode_80_45_min_t_high_ns": 187.534,
           "fast_mode_legacy_62_63_all_corners_pass": false,
           "fast_mode_legacy_62_63_min_t_low_ns": 1389.552,
           "fast_mode_legacy_62_63_min_t_high_ns": 550.758,
@@ -206,9 +236,15 @@
           "worst_v_ol_v": 0.06203,
           "worst_t_r_ns": 28.3392,
           "worst_t_f_ns": 1.2965,
+          "fast_mode_80_55_all_corners_pass": true,
+          "fast_mode_80_55_min_t_low_ns": 1608.936,
+          "fast_mode_80_55_min_t_high_ns": 1060.163,
           "fast_mode_70_55_all_corners_pass": true,
           "fast_mode_70_55_min_t_low_ns": 1408.936,
           "fast_mode_70_55_min_t_high_ns": 1060.163,
+          "fast_mode_80_45_all_corners_pass": true,
+          "fast_mode_80_45_min_t_low_ns": 1608.936,
+          "fast_mode_80_45_min_t_high_ns": 860.163,
           "fast_mode_legacy_62_63_all_corners_pass": false,
           "fast_mode_legacy_62_63_min_t_low_ns": 1248.935,
           "fast_mode_legacy_62_63_min_t_high_ns": 1220.163,
@@ -221,9 +257,15 @@
           "worst_v_ol_v": 0.06203,
           "worst_t_r_ns": 93.5826,
           "worst_t_f_ns": 4.0853,
+          "fast_mode_80_55_all_corners_pass": true,
+          "fast_mode_80_55_min_t_low_ns": 1630.139,
+          "fast_mode_80_55_min_t_high_ns": 968.986,
           "fast_mode_70_55_all_corners_pass": true,
           "fast_mode_70_55_min_t_low_ns": 1430.139,
           "fast_mode_70_55_min_t_high_ns": 968.986,
+          "fast_mode_80_45_all_corners_pass": true,
+          "fast_mode_80_45_min_t_low_ns": 1630.14,
+          "fast_mode_80_45_min_t_high_ns": 768.986,
           "fast_mode_legacy_62_63_all_corners_pass": false,
           "fast_mode_legacy_62_63_min_t_low_ns": 1270.139,
           "fast_mode_legacy_62_63_min_t_high_ns": 1128.987,
@@ -236,9 +278,15 @@
           "worst_v_ol_v": 0.06203,
           "worst_t_r_ns": 186.7868,
           "worst_t_f_ns": 8.1056,
+          "fast_mode_80_55_all_corners_pass": true,
+          "fast_mode_80_55_min_t_low_ns": 1660.553,
+          "fast_mode_80_55_min_t_high_ns": 838.682,
           "fast_mode_70_55_all_corners_pass": true,
           "fast_mode_70_55_min_t_low_ns": 1460.553,
           "fast_mode_70_55_min_t_high_ns": 838.682,
+          "fast_mode_80_45_all_corners_pass": true,
+          "fast_mode_80_45_min_t_low_ns": 1660.722,
+          "fast_mode_80_45_min_t_high_ns": 638.603,
           "fast_mode_legacy_62_63_all_corners_pass": true,
           "fast_mode_legacy_62_63_min_t_low_ns": 1300.494,
           "fast_mode_legacy_62_63_min_t_high_ns": 998.71,
@@ -251,9 +299,15 @@
           "worst_v_ol_v": 0.06203,
           "worst_t_r_ns": 373.1952,
           "worst_t_f_ns": 16.1419,
+          "fast_mode_80_55_all_corners_pass": false,
+          "fast_mode_80_55_min_t_low_ns": 1723.802,
+          "fast_mode_80_55_min_t_high_ns": 576.944,
           "fast_mode_70_55_all_corners_pass": false,
           "fast_mode_70_55_min_t_low_ns": 1523.802,
           "fast_mode_70_55_min_t_high_ns": 576.944,
+          "fast_mode_80_45_all_corners_pass": false,
+          "fast_mode_80_45_min_t_low_ns": 1725.4,
+          "fast_mode_80_45_min_t_high_ns": 376.192,
           "fast_mode_legacy_62_63_all_corners_pass": false,
           "fast_mode_legacy_62_63_min_t_low_ns": 1362.96,
           "fast_mode_legacy_62_63_min_t_high_ns": 737.34,
@@ -266,9 +320,15 @@
           "worst_v_ol_v": 0.06203,
           "worst_t_r_ns": 746.0122,
           "worst_t_f_ns": 32.217,
+          "fast_mode_80_55_all_corners_pass": false,
+          "fast_mode_80_55_min_t_low_ns": 1861.8,
+          "fast_mode_80_55_min_t_high_ns": 48.092,
           "fast_mode_70_55_all_corners_pass": false,
           "fast_mode_70_55_min_t_low_ns": 1661.8,
           "fast_mode_70_55_min_t_high_ns": 48.092,
+          "fast_mode_80_45_all_corners_pass": false,
+          "fast_mode_80_45_min_t_low_ns": 1866.994,
+          "fast_mode_80_45_min_t_high_ns": 0.0,
           "fast_mode_legacy_62_63_all_corners_pass": false,
           "fast_mode_legacy_62_63_min_t_low_ns": 1498.473,
           "fast_mode_legacy_62_63_min_t_high_ns": 209.645,
@@ -281,9 +341,15 @@
           "worst_v_ol_v": 0.02914,
           "worst_t_r_ns": 60.5451,
           "worst_t_f_ns": 1.2642,
+          "fast_mode_80_55_all_corners_pass": true,
+          "fast_mode_80_55_min_t_low_ns": 1622.69,
+          "fast_mode_80_55_min_t_high_ns": 1014.283,
           "fast_mode_70_55_all_corners_pass": true,
           "fast_mode_70_55_min_t_low_ns": 1422.69,
           "fast_mode_70_55_min_t_high_ns": 1014.283,
+          "fast_mode_80_45_all_corners_pass": true,
+          "fast_mode_80_45_min_t_low_ns": 1622.69,
+          "fast_mode_80_45_min_t_high_ns": 814.283,
           "fast_mode_legacy_62_63_all_corners_pass": false,
           "fast_mode_legacy_62_63_min_t_low_ns": 1262.69,
           "fast_mode_legacy_62_63_min_t_high_ns": 1174.283,
@@ -296,9 +362,15 @@
           "worst_v_ol_v": 0.02914,
           "worst_t_r_ns": 199.9299,
           "worst_t_f_ns": 3.9866,
+          "fast_mode_80_55_all_corners_pass": true,
+          "fast_mode_80_55_min_t_low_ns": 1675.284,
+          "fast_mode_80_55_min_t_high_ns": 817.677,
           "fast_mode_70_55_all_corners_pass": true,
           "fast_mode_70_55_min_t_low_ns": 1475.284,
           "fast_mode_70_55_min_t_high_ns": 817.677,
+          "fast_mode_80_45_all_corners_pass": true,
+          "fast_mode_80_45_min_t_low_ns": 1675.393,
+          "fast_mode_80_45_min_t_high_ns": 617.627,
           "fast_mode_legacy_62_63_all_corners_pass": true,
           "fast_mode_legacy_62_63_min_t_low_ns": 1315.244,
           "fast_mode_legacy_62_63_min_t_high_ns": 977.695,
@@ -311,9 +383,15 @@
           "worst_v_ol_v": 0.02914,
           "worst_t_r_ns": 399.0516,
           "worst_t_f_ns": 7.9049,
+          "fast_mode_80_55_all_corners_pass": false,
+          "fast_mode_80_55_min_t_low_ns": 1751.856,
+          "fast_mode_80_55_min_t_high_ns": 536.178,
           "fast_mode_70_55_all_corners_pass": false,
           "fast_mode_70_55_min_t_low_ns": 1551.856,
           "fast_mode_70_55_min_t_high_ns": 536.178,
+          "fast_mode_80_45_all_corners_pass": false,
+          "fast_mode_80_45_min_t_low_ns": 1752.733,
+          "fast_mode_80_45_min_t_high_ns": 335.769,
           "fast_mode_legacy_62_63_all_corners_pass": false,
           "fast_mode_legacy_62_63_min_t_low_ns": 1391.383,
           "fast_mode_legacy_62_63_min_t_high_ns": 696.4,
@@ -326,9 +404,15 @@
           "worst_v_ol_v": 0.02914,
           "worst_t_r_ns": 797.2952,
           "worst_t_f_ns": 15.7425,
+          "fast_mode_80_55_all_corners_pass": false,
+          "fast_mode_80_55_min_t_low_ns": 1910.919,
+          "fast_mode_80_55_min_t_high_ns": 0.0,
           "fast_mode_70_55_all_corners_pass": false,
           "fast_mode_70_55_min_t_low_ns": 1710.919,
           "fast_mode_70_55_min_t_high_ns": 0.0,
+          "fast_mode_80_45_all_corners_pass": false,
+          "fast_mode_80_45_min_t_low_ns": 1913.55,
+          "fast_mode_80_45_min_t_high_ns": 0.0,
           "fast_mode_legacy_62_63_all_corners_pass": false,
           "fast_mode_legacy_62_63_min_t_low_ns": 1549.209,
           "fast_mode_legacy_62_63_min_t_high_ns": 131.238,
@@ -341,9 +425,15 @@
           "worst_v_ol_v": 0.02914,
           "worst_t_r_ns": 1593.7824,
           "worst_t_f_ns": 31.4208,
+          "fast_mode_80_55_all_corners_pass": false,
+          "fast_mode_80_55_min_t_low_ns": 2239.83,
+          "fast_mode_80_55_min_t_high_ns": 0.0,
           "fast_mode_70_55_all_corners_pass": false,
           "fast_mode_70_55_min_t_low_ns": 2039.83,
           "fast_mode_70_55_min_t_high_ns": 0.0,
+          "fast_mode_80_45_all_corners_pass": false,
+          "fast_mode_80_45_min_t_low_ns": 2244.872,
+          "fast_mode_80_45_min_t_high_ns": 0.0,
           "fast_mode_legacy_62_63_all_corners_pass": false,
           "fast_mode_legacy_62_63_min_t_low_ns": 1876.312,
           "fast_mode_legacy_62_63_min_t_high_ns": 0.0,
@@ -352,6 +442,45 @@
         }
       ],
       "envelope_summary": {
+        "fast_mode_80_55_passing_pairs": [
+          {
+            "r_pu_ohm": 1500,
+            "c_bus_pf": 15
+          },
+          {
+            "r_pu_ohm": 1500,
+            "c_bus_pf": 50
+          },
+          {
+            "r_pu_ohm": 1500,
+            "c_bus_pf": 100
+          },
+          {
+            "r_pu_ohm": 1500,
+            "c_bus_pf": 200
+          },
+          {
+            "r_pu_ohm": 2200,
+            "c_bus_pf": 15
+          },
+          {
+            "r_pu_ohm": 2200,
+            "c_bus_pf": 50
+          },
+          {
+            "r_pu_ohm": 2200,
+            "c_bus_pf": 100
+          },
+          {
+            "r_pu_ohm": 4700,
+            "c_bus_pf": 15
+          },
+          {
+            "r_pu_ohm": 4700,
+            "c_bus_pf": 50
+          }
+        ],
+        "fast_mode_80_55_pass_count": 9,
         "fast_mode_70_55_passing_pairs": [
           {
             "r_pu_ohm": 1500,
@@ -391,6 +520,41 @@
           }
         ],
         "fast_mode_70_55_pass_count": 9,
+        "fast_mode_80_45_passing_pairs": [
+          {
+            "r_pu_ohm": 1500,
+            "c_bus_pf": 15
+          },
+          {
+            "r_pu_ohm": 1500,
+            "c_bus_pf": 50
+          },
+          {
+            "r_pu_ohm": 1500,
+            "c_bus_pf": 100
+          },
+          {
+            "r_pu_ohm": 2200,
+            "c_bus_pf": 15
+          },
+          {
+            "r_pu_ohm": 2200,
+            "c_bus_pf": 50
+          },
+          {
+            "r_pu_ohm": 2200,
+            "c_bus_pf": 100
+          },
+          {
+            "r_pu_ohm": 4700,
+            "c_bus_pf": 15
+          },
+          {
+            "r_pu_ohm": 4700,
+            "c_bus_pf": 50
+          }
+        ],
+        "fast_mode_80_45_pass_count": 8,
         "fast_mode_legacy_62_63_passing_pairs": [
           {
             "r_pu_ohm": 1500,
@@ -549,6 +713,17 @@
             "margin_to_ds18b20_15us_window_ns": 12991.235,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.0003,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1605.051,
+            "t_high_bus_ns": 1074.299,
+            "t_low_p2c_ns": 1614.792,
+            "t_high_p2c_ns": 1085.208,
+            "t_low_margin_ns": 305.051,
+            "t_high_margin_ns": 474.299,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.0003,
             "reaches_vih": true,
@@ -558,6 +733,17 @@
             "t_high_p2c_ns": 1085.208,
             "t_low_margin_ns": 105.051,
             "t_high_margin_ns": 474.299,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.0003,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1605.051,
+            "t_high_bus_ns": 874.299,
+            "t_low_p2c_ns": 1614.791,
+            "t_high_p2c_ns": 885.209,
+            "t_low_margin_ns": 305.051,
+            "t_high_margin_ns": 274.299,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -610,6 +796,17 @@
             "margin_to_ds18b20_15us_window_ns": 12929.657,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.0001,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1617.43,
+            "t_high_bus_ns": 1014.582,
+            "t_low_p2c_ns": 1648.061,
+            "t_high_p2c_ns": 1051.939,
+            "t_low_margin_ns": 317.43,
+            "t_high_margin_ns": 414.582,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.0001,
             "reaches_vih": true,
@@ -619,6 +816,17 @@
             "t_high_p2c_ns": 1051.939,
             "t_low_margin_ns": 117.43,
             "t_high_margin_ns": 414.582,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.0001,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1617.43,
+            "t_high_bus_ns": 814.582,
+            "t_low_p2c_ns": 1648.061,
+            "t_high_p2c_ns": 851.939,
+            "t_low_margin_ns": 317.43,
+            "t_high_margin_ns": 214.582,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -671,6 +879,17 @@
             "margin_to_ds18b20_15us_window_ns": 12841.666,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.9981,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1635.149,
+            "t_high_bus_ns": 929.206,
+            "t_low_p2c_ns": 1695.196,
+            "t_high_p2c_ns": 1004.804,
+            "t_low_margin_ns": 335.149,
+            "t_high_margin_ns": 329.206,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.9981,
             "reaches_vih": true,
@@ -680,6 +899,17 @@
             "t_high_p2c_ns": 1004.804,
             "t_low_margin_ns": 135.149,
             "t_high_margin_ns": 329.206,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.9927,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1635.181,
+            "t_high_bus_ns": 729.175,
+            "t_low_p2c_ns": 1695.196,
+            "t_high_p2c_ns": 804.804,
+            "t_low_margin_ns": 335.181,
+            "t_high_margin_ns": 129.175,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -732,6 +962,17 @@
             "margin_to_ds18b20_15us_window_ns": 12665.678,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.9252,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1671.406,
+            "t_high_bus_ns": 757.633,
+            "t_low_p2c_ns": 1790.515,
+            "t_high_p2c_ns": 909.485,
+            "t_low_margin_ns": 371.406,
+            "t_high_margin_ns": 157.633,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.9252,
             "reaches_vih": true,
@@ -742,6 +983,17 @@
             "t_low_margin_ns": 171.406,
             "t_high_margin_ns": 157.633,
             "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.8544,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1672.209,
+            "t_high_bus_ns": 556.83,
+            "t_low_p2c_ns": 1791.367,
+            "t_high_p2c_ns": 708.633,
+            "t_low_margin_ns": 372.209,
+            "t_high_margin_ns": -43.17,
+            "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
             "v_high_peak_v": 2.9561,
@@ -793,6 +1045,17 @@
             "margin_to_ds18b20_15us_window_ns": 12313.697,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.534,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1752.083,
+            "t_high_bus_ns": 406.321,
+            "t_low_p2c_ns": 1989.671,
+            "t_high_p2c_ns": 710.329,
+            "t_low_margin_ns": 452.083,
+            "t_high_margin_ns": -193.679,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.534,
             "reaches_vih": true,
@@ -802,6 +1065,17 @@
             "t_high_p2c_ns": 710.329,
             "t_low_margin_ns": 252.083,
             "t_high_margin_ns": -193.679,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.3497,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1756.413,
+            "t_high_bus_ns": 201.991,
+            "t_low_p2c_ns": 1994.113,
+            "t_high_p2c_ns": 505.887,
+            "t_low_margin_ns": 456.413,
+            "t_high_margin_ns": -398.009,
             "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
@@ -854,6 +1128,17 @@
             "margin_to_ds18b20_15us_window_ns": 12978.372,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.0003,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1608.936,
+            "t_high_bus_ns": 1061.429,
+            "t_low_p2c_ns": 1622.273,
+            "t_high_p2c_ns": 1077.727,
+            "t_low_margin_ns": 308.936,
+            "t_high_margin_ns": 461.429,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.0003,
             "reaches_vih": true,
@@ -863,6 +1148,17 @@
             "t_high_p2c_ns": 1077.727,
             "t_low_margin_ns": 108.936,
             "t_high_margin_ns": 461.429,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.0003,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1608.936,
+            "t_high_bus_ns": 861.429,
+            "t_low_p2c_ns": 1622.272,
+            "t_high_p2c_ns": 877.728,
+            "t_low_margin_ns": 308.936,
+            "t_high_margin_ns": 261.429,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -915,6 +1211,17 @@
             "margin_to_ds18b20_15us_window_ns": 12887.286,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.9999,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1630.139,
+            "t_high_bus_ns": 972.195,
+            "t_low_p2c_ns": 1673.385,
+            "t_high_p2c_ns": 1026.615,
+            "t_low_margin_ns": 330.139,
+            "t_high_margin_ns": 372.195,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.9999,
             "reaches_vih": true,
@@ -924,6 +1231,17 @@
             "t_high_p2c_ns": 1026.615,
             "t_low_margin_ns": 130.139,
             "t_high_margin_ns": 372.195,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.9992,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1630.14,
+            "t_high_bus_ns": 772.192,
+            "t_low_p2c_ns": 1673.384,
+            "t_high_p2c_ns": 826.616,
+            "t_low_margin_ns": 330.14,
+            "t_high_margin_ns": 172.192,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -976,6 +1294,17 @@
             "margin_to_ds18b20_15us_window_ns": 12757.148,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.9799,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1660.553,
+            "t_high_bus_ns": 844.555,
+            "t_low_p2c_ns": 1746.172,
+            "t_high_p2c_ns": 953.828,
+            "t_low_margin_ns": 360.553,
+            "t_high_margin_ns": 244.555,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.9799,
             "reaches_vih": true,
@@ -985,6 +1314,17 @@
             "t_high_p2c_ns": 953.828,
             "t_low_margin_ns": 160.553,
             "t_high_margin_ns": 244.555,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.9503,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1660.722,
+            "t_high_bus_ns": 644.387,
+            "t_low_p2c_ns": 1746.147,
+            "t_high_p2c_ns": 753.853,
+            "t_low_margin_ns": 360.722,
+            "t_high_margin_ns": 44.387,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -1037,6 +1377,17 @@
             "margin_to_ds18b20_15us_window_ns": 12496.869,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.7578,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1723.802,
+            "t_high_bus_ns": 586.861,
+            "t_low_p2c_ns": 1893.934,
+            "t_high_p2c_ns": 806.066,
+            "t_low_margin_ns": 423.802,
+            "t_high_margin_ns": -13.139,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.7578,
             "reaches_vih": true,
@@ -1046,6 +1397,17 @@
             "t_high_p2c_ns": 806.066,
             "t_low_margin_ns": 223.802,
             "t_high_margin_ns": -13.139,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.6187,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1725.4,
+            "t_high_bus_ns": 385.263,
+            "t_low_p2c_ns": 1895.451,
+            "t_high_p2c_ns": 604.549,
+            "t_low_margin_ns": 425.4,
+            "t_high_margin_ns": -214.737,
             "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
@@ -1098,6 +1460,17 @@
             "margin_to_ds18b20_15us_window_ns": 11976.309,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.1571,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1861.8,
+            "t_high_bus_ns": 59.967,
+            "t_low_p2c_ns": 2201.08,
+            "t_high_p2c_ns": 498.92,
+            "t_low_margin_ns": 561.8,
+            "t_high_margin_ns": -540.033,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.1571,
             "reaches_vih": true,
@@ -1107,6 +1480,17 @@
             "t_high_p2c_ns": 498.92,
             "t_low_margin_ns": 361.8,
             "t_high_margin_ns": -540.033,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 1.9422,
+            "reaches_vih": false,
+            "t_low_bus_ns": 1866.994,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": 2206.48,
+            "t_high_p2c_ns": 293.52,
+            "t_low_margin_ns": 566.994,
+            "t_high_margin_ns": -600.0,
             "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
@@ -1159,6 +1543,17 @@
             "margin_to_ds18b20_15us_window_ns": 12932.452,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.0002,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1622.69,
+            "t_high_bus_ns": 1015.502,
+            "t_low_p2c_ns": 1650.322,
+            "t_high_p2c_ns": 1049.678,
+            "t_low_margin_ns": 322.69,
+            "t_high_margin_ns": 415.502,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.0002,
             "reaches_vih": true,
@@ -1168,6 +1563,17 @@
             "t_high_p2c_ns": 1049.678,
             "t_low_margin_ns": 122.69,
             "t_high_margin_ns": 415.502,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.0002,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1622.69,
+            "t_high_bus_ns": 815.501,
+            "t_low_p2c_ns": 1650.319,
+            "t_high_p2c_ns": 849.681,
+            "t_low_margin_ns": 322.69,
+            "t_high_margin_ns": 215.501,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -1220,6 +1626,17 @@
             "margin_to_ds18b20_15us_window_ns": 12735.989,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.9718,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1675.284,
+            "t_high_bus_ns": 820.801,
+            "t_low_p2c_ns": 1764.587,
+            "t_high_p2c_ns": 935.413,
+            "t_low_margin_ns": 375.284,
+            "t_high_margin_ns": 220.801,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.9718,
             "reaches_vih": true,
@@ -1229,6 +1646,17 @@
             "t_high_p2c_ns": 935.413,
             "t_low_margin_ns": 175.284,
             "t_high_margin_ns": 220.801,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.9342,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1675.393,
+            "t_high_bus_ns": 620.694,
+            "t_low_p2c_ns": 1764.576,
+            "t_high_p2c_ns": 735.424,
+            "t_low_margin_ns": 375.393,
+            "t_high_margin_ns": 20.694,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -1281,6 +1709,17 @@
             "margin_to_ds18b20_15us_window_ns": 12455.339,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.712,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1751.856,
+            "t_high_bus_ns": 541.187,
+            "t_low_p2c_ns": 1928.681,
+            "t_high_p2c_ns": 771.319,
+            "t_low_margin_ns": 451.856,
+            "t_high_margin_ns": -58.813,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.712,
             "reaches_vih": true,
@@ -1290,6 +1729,17 @@
             "t_high_p2c_ns": 771.319,
             "t_low_margin_ns": 251.856,
             "t_high_margin_ns": -58.813,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.5597,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1752.733,
+            "t_high_bus_ns": 340.312,
+            "t_low_p2c_ns": 1929.408,
+            "t_high_p2c_ns": 570.592,
+            "t_low_margin_ns": 452.733,
+            "t_high_margin_ns": -259.688,
             "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
@@ -1342,6 +1792,17 @@
             "margin_to_ds18b20_15us_window_ns": 11894.044,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.0762,
+            "reaches_vih": false,
+            "t_low_bus_ns": 1910.919,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": 2263.167,
+            "t_high_p2c_ns": 436.833,
+            "t_low_margin_ns": 610.919,
+            "t_high_margin_ns": -600.0,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.0762,
             "reaches_vih": false,
@@ -1350,6 +1811,17 @@
             "t_low_p2c_ns": 2063.167,
             "t_high_p2c_ns": 436.833,
             "t_low_margin_ns": 410.919,
+            "t_high_margin_ns": -600.0,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 1.8574,
+            "reaches_vih": false,
+            "t_low_bus_ns": 1913.55,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": 2265.885,
+            "t_high_p2c_ns": 234.115,
+            "t_low_margin_ns": 613.55,
             "t_high_margin_ns": -600.0,
             "um10204_fast_mode_pass": false
           },
@@ -1403,6 +1875,17 @@
             "margin_to_ds18b20_15us_window_ns": 10771.457,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 1.3439,
+            "reaches_vih": false,
+            "t_low_bus_ns": 2239.83,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": null,
+            "t_high_p2c_ns": 0.0,
+            "t_low_margin_ns": 939.83,
+            "t_high_margin_ns": -600.0,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 1.3439,
             "reaches_vih": false,
@@ -1411,6 +1894,17 @@
             "t_low_p2c_ns": null,
             "t_high_p2c_ns": 0.0,
             "t_low_margin_ns": 739.83,
+            "t_high_margin_ns": -600.0,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 1.1581,
+            "reaches_vih": false,
+            "t_low_bus_ns": 2244.872,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": null,
+            "t_high_p2c_ns": 0.0,
+            "t_low_margin_ns": 944.872,
             "t_high_margin_ns": -600.0,
             "um10204_fast_mode_pass": false
           },
@@ -1464,6 +1958,17 @@
             "margin_to_ds18b20_15us_window_ns": 12991.773,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.3001,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1606.42,
+            "t_high_bus_ns": 1073.435,
+            "t_low_p2c_ns": 1615.355,
+            "t_high_p2c_ns": 1084.645,
+            "t_low_margin_ns": 306.42,
+            "t_high_margin_ns": 473.435,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.3001,
             "reaches_vih": true,
@@ -1473,6 +1978,17 @@
             "t_high_p2c_ns": 1084.645,
             "t_low_margin_ns": 106.42,
             "t_high_margin_ns": 473.435,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.3001,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1606.42,
+            "t_high_bus_ns": 873.435,
+            "t_low_p2c_ns": 1615.353,
+            "t_high_p2c_ns": 884.647,
+            "t_low_margin_ns": 306.42,
+            "t_high_margin_ns": 273.435,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -1525,6 +2041,17 @@
             "margin_to_ds18b20_15us_window_ns": 12929.564,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.3,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1621.173,
+            "t_high_bus_ns": 1012.428,
+            "t_low_p2c_ns": 1648.403,
+            "t_high_p2c_ns": 1051.597,
+            "t_low_margin_ns": 321.173,
+            "t_high_margin_ns": 412.428,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.3,
             "reaches_vih": true,
@@ -1534,6 +2061,17 @@
             "t_high_p2c_ns": 1051.597,
             "t_low_margin_ns": 121.173,
             "t_high_margin_ns": 412.428,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.3,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1621.173,
+            "t_high_bus_ns": 812.428,
+            "t_low_p2c_ns": 1648.401,
+            "t_high_p2c_ns": 851.599,
+            "t_low_margin_ns": 321.173,
+            "t_high_margin_ns": 212.428,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -1586,6 +2124,17 @@
             "margin_to_ds18b20_15us_window_ns": 12840.688,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.2978,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1642.25,
+            "t_high_bus_ns": 925.237,
+            "t_low_p2c_ns": 1696.531,
+            "t_high_p2c_ns": 1003.469,
+            "t_low_margin_ns": 342.25,
+            "t_high_margin_ns": 325.237,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.2978,
             "reaches_vih": true,
@@ -1595,6 +2144,17 @@
             "t_high_p2c_ns": 1003.469,
             "t_low_margin_ns": 142.25,
             "t_high_margin_ns": 325.237,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.2918,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1642.27,
+            "t_high_bus_ns": 725.217,
+            "t_low_p2c_ns": 1696.482,
+            "t_high_p2c_ns": 803.518,
+            "t_low_margin_ns": 342.27,
+            "t_high_margin_ns": 125.217,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -1647,6 +2207,17 @@
             "margin_to_ds18b20_15us_window_ns": 12662.935,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.2167,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1684.946,
+            "t_high_bus_ns": 750.32,
+            "t_low_p2c_ns": 1792.717,
+            "t_high_p2c_ns": 907.283,
+            "t_low_margin_ns": 384.946,
+            "t_high_margin_ns": 150.32,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.2167,
             "reaches_vih": true,
@@ -1657,6 +2228,17 @@
             "t_low_margin_ns": 184.946,
             "t_high_margin_ns": 150.32,
             "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.138,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1685.474,
+            "t_high_bus_ns": 549.793,
+            "t_low_p2c_ns": 1793.21,
+            "t_high_p2c_ns": 706.79,
+            "t_low_margin_ns": 385.474,
+            "t_high_margin_ns": -50.207,
+            "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
             "v_high_peak_v": 3.2511,
@@ -1708,6 +2290,17 @@
             "margin_to_ds18b20_15us_window_ns": 12307.429,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.7814,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1775.683,
+            "t_high_bus_ns": 395.14,
+            "t_low_p2c_ns": 1990.142,
+            "t_high_p2c_ns": 709.858,
+            "t_low_margin_ns": 475.683,
+            "t_high_margin_ns": -204.86,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.7814,
             "reaches_vih": true,
@@ -1717,6 +2310,17 @@
             "t_high_p2c_ns": 709.858,
             "t_low_margin_ns": 275.683,
             "t_high_margin_ns": -204.86,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.5763,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1778.504,
+            "t_high_bus_ns": 192.319,
+            "t_low_p2c_ns": 1992.838,
+            "t_high_p2c_ns": 507.162,
+            "t_low_margin_ns": 478.504,
+            "t_high_margin_ns": -407.681,
             "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
@@ -1769,6 +2373,17 @@
             "margin_to_ds18b20_15us_window_ns": 12978.918,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.3001,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1610.274,
+            "t_high_bus_ns": 1060.577,
+            "t_low_p2c_ns": 1622.398,
+            "t_high_p2c_ns": 1077.602,
+            "t_low_margin_ns": 310.274,
+            "t_high_margin_ns": 460.577,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.3001,
             "reaches_vih": true,
@@ -1778,6 +2393,17 @@
             "t_high_p2c_ns": 1077.602,
             "t_low_margin_ns": 110.274,
             "t_high_margin_ns": 460.577,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.3001,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1610.274,
+            "t_high_bus_ns": 860.578,
+            "t_low_p2c_ns": 1622.394,
+            "t_high_p2c_ns": 877.606,
+            "t_low_margin_ns": 310.274,
+            "t_high_margin_ns": 260.578,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -1830,6 +2456,17 @@
             "margin_to_ds18b20_15us_window_ns": 12887.203,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.2998,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1633.804,
+            "t_high_bus_ns": 970.06,
+            "t_low_p2c_ns": 1672.9,
+            "t_high_p2c_ns": 1027.1,
+            "t_low_margin_ns": 333.804,
+            "t_high_margin_ns": 370.06,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.2998,
             "reaches_vih": true,
@@ -1839,6 +2476,17 @@
             "t_high_p2c_ns": 1027.1,
             "t_low_margin_ns": 133.804,
             "t_high_margin_ns": 370.06,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.299,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1633.805,
+            "t_high_bus_ns": 770.059,
+            "t_low_p2c_ns": 1672.899,
+            "t_high_p2c_ns": 827.101,
+            "t_low_margin_ns": 333.805,
+            "t_high_margin_ns": 170.059,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -1891,6 +2539,17 @@
             "margin_to_ds18b20_15us_window_ns": 12756.185,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.2777,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1667.477,
+            "t_high_bus_ns": 840.654,
+            "t_low_p2c_ns": 1744.931,
+            "t_high_p2c_ns": 955.069,
+            "t_low_margin_ns": 367.477,
+            "t_high_margin_ns": 240.654,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.2777,
             "reaches_vih": true,
@@ -1900,6 +2559,17 @@
             "t_high_p2c_ns": 955.069,
             "t_low_margin_ns": 167.477,
             "t_high_margin_ns": 240.654,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.2449,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1667.588,
+            "t_high_bus_ns": 640.545,
+            "t_low_p2c_ns": 1745.343,
+            "t_high_p2c_ns": 754.657,
+            "t_low_margin_ns": 367.588,
+            "t_high_margin_ns": 40.545,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -1952,6 +2622,17 @@
             "margin_to_ds18b20_15us_window_ns": 12494.15,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.0315,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1736.403,
+            "t_high_bus_ns": 580.267,
+            "t_low_p2c_ns": 1891.151,
+            "t_high_p2c_ns": 808.849,
+            "t_low_margin_ns": 436.403,
+            "t_high_margin_ns": -19.733,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.0315,
             "reaches_vih": true,
@@ -1961,6 +2642,17 @@
             "t_high_p2c_ns": 808.849,
             "t_low_margin_ns": 236.403,
             "t_high_margin_ns": -19.733,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.8773,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1737.445,
+            "t_high_bus_ns": 379.223,
+            "t_low_p2c_ns": 1892.092,
+            "t_high_p2c_ns": 607.908,
+            "t_low_margin_ns": 437.445,
+            "t_high_margin_ns": -220.777,
             "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
@@ -2013,6 +2705,17 @@
             "margin_to_ds18b20_15us_window_ns": 11970.08,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.3655,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1881.721,
+            "t_high_bus_ns": 52.017,
+            "t_low_p2c_ns": 2190.345,
+            "t_high_p2c_ns": 509.655,
+            "t_low_margin_ns": 581.721,
+            "t_high_margin_ns": -547.983,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.3655,
             "reaches_vih": true,
@@ -2022,6 +2725,17 @@
             "t_high_p2c_ns": 509.655,
             "t_low_margin_ns": 381.721,
             "t_high_margin_ns": -547.983,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.1272,
+            "reaches_vih": false,
+            "t_low_bus_ns": 1885.076,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": 2193.738,
+            "t_high_p2c_ns": 306.262,
+            "t_low_margin_ns": 585.076,
+            "t_high_margin_ns": -600.0,
             "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
@@ -2074,6 +2788,17 @@
             "margin_to_ds18b20_15us_window_ns": 12933.021,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.3,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1623.996,
+            "t_high_bus_ns": 1014.678,
+            "t_low_p2c_ns": 1649.444,
+            "t_high_p2c_ns": 1050.556,
+            "t_low_margin_ns": 323.996,
+            "t_high_margin_ns": 414.678,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.3,
             "reaches_vih": true,
@@ -2083,6 +2808,17 @@
             "t_high_p2c_ns": 1050.556,
             "t_low_margin_ns": 123.996,
             "t_high_margin_ns": 414.678,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.3,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1623.996,
+            "t_high_bus_ns": 814.678,
+            "t_low_p2c_ns": 1649.436,
+            "t_high_p2c_ns": 850.564,
+            "t_low_margin_ns": 323.996,
+            "t_high_margin_ns": 214.678,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -2135,6 +2871,17 @@
             "margin_to_ds18b20_15us_window_ns": 12735.924,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.2688,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1678.848,
+            "t_high_bus_ns": 818.722,
+            "t_low_p2c_ns": 1760.84,
+            "t_high_p2c_ns": 939.16,
+            "t_low_margin_ns": 378.848,
+            "t_high_margin_ns": 218.722,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.2688,
             "reaches_vih": true,
@@ -2144,6 +2891,17 @@
             "t_high_p2c_ns": 939.16,
             "t_low_margin_ns": 178.848,
             "t_high_margin_ns": 218.722,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.2273,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1678.918,
+            "t_high_bus_ns": 618.652,
+            "t_low_p2c_ns": 1760.822,
+            "t_high_p2c_ns": 739.178,
+            "t_low_margin_ns": 378.918,
+            "t_high_margin_ns": 18.652,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -2196,6 +2954,17 @@
             "margin_to_ds18b20_15us_window_ns": 12454.393,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.9821,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1758.1,
+            "t_high_bus_ns": 537.856,
+            "t_low_p2c_ns": 1920.815,
+            "t_high_p2c_ns": 779.185,
+            "t_low_margin_ns": 458.1,
+            "t_high_margin_ns": -62.144,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.9821,
             "reaches_vih": true,
@@ -2205,6 +2974,17 @@
             "t_high_p2c_ns": 779.185,
             "t_low_margin_ns": 258.1,
             "t_high_margin_ns": -62.144,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.8139,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1758.67,
+            "t_high_bus_ns": 337.287,
+            "t_low_p2c_ns": 1921.255,
+            "t_high_p2c_ns": 578.745,
+            "t_low_margin_ns": 458.67,
+            "t_high_margin_ns": -262.713,
             "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
@@ -2257,6 +3037,17 @@
             "margin_to_ds18b20_15us_window_ns": 11891.347,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.2801,
+            "reaches_vih": false,
+            "t_low_bus_ns": 1920.436,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": 2244.396,
+            "t_high_p2c_ns": 455.604,
+            "t_low_margin_ns": 620.436,
+            "t_high_margin_ns": -600.0,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.2801,
             "reaches_vih": false,
@@ -2265,6 +3056,17 @@
             "t_low_p2c_ns": 2044.396,
             "t_high_p2c_ns": 455.604,
             "t_low_margin_ns": 420.436,
+            "t_high_margin_ns": -600.0,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.0386,
+            "reaches_vih": false,
+            "t_low_bus_ns": 1922.135,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": 2246.079,
+            "t_high_p2c_ns": 253.921,
+            "t_low_margin_ns": 622.135,
             "t_high_margin_ns": -600.0,
             "um10204_fast_mode_pass": false
           },
@@ -2318,6 +3120,17 @@
             "margin_to_ds18b20_15us_window_ns": 10765.261,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 1.4716,
+            "reaches_vih": false,
+            "t_low_bus_ns": 2251.974,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": null,
+            "t_high_p2c_ns": 0.0,
+            "t_low_margin_ns": 951.974,
+            "t_high_margin_ns": -600.0,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 1.4716,
             "reaches_vih": false,
@@ -2326,6 +3139,17 @@
             "t_low_p2c_ns": null,
             "t_high_p2c_ns": 0.0,
             "t_low_margin_ns": 751.974,
+            "t_high_margin_ns": -600.0,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 1.2664,
+            "reaches_vih": false,
+            "t_low_bus_ns": 2255.176,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": null,
+            "t_high_p2c_ns": 0.0,
+            "t_low_margin_ns": 955.176,
             "t_high_margin_ns": -600.0,
             "um10204_fast_mode_pass": false
           },
@@ -2379,6 +3203,17 @@
             "margin_to_ds18b20_15us_window_ns": 12991.955,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.6001,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1607.102,
+            "t_high_bus_ns": 1073.011,
+            "t_low_p2c_ns": 1615.315,
+            "t_high_p2c_ns": 1084.685,
+            "t_low_margin_ns": 307.102,
+            "t_high_margin_ns": 473.011,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.6001,
             "reaches_vih": true,
@@ -2388,6 +3223,17 @@
             "t_high_p2c_ns": 1084.685,
             "t_low_margin_ns": 107.102,
             "t_high_margin_ns": 473.011,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.6001,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1607.102,
+            "t_high_bus_ns": 873.011,
+            "t_low_p2c_ns": 1615.315,
+            "t_high_p2c_ns": 884.685,
+            "t_low_margin_ns": 307.102,
+            "t_high_margin_ns": 273.011,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -2440,6 +3286,17 @@
             "margin_to_ds18b20_15us_window_ns": 12929.429,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.6,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1623.041,
+            "t_high_bus_ns": 1011.345,
+            "t_low_p2c_ns": 1649.866,
+            "t_high_p2c_ns": 1050.134,
+            "t_low_margin_ns": 323.041,
+            "t_high_margin_ns": 411.345,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.6,
             "reaches_vih": true,
@@ -2449,6 +3306,17 @@
             "t_high_p2c_ns": 1050.134,
             "t_low_margin_ns": 123.041,
             "t_high_margin_ns": 411.345,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.6,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1623.041,
+            "t_high_bus_ns": 811.345,
+            "t_low_p2c_ns": 1649.865,
+            "t_high_p2c_ns": 850.135,
+            "t_low_margin_ns": 323.041,
+            "t_high_margin_ns": 211.345,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -2501,6 +3369,17 @@
             "margin_to_ds18b20_15us_window_ns": 12840.111,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.5976,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1645.799,
+            "t_high_bus_ns": 923.234,
+            "t_low_p2c_ns": 1698.662,
+            "t_high_p2c_ns": 1001.338,
+            "t_low_margin_ns": 345.799,
+            "t_high_margin_ns": 323.234,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.5976,
             "reaches_vih": true,
@@ -2510,6 +3389,17 @@
             "t_high_p2c_ns": 1001.338,
             "t_low_margin_ns": 145.799,
             "t_high_margin_ns": 323.234,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.591,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1645.813,
+            "t_high_bus_ns": 723.22,
+            "t_low_p2c_ns": 1698.684,
+            "t_high_p2c_ns": 801.316,
+            "t_low_margin_ns": 345.813,
+            "t_high_margin_ns": 123.22,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -2562,6 +3452,17 @@
             "margin_to_ds18b20_15us_window_ns": 12661.48,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.5087,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1691.705,
+            "t_high_bus_ns": 746.631,
+            "t_low_p2c_ns": 1797.208,
+            "t_high_p2c_ns": 902.792,
+            "t_low_margin_ns": 391.705,
+            "t_high_margin_ns": 146.631,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.5087,
             "reaches_vih": true,
@@ -2572,6 +3473,17 @@
             "t_low_margin_ns": 191.705,
             "t_high_margin_ns": 146.631,
             "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.4223,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1692.087,
+            "t_high_bus_ns": 546.25,
+            "t_low_p2c_ns": 1797.767,
+            "t_high_p2c_ns": 702.233,
+            "t_low_margin_ns": 392.087,
+            "t_high_margin_ns": -53.75,
+            "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
             "v_high_peak_v": 3.5464,
@@ -2623,6 +3535,17 @@
             "margin_to_ds18b20_15us_window_ns": 12304.217,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.0309,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1787.373,
+            "t_high_bus_ns": 389.566,
+            "t_low_p2c_ns": 1997.369,
+            "t_high_p2c_ns": 702.631,
+            "t_low_margin_ns": 487.373,
+            "t_high_margin_ns": -210.434,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.0309,
             "reaches_vih": true,
@@ -2632,6 +3555,17 @@
             "t_high_p2c_ns": 702.63,
             "t_low_margin_ns": 287.373,
             "t_high_margin_ns": -210.434,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.8059,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1789.405,
+            "t_high_bus_ns": 187.534,
+            "t_low_p2c_ns": 1999.469,
+            "t_high_p2c_ns": 500.531,
+            "t_low_margin_ns": 489.405,
+            "t_high_margin_ns": -412.466,
             "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
@@ -2684,6 +3618,17 @@
             "margin_to_ds18b20_15us_window_ns": 12979.108,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.6001,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1610.943,
+            "t_high_bus_ns": 1060.163,
+            "t_low_p2c_ns": 1622.994,
+            "t_high_p2c_ns": 1077.006,
+            "t_low_margin_ns": 310.943,
+            "t_high_margin_ns": 460.163,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.6001,
             "reaches_vih": true,
@@ -2693,6 +3638,17 @@
             "t_high_p2c_ns": 1077.006,
             "t_low_margin_ns": 110.943,
             "t_high_margin_ns": 460.163,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.6001,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1610.943,
+            "t_high_bus_ns": 860.163,
+            "t_low_p2c_ns": 1622.993,
+            "t_high_p2c_ns": 877.007,
+            "t_low_margin_ns": 310.943,
+            "t_high_margin_ns": 260.163,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -2745,6 +3701,17 @@
             "margin_to_ds18b20_15us_window_ns": 12887.074,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.5998,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1635.647,
+            "t_high_bus_ns": 968.986,
+            "t_low_p2c_ns": 1674.51,
+            "t_high_p2c_ns": 1025.49,
+            "t_low_margin_ns": 335.647,
+            "t_high_margin_ns": 368.986,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.5998,
             "reaches_vih": true,
@@ -2754,6 +3721,17 @@
             "t_high_p2c_ns": 1025.49,
             "t_low_margin_ns": 135.647,
             "t_high_margin_ns": 368.986,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.599,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1635.648,
+            "t_high_bus_ns": 768.986,
+            "t_low_p2c_ns": 1674.508,
+            "t_high_p2c_ns": 825.492,
+            "t_low_margin_ns": 335.648,
+            "t_high_margin_ns": 168.986,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -2806,6 +3784,17 @@
             "margin_to_ds18b20_15us_window_ns": 12755.614,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.5756,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1670.964,
+            "t_high_bus_ns": 838.682,
+            "t_low_p2c_ns": 1747.912,
+            "t_high_p2c_ns": 952.088,
+            "t_low_margin_ns": 370.964,
+            "t_high_margin_ns": 238.682,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.5756,
             "reaches_vih": true,
@@ -2815,6 +3804,17 @@
             "t_high_p2c_ns": 952.088,
             "t_low_margin_ns": 170.964,
             "t_high_margin_ns": 238.682,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.5397,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1671.042,
+            "t_high_bus_ns": 638.603,
+            "t_low_p2c_ns": 1747.932,
+            "t_high_p2c_ns": 752.068,
+            "t_low_margin_ns": 371.042,
+            "t_high_margin_ns": 38.603,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -2867,6 +3867,17 @@
             "margin_to_ds18b20_15us_window_ns": 12492.701,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.306,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1742.725,
+            "t_high_bus_ns": 576.944,
+            "t_low_p2c_ns": 1895.332,
+            "t_high_p2c_ns": 804.668,
+            "t_low_margin_ns": 442.725,
+            "t_high_margin_ns": -23.056,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.306,
             "reaches_vih": true,
@@ -2876,6 +3887,17 @@
             "t_high_p2c_ns": 804.669,
             "t_low_margin_ns": 242.725,
             "t_high_margin_ns": -23.056,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.137,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1743.477,
+            "t_high_bus_ns": 376.192,
+            "t_low_p2c_ns": 1896.143,
+            "t_high_p2c_ns": 603.857,
+            "t_low_margin_ns": 443.477,
+            "t_high_margin_ns": -223.808,
             "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
@@ -2928,6 +3950,17 @@
             "margin_to_ds18b20_15us_window_ns": 11966.879,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.5765,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1891.62,
+            "t_high_bus_ns": 48.092,
+            "t_low_p2c_ns": 2196.436,
+            "t_high_p2c_ns": 503.564,
+            "t_low_margin_ns": 591.62,
+            "t_high_margin_ns": -551.908,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.5765,
             "reaches_vih": true,
@@ -2937,6 +3970,17 @@
             "t_high_p2c_ns": 503.565,
             "t_low_margin_ns": 391.62,
             "t_high_margin_ns": -551.908,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.3154,
+            "reaches_vih": false,
+            "t_low_bus_ns": 1894.024,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": 2198.933,
+            "t_high_p2c_ns": 301.067,
+            "t_low_margin_ns": 594.024,
+            "t_high_margin_ns": -600.0,
             "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
@@ -2989,6 +4033,17 @@
             "margin_to_ds18b20_15us_window_ns": 12933.231,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.6,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1624.651,
+            "t_high_bus_ns": 1014.283,
+            "t_low_p2c_ns": 1649.442,
+            "t_high_p2c_ns": 1050.558,
+            "t_low_margin_ns": 324.651,
+            "t_high_margin_ns": 414.283,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.6,
             "reaches_vih": true,
@@ -2998,6 +4053,17 @@
             "t_high_p2c_ns": 1050.558,
             "t_low_margin_ns": 124.651,
             "t_high_margin_ns": 414.283,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.6,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1624.651,
+            "t_high_bus_ns": 814.283,
+            "t_low_p2c_ns": 1649.439,
+            "t_high_p2c_ns": 850.561,
+            "t_low_margin_ns": 324.651,
+            "t_high_margin_ns": 214.283,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -3050,6 +4116,17 @@
             "margin_to_ds18b20_15us_window_ns": 12735.805,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.566,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1680.656,
+            "t_high_bus_ns": 817.677,
+            "t_low_p2c_ns": 1761.952,
+            "t_high_p2c_ns": 938.048,
+            "t_low_margin_ns": 380.656,
+            "t_high_margin_ns": 217.677,
+            "um10204_fast_mode_pass": true
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.566,
             "reaches_vih": true,
@@ -3059,6 +4136,17 @@
             "t_high_p2c_ns": 938.047,
             "t_low_margin_ns": 180.656,
             "t_high_margin_ns": 217.677,
+            "um10204_fast_mode_pass": true
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.5207,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1680.706,
+            "t_high_bus_ns": 617.627,
+            "t_low_p2c_ns": 1761.968,
+            "t_high_p2c_ns": 738.032,
+            "t_low_margin_ns": 380.706,
+            "t_high_margin_ns": 17.627,
             "um10204_fast_mode_pass": true
           },
           "i2c_fast_legacy_62_63": {
@@ -3111,6 +4199,17 @@
             "margin_to_ds18b20_15us_window_ns": 12453.83,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 3.2526,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1761.266,
+            "t_high_bus_ns": 536.178,
+            "t_low_p2c_ns": 1922.602,
+            "t_high_p2c_ns": 777.398,
+            "t_low_margin_ns": 461.266,
+            "t_high_margin_ns": -63.822,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 3.2526,
             "reaches_vih": true,
@@ -3120,6 +4219,17 @@
             "t_high_p2c_ns": 777.398,
             "t_low_margin_ns": 261.266,
             "t_high_margin_ns": -63.822,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 3.0689,
+            "reaches_vih": true,
+            "t_low_bus_ns": 1761.677,
+            "t_high_bus_ns": 335.769,
+            "t_low_p2c_ns": 1923.031,
+            "t_high_p2c_ns": 576.969,
+            "t_low_margin_ns": 461.677,
+            "t_high_margin_ns": -264.231,
             "um10204_fast_mode_pass": false
           },
           "i2c_fast_legacy_62_63": {
@@ -3172,6 +4282,17 @@
             "margin_to_ds18b20_15us_window_ns": 11889.905,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 2.4854,
+            "reaches_vih": false,
+            "t_low_bus_ns": 1925.224,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": 2246.73,
+            "t_high_p2c_ns": 453.27,
+            "t_low_margin_ns": 625.224,
+            "t_high_margin_ns": -600.0,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 2.4854,
             "reaches_vih": false,
@@ -3180,6 +4301,17 @@
             "t_low_p2c_ns": 2046.73,
             "t_high_p2c_ns": 453.27,
             "t_low_margin_ns": 425.224,
+            "t_high_margin_ns": -600.0,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 2.2214,
+            "reaches_vih": false,
+            "t_low_bus_ns": 1926.44,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": 2247.949,
+            "t_high_p2c_ns": 252.051,
+            "t_low_margin_ns": 626.44,
             "t_high_margin_ns": -600.0,
             "um10204_fast_mode_pass": false
           },
@@ -3233,6 +4365,17 @@
             "margin_to_ds18b20_15us_window_ns": 10762.069,
             "pass": true
           },
+          "i2c_fast_80_55": {
+            "v_high_peak_v": 1.6016,
+            "reaches_vih": false,
+            "t_low_bus_ns": 2258.013,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": null,
+            "t_high_p2c_ns": 0.0,
+            "t_low_margin_ns": 958.013,
+            "t_high_margin_ns": -600.0,
+            "um10204_fast_mode_pass": false
+          },
           "i2c_fast_70_55": {
             "v_high_peak_v": 1.6016,
             "reaches_vih": false,
@@ -3241,6 +4384,17 @@
             "t_low_p2c_ns": null,
             "t_high_p2c_ns": 0.0,
             "t_low_margin_ns": 758.013,
+            "t_high_margin_ns": -600.0,
+            "um10204_fast_mode_pass": false
+          },
+          "i2c_fast_80_45": {
+            "v_high_peak_v": 1.3774,
+            "reaches_vih": false,
+            "t_low_bus_ns": 2260.281,
+            "t_high_bus_ns": 0.0,
+            "t_low_p2c_ns": null,
+            "t_high_p2c_ns": 0.0,
+            "t_low_margin_ns": 960.281,
             "t_high_margin_ns": -600.0,
             "um10204_fast_mode_pass": false
           },

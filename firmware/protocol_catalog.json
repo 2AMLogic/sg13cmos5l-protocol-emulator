@@ -135,7 +135,7 @@
     "i2c_fast": {
       "is_protocol": true,
       "direction": "tx_rx",
-      "cycles_per_unit": [125, 125],
+      "cycles_per_unit": [135, 135],
       "unit": "scl",
       "uses_p1_crc": false,
       "uses_p2_line": false
@@ -587,10 +587,11 @@
       "images": ["i2c_std", "i2c_fast", "i2c_std_sr", "i2c_std_sr_poll", "i2c_fast_sr", "i2c_fast_sr_poll"],
       "required_rates": [
         {"label": "100 kHz", "cycles": 500, "hz": 100000.0},
-        {"label": "400 kHz", "cycles": 125, "hz": 400000.0}
+        {"label": "400 kHz", "cycles": 125, "hz": 400000.0},
+        {"label": "370.4 kHz", "cycles": 135, "hz": 370370.4}
       ],
       "allowed_extra_rates": [],
-      "required_cycle_tokens": ["500", "258/242", "125", "70/55"],
+      "required_cycle_tokens": ["500", "258/242", "125", "70/55", "135", "80/55"],
       "required_framing_tokens": ["7-bit", "ACK", "clock stretch"],
       "forbidden_tokens": ["Table 11"]
     },

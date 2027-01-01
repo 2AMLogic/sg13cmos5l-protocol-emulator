@@ -71,19 +71,20 @@
 ;   START -> D0        42 cycles of echo check and padding after START OUT
 ;   D7 -> STOP         WAIT 5 (6) after the loop's fall-through BNZ
 ;
-; Watch layout (DR 0034 section 7). The UART sender waits for the reply
-; with RXD idle high. A CAN transceiver instead echoes our dominant START
-; on RXD. Sample RXD halfway through START, while even a 0xFF reply is
-; still low. On a low sample, return TXD to recessive. After two strikes
-; listen for a short low pulse or a quiet bus before trying again.
-; Engine 1 keeps judging the wires. This peer does not name a protocol.
+; Watch layout (DR 0034 section 7). A CAN transceiver returns everything we
+; drive on TXD to RXD; a UART sender does not. So RXD low just before our
+; START means someone else is driving: skip this reply. RXD low during our
+; START is either that transceiver or noise. Ask the wire: release TXD, pull
+; it low once more, release it again. Only an RXD that follows all three
+; edges is a transceiver, and only then do we go quiet, so that Engine 1 can
+; judge clean traffic. Anything else was noise: the sender's retry is
+; answered. This peer does not name a protocol.
 
         LDI   R1, 0x40          ; RXD mask, loop-decrement share: see the register note
         LDI   R3, 0x01          ; the constant 1 (no SUBI in the ISA)
         LDI   R2, 0x20          ; the TXD idle image: the line idles HIGH
         OUT   UIO_OUT, R2       ; write it before the pin is enabled (uio_out resets to 0)
         WCTL  UIO_DIR, R2       ; drive TXD (uio[5]) push-pull; UIO_OD stays 0
-                               ; PM_ADDR (the echo strike below) resets to 0
 
 ; ---- 1. the idle window (start of program, and after a framing error)
 idle:
@@ -177,19 +178,20 @@ poll:
 ; ---- 4. the reply
         LDI   R1, 0x5A
         XOR   R0, R1            ; the reply byte
-        WAIT  27            ; 28 cycles: the rest of the stop bit plus a
+        LDI   R1, 0x40          ; RXD mask for the samples below
+        WAIT  24            ; 25 cycles: the rest of the stop bit plus a
                                ; 10-cycle guard, to the START OUT
-        LDI   R1, 0x40          ; RXD mask for the echo sample
+        IN    R2, UIO_IN        ; START - 4: is the line still ours to use?
+        AND   R2, R1
+        BZ    rearm             ; low: someone else drives it, so no reply
         LDI   R2, 0
         OUT   UIO_OUT, R2       ; START bit (anchor)
         WAIT  23                ; sample at START + 25 clocks
         IN    R2, UIO_IN
         AND   R2, R1
-        BZ    collision
+        BZ    echo
         LDI   R1, 8             ; transmit bit count
-        LDI   R2, 0
-        WCTL  PM_ADDR, R2       ; a clean echo clears the strike
-        WAIT  11                ; D0 still lands 50 clocks after START
+        WAIT  13                ; D0 still lands 50 clocks after START
         .cyclesec uart_peer_bit
 tx_bit:
         MOV   R2, R0            ; isolate the next bit (d0 first)
@@ -212,21 +214,33 @@ tx_bit:
         LDI   R1, 0x40          ; the RXD mask for the next frame
         JMP   poll              ; a clean frame: re-arm at once
 
-; The reply collided with activity on RXD. One collision can be line noise
-; with a UART sender still waiting, so the first one only drops this reply:
-; after 5 us of idle the sender's retry is answered. A second one in a row
-; (no clean echo between) is what a transceiver does: give the classifier
-; clean bursts on W2. PM_ADDR holds the strike: 0 none, else struck.
-collision:
+; RXD read high before our START and low in the middle of it. Repeat the
+; question with two more edges, 25 clocks (0.5 us) before each sample: a
+; transceiver's loop delay is at most 0.255 us. The two pulses take 2.3 us,
+; inside one recessive bit at 125 kbit/s, and neither is a UART start bit.
+echo:
         LDI   R2, 0x20
-        OUT   UIO_OUT, R2       ; return W1 high before sending any data bits
-        RCTL  R2, PM_ADDR
-        AND   R2, R2            ; Z iff there was no strike
-        BNZ   deaf
-        LDI   R2, 255
-        WCTL  PM_ADDR, R2
+        OUT   UIO_OUT, R2       ; release TXD: an echo goes high
+        WAIT  23
+        IN    R2, UIO_IN
+        AND   R2, R1
+        BZ    rearm             ; still low: not our echo
+        LDI   R2, 0
+        OUT   UIO_OUT, R2       ; low again: an echo goes low
+        WAIT  23
+        IN    R0, UIO_IN        ; the reply byte is dropped: R0 is free
+        LDI   R2, 0x20
+        OUT   UIO_OUT, R2       ; release before judging the sample
+        AND   R0, R1
+        BNZ   rearm             ; stayed high: not our echo
+        WAIT  21
+        IN    R2, UIO_IN
+        AND   R2, R1
+        BNZ   deaf              ; high, low, high, low, high: our own echo
+; Noise: wait for 50 polls x 5 cycles = 5 us with no low level, then receive.
+; The sender's retry is answered.
 rearm:
-        LDI   R0, 50            ; 50 polls x 5 cycles = 5 us with no low level
+        LDI   R0, 50
 rearm_l:
         IN    R2, UIO_IN
         AND   R2, R1            ; R1 still holds the RXD mask
@@ -235,14 +249,13 @@ rearm_l:
         BNZ   rearm_l
         JMP   poll
 
-; Struck twice: listen until the line has been quiet for 32 bit times at
-; 125 kbit/s, longer than the gaps between the bench node's error-passive
-; retries. A low shorter than one CAN bit can end the wait early. Retain
-; the 128-episode bound for ambiguous pulses (notably the UART byte 0x80).
+; Our own echo: a transceiver shares this line. Listen, driving nothing low,
+; until the line has been quiet for 32 bit times at 125 kbit/s (longer than
+; the gaps between the bench node's error-passive retries), or for 128 low
+; episodes, so that UART returning to these wires is always answered again.
 deaf:
         LDI   R2, 128
         WCTL  PM_ADDR, R2       ; 128 counts up to 0
-        JMP   busy_l            ; discard the tail of our own START echo
 quiet:
         LDI   R0, 0             ; 256 consecutive high samples at 1 us spacing
 quiet_sample:
@@ -256,25 +269,10 @@ quiet_sample:
 busy:
         RCTL  R2, PM_ADDR
         ADD   R2, R3            ; one more low episode
-        BZ    retry
+        BZ    rearm
         WCTL  PM_ADDR, R2
-; We saw high before this low. Detection lags the falling edge by at
-; most 50 clocks. The last test below is 8 + 59*5 clocks after detection,
-; still inside a 400-clock dominant bit at 125 kbit/s. A short low can
-; be part of a UART byte: require a whole idle frame before receiving.
-        LDI   R0, 60
-short_low:
-        IN    R2, UIO_IN
-        AND   R2, R1
-        BNZ   idle
-        SUB   R0, R3
-        BNZ   short_low
 busy_l:
         IN    R2, UIO_IN
         AND   R2, R1
         BZ    busy_l            ; count the episode once
         JMP   quiet
-retry:
-        LDI   R2, 255
-        WCTL  PM_ADDR, R2
-        JMP   rearm

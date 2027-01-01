@@ -22,13 +22,13 @@ come from the model.
 What is measured, and in what units
 -----------------------------------
 **Cycles.** The phase budgets these programs implement are exactly
-**80/45 core cycles** (Fast) and **258/242 core cycles** (Standard) per
+**80/55 core cycles** (Fast) and **258/242 core cycles** (Standard) per
 SCL clock, which is what the model's ns measurements map onto at the
-nominal 20 ns simulation clock: 1600/900 ns and 5160/4840 ns. Fast clears
+nominal 20 ns simulation clock: 1600/1100 ns and 5160/4840 ns. Fast clears
 Table 10's t_LOW floor (1300 ns) by 300 ns before pad slew; Standard's low and high both clear
-their floors (4700/4000 ns), and each grade's complete clock is exactly the
-f_SCL period -- 125 cycles = 2500 ns (400 kHz) and 500 cycles = 10000 ns
-(100 kHz) at the nominal clock (issue #125; Standard was 235/200 = 435
+their floors (4700/4000 ns). The complete clocks are 135 cycles = 2700 ns
+(about 370 kHz, under the 400 kHz maximum) and 500 cycles = 10000 ns
+(exactly 100 kHz) at the nominal clock (issue #125; Standard was 235/200 = 435
 cycles, over the 100 kHz ceiling, until then). The cycle counts are the claim; any
 kHz figure is arithmetic at target-spec row 4's **unconfirmed** clock
 (same stance as `test_firmware_uart.py`; see
@@ -168,9 +168,10 @@ class _Mode:
         return (self.t_low + self.t_high) * CLK_PERIOD_NS
 
 
-#: Fast write, 125 cycles at the nominal clock. The 300 ns on each phase
-#: above its Table 11 floor accommodates the modeled fall or rise (#1132).
-FAST = _Mode("i2c_fast", True, t_low=80, t_high=45, t_hd_sta=65, t_su_sto=60)
+#: Fast write, 135 cycles at the nominal clock (#1132). The low phase has
+#: 300 ns over its Table 11 floor for the bus fall. The high phase has 500 ns,
+#: because an RC release takes 1.42 rise times to reach 0.7 VDD.
+FAST = _Mode("i2c_fast", True, t_low=80, t_high=55, t_hd_sta=65, t_su_sto=60)
 
 #: Standard-mode (100 kHz class): 258/242 (issue #125), so the complete
 #: clock is the 500-cycle f_SCL period; both phases clear the floors of
@@ -454,7 +455,8 @@ def assert_measured_budgets(dut, mode: _Mode, report, scl: Signal) -> None:
     checked against the programs' committed budgets. Relative
     measurements between same-edge samples carry no clock-rate
     assumption; /20 ns is the named nominal of the module docstring."""
-    m = report.measurements
+    # Edge times are float ns. Drop the representation error, far below the 1 ps timescale.
+    m = {key: round(value, 6) for key, value in report.measurements.items()}
     assert m["t_LOW(min)"] == mode.low_ns, (
         f"{mode.name}: model measured t_LOW(min) {m['t_LOW(min)']} ns, the "
         f"committed budget is {mode.t_low} cycles = {mode.low_ns} ns"
@@ -539,8 +541,8 @@ async def test_i2c_both_grades_pass_independent_reference_model(dut):
     load-phase pins and executed by the core, drives a write transfer to
     0x50 that the independent `check_transfer` decodes byte-exactly and
     grades inside every UM10204 Table 10 minimum for its speed grade,
-    with the phase budgets measuring exactly 80/45 (Fast) and 258/242
-    (Standard) core cycles -- complete clocks of 125 and 500 cycles, the
+    with the phase budgets measuring exactly 80/55 (Fast) and 258/242
+    (Standard) core cycles -- complete clocks of 135 and 500 cycles, the
     f_SCL periods at the nominal clock. The address-ACK branch is exercised in both
     directions: run A (ACK -> data byte transmitted) and run B (NACK ->
     address-only transfer), same committed program.

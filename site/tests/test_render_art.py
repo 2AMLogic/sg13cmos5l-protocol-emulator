@@ -69,6 +69,22 @@ class RenderInputs(unittest.TestCase):
         self.assertEqual((self.dir / "metal.svg").read_bytes(), (published / "metal.svg").read_bytes())
         self.assertEqual((published / "layout.sha256").read_text().strip(), hashlib.sha256(gds.read_bytes()).hexdigest())
 
+    def test_track_bands_keep_stroke_ends_and_account_for_upper_metal(self):
+        # A vertical 1 µm line covers a quarter of the horizontal 4 µm stroke.
+        groups = {
+            "Metal3": {"cyan": db.Region(db.Box(2000, 1000, 3000, 6000))},
+            "Metal2": {"gold": db.Region(db.Box(1000, 3000, 5000, 4000))},
+        }
+        lines = {"cyan": (2000, 1000), "gold": (2000, 1000)}
+        xyz = art.np.ones(3, dtype=art.np.float32)
+        with mock.patch.object(art, "response", return_value=xyz):
+            tracks = art.track_art(groups, lines, 1)
+        self.assertEqual(tracks["owl"]["paths"], ["M1500 77160h2000v5000h-2000z"])
+        self.assertEqual(tracks["wordmark"]["paths"], ["M1000 78660h4000v2000h-4000z"])
+        for mode, fraction in (("owl", 1 / 2), ("wordmark", 3 / 8)):
+            expected = "#%02x%02x%02x" % tuple(art.srgb_bytes(xyz * fraction, 1))
+            self.assertEqual(tracks[mode]["colors"][135], [expected])
+
     def test_builder_rejects_a_swapped_cell(self):
         out = self.dir / "die-art"
         (out / "s6").mkdir(parents=True)
