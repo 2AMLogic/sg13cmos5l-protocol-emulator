@@ -31,7 +31,7 @@ import test_check_records as T
 REQ = "verification/request-demo.json"
 OLD_ID = "20260101-000000-abc1234"
 NEW_RTL = T.DUMMY_RTL + "// changed\n"
-SCRIPTS = ("check_records.py", "_repo_utils.py", "remint_records.py", "results_report.py")
+SCRIPTS = ("check_records.py", "_repo_utils.py", "artifact_manifest.py", "remint_records.py", "results_report.py")
 # A run-host name no real machine has, assembled at run time so this file
 # never carries the attribute `scripts/check_evidence_hostnames.py` fails on.
 HOST_NAME = "dispatch-" + "box-7"
@@ -50,7 +50,7 @@ STUB_STORE = STUB_PASS.replace(
   M="$4"; shift 6
   printf '{"schema_version":1,"entries":[' > "$M"; sep=""
   for f in "$@"; do
-    printf '%s{"sha256":"%064d","size":3,"kind":"evidence","name":"%s","uri":"artifact:evidence/x/00/%064d"}' "$sep" 7 "$f" 7 >> "$M"; sep=","
+    printf '%s{"sha256":"%064d","size":3,"kind":"evidence","producer":{"tool":"klt","version":"0","loom.repo":"owner/repo","commit":null},"name":"%s","uri":"artifact:evidence/x/00/%064d"}' "$sep" 7 "$f" 7 >> "$M"; sep=","
   done
   printf ']}' >> "$M"; exit 0
 fi

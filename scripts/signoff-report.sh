@@ -351,13 +351,17 @@ resolve_record_report() {
   printf '%s\n' "$report"
 }
 
-# A matching pair of unavailable grades proves nothing. Check the broker
-# report on its own, even on an offline host, before allowing differences
-# between that report and its optional offline companion. Apply the same
-# checks to a new broker render before publishing it.
-validate_store_report() {
+# A matching pair of unavailable grades proves nothing, so a report is checked
+# on its own before it is compared or written. $1 is a report of record (or a
+# render that will become one): no item may be artifact_unavailable -- also
+# when discovery found no stored citation -- and each stored citation needs a
+# real verdict with its pin verified. $2 is an offline report, where an item
+# may be unavailable only for stored evidence and only for want of a broker.
+# Either may be empty.
+validate_reports() {
+  [[ -f "$MANIFEST" ]] || return 0  # klt names a missing block manifest itself
   python3 "$SCRIPT_DIR/check_artifact_manifests.py" --cited-by "$MANIFEST" \
-    --check-report "$1" ${2:+--offline-report "$2"}
+    ${1:+--check-report "$1"} ${2:+--offline-report "$2"}
 }
 
 if [[ "$CHECK_LATEST" -eq 1 || ( "$DIFF_VS" -eq 1 && -z "$DIFF_VS_TARGET" ) ]]; then
@@ -383,11 +387,9 @@ if [[ "$CHECK_LATEST" -eq 1 || ( "$DIFF_VS" -eq 1 && -z "$DIFF_VS_TARGET" ) ]]; 
       exit 1
     fi
   fi
-  if [[ "$STORE_MODE" != "tracked" ]]; then
-    if ! validate_store_report "$REPORT_OF_RECORD" "$OFFLINE_REPORT"; then
-      echo "error: record $RECORD_ID needs a graded report with matching pins. Re-mint on a worker with store access." >&2
-      exit 1
-    fi
+  if ! validate_reports "$REPORT_OF_RECORD" "$OFFLINE_REPORT"; then
+    echo "error: record $RECORD_ID needs a graded report with matching pins. Re-mint on a worker with store access." >&2
+    exit 1
   fi
 fi
 
@@ -448,8 +450,10 @@ if [[ "$CHECK_LATEST" -eq 0 || -n "$OUT" || "$CHECK_RC" -eq 0 ]]; then
     render_fresh
   fi
   # Both a standalone render and a check's fresh report can supply --out.
-  if [[ "$STORE_MODE" == "store" ]]; then
-    validate_store_report "$FRESH"
+  if [[ "$STORE_MODE" == "offline" ]]; then
+    validate_reports "" "$FRESH"
+  else
+    validate_reports "$FRESH" ""
   fi
   if [[ "$FRESH_FROM_CHECK" -eq 0 ]]; then
     echo "klt signoff rendered OK (exit $KLT_RC; grader: $GRADER_ID)" >&2

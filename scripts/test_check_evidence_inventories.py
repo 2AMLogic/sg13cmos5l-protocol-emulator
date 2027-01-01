@@ -251,7 +251,7 @@ def add_stored_layout(root: Path, *, cited: bytes = GDS_BYTES, with_manifest: bo
         write(root, "manifests/artifacts/layout-20270102-000000-abc1234.manifest.json", json.dumps({
             "schema_version": 1, "entries": [{
                 "sha256": digest, "size": len(GDS_BYTES), "kind": "evidence", "name": name,
-                "media_type": "application/octet-stream", "producer": {"tool": "klt"},
+                "media_type": "application/octet-stream", "producer": {"tool": "klt", "version": "0.0.0-selftest", "loom.repo": "owner/repo", "commit": None},
                 "uri": uri}]}))
 
 

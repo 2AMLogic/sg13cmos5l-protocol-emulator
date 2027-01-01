@@ -1281,7 +1281,9 @@ python3 verification/artifact_store.py --tree-paths EXPERIMENT RECORD-ID FILE [F
 ```
 
 which gives every entry a `media_type` and keeps the manifest only after the
-live custody check below has passed.
+live custody check below has passed. The manifest is built in the
+git-ignored staging area and appears under `manifests/artifacts/` only then,
+in one step, so a failed or interrupted run leaves none and can be repeated.
 
 **In the record.** Each stored input is listed with its manifest:
 
@@ -1293,7 +1295,9 @@ live custody check below has passed.
 
 `check_records.py` then requires, for live and superseded records alike:
 the path is not tracked; the manifest is tracked and has exactly one entry
-of that name; the entry has `sha256` (equal to `content_hash`), `size`,
+of of that name; klt would accept the whole manifest (the entry rules are
+`verification/artifact_manifest.py`, shared by every checker here, and klt
+refuses a file over one bad entry); the entry has `sha256` (equal to `content_hash`), `size`,
 `media_type`, kind `evidence` and an `artifact:` URI ending in the digest;
 and an artifact of a run is named by that run's own manifest. The record
 that owns the stored objects is their only description in git, so it must
@@ -1338,12 +1342,20 @@ python3 verification/artifact_store.py --restore TREE_PATH [TREE_PATH ...] [--re
 extract` or `klt lvs` request reads (not its `output`), so the recipe is run
 unchanged afterwards; `--restore` is the same for named paths (the GDS that
 `klt erc` takes on its command line). Both leave a tracked file alone, so
-they are a no-op for the layout of record today. `scripts/run_silicon_assurance.py`
-reads the live layout record's `klt-drc.json` at its tree path, so a
-store-held report is restored there first with `--restore`; without it Track
-6 fails with `missing_klt_drc_report`, and a report bound to another GDS is
-rejected by its `provenance.input.content_hash`. A restored file sits
-untracked at its tree path; committing it is rejected as duplicate bytes.
+they are a no-op for the layout of record today. A symlink at the tree path
+of a store-held artifact is refused, whatever it points to. A restored file
+sits untracked at its tree path; committing it is rejected as duplicate bytes.
+
+Run the silicon assurance audit as `python3 scripts/run_verified_assurance.py
+[audit arguments]`. Track 6 reads the live layout record's `klt-drc.json` at
+its tree path and checks only that the report names the audited GDS. The
+launcher first checks the report's own bytes: unchanged from git when it is
+tracked, the exact sha256 and size of the stored entry when it is not
+(fetching it if it is absent). It is separate from
+`scripts/run_silicon_assurance.py` because live gate-level records hash that
+file as an input. An audit started directly cannot be published on altered
+bytes either: `scripts/check_artifact_manifests.py` compares the report digest
+in `docs/data/silicon_assurance_summary.json` with the report of record.
 
 **The first stored layout.** Nothing is in the store under this convention
 yet: the layout of record is still tracked, and preparing the checks

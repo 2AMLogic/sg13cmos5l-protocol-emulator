@@ -137,6 +137,7 @@ import sys
 from pathlib import Path
 
 from _repo_utils import REPO_ROOT, run_git, sha256_of
+from artifact_manifest import entry_errors, manifest_errors, run_manifest_for
 
 RECORDS_ROOT = REPO_ROOT / "verification" / "records"
 
@@ -202,7 +203,6 @@ APPEND_ONLY_PATHSPECS = (
     "verification/records/",
     ":(glob)manifests/artifacts/*.manifest.json",
 )
-_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 _GIT_REVISION_RE = re.compile(r"^[0-9a-f]{40}$")
 
 REQUIRED_META_KEYS = (
@@ -432,41 +432,13 @@ def _tracked_artifact_targets(
     return files, frozenset(dirs)
 
 
-def run_manifest_for(rel_path: str) -> str | None:
-    """The one manifest that may name `rel_path` when it is an artifact of a
-    recorded run: `verification/records/<experiment>/artifacts/<record-id>/...`
-    belongs to `manifests/artifacts/<experiment>-<record-id>.manifest.json`.
-    None for any other path (no per-run manifest is implied)."""
-    prefix = RECORDS_ROOT_POSIX + "/"
-    if not rel_path.startswith(prefix):
-        return None
-    parts = rel_path[len(prefix):].split("/")
-    if len(parts) < 4 or parts[1] != "artifacts" or not all(parts):
-        return None
-    return f"{ARTIFACT_MANIFEST_DIR}/{parts[0]}-{parts[2]}.manifest.json"
-
-
 def stored_entry_errors(entry: dict) -> list[str]:
-    """Why a manifest entry cannot stand for a store-held input, or []. The
-    fields a record relies on: digest, size, media type, kind and an
-    `artifact:` URI naming that digest (#1140)."""
-    problems = []
-    sha = entry.get("sha256")
-    if not isinstance(sha, str) or not _SHA256_HEX_RE.match(sha):
-        problems.append("`sha256` is not 64 lowercase hex digits")
-    size = entry.get("size")
-    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
-        problems.append("`size` is not an integer >= 0")
+    """Why a manifest entry cannot stand for a store-held input, or []: the
+    shared entry rules, plus the `media_type` a tree-path entry needs (#1140)."""
+    problems = entry_errors(entry)
     media_type = entry.get("media_type")
     if not isinstance(media_type, str) or not media_type.strip():
         problems.append("`media_type` is missing")
-    if entry.get("kind") != "evidence":
-        problems.append("`kind` is not `evidence`")
-    uri = entry.get("uri")
-    if not isinstance(uri, str) or not uri.startswith("artifact:"):
-        problems.append("`uri` is not an `artifact:` URI")
-    elif isinstance(sha, str) and not uri.endswith("/" + sha):
-        problems.append("`uri` does not end in the entry's sha256")
     return problems
 
 
@@ -500,13 +472,12 @@ class StoreIndex:
         if target.is_symlink() or not target.is_file() or not self.is_tracked(manifest_rel):
             return [], f"manifest `{manifest_rel}` is not a tracked file"
         try:
-            doc = json.loads(target.read_text(encoding="utf-8"))
+            errors, entries = manifest_errors(target.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            return [], f"manifest `{manifest_rel}` is not readable JSON ({exc})"
-        entries = doc.get("entries") if isinstance(doc, dict) else None
-        if not isinstance(doc, dict) or doc.get("schema_version") != 1 or not isinstance(entries, list):
-            return [], f"manifest `{manifest_rel}` is not a schema_version 1 manifest with entries"
-        return [e for e in entries if isinstance(e, dict)], None
+            return [], f"manifest `{manifest_rel}` is not readable ({exc})"
+        if errors:  # klt refuses the whole file over one bad entry
+            return [], f"manifest `{manifest_rel}` is unusable -- " + "; ".join(errors)
+        return entries, None
 
     def named(self, manifest_rel: str, name: str) -> list[dict]:
         return [e for e in self.entries(manifest_rel)[0] if e.get("name") == name]

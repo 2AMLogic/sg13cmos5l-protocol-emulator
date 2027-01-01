@@ -149,6 +149,7 @@ def build_fixture_repo(tmp: Path) -> Path:
     (repo / "rtl" / "dut.v").write_text(DUMMY_RTL, encoding="utf-8")
     shutil.copyfile(LINTER, repo / "verification" / "check_records.py")
     shutil.copyfile(REPO_UTILS, repo / "verification" / "_repo_utils.py")
+    shutil.copyfile(SCRIPT_DIR / "artifact_manifest.py", repo / "verification" / "artifact_manifest.py")
 
     record = make_record(
         "20260101-000000-abc1234",
@@ -1384,19 +1385,31 @@ STORED_CASES = [
         "a stored entry without a size fails",
         _stored_case(entries_of=_edit_entry(1, size=None)),
         1,
-        "`size` is not an integer >= 0",
+        "`size` must be a positive integer",
+    ),
+    (
+        "a stored entry without a producer fails, as klt refuses its manifest",
+        _stored_case(entries_of=_edit_entry(0, producer=None)),
+        1,
+        "`producer` must be an object",
+    ),
+    (
+        "one malformed entry makes the whole manifest unusable",
+        _stored_case(entries_of=lambda entries: [*entries, {**entries[0], "name": "x", "producer": {"tool": "klt"}}]),
+        1,
+        "`producer` must carry exactly",
     ),
     (
         "a stored entry that is not kind `evidence` fails",
         _stored_case(entries_of=_edit_entry(0, kind="scratch")),
         1,
-        "`kind` is not `evidence`",
+        "`kind` must be `evidence`",
     ),
     (
         "a stored entry with a storage location instead of an artifact URI fails",
         _stored_case(entries_of=_edit_entry(0, uri="https://example.invalid/layout.gds")),
         1,
-        "`uri` is not an `artifact:` URI",
+        "`uri` must be a string starting with `artifact:`",
     ),
     (
         "a stored artifact must be named by its own run's manifest",

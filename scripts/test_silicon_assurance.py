@@ -44,8 +44,10 @@ from __future__ import annotations
 import argparse
 from contextlib import redirect_stderr
 from copy import deepcopy
+import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -58,6 +60,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 import run_silicon_assurance as rsa  # noqa: E402
+import run_verified_assurance as rva  # noqa: E402
 
 SUMMARY_JSON = REPO_ROOT / "docs" / "data" / "silicon_assurance_summary.json"
 SPICE_JSON = REPO_ROOT / "docs" / "data" / "spice_pad_audit.json"
@@ -1923,38 +1926,80 @@ def test_signoff_sdf_set_resolution() -> None:
         assert rsa._resolve_signoff_files(root, require_sta_inputs=False)["sdf_by_corner"] == paths
 
 
-def test_klt_drc_report_resolves_in_both_storage_modes() -> None:
-    """The audit reads the live `librelane-gds-signoff-check` DRC report at its tree path.
-    That holds in both storage modes (issue #1140): a tracked report is there already, and a
-    store-held one is there once `verification/artifact_store.py --restore <tree path>` has
-    fetched and verified it with `klt artifact get`. Until then the resolver finds nothing,
-    and Track 6 fails with `missing_klt_drc_report` -- it never passes without the report."""
+def test_klt_drc_report_is_the_report_of_record_in_both_storage_modes() -> None:
+    """`run_verified_assurance.py` hands the audit the live DRC report at its tree path only
+    when its bytes are those of record (issue #1140): a tracked report is unchanged from git,
+    and a store-held one matches its manifest entry, fetched first when it is absent. Track 6
+    alone binds a report to its GDS by a field inside it, so one byte changed elsewhere is
+    caught here, before the audit starts."""
+    store = rva.artifact_store
     gds_sha = "ab" * 32
     report = json.dumps({"top": rsa.HDL_TOPLEVEL, "provenance": {
-        "input": {"content_hash": f"sha256:{gds_sha}"}}}).encode("utf-8")
+        "klt_version": "0.10.15", "input": {"content_hash": f"sha256:{gds_sha}"}}}).encode("utf-8")
+    altered = report.replace(b"0.10.15", b"0.10.16")
+    assert len(altered) == len(report) and altered != report
     rid = "20270102-000000-abc1234"
-    tree_path = f"verification/records/librelane-gds-signoff-check/artifacts/{rid}/klt-drc.json"
-    rec_rel = f"verification/records/librelane-gds-signoff-check/records/{rid}.md"
+    tree_path = f"verification/records/{rva.EXPERIMENT}/artifacts/{rid}/klt-drc.json"
+    rec_rel = f"verification/records/{rva.EXPERIMENT}/records/{rid}.md"
+    sha = hashlib.sha256(report).hexdigest()
+    entry = {"sha256": sha, "size": len(report), "kind": "evidence", "name": tree_path,
+             "media_type": "application/json", "uri": f"artifact:evidence/owner__repo/{sha[:2]}/{sha}",
+             "producer": {"tool": "klt", "version": "0", "loom.repo": "owner/repo", "commit": None}}
+
+    def audit(*args: str) -> tuple[int, int]:
+        """(exit code, number of times the audit itself was started)."""
+        with mock.patch.object(rsa, "main", return_value=0) as started, \
+                mock.patch.object(sys, "argv", ["run_verified_assurance.py", *args]), \
+                redirect_stderr(io.StringIO()):
+            return rva.main(), started.call_count
+
     for stored in (False, True):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(rsa, "REPO_ROOT", Path(tmp)):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(rsa, "REPO_ROOT", Path(tmp)), \
+                mock.patch.object(store, "REPO_ROOT", Path(tmp)), \
+                mock.patch.dict(os.environ, {"KLT_ARTIFACT_BROKER": ""}):
             root = Path(tmp)
-            entry = {"path": tree_path, "content_hash": "sha256:" + "cd" * 32}
-            if stored:
-                entry["artifact_manifest"] = (
-                    f"manifests/artifacts/librelane-gds-signoff-check-{rid}.manifest.json")
-            meta = {"record_id": rid, "supersedes": None, "provenance": {"inputs": [entry]}}
+            local = root / tree_path
+            local.parent.mkdir(parents=True)
             (root / rec_rel).parent.mkdir(parents=True)
-            (root / rec_rel).write_text(
-                "<!-- record-meta\n" + json.dumps(meta) + "\n-->\n", encoding="utf-8")
-            (root / tree_path).parent.mkdir(parents=True)
-            # Not in the checkout (a store-held report before the restore): nothing to read.
-            assert rsa._resolve_committed_klt_drc_for_gds(gds_sha) == (None, None, None)
-            # At its tree path -- committed, or restored from the store -- it is found,
-            # named the same way, and only for the layout it is bound to.
-            (root / tree_path).write_bytes(report)
-            assert rsa._resolve_committed_klt_drc_for_gds(gds_sha) == (
-                root / tree_path, rec_rel, tree_path), stored
-            assert rsa._resolve_committed_klt_drc_for_gds("ef" * 32) == (None, None, None)
+            (root / rec_rel).write_text("<!-- record-meta\n" + json.dumps(
+                {"record_id": rid, "supersedes": None}) + "\n-->\n", encoding="utf-8")
+            if stored:
+                manifest = store.run_manifest_for(tree_path)
+                manifest.parent.mkdir(parents=True)
+                manifest.write_text(json.dumps({"schema_version": 1, "entries": [entry]}), encoding="utf-8")
+            else:
+                local.write_bytes(report)
+            for cmd in (["init", "-q"], ["add", "-A"],
+                        ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "x"]):
+                subprocess.run(["git", *cmd], cwd=root, check=True)
+            if stored:
+                # Absent, and no broker to fetch it from: the audit does not start.
+                assert rsa._resolve_committed_klt_drc_for_gds(gds_sha) == (None, None, None)
+                assert audit() == (1, 0)
+            local.write_bytes(report)
+            assert audit("--dry-iss") == (0, 1), stored
+            assert rsa._resolve_committed_klt_drc_for_gds(gds_sha) == (local, rec_rel, tree_path), stored
+            assert audit("--klt-drc-json=other.json") == (2, 0)
+            # One byte changed in the tool version: still bound to the GDS, so the audit would
+            # resolve and read it, but it is not the report of record.
+            local.write_bytes(altered)
+            assert rsa._resolve_committed_klt_drc_for_gds(gds_sha)[0] == local
+            assert audit() == (1, 0), stored
+            if stored:
+                # Absent with a broker: fetched, and read only if the fetched bytes verify.
+                for data, want in ((report, (0, 1)), (altered, (1, 0))):
+                    local.unlink(missing_ok=True)
+
+                    def fetch(cmd, *args, **kwargs):
+                        if "get" not in cmd:
+                            return real_run(cmd, *args, **kwargs)
+                        Path(cmd[cmd.index("-o") + 1]).write_bytes(data)
+                        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+                    real_run = subprocess.run
+                    with mock.patch.dict(os.environ, {"KLT_ARTIFACT_BROKER": "http://broker.invalid"}), \
+                            mock.patch.object(store.subprocess, "run", fetch):
+                        assert audit() == want
 
 
 def test_full_rebuild_sdf_inputs() -> None:
@@ -2103,7 +2148,7 @@ def main() -> int:
         test_jtag_pin_event_grading,
         test_jtag_shift_ir_report_between_strobes,
         test_signoff_sdf_set_resolution,
-        test_klt_drc_report_resolves_in_both_storage_modes,
+        test_klt_drc_report_is_the_report_of_record_in_both_storage_modes,
         test_full_rebuild_sdf_inputs,
         test_dmx512_rx_grader_counts_every_strobe_edge,
     ]

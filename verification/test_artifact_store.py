@@ -142,7 +142,7 @@ class StoreFixture(unittest.TestCase):
         tmp = Path(self._tmp.name).resolve()
         self.repo = tmp / "repo"
         (self.repo / "verification").mkdir(parents=True)
-        for name in ("artifact_store.py", "_repo_utils.py"):
+        for name in ("artifact_store.py", "_repo_utils.py", "artifact_manifest.py"):
             shutil.copyfile(SCRIPT_DIR / name, self.repo / "verification" / name)
         subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
         self.objects = tmp / "objects"
@@ -223,6 +223,71 @@ class WriterTests(StoreFixture):
         self.assertIn("klt-drc.json", str(caught.exception))
         self.assertIn("missing", str(caught.exception))
         self.assertFalse((self.repo / "manifests" / "artifacts" / f"{EXPERIMENT}-{RUN_ID}.manifest.json").exists())
+
+    def assert_nothing_published(self) -> None:
+        self.assertEqual(list((self.repo / "manifests").rglob("*.json")), [])
+        self.assertEqual(list(self.store.SCRATCH.glob("*")) if self.store.SCRATCH.exists() else [], [])
+
+    def test_a_source_that_cannot_be_read_publishes_nothing_and_can_be_retried(self) -> None:
+        real_hash = self.store.sha256_file
+
+        def unreadable(path):
+            raise OSError("source went away")
+
+        self.store.sha256_file = unreadable
+        with self.assertRaises(self.store.ArtifactStoreError) as caught:
+            self.put_run()
+        self.assertIn("source went away", str(caught.exception))
+        self.assert_nothing_published()
+        self.store.sha256_file = real_hash
+        self.assertTrue(self.put_run().is_file())
+
+    def test_an_interrupted_run_never_shows_an_unverified_manifest(self) -> None:
+        real_put, real_verify = self.store._put, self.store.verify_custody
+        final = self.store.manifest_path(EXPERIMENT, RUN_ID)
+
+        def observed_put(cmd, manifest):
+            real_put(cmd, manifest)
+            self.assertFalse(final.exists())  # at no point before custody
+
+        def interrupted(*args, **kwargs):
+            self.assertFalse(final.exists())
+            raise KeyboardInterrupt
+
+        self.store._put, self.store.verify_custody = observed_put, interrupted
+        with self.assertRaises(KeyboardInterrupt):
+            self.put_run()
+        self.assert_nothing_published()
+        self.store.verify_custody = real_verify
+        self.assertEqual(self.put_run(), final)  # a retry is not blocked
+
+    def test_a_source_changed_during_the_put_is_not_accepted(self) -> None:
+        real_put = self.store._put
+
+        def change_then_put(cmd, manifest):
+            (self.staged / "klt-drc.json").write_bytes(DRC + b" ")
+            real_put(cmd, manifest)
+
+        self.store._put = change_then_put
+        with self.assertRaises(self.store.ArtifactStoreError) as caught:
+            self.put_run()
+        self.assertIn("is not an entry of the manifest", str(caught.exception))
+        self.assert_nothing_published()
+
+    def test_a_manifest_published_meanwhile_is_not_overwritten(self) -> None:
+        final = self.store.manifest_path(EXPERIMENT, RUN_ID)
+        real_verify = self.store.verify_custody
+
+        def other_run_wins(*args, **kwargs):
+            real_verify(*args, **kwargs)
+            final.parent.mkdir(parents=True, exist_ok=True)
+            final.write_text("the other run's manifest")
+
+        self.store.verify_custody = other_run_wins
+        with self.assertRaises(self.store.ArtifactStoreError) as caught:
+            self.put_run()
+        self.assertIn("refusing to overwrite", str(caught.exception))
+        self.assertEqual(final.read_text(), "the other run's manifest")
 
     def test_two_files_with_one_name_are_refused_before_anything_is_sent(self) -> None:
         other = self.staged / "again"
@@ -380,6 +445,47 @@ class RestoreTests(StoreFixture):
         self.assertEqual(self.store.main(["--klt", self.klt[0], "--restore-request", str(request)]), 0)
         self.assertEqual((self.repo / RUN_DIR / "layout.gds").read_bytes(), GDS)
         self.assertFalse((self.repo / RUN_DIR / "layout-gate-level.spice").exists())
+
+    def test_a_symlink_at_a_tree_path_is_refused_not_followed(self) -> None:
+        self.put_run()
+        previous = self.repo / "previous.gds"
+        previous.write_bytes(b"the previous layout\n")
+        request = self.write_request({"file": f"../{RUN_DIR}/layout.gds"})
+        layout = self.repo / RUN_DIR / "layout.gds"
+        layout.parent.mkdir(parents=True)
+        right = self.repo / "right.gds"
+        right.write_bytes(GDS)  # even a link to the right bytes can be repointed
+        for target in (previous, right, self.repo / "dangling.gds"):
+            with self.subTest(target=target.name):
+                layout.unlink(missing_ok=True)
+                layout.symlink_to(target)
+                self.assertEqual(self.store.request_inputs(request)[0], f"{RUN_DIR}/layout.gds")
+                self.assertEqual(self.store.main(["--klt", self.klt[0], "--restore-request", str(request)]), 1)
+                self.assertEqual(self.store.main(
+                    ["--klt", self.klt[0], "--restore", f"{RUN_DIR}/layout.gds"]), 1)
+                self.assertTrue(layout.is_symlink())
+        self.assertNotIn("get", self.verbs())
+
+    def test_a_symlinked_run_directory_is_refused(self) -> None:
+        self.put_run()
+        elsewhere = self.repo / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "layout.gds").write_bytes(b"the previous layout\n")
+        run = self.repo / RUN_DIR
+        run.parent.mkdir(parents=True)
+        run.symlink_to(elsewhere)
+        request = self.write_request({"file": f"../{RUN_DIR}/layout.gds"})
+        self.assertEqual(self.store.main(["--klt", self.klt[0], "--restore-request", str(request)]), 1)
+
+    def test_an_unstored_local_input_may_not_be_a_symlink(self) -> None:
+        run = self.repo / RUN_DIR
+        run.mkdir(parents=True)
+        (self.repo / "other.spice").write_text("* some other netlist\n")
+        (run / "layout.spice").symlink_to(self.repo / "other.spice")
+        request = self.write_request({"layout": {"netlist": f"../{RUN_DIR}/layout.spice"}})
+        with self.assertRaises(self.store.ArtifactStoreError) as caught:
+            self.store.restore_request(request, self.klt)
+        self.assertIn("is a symlink", str(caught.exception))
 
     def test_a_request_over_tracked_and_local_inputs_asks_the_store_nothing(self) -> None:
         run = self.repo / "verification/records/layout-check/artifacts/20270101-000000-abc1234"

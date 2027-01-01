@@ -909,12 +909,19 @@ capture, PVT corner sweeps, or Monte Carlo.
     graded `artifact_binding` must quote the URI from the layout envelope
     and the same digest as the citation. An actual DRC verdict of
     `unmet` / `check_failed` with its pin verified remains a valid grade.
+    Each stored citation's row must also be `graded_by_build`, have a status
+    and reason that form a verdict, and say that klt verified the pin and the
+    input. The ban on `artifact_unavailable` holds even when the manifest
+    cites nothing by URI.
   - `signoff-report.offline.json`, the same grading with no broker
     (`scripts/signoff-report.sh --no-broker --out FILE`), in which each
     store-held item is `unmet` / `artifact_unavailable`. Hosted CI has no
     broker, so `--check-latest` there grades and compares this one. It is
     not a skip: every item is graded, a record without the offline report
-    fails, the two reports must agree on every item that is not store-held,
+    fails, only an item citing stored evidence may be unavailable and only
+    because no broker is configured (`broker_unconfigured`; a manifest klt
+    refuses is an error), the two reports must agree on every item that is
+    not store-held,
     and each URI the manifest cites must carry the pin the report of record
     graded it against (the offline grading cannot read that pin).
 

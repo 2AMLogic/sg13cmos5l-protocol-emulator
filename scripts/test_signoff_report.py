@@ -539,7 +539,7 @@ def _report(rows):
     fifth member is the row's `detail`."""
     return {"schema_version": 1, "items": [
         {"tier": "T1", "id": row[0], "partition": None, "status": row[1],
-         "reason": row[2], "citation": row[3], **({"detail": row[4]} if len(row) > 4 else {})}
+         "reason": row[2], "citation": row[3], "graded_by_build": True, **({"detail": row[4]} if len(row) > 4 else {})}
         for row in rows]}
 
 
@@ -565,11 +565,14 @@ class StoreHeldEvidenceTests(unittest.TestCase):
         self.script = scripts / SCRIPT.name
         for name in (SCRIPT.name, "signoff_movement_diff.py", "check_artifact_manifests.py"):
             shutil.copy2(SCRIPT.with_name(name), scripts)
+        (self.root / "verification").mkdir()
+        shutil.copy2(REPO_ROOT / "verification/artifact_manifest.py", self.root / "verification")
 
         def entry(file, data, media_type):
             sha = hashlib.sha256(data).hexdigest()
             return {"sha256": sha, "size": len(data), "kind": "evidence",
-                    "producer": {"tool": "klt"}, "media_type": media_type,
+                    "producer": {"tool": "klt", "version": "0", "loom.repo": "owner/repo", "commit": None},
+                    "media_type": media_type,
                     "uri": f"artifact:evidence/owner__repo/{sha[:2]}/{sha}",
                     "name": f"{self.RUN}/{file}"}
 
@@ -603,10 +606,11 @@ class StoreHeldEvidenceTests(unittest.TestCase):
             "content_hash_pin": "verified"})
         self.write(self.report.relative_to(self.root), _report([
             self.layout_row, self.drc_row, self.tracked_row]))
+        # What klt 0.10.15 renders with $KLT_ARTIFACT_BROKER unset.
+        absent = "broker_unconfigured: no artifact broker configured: pass --broker or set $KLT_ARTIFACT_BROKER"
         self.write(self.offline.relative_to(self.root), _report([
-            ("2", "unmet", "artifact_unavailable", None),
-            ("3", "unmet", "artifact_unavailable", None),
-            self.tracked_row]))
+            (item, "unmet", "artifact_unavailable", None, {"artifact": e["uri"], "problem": absent})
+            for item, e in (("2", self.gds), ("3", self.drc))] + [self.tracked_row]))
         record = self.root / f"verification/records/signoff-baseline/records/{self.RECORD}.md"
         record.parent.mkdir(parents=True)
         record.write_text(
@@ -626,12 +630,12 @@ class StoreHeldEvidenceTests(unittest.TestCase):
     def git_add(self):
         subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
 
-    def invoke(self, *args, broker, check_path, envelope=None, check_rc=0):
+    def invoke(self, *args, broker, check_path, envelope=None, check_rc=0, **fixture):
         if envelope is None:
             fresh = json.loads(check_path.read_text()) if check_path.exists() else FRESH_REPORT
             envelope = {"status": "match", "fresh": fresh}
         return run_wrapper(envelope, check_rc, args=args or ("--check-latest",),
-                           script=self.script, check_path=check_path, broker=broker)
+                           script=self.script, check_path=check_path, broker=broker, **fixture)
 
     def assert_store_args(self, result):
         for argv in result.signoff_calls:
@@ -674,11 +678,12 @@ class StoreHeldEvidenceTests(unittest.TestCase):
         self.assertEqual(result.broker_seen, [False])
         out = self.root / "offline.json"
         rendered = self.invoke("--no-broker", "--out", out,
-                               broker="http://broker.invalid", check_path=self.offline)
+                               broker="http://broker.invalid", check_path=self.offline,
+                               render_report=self.offline.read_text())
         self.assertEqual(rendered.returncode, 0, rendered.stderr)
         self.assertEqual(rendered.broker_seen, [False])
         self.assert_store_args(rendered)
-        self.assertEqual(out.read_text(), RENDER_REPORT)
+        self.assertEqual(out.read_bytes(), self.offline.read_bytes())
 
     def test_an_offline_drift_fails(self):
         envelope = {"status": "drifted", "fresh": FRESH_REPORT, "drift": [
@@ -837,6 +842,106 @@ class StoreHeldEvidenceTests(unittest.TestCase):
         self.assertEqual(unavailable.returncode, 1, unavailable.stderr)
         self.assertIn("artifact_unavailable", unavailable.stderr)
         self.assertEqual(out.read_bytes(), self.report.read_bytes())
+
+    def test_an_edited_verdict_or_verification_field_fails(self):
+        """The offline grading cannot see the bytes, so every field that says
+        klt verified them is checked in the report of record itself."""
+        original = self.report.read_text()
+
+        def edit(change):
+            report = json.loads(original)
+            change(*report["items"][:2])
+            self.write(self.report.relative_to(self.root), report)
+            self.git_add()
+
+        for change, diagnostic in [
+            (lambda gds, drc: drc.pop("status"), "has no T1 verdict"),
+            (lambda gds, drc: drc.update(status="met"), "has no T1 verdict"),
+            (lambda gds, drc: drc.update(status="met", reason=None), "does not quote"),
+            (lambda gds, drc: drc.update(graded_by_build=False), "is not `graded_by_build`"),
+            (lambda gds, drc: drc.pop("graded_by_build"), "is not `graded_by_build`"),
+            (lambda gds, drc: drc["detail"].update(content_hash_pin="stale"), "'stale', not 'verified'"),
+            (lambda gds, drc: drc["detail"].pop("content_hash_pin"), "None, not 'verified'"),
+            (lambda gds, drc: drc["detail"]["cited_evidence"].update(input_verified=False), "`input_verified`"),
+            (lambda gds, drc: gds["citation"].update(input_verified=False), "`input_verified`"),
+            (lambda gds, drc: gds["citation"]["artifact_binding"].update(input_verified=False), "`input_verified`"),
+            (lambda gds, drc: gds["citation"]["artifact_binding"].pop("input_verified"), "`input_verified`"),
+        ]:
+            with self.subTest(diagnostic=diagnostic):
+                edit(change)
+                self.assert_rejected_in_both_modes(diagnostic)
+        edit(lambda gds, drc: drc["detail"]["cited_evidence"].update(input_verified=None))  # as klt writes it
+        self.assertEqual(self.invoke(broker="", check_path=self.offline).returncode, 0)
+
+    def test_an_offline_gap_is_accepted_only_for_an_absent_broker(self):
+        original = self.offline.read_text()
+        for field, value, diagnostic in [
+            ("problem", "invalid_manifest: manifest m.json entry 0: missing producer", "other than an absent broker"),
+            ("problem", "broker_unreachable: timed out", "other than an absent broker"),
+            ("problem", None, "other than an absent broker"),
+            ("artifact", self.gds["uri"] + "0", "not for stored evidence the manifest cites there"),
+        ]:
+            with self.subTest(field=field, value=value):
+                offline = json.loads(original)
+                offline["items"][1]["detail"][field] = value
+                self.write(self.offline.relative_to(self.root), offline)
+                self.git_add()
+                result = self.invoke(broker="", check_path=self.offline)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertEqual(result.signoff_calls, [])
+                # Nor can such a companion be minted.
+                out = self.root / "offline.json"
+                minted = self.invoke("--no-broker", "--out", out, broker="", check_path=self.offline,
+                                     render_report=self.offline.read_text())
+                self.assertEqual(minted.returncode, 1, minted.stderr)
+                self.assertFalse(out.exists())
+
+    def test_a_manifest_klt_refuses_fails_even_with_a_regenerated_companion(self):
+        for entry in (self.gds, self.drc):
+            with self.subTest(entry=entry["name"]):
+                entries = [{k: v for k, v in e.items() if e is not entry or k != "producer"}
+                           for e in (self.gds, self.drc)]
+                self.write(self.STORE_MANIFEST, {"schema_version": 1, "entries": entries})
+                offline = json.loads(self.offline.read_text())
+                for row in offline["items"][:2]:
+                    row["detail"]["problem"] = "invalid_manifest: entry: missing producer"
+                self.write(self.offline.relative_to(self.root), offline)
+                self.git_add()
+                for broker in ("", "http://broker.invalid"):
+                    result = self.invoke(broker=broker, check_path=self.offline)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("`producer` must be an object", result.stderr)
+                    self.assertEqual(result.signoff_calls, [])
+
+    def test_a_large_layout_envelope_is_still_discovered(self):
+        envelope = self.root / "manifests/evidence/layout-gds.json"
+        envelope.write_text(envelope.read_text() + " " * (1 << 20))
+        self.evidence.pop("3")
+        self.write(self.BLOCK, {"block": "b", "kind": "digital", "evidence": self.evidence})
+        rows = json.loads(self.offline.read_text())
+        rows["items"][1] = json.loads(self.report.read_text())["items"][1]  # item 3 is not stored now
+        self.write(self.offline.relative_to(self.root), rows)
+        self.git_add()
+        result = self.invoke(broker="", check_path=self.offline)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_store_args(result)
+
+    def test_an_unavailable_grade_fails_when_nothing_is_cited_by_uri(self):
+        """Discovery can miss a citation; the report says what was not graded."""
+        self.write(self.BLOCK, {"block": "b", "kind": "digital", "evidence": {"5": self.evidence["5"]}})
+        shutil.copyfile(self.offline, self.report)
+        self.git_add()
+        out = self.root / "signoff-report.json"
+        for broker in ("", "http://broker.invalid"):
+            with self.subTest(broker=broker):
+                result = self.invoke(broker=broker, check_path=self.report)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("item 2: artifact_unavailable", result.stderr)
+                rendered = self.invoke("--out", out, broker=broker, check_path=self.report,
+                                       render_report=self.offline.read_text())
+                self.assertEqual(rendered.returncode, 1, rendered.stderr)
+                self.assertFalse(out.exists())
 
     def test_a_cited_uri_no_manifest_names_fails_before_any_grading(self):
         self.evidence["3"]["file"] = "artifact:evidence/owner__repo/ab/" + "ab" * 32

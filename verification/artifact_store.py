@@ -54,13 +54,15 @@ import os
 import shlex
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from _repo_utils import REPO_ROOT
+from artifact_manifest import RECORDS_DIR, manifest_errors
+from artifact_manifest import run_manifest_for as _run_manifest_rel
 
 SCRATCH = REPO_ROOT / "verification" / ".artifact-scratch"
 MANIFEST_DIR = REPO_ROOT / "manifests" / "artifacts"
-RECORDS_DIR = "verification/records"
 
 # `klt artifact put` guesses a media type from the file name and leaves the
 # field out when it cannot (a `.gds` stream). A tree-path entry must carry
@@ -95,13 +97,8 @@ def tree_name(experiment: str, record_id: str, file: Path) -> str:
 def run_manifest_for(name: str) -> Path | None:
     """The manifest that names the tree path `name`, or None when `name` is
     not an artifact path of a recorded run."""
-    prefix = RECORDS_DIR + "/"
-    if not name.startswith(prefix):
-        return None
-    parts = name[len(prefix):].split("/")
-    if len(parts) < 4 or parts[1] != "artifacts" or not all(parts):
-        return None
-    return MANIFEST_DIR / f"{parts[0]}-{parts[2]}.manifest.json"
+    rel = _run_manifest_rel(name)
+    return REPO_ROOT / rel if rel is not None else None
 
 
 def sha256_file(path: Path) -> str:
@@ -140,27 +137,23 @@ def manifest_path(experiment: str, record_id: str) -> Path:
 
 def _read_entries(manifest: Path) -> list[dict]:
     try:
-        entries = json.loads(manifest.read_text(encoding="utf-8"))["entries"]
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+        errors, entries = manifest_errors(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
         raise ArtifactStoreError(f"unreadable manifest {manifest}: {exc}") from exc
-    if not isinstance(entries, list) or not entries or not all(isinstance(e, dict) for e in entries):
-        raise ArtifactStoreError(f"manifest {manifest} has no entries")
+    if errors:
+        raise ArtifactStoreError(f"unusable manifest {manifest}: {'; '.join(errors)}")
     return entries
 
 
 def _put(cmd: list[str], manifest: Path) -> None:
-    """Run one `klt artifact put`; on any failure remove the manifest and raise."""
+    """Run one `klt artifact put` into the staged `manifest`; raise on failure."""
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, cwd=REPO_ROOT)
-        ok = proc.returncode == 0 and manifest.is_file()
     except OSError as exc:
-        proc, ok = None, False
-        detail = str(exc)
-    if not ok:
-        manifest.unlink(missing_ok=True)
-        if proc is not None:
-            detail = (proc.stderr.strip() or proc.stdout.strip())[-400:]
-        raise ArtifactStoreError(f"`klt artifact put` failed ({detail}); nothing stored or committed")
+        raise ArtifactStoreError(f"`klt artifact put` failed ({exc}); no manifest written") from exc
+    if proc.returncode != 0 or not manifest.is_file():
+        detail = (proc.stderr.strip() or proc.stdout.strip())[-400:]
+        raise ArtifactStoreError(f"`klt artifact put` failed ({detail}); no manifest written")
 
 
 def store(experiment: str, record_id: str, files: list[Path],
@@ -168,9 +161,15 @@ def store(experiment: str, record_id: str, files: list[Path],
     """Store `files`; return (manifest path, manifest entries). On any failure
     raise `ArtifactStoreError` and leave no manifest behind.
 
+    The manifest is built in a private directory under the git-ignored
+    staging area and appears under `manifests/artifacts/` in one step, after
+    everything else has succeeded. A run that fails or is interrupted
+    therefore never leaves one there and can simply be repeated (`klt artifact
+    put` of bytes the store already holds is harmless).
+
     With `tree_paths`, each entry is named by its intended tree path and
-    carries a media type, and the manifest is kept only after a live custody
-    check of every entry (`verify_custody`)."""
+    carries a media type, and the manifest is published only after a live
+    custody check of every entry (`verify_custody`)."""
     klt = klt or ["klt"]
     preflight(klt)
     if not files:
@@ -178,25 +177,37 @@ def store(experiment: str, record_id: str, files: list[Path],
     manifest = manifest_path(experiment, record_id)
     if manifest.exists():
         raise ArtifactStoreError(f"{manifest} already exists; refusing to overwrite")
-    manifest.parent.mkdir(parents=True, exist_ok=True)
-    if not tree_paths:
-        _put([*klt, "artifact", "put", "--manifest", str(manifest), "--format", "json",
-              *[str(f) for f in files]], manifest)
-    else:
+    expect = {}
+    if tree_paths:
         names = [tree_name(experiment, record_id, f) for f in files]
         if len(set(names)) != len(names):
             raise ArtifactStoreError("two files share a name; each stored artifact needs its own tree path")
-        for file, name in zip(files, names):
-            _put([*klt, "artifact", "put", "--manifest", str(manifest), "--format", "json",
-                  "--name", name, "--media-type", media_type_of(file), str(file)], manifest)
-    try:
-        entries = _read_entries(manifest)
+        # Hashed before the puts: a file that changes underneath them then
+        # fails the custody check instead of being stored as it happened to be.
+        try:
+            expect = {name: sha256_file(file) for file, name in zip(files, names)}
+        except OSError as exc:
+            raise ArtifactStoreError(f"cannot read a file to store: {exc}") from exc
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".manifest-", dir=SCRATCH) as staging:
+        staged = Path(staging) / manifest.name
+        put = [*klt, "artifact", "put", "--manifest", str(staged), "--format", "json"]
         if tree_paths:
-            verify_custody(manifest, klt, expect={
-                name: sha256_file(file) for file, name in zip(files, names)})
-    except ArtifactStoreError:
-        manifest.unlink(missing_ok=True)
-        raise
+            for file, name in zip(files, names):
+                _put([*put, "--name", name, "--media-type", media_type_of(file), str(file)], staged)
+        else:
+            _put([*put, *[str(f) for f in files]], staged)
+        entries = _read_entries(staged)
+        if tree_paths:
+            verify_custody(staged, klt, expect=expect)
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.link(staged, manifest)  # atomic, and fails when the name is taken
+        except FileExistsError as exc:
+            raise ArtifactStoreError(
+                f"{manifest} was written by another run; refusing to overwrite") from exc
+        except OSError as exc:
+            raise ArtifactStoreError(f"cannot publish {manifest}: {exc}") from exc
     return manifest, entries
 
 
@@ -282,6 +293,17 @@ def stored_entry(name: str) -> tuple[Path, dict]:
     return manifest, named[0]
 
 
+def _refuse_symlink(path: Path, name: str) -> None:
+    """`path` ends in the tree path `name`. Nothing on that part of it may be
+    a symlink: a check would then read, or a restore write, some other file."""
+    link = path
+    for _ in Path(name).parts:
+        if link.is_symlink():
+            raise ArtifactStoreError(
+                f"{name}: {link} is a symlink; a store-held artifact is a regular file at its tree path")
+        link = link.parent
+
+
 def restore(name: str, klt: list[str] | None = None, dest_root: Path | None = None) -> Path:
     """Return a verified local file for the tree path `name`.
 
@@ -299,6 +321,7 @@ def restore(name: str, klt: list[str] | None = None, dest_root: Path | None = No
         return path
     manifest, entry = stored_entry(name)
     dest = (dest_root if dest_root is not None else REPO_ROOT) / name
+    _refuse_symlink(dest, name)
 
     def verified() -> bool:
         return (dest.is_file() and dest.stat().st_size == entry.get("size")
@@ -332,9 +355,12 @@ def restore(name: str, klt: list[str] | None = None, dest_root: Path | None = No
 def request_inputs(request: Path) -> list[str]:
     """The artifacts of recorded runs a klt request reads, as tree paths.
 
-    Every string value of the request that resolves, from the request's own
-    directory, to `verification/records/<experiment>/artifacts/<record-id>/...`
-    -- except under an `output` key, which names what the run writes."""
+    Every string value of the request that names, from the request's own
+    directory, `verification/records/<experiment>/artifacts/<record-id>/...`
+    -- except under an `output` key, which names what the run writes. The path
+    is taken as the request spells it, so a symlink at a tree path cannot hide
+    which artifact was asked for (`restore` refuses the link). A value that
+    only reaches a tree path through a symlink elsewhere counts as well."""
     try:
         doc = json.loads(request.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
@@ -350,12 +376,13 @@ def request_inputs(request: Path) -> list[str]:
             for v in value:
                 walk(v, key)
         elif isinstance(value, str) and key != "output" and value and "$" not in value:
-            try:
-                rel = (request.parent / value).resolve().relative_to(root).as_posix()
-            except (ValueError, OSError):
-                return
-            if run_manifest_for(rel) is not None and rel not in found:
-                found.append(rel)
+            spelled = request.parent.resolve() / value
+            for path in (Path(os.path.normpath(spelled)), spelled.resolve()):
+                if not path.is_relative_to(root):
+                    continue
+                rel = path.relative_to(root).as_posix()
+                if run_manifest_for(rel) is not None and rel not in found:
+                    found.append(rel)
 
     walk(doc)
     return found
@@ -375,6 +402,7 @@ def restore_request(request: Path, klt: list[str] | None = None) -> list[Path]:
         if _is_tracked(name) or stored:
             paths.append(restore(name, klt))
         elif (REPO_ROOT / name).is_file():
+            _refuse_symlink(REPO_ROOT / name, name)
             paths.append(REPO_ROOT / name)
         else:
             raise ArtifactStoreError(
@@ -429,7 +457,7 @@ def main(argv: list[str] | None = None) -> int:
             if not args.args or args.restore or args.tree_paths or args.expect or args.restore_to:
                 ap.error("--restore-request takes one or more klt request files")
             for request in args.args:
-                for path in restore_request(Path(request).resolve(), klt):
+                for path in restore_request(Path(request), klt):
                     print(path)
             return 0
         if args.restore:
