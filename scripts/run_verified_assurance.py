@@ -61,8 +61,9 @@ def verified_reports(klt: list[str] | None = None) -> list[Path]:
         if not (root / name).exists() and not manifest.is_file():
             continue  # this record has no such report; the audit does not read one
         reports.append(artifact_store.restore(name, klt))
-        if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", name], cwd=root).returncode:
-            raise artifact_store.ArtifactStoreError(f"{name} differs from the committed report")
+        committed = ["git", "diff", "--quiet", "HEAD", "--", name, str(manifest)]
+        if subprocess.run(committed, cwd=root).returncode:
+            raise artifact_store.ArtifactStoreError(f"{name} or its manifest differs from the committed file")
     return reports
 
 
