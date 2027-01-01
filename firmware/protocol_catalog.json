@@ -588,10 +588,11 @@
       "required_rates": [
         {"label": "100 kHz", "cycles": 500, "hz": 100000.0},
         {"label": "400 kHz", "cycles": 125, "hz": 400000.0},
+        {"label": "393.7 kHz", "cycles": 127, "hz": 393700.8},
         {"label": "370.4 kHz", "cycles": 135, "hz": 370370.4}
       ],
       "allowed_extra_rates": [],
-      "required_cycle_tokens": ["500", "258/242", "125", "70/55", "135", "80/55"],
+      "required_cycle_tokens": ["500", "258/242", "125", "70/55", "127", "70/57", "135", "80/55"],
       "required_framing_tokens": ["7-bit", "ACK", "clock stretch"],
       "forbidden_tokens": ["Table 11"]
     },

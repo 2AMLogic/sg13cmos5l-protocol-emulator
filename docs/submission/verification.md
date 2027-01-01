@@ -341,17 +341,22 @@ by side; a mismatch is a finding, not a figure to choose between.
   and detects all 13 firmware mutants. The archived Standard proof covers
   11,216 frames. [ACK-window record](../../verification/records/i2c-ack-window/records/20270101-083800-e0a2d99.md).
   At a 20 ns core period, the Fast write holds SCL low for at least 1,300 ns
-  and high for at least 673 ns in the finite-slew simulation, which charges the
-  full RC delay from release to 0.7 VDD against the high. The silicon-assurance
+  and high for at least 673 ns in the finite-slew simulation across RC rises
+  up to `t_r = 300 ns` (charging the full `1.42 × t_r` RC delay from release
+  to `0.7 VDD` against the high) and drive-to-`0.3 VDD` fall delays up to
+  `300 ns` (an RC `0.7–0.3 VDD` `t_f` of about `211 ns`; the simulated
+  `sg13cmos5l_io` pads measure at most `16.5 ns` `t_f` and `29.3 ns` from
+  drive to `0.3 VDD`). The silicon-assurance
   audit also decodes the repaired write at all three routed SDF corners and
   matches the RTL at every sample. Its SDF measurements use digital pins.
   [Silicon-assurance results](../data/silicon_assurance_summary.json).
-  [Fast-write timing record](../../verification/records/firmware-i2c/records/20270101-090929-31c84da.md).
+  [Fast-write timing record](../../verification/records/firmware-i2c/records/20270101-114330-211dfd7.md).
   The committed three-corner `ngspice-47` PSP103 pad audit passes all `9/9`
   UM10204-compliant RC loads (`t_r <= 300 ns`) for both this `80/55` write split
-  (`min t_LOW = 1,605.1 ns`, `min t_HIGH = 746.6 ns` at `1.5 kΩ / 200 pF`) and
-  the `70/55` repeated-START split (`8/9` for the rejected `80/45` split,
-  `546.3 ns` high at `1.5 kΩ / 200 pF`).
+  (`min t_LOW = 1,605.1 ns`, `min t_HIGH = 746.6 ns` at `1.5 kΩ / 200 pF`) and,
+  on SCL low and high phases only (`i2c_fast_sr` misses `t_SU;STA` on slow
+  rises, #821), the `70/55` repeated-START split (`8/9` for the rejected
+  `80/45` split, `546.3 ns` high at `1.5 kΩ / 200 pF`).
   [SPICE pad measurements](../data/spice_pad_audit.json).
 
 ## 5. Delay annotation on the earlier layout
