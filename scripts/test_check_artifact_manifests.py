@@ -187,6 +187,26 @@ class ArtifactManifestCheck(unittest.TestCase):
                                                      "evidence": evidence}))
         return self.repo / "manifests/block.json"
 
+    def assert_manifest_rejected(self, rel: str) -> None:
+        # A bare entry name has no run-specific naming rule. Its manifest
+        # must still be covered by the append-only check before grading.
+        self.assertTrue(any(rel in e for e in self.errors()))
+        block = self.block_manifest({"3": {"file": entry()["uri"], "content_hash": "sha256:" + SHA}})
+        errors, manifests = cam.cited_manifests(self.repo, block)
+        self.assertTrue(any(rel in e for e in errors), errors)
+        self.assertEqual(manifests, [])
+
+    def test_nested_manifest_cannot_supply_a_citation(self) -> None:
+        self.manifest([entry()], name="sub/x.manifest.json")
+        self.assert_manifest_rejected("manifests/artifacts/sub/x.manifest.json")
+
+    def test_manifest_cannot_link_to_mutable_bytes(self) -> None:
+        self.add("other.json", json.dumps({"schema_version": 1, "entries": [entry()]}))
+        rel = "manifests/artifacts/x.manifest.json"
+        (self.repo / rel).symlink_to("../../other.json")
+        subprocess.run(["git", "add", rel], cwd=self.repo, check=True)
+        self.assert_manifest_rejected(rel)
+
     def test_cited_by_names_nothing_for_tracked_evidence(self) -> None:
         self.manifest([self.tree_entry()], name=self.RUN_MANIFEST)
         self.add("reports/drc.json", "{}")

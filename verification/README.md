@@ -1297,13 +1297,14 @@ in one step, so a failed or interrupted run leaves none and can be repeated.
  "artifact_manifest": "manifests/artifacts/<experiment>-<record-id>.manifest.json"}
 ```
 
-`check_records.py` then requires, for live and superseded records alike:
-the path is not tracked; the manifest is tracked and has exactly one entry
-of of that name; klt would accept the whole manifest (the entry rules are
-`verification/artifact_manifest.py`, shared by every checker here, and klt
-refuses a file over one bad entry); the entry has `sha256` (equal to `content_hash`), `size`,
-`media_type`, kind `evidence` and an `artifact:` URI ending in the digest;
-and an artifact of a run is named by that run's own manifest. The record
+`check_records.py` checks live and superseded records alike. The artifact
+path must be untracked. The run's own manifest must be a tracked regular
+file directly under `manifests/artifacts/` with exactly one entry of that
+name. All entries must satisfy the shared rules in
+`verification/artifact_manifest.py` because klt rejects the whole manifest
+if one entry is invalid. The cited entry must have `sha256` (equal to
+`content_hash`), `size`, `media_type`, kind `evidence` and an `artifact:`
+URI ending in the digest. The record
 that owns the stored objects is their only description in git, so it must
 also give a full 40-hex `git_revision`, a tool version
 (`provenance.klt_version`), a PDK name and version (`provenance.pdk`) and,

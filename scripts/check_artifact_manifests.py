@@ -5,6 +5,7 @@ New sim and signoff evidence bytes live in the fleet's common artifact store;
 git keeps only a manifest per run (written by `klt artifact put --manifest`)
 and a Markdown summary. This check fails closed on:
 
+  * a nested or symlinked manifest outside the append-only guarantee;
   * a manifest that is not valid JSON, lacks `schema_version` 1, or has no
     entries;
   * an entry klt would refuse, or that lacks `sha256` (64 lowercase hex),
@@ -96,10 +97,6 @@ def tracked_files(repo: Path) -> list[str]:
     return [p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p]
 
 
-def is_manifest(rel: str) -> bool:
-    return rel.startswith(MANIFEST_DIR + "/") and rel.endswith(".manifest.json")
-
-
 def tree_path_errors(rel: str, entries: list[dict], tracked: set[str]) -> list[str]:
     """The rules for entries named by a tree path under `verification/records/`
     (issue #1140). Entries named any other way -- the staging paths and bare
@@ -136,10 +133,16 @@ def load_manifests(repo: Path, files: list[str]) -> tuple[list[str], dict[str, l
     errors: list[str] = []
     manifests: dict[str, list[dict]] = {}
     for rel in files:
-        if not is_manifest(rel):
+        if not (rel.startswith(MANIFEST_DIR + "/") and rel.endswith(".manifest.json")):
+            continue
+        # check_records.py protects only the bytes of direct children of
+        # MANIFEST_DIR. Never grade through a nested file or a symlink.
+        path = repo / rel
+        if path.parent != repo / MANIFEST_DIR or path.is_symlink():
+            errors.append(f"{rel}: a manifest must be a regular file directly under {MANIFEST_DIR}/")
             continue
         try:
-            text = (repo / rel).read_text(encoding="utf-8")
+            text = path.read_text(encoding="utf-8")
         except OSError as exc:
             errors.append(f"{rel}: unreadable ({exc})")
             continue
