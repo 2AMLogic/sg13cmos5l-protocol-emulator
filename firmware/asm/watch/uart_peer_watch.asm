@@ -216,11 +216,11 @@ tx_bit:
 
 ; RXD read high before our START and low in the middle of it. Repeat the
 ; question with two more edges, 25 clocks (0.5 us) before each sample: a
-; transceiver's loop delay is at most 0.255 us. The two pulses take 2.3 us,
-; inside one recessive bit at 125 kbit/s, and neither is a UART start bit.
+; transceiver's loop delay is at most 0.255 us. Edges end at 1.70 us, samples
+; at 2.20 us: inside one 125 kbit/s bit, and neither is a UART start bit.
 echo:
         LDI   R2, 0x20
-        OUT   UIO_OUT, R2       ; release TXD: an echo goes high
+        OUT   UIO_OUT, R2       ; drive TXD high: an echo goes high
         WAIT  23
         IN    R2, UIO_IN
         AND   R2, R1
@@ -230,7 +230,7 @@ echo:
         WAIT  23
         IN    R0, UIO_IN        ; the reply byte is dropped: R0 is free
         LDI   R2, 0x20
-        OUT   UIO_OUT, R2       ; release before judging the sample
+        OUT   UIO_OUT, R2       ; drive high before judging the sample
         AND   R0, R1
         BNZ   rearm             ; stayed high: not our echo
         WAIT  21
