@@ -15,12 +15,12 @@
     <strong><svg viewBox="0 0 43 24" aria-hidden="true"><path d="M0 18H7V5H17V18H26V5H35V18H43" stroke="currentColor" stroke-width="3" fill="none"/></svg>2AMPE4</strong>
     <a href="identify.html#scanner">Signal lab</a>
     <a href="captures.html">FPGA captures</a>
-    <a href="#clock">60 MHz run</a>
+    <a href="#clock">One engine at 60 MHz</a>
     <a id="home" hidden>Contest entry ↗</a>
   </nav>
   <main>
     <header>
-      <div><p class="eyebrow">Icepi Zero · 50 MHz · Two independent boards</p>
+      <div><p class="eyebrow">S.5 replay · Two Icepi Zero boards · 50 MHz</p>
       <h1>What came before the verdict?</h1></div>
       <p>It takes time to recognize an unfamiliar signal. While one engine decides, another records the edges. A third reads them back, starting with the very first one.</p>
     </header>
@@ -86,7 +86,8 @@
           <div id="pixel"></div>
         </div>
         <p id="elapsed"></p>
-        <p>The four-engine FPGA demo above runs at 50 MHz. Its separate 60 MHz routing attempt reached 49.25 MHz. For the ASIC, post-route static timing at 60 MHz showed +0.0955 ns setup and +0.6340 ns hold slack at the slow corner, 1.08 V and 125 °C. The chip is awaiting fabrication.</p>
+        <p>The S.5 replay above used four engines at 50 MHz. When we asked the routing tool to fit that design at 60 MHz, it estimated a maximum of 49.25 MHz. Only the single-engine pixel test ran at 60 MHz on these boards.</p>
+        <p><a href="https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/blob/main/verification/records/fpga-program-library/records/20261228-233900-c3d5db5.md#timing-and-the-separate-60-mhz-sample">Compare the three Icepi builds</a> · <a href="../index.html#checks">See S.6 board tests and chip timing</a></p>
       </section>
     </div>
   </main>
