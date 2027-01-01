@@ -74,17 +74,20 @@
 ; Watch layout (DR 0034 section 7). A CAN transceiver returns everything we
 ; drive on TXD to RXD; a UART sender does not. So RXD low just before our
 ; START means someone else is driving: skip this reply. RXD low during our
-; START is either that transceiver or noise. Ask the wire: release TXD, pull
-; it low once more, release it again. Only an RXD that follows all three
-; edges is a transceiver, and only then do we go quiet, so that Engine 1 can
-; judge clean traffic. Anything else was noise: the sender's retry is
-; answered. This peer does not name a protocol.
+; START is either that transceiver or noise. Ask the wire: drive TXD high,
+; low once more, then high again. An RXD that does not follow all three edges
+; was noise: the sender's retry is answered. An RXD that does is an echo, and
+; each further echo with no clean START in between doubles our silence, so
+; that Engine 1 can judge clean CAN traffic while noise that happens to match
+; once costs one reply. This peer does not name a protocol.
 
         LDI   R1, 0x40          ; RXD mask, loop-decrement share: see the register note
         LDI   R3, 0x01          ; the constant 1 (no SUBI in the ISA)
         LDI   R2, 0x20          ; the TXD idle image: the line idles HIGH
         OUT   UIO_OUT, R2       ; write it before the pin is enabled (uio_out resets to 0)
         WCTL  UIO_DIR, R2       ; drive TXD (uio[5]) push-pull; UIO_OD stays 0
+        WCTL  PM_ADDR, R3       ; echo strike level 1: none since the last clean START
+        WAIT  1                 ; the frozen peer's 3-clock poll phase
 
 ; ---- 1. the idle window (start of program, and after a framing error)
 idle:
@@ -190,8 +193,9 @@ poll:
         IN    R2, UIO_IN
         AND   R2, R1
         BZ    echo
+        WCTL  PM_ADDR, R3       ; no echo, so no transceiver: clear the strikes
         LDI   R1, 8             ; transmit bit count
-        WAIT  13                ; D0 still lands 50 clocks after START
+        WAIT  12                ; D0 still lands 50 clocks after START
         .cyclesec uart_peer_bit
 tx_bit:
         MOV   R2, R0            ; isolate the next bit (d0 first)
@@ -236,7 +240,7 @@ echo:
         WAIT  21
         IN    R2, UIO_IN
         AND   R2, R1
-        BNZ   deaf              ; high, low, high, low, high: our own echo
+        BNZ   deaf              ; high, low, high, low, high: an echo
 ; Noise: wait for 50 polls x 5 cycles = 5 us with no low level, then receive.
 ; The sender's retry is answered.
 rearm:
@@ -249,13 +253,25 @@ rearm_l:
         BNZ   rearm_l
         JMP   poll
 
-; Our own echo: a transceiver shares this line. Listen, driving nothing low,
-; until the line has been quiet for 32 bit times at 125 kbit/s (longer than
-; the gaps between the bench node's error-passive retries), or for 128 low
-; episodes, so that UART returning to these wires is always answered again.
+; RXD followed every edge. Either a transceiver shares this line or noise
+; happened to match, and one exchange cannot tell them apart. So the silence
+; starts at nothing and doubles: the Nth echo in a row with no clean START in
+; between is followed by 0, 1, 3, 7, ... 127 low episodes of silence. On CAN
+; every probe echoes, so we are soon quiet enough for Engine 1 to judge clean
+; traffic. On UART one clean START resets the count. PM_ADDR holds the strike
+; level 1, 2, 4, ... 128; LINE_CFG (7 bits) counts the episodes left.
 deaf:
-        LDI   R2, 128
-        WCTL  PM_ADDR, R2       ; 128 counts up to 0
+        RCTL  R2, PM_ADDR
+        MOV   R0, R2
+        SUB   R0, R3            ; level - 1 low episodes of silence
+        SHF   R2, LEFT          ; the next echo in a row doubles the level
+        OR    R2, R2            ; SHF sets no Z
+        BZ    capped            ; 128 is the last level
+        WCTL  PM_ADDR, R2
+capped:
+        WCTL  LINE_CFG, R0
+        OR    R0, R0
+        BZ    rearm             ; first echo: only this reply is lost
 quiet:
         LDI   R0, 0             ; 256 consecutive high samples at 1 us spacing
 quiet_sample:
@@ -267,10 +283,10 @@ quiet_sample:
         BNZ   quiet_sample
         JMP   poll              ; UART can resume after idle, on any byte
 busy:
-        RCTL  R2, PM_ADDR
-        ADD   R2, R3            ; one more low episode
+        RCTL  R2, LINE_CFG
+        SUB   R2, R3            ; one low episode less
         BZ    rearm
-        WCTL  PM_ADDR, R2
+        WCTL  LINE_CFG, R2
 busy_l:
         IN    R2, UIO_IN
         AND   R2, R1
