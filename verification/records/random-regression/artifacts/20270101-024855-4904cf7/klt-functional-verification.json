@@ -80,7 +80,7 @@
     "results_xml": {
       "path": "verification/records/random-regression/artifacts/20270101-024855-4904cf7/results_icarus.xml",
       "scope": "repo",
-      "sha256": "sha256:887075da72cbab65ac9f1aec78b4f8a85f054f1c2ebc97466604a5eca9b088b1"
+      "sha256": "sha256:f5dde7416a895c4f0a0e6b87de668e3aed5f6b0ad4747212c79753cd97d052d4"
     },
     "test_log": {
       "path": "verification/.klt/functional-verification/test_icarus.log",
