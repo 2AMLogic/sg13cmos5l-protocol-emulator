@@ -350,7 +350,7 @@ by side; a mismatch is a finding, not a figure to choose between.
   audit also decodes the repaired write at all three routed SDF corners and
   matches the RTL at every sample. Its SDF measurements use digital pins.
   [Silicon-assurance results](../data/silicon_assurance_summary.json).
-  [Fast-write timing record](../../verification/records/firmware-i2c/records/20270101-114330-211dfd7.md).
+  [Fast-write timing record](../../verification/records/firmware-i2c/records/20270101-161532-31c84da.md).
   The committed three-corner `ngspice-47` PSP103 pad audit passes all `9/9`
   UM10204-compliant RC loads (`t_r <= 300 ns`) for both this `80/55` write split
   (`min t_LOW = 1,605.1 ns`, `min t_HIGH = 746.6 ns` at `1.5 kΩ / 200 pF`) and,
@@ -628,7 +628,7 @@ added four complementary verification layers:
   and `i2c_fast_sr.asm` miss UM10204 minimum times once the pull-up rise time
   reaches 120 ns, and by up to 1,000 ns at the 1,000 ns Standard-mode limit
   (`t_SU;STA`, `t_SU;STO`, `t_HIGH`). Every transfer still decoded correctly in
-  that [RTL sweep](../../verification/records/i2c-rise-time/records/20270101-090930-31c84da.md).
+  that [RTL sweep](../../verification/records/i2c-rise-time/records/20270101-161533-31c84da.md).
   On slow buses use `i2c_std_sr_poll.asm` in Standard mode, which meets the
   minimums at 0, 120 and 1,000 ns, and `i2c_fast.asm` or
   `i2c_fast_sr_poll.asm` in Fast mode, which meet them at 0, 120 and 300 ns.

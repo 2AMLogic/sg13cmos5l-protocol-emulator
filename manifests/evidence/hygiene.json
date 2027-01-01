@@ -94,14 +94,14 @@
         "role": "hygiene",
         "path": "spec/target-spec.md",
         "passed": true,
-        "content_hash": "sha256:1a01419c624f72e8c19963a95f1b0ba497d87306fca67e792d6c370f20659b51"
+        "content_hash": "sha256:e19e3bd55beb13c2c9cf2149d1cbebf4c270f27f6b92b762ce24ad2467a22ddb"
       },
       {
         "check": "present",
         "role": "hygiene",
         "path": "verification/check_records.py",
         "passed": true,
-        "content_hash": "sha256:d568f9ae43848ae98614fe79dbbfe8bbf87bceff28ea4a4001bd4b88aabc2e6f"
+        "content_hash": "sha256:830f4f069964c73f964adbd763d11ecfefe61b2a760da2591c73c157a27672bf"
       },
       {
         "check": "command",

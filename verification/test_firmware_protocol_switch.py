@@ -78,17 +78,23 @@ SEED = 886_011
 # the chip to accept CAN. 0x00 holds W2 low for 9 us, longer than a CAN bit;
 # its retries come in groups of ten with a 200 us pause, too short for the
 # peer's long-idle recovery. Then 0xFC, a disturbed 0x80 and a mix of bytes.
-UART_GROUPED = (0x00,) * 180
+UART_ECHOES = (0x00,) * 160
+UART_GROUPED = UART_ECHOES + (0x00,) * 180
 UART_RETRIES = (0xFC,) * 180
 UART_REQUESTS = UART_GROUPED + UART_RETRIES + (0x80,) + (0xFC,) * 48 + (0xA6, 0x00, 0x55, 0xE7)
 UART_SPACING_NS = 50_000
 UART_GROUP_PAUSE_NS = 150_000
-# {request: W2 held low over (from, to) ns after its start}. 9,750 ns is
-# before the peer's own START, 10,400 ns during it: the peer skips the first
-# reply and aborts the second.
-UART_NOISE = {index: span for first in (0, len(UART_GROUPED))
-              for index, span in ((first, (9_750, 10_950)), (first + 1, (10_400, 11_600)))}
-UART_NOISE[len(UART_GROUPED + UART_RETRIES)] = (9_750, 10_950)
+# {request: the (from, to) ns after its start over which W2 is held low}.
+# SKIPPED is before the peer's own START: no reply. ABORTED is during it: the
+# peer drops the reply, which reads as 0xFF. ECHOED covers the samples of both
+# probe pulses, so the peer takes it for a transceiver: it reads as 0xFE. One
+# such reply costs nothing more; after a second in a row the peer also stays
+# silent for one low episode, here the next request.
+SKIPPED, ABORTED = ((9_750, 10_950),), ((10_400, 11_600),)
+ECHOED = ((10_400, 10_900), (11_500, 12_000))
+UART_NOISE = {0: ECHOED, 80: ECHOED, 81: ECHOED,
+              160: SKIPPED, 161: ABORTED, 340: SKIPPED, 341: ABORTED, 520: SKIPPED}
+UART_UNANSWERED = {82} | {i for i, spans in UART_NOISE.items() if spans == SKIPPED}
 
 
 def uart_start_ns(index: int) -> int:
@@ -425,15 +431,16 @@ async def test_hear_can_talk_switch_to_uart_and_back(dut):
         await ClockCycles(dut.clk, 1_200)     # peer's idle qualification after loading
         request_start = float(get_sim_time("ns")) + 100
 
-        async def noise(t0: float, low: int, high: int) -> None:
-            await traffic.drive(t0 + low, 0)
-            await traffic.drive(t0 + high, 1)
+        async def noise(t0: float, spans) -> None:
+            for low, high in spans:
+                await traffic.drive(t0 + low, 0)
+                await traffic.drive(t0 + high, 1)
 
         for index, request in enumerate(UART_REQUESTS):
             # one exchange at a time: a 10 us request, a 10 us reply, idle
             start = request_start + uart_start_ns(index)
             if index in UART_NOISE:
-                cocotb.start_soon(noise(start, *UART_NOISE[index]))
+                cocotb.start_soon(noise(start, UART_NOISE[index]))
             await traffic.uart(start, 10e-6, byte=request)
         await ClockCycles(dut.clk, 2_000)
         reply = Signal(1)
@@ -446,10 +453,9 @@ async def test_hear_can_talk_switch_to_uart_and_back(dut):
         changes = [(ev["t_ns"], hex(ev["uo_out"])) for ev in board.events
                    if ev["t_ns"] >= request_start and ev["uo_out"] != 0x42]
         assert not changes, f"UART-only retries changed status: {changes[:3]}, {len(replies)} replies"
-        # A request disturbed before the START gets no reply, one disturbed
-        # during it an aborted START (read as 0xFF). Every clean one is answered.
-        expected = [(i, 0xFF if i in UART_NOISE else b ^ 0x5A) for i, b in enumerate(UART_REQUESTS)
-                    if UART_NOISE.get(i, (10_400,))[0] == 10_400]
+        aborted = {ABORTED: 0xFF, ECHOED: 0xFE}
+        expected = [(i, aborted.get(UART_NOISE.get(i), b ^ 0x5A)) for i, b in enumerate(UART_REQUESTS)
+                    if i not in UART_UNANSWERED]
         assert replies == expected, replies
         # 5. CAN again while the UART peer is loaded.
         acked_before, received_before = node.acknowledged, len(node.received)

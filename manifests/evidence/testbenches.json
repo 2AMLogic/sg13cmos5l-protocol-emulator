@@ -1424,7 +1424,7 @@
         "role": "testbench",
         "path": "verification/remint_records.py",
         "passed": true,
-        "content_hash": "sha256:27860508bcd34c61dcbf41282231d461da84396645fe624e18db4efc15592626"
+        "content_hash": "sha256:bb586c2119508db8d36e2d5f96ed1dcf633b6284255350baaffa73d0f8f31ac0"
       },
       {
         "check": "present",
@@ -2481,7 +2481,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_protocol_switch.py",
         "passed": true,
-        "content_hash": "sha256:9a27de856f14b2542a2352d554b25c97d2a41834d37ca55c616807852145eda5"
+        "content_hash": "sha256:4562bfd7439f254cfc3246d941f4a8a230db356658ce0cfc646093d03700774f"
       },
       {
         "check": "present",

@@ -2,72 +2,36 @@
   "schema_version": 4,
   "engine": "icarus",
   "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
-  "testbench": "test_random_regression",
+  "testbench": "test_firmware_protocol_switch",
   "status": "pass",
-  "test_count": 10,
-  "passed_count": 10,
+  "test_count": 4,
+  "passed_count": 4,
   "failed_count": 0,
   "skipped_count": 0,
   "tests": [
     {
-      "name": "test_recorded_seed_matches_request",
+      "name": "test_images_and_switch_flash",
       "status": "passed",
-      "sim_time_ns": 0.0,
-      "real_time_s": 0.0
-    },
-    {
-      "name": "test_uart_random_programs",
-      "status": "passed",
-      "sim_time_ns": 1313201.0,
-      "real_time_s": 2.282
-    },
-    {
-      "name": "test_spi_random_programs",
-      "status": "passed",
-      "sim_time_ns": 537981.0,
-      "real_time_s": 1.096
-    },
-    {
-      "name": "test_i2c_random_programs",
-      "status": "passed",
-      "sim_time_ns": 4552001.0,
-      "real_time_s": 9.366
-    },
-    {
-      "name": "test_i2c_rd_random_programs",
-      "status": "passed",
-      "sim_time_ns": 8040621.000000001,
-      "real_time_s": 18.367
-    },
-    {
-      "name": "test_negative_controls_mutated_templates_fail",
-      "status": "passed",
-      "sim_time_ns": 1751541.0,
-      "real_time_s": 3.374
-    },
-    {
-      "name": "test_i2c_rd_negative_controls",
-      "status": "passed",
-      "sim_time_ns": 2556701.000000002,
-      "real_time_s": 5.848
-    },
-    {
-      "name": "test_uart_rx_random_programs",
-      "status": "passed",
-      "sim_time_ns": 19110721.0,
-      "real_time_s": 39.669
-    },
-    {
-      "name": "test_uart_rx_negative_controls",
-      "status": "passed",
-      "sim_time_ns": 315501.0,
-      "real_time_s": 0.598
-    },
-    {
-      "name": "test_zz_write_report",
-      "status": "passed",
-      "sim_time_ns": 0.0,
+      "sim_time_ns": 20.0,
       "real_time_s": 0.002
+    },
+    {
+      "name": "test_hear_can_talk_switch_to_uart_and_back",
+      "status": "passed",
+      "sim_time_ns": 58506320.0,
+      "real_time_s": 132.735
+    },
+    {
+      "name": "test_names_without_peer_images",
+      "status": "passed",
+      "sim_time_ns": 4944200.0,
+      "real_time_s": 11.973
+    },
+    {
+      "name": "test_negative_control_the_comparison_can_fail",
+      "status": "passed",
+      "sim_time_ns": 40.0,
+      "real_time_s": 0.0
     }
   ],
   "coverage": null,
@@ -78,21 +42,21 @@
     "tools": [],
     "cocotb_version": "2.1.0",
     "results_xml": {
-      "path": "verification/records/random-regression/artifacts/20270101-024855-4904cf7/results_icarus.xml",
+      "path": "results_icarus.xml",
       "scope": "repo",
-      "sha256": "sha256:f5dde7416a895c4f0a0e6b87de668e3aed5f6b0ad4747212c79753cd97d052d4"
+      "sha256": "sha256:84d63c46d72bf963d73ae9854c6f473fee6db2a0e7f6864fc5a0c0c992ee41e4"
     },
     "test_log": {
-      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "path": "test_icarus.txt",
       "scope": "repo",
-      "sha256": "sha256:97e6cbc9456eeaee236227e58a3b2bb20609e7adcf6aed66cfe108e91e4cf8b2"
+      "sha256": "sha256:160f5b4d37de4b0add9ec850649c2c5db0e626e9dbc0551eedfa6b1713fa6664"
     },
     "build_log": {
-      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "path": "build_icarus.txt",
       "scope": "repo",
-      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "sha256": "sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     },
-    "random_seed": 20261009,
+    "random_seed": 1,
     "source_defines": [],
     "env": {},
     "parameters": {},
@@ -154,6 +118,6 @@
       "role": "source",
       "content_hash": "sha256:90a036272203fbd999e23e927ba5579b498e69f55c2b26af539af01fdb1fa821"
     },
-    "request_sha256": "df760d7cdd432d21cd7920eef67a2c0e133905e8d95fad5536f3da86ce996e0f"
+    "request_sha256": "da08a4322f3935f234a120fe38720a03c594ed107ebf12732595ad2dbe8ee1d4"
   }
 }
