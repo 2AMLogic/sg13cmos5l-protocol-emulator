@@ -51,7 +51,10 @@ Checks, per record `verification/records/<experiment>/records/<record-id>.md`:
    decision records the submission ISA freeze pins, per the 2026-12-06
    ruling on issue #786 -- see `FRESHNESS_EXEMPT_INPUT_PATHS` for the
    reasons. Every other input of a live record is still compared.
-5. **Append-only** -- every path under `verification/records/` must be
+5. **Append-only** -- every path under `verification/records/`, and every
+   artifact-store manifest `manifests/artifacts/*.manifest.json` (#1140: a
+   stored record's evidence is named only by its manifest, so a prior
+   manifest must stay exactly as committed), must be
    either untracked-before (a pure addition) or unchanged, relative to the
    merge-base with `origin/main` (or `--base-ref`). Any modification,
    rename, or deletion fails. If the base cannot be resolved, this
@@ -83,7 +86,32 @@ Checks, per record `verification/records/<experiment>/records/<record-id>.md`:
    appear only as inline code are out of scope: this check substantiates
    artifact citations, it does not audit general Markdown. It applies to
    live and superseded records alike; a superseded record is frozen
-   history, but the artifact it cites must still be in the tree.
+   history, but the artifact it cites must still be in the tree. A cited
+   artifact held in the artifact store (check 9) resolves through its
+   manifest instead: the link names the intended tree path, and the entry
+   of that name in `manifests/artifacts/<experiment>-<record-id>.manifest.json`
+   is what substantiates it.
+9. **Store-held inputs** (#1140) -- a `provenance.inputs[]` entry may carry
+   `artifact_manifest`, naming a tracked `manifests/artifacts/*.manifest.json`.
+   The bytes are then in the fleet artifact store and NOT in git: `path` is
+   the intended tree path and must not be tracked, the manifest must hold
+   exactly one entry whose `name` is that path, and the entry must carry
+   `sha256` (equal to the input's `content_hash`), `size`, `media_type`,
+   kind `evidence` and an `artifact:` URI ending in the digest. A path under
+   `verification/records/<experiment>/artifacts/<record-id>/` must be named
+   by that run's own manifest, `<experiment>-<record-id>.manifest.json`, so
+   every revision has its own manifest. The record that owns stored
+   objects must also summarise them: a full `git_revision`, a tool version
+   (`provenance.klt_version`) and a PDK name and version
+   (`provenance.pdk`), and in its body the manifest path and, per stored
+   object, its name, size and sha256. This is the offline half, run in
+   hosted CI with no broker and no bytes: it validates the reference and
+   the schema. It proves nothing about custody -- that the store really
+   holds those bytes is the live check `verification/artifact_store.py
+   --verify-custody`, which needs the broker. Applies to live and
+   superseded records alike: a manifest is append-only, so the reference
+   stays checkable. An input without `artifact_manifest` is compared
+   against the tracked file exactly as before (check 4).
 
 Usage:
     python3 verification/check_records.py
@@ -159,6 +187,23 @@ FRESHNESS_EXEMPT_INPUT_PATHS = frozenset({
     "spec/decision-records/0015-stretch-protocols-with-neutral-primitives.md",
     "spec/decision-records/0016-isa-flag-and-shift-details.md",
 })
+
+# Store-held inputs (check 9, #1140). A manifest lives directly under
+# `manifests/artifacts/`; the entry of a stored object is named by the tree
+# path the bytes would have had, so records, links and flow recipes keep one
+# spelling in both storage modes.
+ARTIFACT_MANIFEST_DIR = "manifests/artifacts"
+ARTIFACT_MANIFEST_RE = re.compile(
+    r"^manifests/artifacts/[A-Za-z0-9][A-Za-z0-9._-]*\.manifest\.json$"
+)
+# The append-only pathspecs (check 5): the records tree, plus every store
+# manifest (not the directory's README, which is documentation).
+APPEND_ONLY_PATHSPECS = (
+    "verification/records/",
+    ":(glob)manifests/artifacts/*.manifest.json",
+)
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+_GIT_REVISION_RE = re.compile(r"^[0-9a-f]{40}$")
 
 REQUIRED_META_KEYS = (
     "record_id",
@@ -387,11 +432,106 @@ def _tracked_artifact_targets(
     return files, frozenset(dirs)
 
 
+def run_manifest_for(rel_path: str) -> str | None:
+    """The one manifest that may name `rel_path` when it is an artifact of a
+    recorded run: `verification/records/<experiment>/artifacts/<record-id>/...`
+    belongs to `manifests/artifacts/<experiment>-<record-id>.manifest.json`.
+    None for any other path (no per-run manifest is implied)."""
+    prefix = RECORDS_ROOT_POSIX + "/"
+    if not rel_path.startswith(prefix):
+        return None
+    parts = rel_path[len(prefix):].split("/")
+    if len(parts) < 4 or parts[1] != "artifacts" or not all(parts):
+        return None
+    return f"{ARTIFACT_MANIFEST_DIR}/{parts[0]}-{parts[2]}.manifest.json"
+
+
+def stored_entry_errors(entry: dict) -> list[str]:
+    """Why a manifest entry cannot stand for a store-held input, or []. The
+    fields a record relies on: digest, size, media type, kind and an
+    `artifact:` URI naming that digest (#1140)."""
+    problems = []
+    sha = entry.get("sha256")
+    if not isinstance(sha, str) or not _SHA256_HEX_RE.match(sha):
+        problems.append("`sha256` is not 64 lowercase hex digits")
+    size = entry.get("size")
+    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+        problems.append("`size` is not an integer >= 0")
+    media_type = entry.get("media_type")
+    if not isinstance(media_type, str) or not media_type.strip():
+        problems.append("`media_type` is missing")
+    if entry.get("kind") != "evidence":
+        problems.append("`kind` is not `evidence`")
+    uri = entry.get("uri")
+    if not isinstance(uri, str) or not uri.startswith("artifact:"):
+        problems.append("`uri` is not an `artifact:` URI")
+    elif isinstance(sha, str) and not uri.endswith("/" + sha):
+        problems.append("`uri` does not end in the entry's sha256")
+    return problems
+
+
+class StoreIndex:
+    """Lazy reader of the tracked artifact-store manifests (check 9). Reads a
+    manifest at most once and only when a record names it, so a corpus with
+    no store-held input costs nothing. `inventory`, when given, is the
+    repo-wide tracked-file set; without it each question asks Git."""
+
+    def __init__(self, inventory: frozenset[str] | None = None) -> None:
+        self.inventory = inventory
+        self._entries: dict[str, tuple[list[dict], str | None]] = {}
+
+    def is_tracked(self, rel_path: str) -> bool:
+        if self.inventory is not None:
+            return rel_path in self.inventory
+        return _is_tracked(rel_path)
+
+    def entries(self, manifest_rel: str) -> tuple[list[dict], str | None]:
+        """`(entries, problem)` for a manifest path; `problem` says why the
+        manifest cannot be used (untracked, unreadable, malformed)."""
+        if manifest_rel not in self._entries:
+            self._entries[manifest_rel] = self._load(manifest_rel)
+        return self._entries[manifest_rel]
+
+    def _load(self, manifest_rel: str) -> tuple[list[dict], str | None]:
+        if not ARTIFACT_MANIFEST_RE.match(manifest_rel):
+            return [], (f"`{manifest_rel}` is not a manifest path of the form "
+                        f"`{ARTIFACT_MANIFEST_DIR}/<name>.manifest.json`")
+        target = REPO_ROOT / manifest_rel
+        if target.is_symlink() or not target.is_file() or not self.is_tracked(manifest_rel):
+            return [], f"manifest `{manifest_rel}` is not a tracked file"
+        try:
+            doc = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            return [], f"manifest `{manifest_rel}` is not readable JSON ({exc})"
+        entries = doc.get("entries") if isinstance(doc, dict) else None
+        if not isinstance(doc, dict) or doc.get("schema_version") != 1 or not isinstance(entries, list):
+            return [], f"manifest `{manifest_rel}` is not a schema_version 1 manifest with entries"
+        return [e for e in entries if isinstance(e, dict)], None
+
+    def named(self, manifest_rel: str, name: str) -> list[dict]:
+        return [e for e in self.entries(manifest_rel)[0] if e.get("name") == name]
+
+    def holds(self, rel_path: str) -> bool:
+        """True when `rel_path` (a file or a directory of a recorded run's
+        artifacts) is named by that run's own manifest."""
+        # A file names its run directly; a run directory does through any
+        # path below it.
+        manifest_rel = run_manifest_for(rel_path) or run_manifest_for(rel_path + "/x")
+        if manifest_rel is None:
+            return False
+        names = [e.get("name") for e in self.entries(manifest_rel)[0]]
+        return any(
+            isinstance(n, str) and (n == rel_path or n.startswith(rel_path + "/"))
+            for n in names
+        )
+
+
 def artifact_link_errors(
     path: Path,
     text: str,
     tracked_files: frozenset[str],
     tracked_dirs: frozenset[str],
+    store: StoreIndex | None = None,
 ) -> list[str]:
     """Every inline Markdown link in `text` whose relative destination
     points into THIS record's experiment `artifacts/` tree must resolve,
@@ -420,11 +560,18 @@ def artifact_link_errors(
             continue  # outside this experiment's artifacts/ tree: not a citation
         if resolved in tracked_files or resolved in tracked_dirs:
             continue
+        if resolved != artifacts_root:
+            if store is None:
+                store = StoreIndex()
+            if store.holds(resolved):
+                continue  # store-held: named by the run's own manifest (check 9)
         errors.append(
             f"{path}: artifact link `({dest})` does not resolve to a tracked "
             f"file or artifact directory from this record (`{resolved}` is not "
             f"in the tree); a record's artifact citation must be committed "
-            f"evidence -- an untracked local file does not satisfy it"
+            f"evidence -- an untracked local file does not satisfy it, and a "
+            f"store-held artifact must be named by its run's manifest under "
+            f"`{ARTIFACT_MANIFEST_DIR}/`"
         )
     return errors
 
@@ -451,7 +598,118 @@ def input_error(path: Path, item) -> str | None:
             f"{prefix} path `{rel_path}` must be a repo-relative POSIX path "
             f"with no `..` component"
         )
+    if "artifact_manifest" in item:
+        manifest_rel = item["artifact_manifest"]
+        if not isinstance(manifest_rel, str) or not ARTIFACT_MANIFEST_RE.match(manifest_rel):
+            return (
+                f"{prefix} `{rel_path}` has artifact_manifest {manifest_rel!r}; "
+                f"expected `{ARTIFACT_MANIFEST_DIR}/<name>.manifest.json`"
+            )
     return None
+
+
+def is_stored_input(item) -> bool:
+    """A well-formed input whose bytes are held in the artifact store."""
+    return isinstance(item, dict) and "artifact_manifest" in item
+
+
+def stored_input_errors(path: Path, item: dict, store: StoreIndex) -> list[str]:
+    """Check 9 for one (already well-formed) store-held input: the offline
+    reference and schema check. No broker, no bytes."""
+    rel_path = item["path"]
+    manifest_rel = item["artifact_manifest"]
+    prefix = f"{path}: store-held input `{rel_path}`"
+    errors = []
+    if store.is_tracked(rel_path):
+        errors.append(
+            f"{prefix} is also tracked by git; stored evidence bytes are never "
+            f"committed alongside their manifest (drop `artifact_manifest` to "
+            f"cite the tracked file, or remove the file)"
+        )
+    own = run_manifest_for(rel_path)
+    if own is not None and manifest_rel != own:
+        errors.append(
+            f"{prefix} names manifest `{manifest_rel}`; an artifact of that run "
+            f"is named by the run's own manifest `{own}`"
+        )
+    _, problem = store.entries(manifest_rel)
+    if problem:
+        errors.append(f"{prefix}: {problem}")
+        return errors
+    named = store.named(manifest_rel, rel_path)
+    if len(named) != 1:
+        errors.append(
+            f"{prefix}: manifest `{manifest_rel}` has {len(named)} entries named "
+            f"by that tree path; exactly one is required"
+        )
+        return errors
+    entry = named[0]
+    problems = stored_entry_errors(entry)
+    if problems:
+        errors.append(f"{prefix}: its entry in `{manifest_rel}` is unusable -- " + "; ".join(problems))
+        return errors
+    if f"sha256:{entry['sha256']}" != item["content_hash"]:
+        errors.append(
+            f"{prefix}: recorded {item['content_hash']}, but `{manifest_rel}` "
+            f"stores sha256:{entry['sha256']} under that name (the stored bytes "
+            f"are not the bytes this record cites)"
+        )
+    return errors
+
+
+def stored_summary_errors(path: Path, text: str, meta: dict, store: StoreIndex) -> list[str]:
+    """The record that owns store-held objects (inputs under its own
+    `artifacts/<record-id>/`) is the only description of them in git, so its
+    summary must identify the design revision, the tool and PDK versions and,
+    per object, the name, size and sha256 (DR 0022; #1140). The producing
+    commands and the check results are the `Run configuration` and `Result`
+    fields every record already needs."""
+    provenance = meta.get("provenance")
+    inputs = provenance.get("inputs") if isinstance(provenance, dict) else None
+    own_prefix = f"{RECORDS_ROOT_POSIX}/{experiment_key(path)}/artifacts/{path.stem}/"
+    own = [
+        item for item in (inputs if isinstance(inputs, list) else [])
+        if is_stored_input(item) and input_error(path, item) is None
+        and item["path"].startswith(own_prefix)
+    ]
+    if not own:
+        return []
+    errors = []
+    prefix = f"{path}: a record with store-held artifacts"
+    if not isinstance(meta.get("git_revision"), str) or not _GIT_REVISION_RE.match(meta["git_revision"]):
+        errors.append(f"{prefix} must give the design revision as a full 40-hex `git_revision`")
+    klt_version = provenance.get("klt_version")
+    if not isinstance(klt_version, str) or not klt_version.strip():
+        errors.append(f"{prefix} must give the tool version in `provenance.klt_version`")
+    pdk = provenance.get("pdk")
+    if not (
+        isinstance(pdk, dict)
+        and all(isinstance(pdk.get(k), str) and pdk[k].strip() for k in ("name", "version"))
+    ):
+        errors.append(f"{prefix} must give the PDK `name` and `version` in `provenance.pdk`")
+    body = re.sub(r"<!--\s*record-meta\s*.*?-->", "", text, count=1, flags=re.DOTALL)
+    for item in own:
+        manifest_rel = item["artifact_manifest"]
+        named = store.named(manifest_rel, item["path"])
+        if len(named) != 1 or stored_entry_errors(named[0]):
+            continue  # already reported by stored_input_errors
+        entry = named[0]
+        name = posixpath.basename(item["path"])
+        size = entry["size"]
+        missing = [
+            label for label, present in (
+                (f"the manifest path `{manifest_rel}`", manifest_rel in body),
+                (f"the name `{name}`", name in body),
+                (f"the size {size}", str(size) in body or f"{size:,}" in body),
+                (f"the sha256 {entry['sha256']}", entry["sha256"] in body),
+            ) if not present
+        ]
+        if missing:
+            errors.append(
+                f"{path}: summary of store-held `{item['path']}` is incomplete -- "
+                f"the record body must state " + ", ".join(missing)
+            )
+    return errors
 
 
 _ORDINARY_PATH_RE = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
@@ -570,16 +828,20 @@ def lint_record_local(
     text: str,
     tracked_files: frozenset[str] = frozenset(),
     tracked_dirs: frozenset[str] = frozenset(),
+    store: StoreIndex | None = None,
 ) -> tuple[list[str], dict | None]:
     """Every per-record check on an on-layout, non-symlink record whose
     `text` is already read. Returns `(errors, meta)`; `meta` is None when the
-    record-meta block could not be parsed."""
+    record-meta block could not be parsed. `store`, when given, shares the
+    manifest cache across records."""
     errors = []
     stem = path.stem
+    if store is None:
+        store = StoreIndex()
 
     # Check 8 runs before any early return on metadata: a record with a
     # broken artifact citation is wrong even when its metadata is too (#545).
-    errors.extend(artifact_link_errors(path, text, tracked_files, tracked_dirs))
+    errors.extend(artifact_link_errors(path, text, tracked_files, tracked_dirs, store))
 
     experiment = experiment_key(path)  # .../<experiment>/records/<id>.md
 
@@ -624,6 +886,9 @@ def lint_record_local(
         problem = input_error(path, item)
         if problem:
             errors.append(problem)
+        elif is_stored_input(item):
+            errors.extend(stored_input_errors(path, item, store))
+    errors.extend(stored_summary_errors(path, text, meta, store))
 
     prose = _extract_prose_fields(text)
     for field in REQUIRED_PROSE_FIELDS:
@@ -643,6 +908,7 @@ def lint_record(
     all_record_ids_by_experiment: dict,
     tracked_files: frozenset[str] = frozenset(),
     tracked_dirs: frozenset[str] = frozenset(),
+    store: StoreIndex | None = None,
 ) -> list[str]:
     link = symlink_error(path)
     if link:
@@ -651,7 +917,7 @@ def lint_record(
     if layout:
         return [layout]  # experiment identity is meaningless off-layout
     text = path.read_text(encoding="utf-8")
-    errors, meta = lint_record_local(path, text, tracked_files, tracked_dirs)
+    errors, meta = lint_record_local(path, text, tracked_files, tracked_dirs, store)
     if meta is not None:
         errors.extend(supersession_errors(path, meta, all_record_ids_by_experiment))
     return errors
@@ -705,6 +971,11 @@ def check_hash_freshness(
     for item in inputs if isinstance(inputs, list) else []:
         if input_error(path, item):
             continue  # malformed input: already an error from lint_record
+        if is_stored_input(item):
+            # Store-held: there is no tracked file to re-hash. The recorded
+            # hash is compared with the manifest entry by lint_record
+            # (check 9), for live and superseded records alike.
+            continue
         rel_path = item["path"]
         recorded_hash = item["content_hash"]
         problem = live_input_error(path, rel_path, ctx)
@@ -763,7 +1034,7 @@ def check_append_only(
 
     try:
         diff = run_git(
-            "diff", "--name-status", merge_base, "HEAD", "--", "verification/records/"
+            "diff", "--name-status", merge_base, "HEAD", "--", *APPEND_ONLY_PATHSPECS
         )
     except subprocess.CalledProcessError as exc:
         detail = (exc.stderr or str(exc)).strip()
@@ -780,7 +1051,8 @@ def check_append_only(
         paths = parts[1:]
         errors.append(
             f"append-only violation: `{status}` on {', '.join(paths)} "
-            f"relative to {label} -- records/artifacts must only be added"
+            f"relative to {label} -- records, artifacts and artifact-store "
+            f"manifests must only be added"
         )
     if not errors:
         print(f"OK: no append-only violations relative to {label} ({merge_base[:12]})")
@@ -861,6 +1133,8 @@ def main() -> int:
 
     # Pass 1 reads each on-layout record once: per-record checks run while
     # the text is in memory, which is then dropped (#723).
+    ctx = InputContext()
+    store = StoreIndex(ctx.inventory)
     all_ids_by_experiment: dict[str, set] = {}
     metas_by_path: dict[Path, dict | None] = {}
     local_errors: dict[Path, list[str]] = {}
@@ -872,7 +1146,7 @@ def main() -> int:
         all_ids_by_experiment.setdefault(experiment_key(path), set()).add(path.stem)
         text = path.read_text(encoding="utf-8")
         local_errors[path], metas_by_path[path] = lint_record_local(
-            path, text, tracked_files, tracked_dirs
+            path, text, tracked_files, tracked_dirs, store
         )
         del text
 
@@ -889,7 +1163,6 @@ def main() -> int:
         for target in effective_supersedes(path, supersedes, known_ids):
             superseded.add((experiment, target))
 
-    ctx = InputContext()
     for path in record_files:
         if path in metas_by_path:
             meta = metas_by_path[path]
@@ -898,7 +1171,7 @@ def main() -> int:
                 errors += supersession_errors(path, meta, all_ids_by_experiment)
             errors += check_hash_freshness(path, superseded, meta, ctx)
         else:
-            errors = lint_record(path, all_ids_by_experiment, tracked_files, tracked_dirs)
+            errors = lint_record(path, all_ids_by_experiment, tracked_files, tracked_dirs, store)
             errors += check_hash_freshness(path, superseded, ctx=ctx)
         if errors:
             print(f"FAIL: {path.relative_to(REPO_ROOT)}")

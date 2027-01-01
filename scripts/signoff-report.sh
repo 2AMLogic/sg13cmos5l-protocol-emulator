@@ -27,6 +27,35 @@
 # the `--tiers-doc` override once the bundled checklist included item 11.
 # See "The vendored tiers doc" in manifests/README.md for the history.
 #
+# Store-held evidence (issue #1140). When the block manifest cites evidence
+# by `artifact:` URI -- a routed GDS or DRC report held in the artifact
+# store, with only its manifest in git -- every klt invocation above gains
+# one `--artifact-manifest PATH` per store manifest that names a cited URI
+# (scripts/check_artifact_manifests.py --cited-by). A manifest citing no URI
+# is graded exactly as before, argument for argument. With a URI cited there
+# are two gradings, and neither is ever skipped:
+#
+#   store access ($KLT_ARTIFACT_BROKER set): klt fetches each cited object
+#     through the broker, verifies its sha256 and size, and grades it. The
+#     report of record is the record's `signoff-report.json`; --check-latest
+#     compares against it, so a changed verdict, a report bound to another
+#     layout or an object the store cannot serve is a drift and exits 1.
+#   no broker (hosted CI, or --no-broker): the bytes cannot be read, and klt
+#     grades each store-held item `unmet` / `artifact_unavailable` -- never
+#     met. That grading is compared against the record's
+#     `signoff-report.offline.json`, rendered the same way when the record
+#     was minted. Every item is still graded and compared; the store-held
+#     ones are reported as NOT verified from bytes here. A record without an
+#     offline report fails: a grade that cannot be performed is not a pass.
+#     The two committed reports must also agree on every item that is not
+#     store-held, so the report of record cannot say more about tracked
+#     evidence than the one checked here. The offline grading does not carry
+#     a store-held citation's `content_hash` pin (klt reads it out of the
+#     bytes), so the pin is bound here instead: each `artifact:` URI the
+#     manifest cites must carry the pin the report of record graded it
+#     against. A manifest re-pointed at another layout fails on a host with
+#     no broker too.
+#
 # Exit codes:
 #   0  Report rendered (klt exitted 0 = every item met, or 3 = at least one
 #      unmet -- see manifests/README.md's "Exit-code semantics" for why an
@@ -71,6 +100,14 @@
 # Usage:
 #   scripts/signoff-report.sh                 # render to stdout (JSON)
 #   scripts/signoff-report.sh --out FILE     # write the JSON report to FILE
+#   scripts/signoff-report.sh --no-broker ...  # grade as a host with no
+#                                            # artifact broker does (hosted
+#                                            # CI): with --out, render the
+#                                            # record's offline report;
+#                                            # with --check-latest, verify
+#                                            # it. No effect unless the
+#                                            # manifest cites store-held
+#                                            # evidence.
 #   scripts/signoff-report.sh --check-latest # verify the latest evidence
 #                                            # record's committed artifact
 #                                            # via `klt signoff --check`
@@ -129,8 +166,11 @@ OUT=""
 CHECK_LATEST=0
 DIFF_VS=0
 DIFF_VS_TARGET=""
+NO_BROKER=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --no-broker)
+      NO_BROKER=1; shift ;;
     --out)
       [[ $# -ge 2 ]] || { echo "error: --out requires a value" >&2; exit 1; }
       OUT="$2"; shift 2 ;;
@@ -196,6 +236,41 @@ if ! "$KLT_BIN" --help 2>&1 | grep -q "signoff"; then
   exit 1
 fi
 
+# --- store-held evidence (issue #1140) ---
+# STORE_MODE is `tracked` (nothing cited by artifact: URI -- the invocation is
+# unchanged), `store` (cited, and the broker is configured) or `offline`
+# (cited, and no broker here or --no-broker). See the header.
+STORE_ARGS=()
+STORE_MODE="tracked"
+if [[ -f "$MANIFEST" ]]; then
+  if ! STORE_MANIFESTS="$(python3 "$SCRIPT_DIR/check_artifact_manifests.py" --cited-by "$MANIFEST")"; then
+    echo "error: $MANIFEST cites store-held evidence that no committed manifest under manifests/artifacts/ names (see above); it cannot be graded." >&2
+    exit 1
+  fi
+  if [[ -n "$STORE_MANIFESTS" ]]; then
+    while IFS= read -r store_manifest; do
+      STORE_ARGS+=(--artifact-manifest "$store_manifest")
+    done <<<"$STORE_MANIFESTS"
+    if [[ "$NO_BROKER" -eq 0 && -n "${KLT_ARTIFACT_BROKER:-}" ]]; then
+      STORE_MODE="store"
+      echo "-- store-held evidence: grading through the artifact broker ($(( ${#STORE_ARGS[@]} / 2 )) manifest(s)); each cited object is fetched and sha256-verified before it is read" >&2
+    else
+      STORE_MODE="offline"
+      echo "-- store-held evidence: no artifact broker here; store-held items grade unmet/artifact_unavailable and are NOT verified from bytes by this run. Replay them on a worker with store access: scripts/signoff-report.sh --check-latest" >&2
+    fi
+  fi
+fi
+
+# Every grading call goes through here, so the store manifests and the
+# broker setting are the same for the check and for the standalone render.
+klt_signoff() {
+  if [[ "$STORE_MODE" == "offline" ]]; then
+    env -u KLT_ARTIFACT_BROKER "$KLT_BIN" signoff "$@" ${STORE_ARGS[@]+"${STORE_ARGS[@]}"}
+  else
+    "$KLT_BIN" signoff "$@" ${STORE_ARGS[@]+"${STORE_ARGS[@]}"}
+  fi
+}
+
 # --- grade ---
 # Two klt invocations can produce the report: the standalone render below,
 # and `klt signoff --check`, which re-grades the manifest and carries that
@@ -210,7 +285,7 @@ trap 'rm -f "$FRESH" ${CHECK_OUT:+"$CHECK_OUT"}' EXIT
 
 render_fresh() {
   set +e
-  "$KLT_BIN" signoff --manifest "$MANIFEST" --format json >"$FRESH"
+  klt_signoff --manifest "$MANIFEST" --format json >"$FRESH"
   KLT_RC=$?
   set -e
 
@@ -279,6 +354,81 @@ if [[ "$CHECK_LATEST" -eq 1 || ( "$DIFF_VS" -eq 1 && -z "$DIFF_VS_TARGET" ) ]]; 
   fi
   RECORD_ID="$(basename "$LATEST" .md)"
   COMMITTED="$(resolve_record_report "$RECORD_ID")"
+  if [[ "$STORE_MODE" == "offline" ]]; then
+    # The offline report sits beside the report of record. Without it there
+    # is nothing this host can verify, and that is a failure, not a skip.
+    STORE_GRADED="$COMMITTED"
+    COMMITTED="${STORE_GRADED%.json}.offline.json"
+    if [[ -z "$(git ls-files -- "$COMMITTED")" || ! -f "$COMMITTED" ]]; then
+      echo "error: the manifest cites store-held evidence and there is no artifact broker here, but record $RECORD_ID has no committed offline report ($COMMITTED)." >&2
+      echo "  A grade that cannot be performed is not a pass. Mint the record on a worker with" >&2
+      echo "  store access with both reports: scripts/signoff-report.sh --out signoff-report.json" >&2
+      echo "  and scripts/signoff-report.sh --no-broker --out signoff-report.offline.json." >&2
+      exit 1
+    fi
+    # The report of record and the offline report may differ only on the
+    # store-held items (offline: unmet/artifact_unavailable) and on the
+    # totals that follow from them.
+    # A store-held citation's pin is bound the same way: the offline grading
+    # cannot read it, so each `artifact:` URI the manifest cites must carry
+    # the pin the report of record graded it against.
+    if ! python3 - "$STORE_GRADED" "$COMMITTED" "$MANIFEST" <<'PYPAIR' >&2
+import json, sys
+
+def load(path):
+    with open(path) as f:
+        return json.load(f)
+
+def rows(path):
+    return {(i.get("tier"), i.get("id"), i.get("partition")): i for i in load(path)["items"]}
+
+def pins(node, found):
+    """The content_hash pins under `node`, by the artifact: URI they pin."""
+    if isinstance(node, dict):
+        ref = node.get("file")
+        if isinstance(ref, str) and ref.startswith("artifact:"):
+            found.setdefault(ref, set()).add(str(node.get("content_hash")))
+        for value in node.values():
+            pins(value, found)
+    elif isinstance(node, list):
+        for value in node:
+            pins(value, found)
+    return found
+
+try:
+    store, offline = rows(sys.argv[1]), rows(sys.argv[2])
+    cited = pins(load(sys.argv[3]), {})
+except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    sys.exit(f"error: cannot compare the two committed reports ({exc})")
+problems = []
+graded = pins(list(store.values()), {})
+for uri in sorted(cited):
+    if uri not in graded:
+        print(f"-- store-held evidence: the report of record does not quote {uri}; its content_hash pin is NOT checked by this run")
+    elif not cited[uri] <= graded[uri]:
+        problems.append(f"{sys.argv[3]} pins {uri} to {', '.join(sorted(cited[uri]))}, but the report of record graded it against {', '.join(sorted(graded[uri]))} -- a different layout")
+if set(store) != set(offline):
+    problems.append("the two reports list different items")
+held = 0
+for key in sorted(set(store) & set(offline), key=str):
+    a, b = store[key], offline[key]
+    if b.get("reason") == "artifact_unavailable":
+        held += 1
+        continue
+    for field in ("status", "reason", "citation"):
+        if a.get(field) != b.get(field):
+            problems.append(f"{key[0]} item {key[1]}: `{field}` differs between the two reports, and the item is not store-held")
+if not held:
+    problems.append("the offline report has no store-held (artifact_unavailable) item, yet the manifest cites stored evidence")
+for problem in problems:
+    print(f"error: {sys.argv[1]} vs {sys.argv[2]}: {problem}")
+sys.exit(1 if problems else 0)
+PYPAIR
+    then
+      echo "error: record $RECORD_ID's report of record, its offline report and $MANIFEST disagree outside what the store holds; re-mint both reports on a worker with store access." >&2
+      exit 1
+    fi
+  fi
 fi
 
 # --- check ---
@@ -305,7 +455,7 @@ FRESH_FROM_CHECK=0
 if [[ "$CHECK_LATEST" -eq 1 ]]; then
   CHECK_OUT="$(mktemp)"
   set +e
-  "$KLT_BIN" signoff --manifest "$MANIFEST" --format json \
+  klt_signoff --manifest "$MANIFEST" --format json \
     --check "$COMMITTED" >"$CHECK_OUT"
   CHECK_RC=$?
   set -e

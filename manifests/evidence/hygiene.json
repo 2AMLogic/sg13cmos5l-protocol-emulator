@@ -17,7 +17,7 @@
         "role": "hygiene",
         "path": ".github/workflows/ci.yml",
         "passed": true,
-        "content_hash": "sha256:23165e1cf9cb3ed6f985697c3d0fc8b809d7286df3d43124928112273b1d159a"
+        "content_hash": "sha256:29b5e122bddc3d8c294ca509e894a27a09923a55a1ce05eed2c86633edf2e9ce"
       },
       {
         "check": "present",
@@ -80,14 +80,14 @@
         "role": "hygiene",
         "path": "manifests/evidence/testbenches.txt",
         "passed": true,
-        "content_hash": "sha256:072de1979e14f2353f11daa1a9ee05c619e27dd545d2535a003f2b5c929a741e"
+        "content_hash": "sha256:95b4a8596c48f700a399f0c4a0d8d4533218bcecb1acb7f821cc9f5e2f7bfa04"
       },
       {
         "check": "present",
         "role": "hygiene",
         "path": "scripts/check_evidence_inventories.py",
         "passed": true,
-        "content_hash": "sha256:23601f7131b3ac5a1bbf2ec63e2d0782edc9e93e1df98e0df3166d47d5a6b087"
+        "content_hash": "sha256:89206ffbe3426169764f733809fe3c0ddb601d53f5293357d72d8f408ff4e2f8"
       },
       {
         "check": "present",
@@ -101,7 +101,7 @@
         "role": "hygiene",
         "path": "verification/check_records.py",
         "passed": true,
-        "content_hash": "sha256:d568f9ae43848ae98614fe79dbbfe8bbf87bceff28ea4a4001bd4b88aabc2e6f"
+        "content_hash": "sha256:4a9b9bb3c30fd0168e92b27be6720c5c57b3c81326912d2ac00ef5113e857c10"
       },
       {
         "check": "command",

@@ -521,7 +521,7 @@
         "role": "testbench",
         "path": "scripts/check_evidence_inventories.py",
         "passed": true,
-        "content_hash": "sha256:23601f7131b3ac5a1bbf2ec63e2d0782edc9e93e1df98e0df3166d47d5a6b087"
+        "content_hash": "sha256:89206ffbe3426169764f733809fe3c0ddb601d53f5293357d72d8f408ff4e2f8"
       },
       {
         "check": "present",
@@ -577,7 +577,7 @@
         "role": "testbench",
         "path": "scripts/signoff-report.sh",
         "passed": true,
-        "content_hash": "sha256:388c5556e81ce96c1e5fe73a45a528134078e010c1f4414cafc6322ea78c4305"
+        "content_hash": "sha256:42f18ada69b1fd14907dc3ef6ef76e905a8905e85676f73cba46a4bdd715d21e"
       },
       {
         "check": "present",
@@ -661,7 +661,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:1d7005e3711acc5a89132246daa44134e5fdd062af5b9d75828e6e16d708a589"
+        "content_hash": "sha256:267aba6848e6e287ca99159c9f7e2c4bb17aded058b638057ab88fb02f41b287"
       },
       {
         "check": "present",

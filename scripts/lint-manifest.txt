@@ -137,6 +137,7 @@ python3 scripts/check_ratification_batch.py
 python3 scripts/test_check_docs_issue_states.py
 python3 scripts/test_check_artifact_manifests.py
 python3 scripts/check_artifact_manifests.py
+python3 verification/test_artifact_store.py
 python3 scripts/test_check_lint_inventory.py
 python3 scripts/check_lint_inventory.py
 python3 scripts/test_signoff_movement_diff.py

@@ -3,7 +3,8 @@
 optional doc_drift / doc_drift_fields check-envelope keys (issue #502), its
 reuse of the check envelope's `fresh` report as the render -- one grading
 pass (issue #779) -- and --diff-vs baseline selection and output protection
-(issue #403). Drives the shell entry point with a fixture klt whose
+(issue #403), and its grading of store-held evidence with and without an
+artifact broker (issue #1140). Drives the shell entry point with a fixture klt whose
 responses are scripted per case and which logs every `klt signoff` argv, so
 a test can count grading passes; the repo's own latest committed
 signoff-baseline record supplies the --check target (the fixture ignores
@@ -11,6 +12,7 @@ it). Also checks the committed testbench attestation's release provenance.
 Standard library only.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -47,6 +49,10 @@ if args[:1] == ["signoff"]:
     if log:
         with open(log, "a") as f:
             f.write(json.dumps(args) + "\n")
+    env_log = os.environ.get("KLT_FIXTURE_ENV_LOG")
+    if env_log:
+        with open(env_log, "a") as f:
+            f.write(("broker" if os.environ.get("KLT_ARTIFACT_BROKER") else "no-broker") + "\n")
     if "--check" in args:
         expected = os.environ.get("KLT_FIXTURE_CHECK_PATH")
         if expected and not os.path.samefile(expected, args[args.index("--check") + 1]):
@@ -77,29 +83,38 @@ GRADED_DRIFT = [{"field": "t1_met_count", "committed": 1, "fresh": 2}]
 
 
 def run_wrapper(envelope, check_rc, render_rc=0, *, args=("--check-latest",),
-                script=SCRIPT, check_path=""):
+                script=SCRIPT, check_path="", broker=None):
     """Run the signoff wrapper against a scripted klt.
 
     `envelope` is what the fixture's --check prints; None prints nothing
     (a klt that reports its failure on stderr only). The result is the
-    completed process with one attribute added, `signoff_calls`: the argv
-    of every `klt signoff` grading invocation, in order.
+    completed process with two attributes added. `signoff_calls` is the argv
+    of every `klt signoff` grading invocation, in order; `broker_seen` says,
+    per invocation, whether klt was handed an artifact broker. `broker`
+    sets ("URL") or removes ("") $KLT_ARTIFACT_BROKER for the run; None
+    leaves the caller's environment as it is.
     """
     with tempfile.TemporaryDirectory() as d:
         klt = Path(d) / "klt-fixture"
         klt.write_text(FIXTURE_KLT)
         klt.chmod(0o755)
         log = Path(d) / "signoff-calls.jsonl"
+        env_log = Path(d) / "signoff-env.log"
         env = dict(
             os.environ,
             KLT_BIN=str(klt),
             KLT_FIXTURE_LOG=str(log),
+            KLT_FIXTURE_ENV_LOG=str(env_log),
             KLT_FIXTURE_CHECK_STDOUT="" if envelope is None else json.dumps(envelope),
             KLT_FIXTURE_CHECK_RC=str(check_rc),
             KLT_FIXTURE_CHECK_PATH=str(check_path),
             KLT_FIXTURE_RENDER_STDOUT=RENDER_REPORT,
             KLT_FIXTURE_RENDER_RC=str(render_rc),
         )
+        if broker is not None:
+            env.pop("KLT_ARTIFACT_BROKER", None)
+            if broker:
+                env["KLT_ARTIFACT_BROKER"] = broker
         res = subprocess.run(
             [str(script), *map(str, args)],
             cwd=str(REPO_ROOT), env=env, capture_output=True,
@@ -107,6 +122,9 @@ def run_wrapper(envelope, check_rc, render_rc=0, *, args=("--check-latest",),
         res.signoff_calls = (
             [json.loads(line) for line in log.read_text().splitlines()]
             if log.exists() else [])
+        res.broker_seen = (
+            [line == "broker" for line in env_log.read_text().splitlines()]
+            if env_log.exists() else [])
         return res
 
 
@@ -514,6 +532,308 @@ class ComparisonInputTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("--out", result.stderr)
                 self.assertEqual(result.stdout, "")
+
+
+def _report(rows):
+    """A tier report with one row per `(id, status, reason, citation)`; a
+    fifth member is the row's `detail`."""
+    return {"schema_version": 1, "items": [
+        {"tier": "T1", "id": row[0], "partition": None, "status": row[1],
+         "reason": row[2], "citation": row[3], **({"detail": row[4]} if len(row) > 4 else {})}
+        for row in rows]}
+
+
+class StoreHeldEvidenceTests(unittest.TestCase):
+    """The block manifest cites a routed GDS and its DRC report that are held
+    in the artifact store (issue #1140). With store access the wrapper grades
+    them through the broker against the report of record; without a broker it
+    grades and compares the record's offline report, and never passes by
+    skipping. The repo's own manifest cites tracked files only, so the tests
+    above are the other storage mode."""
+
+    RECORD = "20270102-000000-abcdef0"
+    RUN = "verification/records/librelane-gds-signoff-check/artifacts/20270102-000000-abc1234"
+    STORE_MANIFEST = ("manifests/artifacts/"
+                      "librelane-gds-signoff-check-20270102-000000-abc1234.manifest.json")
+    BLOCK = "manifests/sg13cmos5l-protocol-emulator.json"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name).resolve()
+        scripts = self.root / "scripts"
+        scripts.mkdir()
+        self.script = scripts / SCRIPT.name
+        for name in (SCRIPT.name, "signoff_movement_diff.py", "check_artifact_manifests.py"):
+            shutil.copy2(SCRIPT.with_name(name), scripts)
+
+        def entry(file, data, media_type):
+            sha = hashlib.sha256(data).hexdigest()
+            return {"sha256": sha, "size": len(data), "kind": "evidence",
+                    "producer": {"tool": "klt"}, "media_type": media_type,
+                    "uri": f"artifact:evidence/owner__repo/{sha[:2]}/{sha}",
+                    "name": f"{self.RUN}/{file}"}
+
+        self.gds = entry("layout.gds", b"routed stream\n", "application/octet-stream")
+        self.drc = entry("klt-drc.json", b'{"status": "violations"}\n', "application/json")
+        pin = "sha256:" + self.gds["sha256"]
+        self.write(self.STORE_MANIFEST, {"schema_version": 1, "entries": [self.gds, self.drc]})
+        self.write("manifests/evidence/layout-gds.json", {
+            "kind": "generic", "status": "pass", "t1_item": 2,
+            "provenance": {"input": {"content_hash": pin,
+                                     "path": {"path": self.gds["uri"], "scope": "repo"}}}})
+        self.write("reports/sta.json", {"status": "pass"})
+        self.evidence = {
+            "2": {"file": "manifests/evidence/layout-gds.json", "content_hash": pin},
+            "3": {"file": self.drc["uri"], "content_hash": pin},
+            "5": {"file": "reports/sta.json", "content_hash": pin},
+        }
+        self.write(self.BLOCK, {"block": "b", "kind": "digital", "evidence": self.evidence})
+        artifacts = f"verification/records/signoff-baseline/artifacts/{self.RECORD}"
+        self.report = self.root / artifacts / "signoff-report.json"
+        self.offline = self.root / artifacts / "signoff-report.offline.json"
+        self.tracked_row = ("5", "met", None, {"file": "reports/sta.json"})
+        # klt quotes an unmet check's citation under detail.cited_evidence,
+        # with the pin it verified against the fetched bytes.
+        self.drc_row = ("3", "unmet", "check_failed", None, {
+            "cited_evidence": {"file": self.drc["uri"], "content_hash": pin},
+            "content_hash_pin": "verified"})
+        self.write(self.report.relative_to(self.root), _report([
+            ("2", "met", None, {"file": "manifests/evidence/layout-gds.json"}),
+            self.drc_row,
+            self.tracked_row]))
+        self.write(self.offline.relative_to(self.root), _report([
+            ("2", "unmet", "artifact_unavailable", None),
+            ("3", "unmet", "artifact_unavailable", None),
+            self.tracked_row]))
+        record = self.root / f"verification/records/signoff-baseline/records/{self.RECORD}.md"
+        record.parent.mkdir(parents=True)
+        record.write_text(
+            f"- **Links**: [Signoff report](../artifacts/{self.RECORD}/signoff-report.json), "
+            f"[offline](../artifacts/{self.RECORD}/signoff-report.offline.json)\n")
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        self.git_add()
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def write(self, rel, doc):
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(doc, indent=2) + "\n")
+
+    def git_add(self):
+        subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
+
+    def invoke(self, *args, broker, check_path, envelope=None, check_rc=0):
+        envelope = {"status": "match", "fresh": FRESH_REPORT} if envelope is None else envelope
+        return run_wrapper(envelope, check_rc, args=args or ("--check-latest",),
+                           script=self.script, check_path=check_path, broker=broker)
+
+    def assert_store_args(self, result):
+        for argv in result.signoff_calls:
+            self.assertEqual(argv[-2:], ["--artifact-manifest", self.STORE_MANIFEST], argv)
+
+    def test_with_store_access_the_report_of_record_is_replayed_through_the_broker(self):
+        result = self.invoke(broker="http://broker.invalid", check_path=self.report)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(grading_passes(result), (1, 0))
+        self.assert_store_args(result)
+        self.assertEqual(result.broker_seen, [True])
+        self.assertIn("grading through the artifact broker", result.stderr)
+        self.assertEqual(result.stdout, FRESH_REPORT_TEXT)
+
+    def test_a_changed_verdict_wrong_layout_or_unavailable_report_fails_the_replay(self):
+        for field, fresh in [("items.3.status", "met"),
+                             ("items.3.reason", "stale_evidence"),
+                             ("items.3.reason", "artifact_unavailable")]:
+            with self.subTest(field=field, fresh=fresh):
+                envelope = {"status": "drifted", "fresh": FRESH_REPORT,
+                            "drift": [{"field": field, "committed": "check_failed", "fresh": fresh}]}
+                result = self.invoke(broker="http://broker.invalid", check_path=self.report,
+                                     envelope=envelope, check_rc=3)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"drifted: {field}", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_without_a_broker_the_offline_report_is_graded_and_compared(self):
+        result = self.invoke(broker="", check_path=self.offline)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(grading_passes(result), (1, 0))  # graded, not skipped
+        self.assert_store_args(result)
+        self.assertEqual(result.broker_seen, [False])
+        self.assertIn("NOT verified from bytes", result.stderr)
+
+    def test_no_broker_flag_grades_offline_on_a_host_that_has_a_broker(self):
+        result = self.invoke("--check-latest", "--no-broker",
+                             broker="http://broker.invalid", check_path=self.offline)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.broker_seen, [False])
+        out = self.root / "offline.json"
+        rendered = self.invoke("--no-broker", "--out", out,
+                               broker="http://broker.invalid", check_path=self.offline)
+        self.assertEqual(rendered.returncode, 0, rendered.stderr)
+        self.assertEqual(rendered.broker_seen, [False])
+        self.assert_store_args(rendered)
+        self.assertEqual(out.read_text(), RENDER_REPORT)
+
+    def test_an_offline_drift_fails(self):
+        envelope = {"status": "drifted", "fresh": FRESH_REPORT, "drift": [
+            {"field": "items.5.status", "committed": "met", "fresh": "unmet"}]}
+        result = self.invoke(broker="", check_path=self.offline, envelope=envelope, check_rc=3)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("drifted: items.5.status", result.stderr)
+
+    def test_without_a_broker_a_record_with_no_offline_report_is_not_a_pass(self):
+        subprocess.run(["git", "rm", "-q", "--cached", str(self.offline.relative_to(self.root))],
+                       cwd=self.root, check=True)
+        for on_disk in (True, False):
+            with self.subTest(on_disk=on_disk):
+                if not on_disk:
+                    self.offline.unlink()
+                result = self.invoke(broker="", check_path=self.offline)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("no committed offline report", result.stderr)
+                self.assertIn("not a pass", result.stderr)
+                self.assertEqual(result.signoff_calls, [])
+                self.assertEqual(result.stdout, "")
+
+    def test_the_two_reports_must_agree_on_every_tracked_item(self):
+        self.write(self.report.relative_to(self.root), _report([
+            ("2", "met", None, {"file": "manifests/evidence/layout-gds.json"}),
+            self.drc_row,
+            ("5", "unmet", "check_failed", {"file": "reports/sta.json"})]))
+        self.git_add()
+        result = self.invoke(broker="", check_path=self.offline)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("item 5: `status` differs", result.stderr)
+        self.assertEqual(result.signoff_calls, [])
+
+    def test_an_offline_report_that_grades_nothing_as_store_held_fails(self):
+        self.write(self.offline.relative_to(self.root), _report([
+            ("2", "met", None, {"file": "manifests/evidence/layout-gds.json"}),
+            self.drc_row,
+            self.tracked_row]))
+        self.git_add()
+        result = self.invoke(broker="", check_path=self.offline)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("no store-held (artifact_unavailable) item", result.stderr)
+
+    def repin(self, pin):
+        self.evidence["3"]["content_hash"] = pin
+        self.write(self.BLOCK, {"block": "b", "kind": "digital", "evidence": self.evidence})
+        self.git_add()
+
+    def test_without_a_broker_a_manifest_pinned_to_another_layout_fails(self):
+        """The offline grading cannot read a store-held report's pin, so a
+        manifest re-pointed at another layout would match the offline report.
+        The pin the report of record graded is what binds it here."""
+        good = self.evidence["3"]["content_hash"]
+        self.repin(good[:-1] + ("0" if good[-1] != "0" else "1"))  # one hex digit
+        result = self.invoke(broker="", check_path=self.offline)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("a different layout", result.stderr)
+        self.assertIn(self.drc["uri"], result.stderr)
+        self.assertEqual(result.signoff_calls, [])
+        self.repin(good)
+        result = self.invoke(broker="", check_path=self.offline)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("NOT checked by this run", result.stderr)
+
+    def test_a_pin_the_report_of_record_does_not_quote_is_named_as_unchecked(self):
+        self.write(self.report.relative_to(self.root), _report([
+            ("2", "met", None, {"file": "manifests/evidence/layout-gds.json"}),
+            ("3", "unmet", "check_failed", None),
+            self.tracked_row]))
+        self.git_add()
+        result = self.invoke(broker="", check_path=self.offline)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"does not quote {self.drc['uri']}", result.stderr)
+        self.assertIn("NOT checked by this run", result.stderr)
+
+    def test_a_cited_uri_no_manifest_names_fails_before_any_grading(self):
+        self.evidence["3"]["file"] = "artifact:evidence/owner__repo/ab/" + "ab" * 32
+        self.write(self.BLOCK, {"block": "b", "kind": "digital", "evidence": self.evidence})
+        self.git_add()
+        for broker in ("http://broker.invalid", ""):
+            with self.subTest(broker=broker):
+                result = self.invoke(broker=broker, check_path=self.report)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("no tracked manifest", result.stderr)
+                self.assertEqual(result.signoff_calls, [])
+
+
+class RequiredChecksTests(unittest.TestCase):
+    """Ruleset 27340322 requires four status checks on `main`. Each must
+    still be reported for pull requests and merge groups, and the two that
+    grade evidence must not be skippable: GitHub counts a skipped required
+    check as passed, so a skipped grade would read as success (issue #1140)."""
+
+    REQUIRED = {
+        ".github/workflows/ci.yml": [
+            "evidence records (lint + append-only)",
+            "klt signoff manifest re-run",
+            "RTL cocotb benches (no PDK)",
+        ],
+        ".github/workflows/ratification-gate.yml": ["two-key gate (spec Status flips)"],
+    }
+
+    @staticmethod
+    def jobs(text):
+        """`{job name: job block}` for a workflow file, by indentation."""
+        _, _, body = text.partition("\njobs:\n")
+        blocks, current = {}, []
+        for line in body.splitlines():
+            if line.startswith("  ") and not line.startswith("   ") and line.rstrip().endswith(":"):
+                current = []
+                blocks[line.strip()[:-1]] = current
+            current.append(line)
+        named = {}
+        for block in blocks.values():
+            for line in block:
+                if line.startswith("    name: "):
+                    named[line[len("    name: "):].strip()] = "\n".join(block)
+        return named
+
+    def test_the_four_required_checks_report_on_pull_requests_and_merge_groups(self):
+        for workflow, names in self.REQUIRED.items():
+            text = (REPO_ROOT / workflow).read_text(encoding="utf-8")
+            triggers = text.partition("\non:\n")[2].partition("\n\n")[0]
+            for event in ("pull_request:", "merge_group:"):
+                self.assertIn(f"  {event}", triggers, f"{workflow} no longer runs on {event}")
+            jobs = self.jobs(text)
+            for name in names:
+                self.assertIn(name, jobs, f"{workflow} lost the required check {name!r}")
+
+    def test_the_grading_jobs_cannot_be_skipped(self):
+        jobs = self.jobs((REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+        for name in ("evidence records (lint + append-only)", "klt signoff manifest re-run"):
+            block = jobs[name]
+            self.assertNotIn("\n    if:", block, f"{name!r} must run unconditionally")
+            self.assertNotIn("continue-on-error", block, f"{name!r} must fail when a step fails")
+        signoff = jobs["klt signoff manifest re-run"]
+        self.assertIn("scripts/signoff-report.sh --check-latest", signoff)
+        # The aggregate bench check runs even when a shard failed, and fails then.
+        benches = jobs["RTL cocotb benches (no PDK)"]
+        self.assertIn("if: ${{ always() }}", benches)
+        self.assertIn('[ "$RESULT" = success ]', benches)
+
+
+class TrackedEvidenceInvocationTests(unittest.TestCase):
+    def test_tracked_evidence_is_graded_with_the_unchanged_invocation(self):
+        """The current manifest cites tracked files only: no store manifest
+        is passed and the broker setting is left alone, with or without one."""
+        for broker in ("http://broker.invalid", ""):
+            with self.subTest(broker=broker):
+                res = run_wrapper({"status": "match", "fresh": FRESH_REPORT}, 0, broker=broker)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(len(res.signoff_calls), 1)
+                argv = res.signoff_calls[0]
+                self.assertEqual(argv[:6], ["signoff", "--manifest",
+                                            "manifests/sg13cmos5l-protocol-emulator.json",
+                                            "--format", "json", "--check"])
+                self.assertEqual(len(argv), 7)
+                self.assertNotIn("store-held evidence", res.stderr)
+                self.assertEqual(res.broker_seen, [bool(broker)])
 
 
 if __name__ == "__main__":

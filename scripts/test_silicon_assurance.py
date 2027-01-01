@@ -1547,6 +1547,29 @@ def test_track6_foundry_drc_and_klt_record_negative_controls() -> None:
         else:
             raise AssertionError("enforce_track6_pass must fail on non-SRAM klt DRC violation")
 
+        # (f) No klt-drc.json to read (a store-held report that was not restored at its
+        #     tree path, issue #1140) -> Track 6 MUST fail, never pass without the report
+        t6_no_klt = rsa.build_track6_summary(
+            metrics=fake_metrics,
+            sram_n=4,
+            pdn_geometry=fake_pdn_geom,
+            gds_sha256=fake_gds_sha,
+            ci_run_id="99999",
+            signoff_git_commit="c" * 40,
+            foundry_drc_xml_path=clean_xml_p,
+            expected_foundry_drc_sha256=clean_sha,
+            klt_drc_json_path=None,
+            klt_drc_record_rel=None,
+            klt_drc_artifact_rel=None,
+        )
+        assert t6_no_klt["status"] == "FAIL"
+        try:
+            rsa.enforce_track6_pass(t6_no_klt)
+        except AssertionError as exc:
+            assert "missing_klt_drc_report" in str(exc), exc
+        else:
+            raise AssertionError("enforce_track6_pass must fail when the klt DRC report is missing")
+
 
 def test_whole_ns_timings_are_disclosed_as_pending_refresh() -> None:
     """An image still carrying integer-ns timings is named in the audit, and the
@@ -1900,6 +1923,40 @@ def test_signoff_sdf_set_resolution() -> None:
         assert rsa._resolve_signoff_files(root, require_sta_inputs=False)["sdf_by_corner"] == paths
 
 
+def test_klt_drc_report_resolves_in_both_storage_modes() -> None:
+    """The audit reads the live `librelane-gds-signoff-check` DRC report at its tree path.
+    That holds in both storage modes (issue #1140): a tracked report is there already, and a
+    store-held one is there once `verification/artifact_store.py --restore <tree path>` has
+    fetched and verified it with `klt artifact get`. Until then the resolver finds nothing,
+    and Track 6 fails with `missing_klt_drc_report` -- it never passes without the report."""
+    gds_sha = "ab" * 32
+    report = json.dumps({"top": rsa.HDL_TOPLEVEL, "provenance": {
+        "input": {"content_hash": f"sha256:{gds_sha}"}}}).encode("utf-8")
+    rid = "20270102-000000-abc1234"
+    tree_path = f"verification/records/librelane-gds-signoff-check/artifacts/{rid}/klt-drc.json"
+    rec_rel = f"verification/records/librelane-gds-signoff-check/records/{rid}.md"
+    for stored in (False, True):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(rsa, "REPO_ROOT", Path(tmp)):
+            root = Path(tmp)
+            entry = {"path": tree_path, "content_hash": "sha256:" + "cd" * 32}
+            if stored:
+                entry["artifact_manifest"] = (
+                    f"manifests/artifacts/librelane-gds-signoff-check-{rid}.manifest.json")
+            meta = {"record_id": rid, "supersedes": None, "provenance": {"inputs": [entry]}}
+            (root / rec_rel).parent.mkdir(parents=True)
+            (root / rec_rel).write_text(
+                "<!-- record-meta\n" + json.dumps(meta) + "\n-->\n", encoding="utf-8")
+            (root / tree_path).parent.mkdir(parents=True)
+            # Not in the checkout (a store-held report before the restore): nothing to read.
+            assert rsa._resolve_committed_klt_drc_for_gds(gds_sha) == (None, None, None)
+            # At its tree path -- committed, or restored from the store -- it is found,
+            # named the same way, and only for the layout it is bound to.
+            (root / tree_path).write_bytes(report)
+            assert rsa._resolve_committed_klt_drc_for_gds(gds_sha) == (
+                root / tree_path, rec_rel, tree_path), stored
+            assert rsa._resolve_committed_klt_drc_for_gds("ef" * 32) == (None, None, None)
+
+
 def test_full_rebuild_sdf_inputs() -> None:
     class StopBeforeSimulation(Exception):
         pass
@@ -2046,6 +2103,7 @@ def main() -> int:
         test_jtag_pin_event_grading,
         test_jtag_shift_ir_report_between_strobes,
         test_signoff_sdf_set_resolution,
+        test_klt_drc_report_resolves_in_both_storage_modes,
         test_full_rebuild_sdf_inputs,
         test_dmx512_rx_grader_counts_every_strobe_edge,
     ]

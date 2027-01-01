@@ -1,0 +1,409 @@
+#!/usr/bin/env python3
+"""Self-test for verification/artifact_store.py (issue #1140).
+
+Covers the three things a store-held layout run depends on, each against a
+scripted `klt` standing in for the broker-backed client:
+
+  * the writer names each object by its intended tree path, gives it a media
+    type and keeps the manifest only after a live custody check;
+  * custody needs `ok` for each exact entry and digest from the broker-backed
+    verify -- a missing, mismatched or unavailable object fails even when the
+    other entry is fine, and a local verify, a truncated report or an unset
+    broker establishes nothing;
+  * a check that needs stored bytes gets them through `klt artifact get` and
+    stops on a fetch or hash failure; a tracked file is read as it is.
+
+The fixture klt keeps objects as files named by sha256 in a directory, so a
+test removes or corrupts one to make the store lose or damage it. Nothing
+here contacts a real broker. Standard library and `git` only.
+
+Run: python3 verification/test_artifact_store.py
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+
+FAKE_KLT = r'''#!/usr/bin/env python3
+import hashlib, json, os, sys
+from pathlib import Path
+
+args = sys.argv[1:]
+store = Path(os.environ["FAKE_STORE"])
+mode = os.environ.get("FAKE_MODE", "")
+with open(os.environ["FAKE_KLT_LOG"], "a") as f:
+    f.write(json.dumps(args) + "\n")
+if args[:3] == ["artifact", "put", "--help"]:
+    raise SystemExit(0)
+if args[:1] != ["artifact"]:
+    raise SystemExit(2)
+if not os.environ.get("KLT_ARTIFACT_BROKER"):
+    sys.stderr.write("klt artifact: no broker configured\n")
+    raise SystemExit(1)
+
+
+def opt(flag):
+    return args[args.index(flag) + 1] if flag in args else None
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+if args[1] == "put":
+    manifest = Path(opt("--manifest"))
+    flagged = {opt(f) for f in ("--manifest", "--format", "--name", "--media-type")}
+    files = [a for a in args[2:] if not a.startswith("--") and a not in flagged]
+    doc = json.loads(manifest.read_text()) if manifest.exists() else {"schema_version": 1, "entries": []}
+    for file in files:
+        data = Path(file).read_bytes()
+        digest = sha(data)
+        (store / digest).write_bytes(data)
+        entry = {"sha256": digest, "size": len(data), "kind": "evidence",
+                 "producer": {"tool": "klt", "version": "fixture", "loom.repo": "owner/repo", "commit": None},
+                 "uri": "artifact:evidence/owner__repo/%s/%s" % (digest[:2], digest),
+                 "name": opt("--name") or file}
+        if opt("--media-type"):
+            entry["media_type"] = opt("--media-type")
+        doc["entries"].append(entry)
+    manifest.write_text(json.dumps(doc, indent=2) + "\n")
+    raise SystemExit(0)
+
+if args[1] == "verify":
+    if mode == "refuse":
+        sys.stderr.write("klt artifact verify: broker_refused: 503 fleet_unavailable\n")
+        raise SystemExit(1)
+    entries = json.loads(Path(args[2]).read_text())["entries"]
+    out = []
+    for e in entries:
+        obj = store / e["sha256"]
+        if not obj.exists():
+            status = "missing"
+        elif len(obj.read_bytes()) != e["size"]:
+            status = "size_mismatch"
+        elif sha(obj.read_bytes()) != e["sha256"]:
+            status = "hash_mismatch"
+        else:
+            status = "ok"
+        out.append({"sha256": e["sha256"], "name": e.get("name"), "size": e["size"], "status": status})
+    if mode == "drop-last":
+        out = out[:-1]
+    failed = sum(1 for r in out if r["status"] != "ok")
+    report = {"schema_version": 1, "manifest": args[2], "status": "failed" if failed else "ok",
+              "entry_count": len(out), "failed_count": failed, "entries": out}
+    if mode == "local" or "--local" in args:
+        report["mode"] = "local"
+    print(json.dumps(report))
+    raise SystemExit(3 if failed else 0)
+
+if args[1] == "get":
+    manifest, _, selector = args[2].partition("#")
+    entry = next(e for e in json.loads(Path(manifest).read_text())["entries"] if e.get("name") == selector)
+    obj = store / entry["sha256"]
+    if not obj.exists():
+        sys.stderr.write("klt artifact get: not_found\n")
+        raise SystemExit(1)
+    data = obj.read_bytes()
+    if mode != "unchecked-get" and sha(data) != entry["sha256"]:
+        sys.stderr.write("klt artifact get: hash_mismatch\n")
+        raise SystemExit(1)
+    out = Path(opt("-o"))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(data)
+    raise SystemExit(0)
+raise SystemExit(2)
+'''
+
+RUN_ID = "20270102-000000-abc1234"
+EXPERIMENT = "layout-check"
+GDS = b"\x00\x06\x00\x02routed layout stream\n"
+DRC = b'{"status": "violations", "total": 2}\n'
+RUN_DIR = f"verification/records/{EXPERIMENT}/artifacts/{RUN_ID}"
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+class StoreFixture(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="artifact-store-selftest-")
+        tmp = Path(self._tmp.name).resolve()
+        self.repo = tmp / "repo"
+        (self.repo / "verification").mkdir(parents=True)
+        for name in ("artifact_store.py", "_repo_utils.py"):
+            shutil.copyfile(SCRIPT_DIR / name, self.repo / "verification" / name)
+        subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
+        self.objects = tmp / "objects"
+        self.objects.mkdir()
+        self.log = tmp / "klt-calls.jsonl"
+        self.log.touch()
+        klt = tmp / "klt-fixture"
+        klt.write_text(FAKE_KLT, encoding="utf-8")
+        klt.chmod(0o755)
+        self.klt = [str(klt)]
+        self._env = dict(os.environ)
+        os.environ.update(KLT_ARTIFACT_BROKER="http://broker.invalid", FAKE_STORE=str(self.objects),
+                          FAKE_KLT_LOG=str(self.log))
+        os.environ.pop("FAKE_MODE", None)
+        # The module resolves its repo root from its own path: load the copy.
+        sys.modules.pop("_repo_utils", None)
+        sys.path.insert(0, str(self.repo / "verification"))
+        spec = importlib.util.spec_from_file_location(
+            "artifact_store_under_test", self.repo / "verification" / "artifact_store.py")
+        self.store = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.store)
+        self.staged = tmp / "staged"
+        self.staged.mkdir()
+        (self.staged / "layout.gds").write_bytes(GDS)
+        (self.staged / "klt-drc.json").write_bytes(DRC)
+
+    def tearDown(self) -> None:
+        sys.path.remove(str(self.repo / "verification"))
+        sys.modules.pop("_repo_utils", None)
+        os.environ.clear()
+        os.environ.update(self._env)
+        self._tmp.cleanup()
+
+    def calls(self) -> list[list[str]]:
+        return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def verbs(self) -> list[str]:
+        return [c[1] for c in self.calls() if c[:1] == ["artifact"] and "--help" not in c]
+
+    def put_run(self) -> Path:
+        manifest, _ = self.store.store(
+            EXPERIMENT, RUN_ID, [self.staged / "layout.gds", self.staged / "klt-drc.json"],
+            self.klt, tree_paths=True)
+        return manifest
+
+    def assert_no_custody(self, fragment: str, manifest: Path, **kwargs) -> str:
+        with self.assertRaises(self.store.ArtifactStoreError) as caught:
+            self.store.verify_custody(manifest, self.klt, **kwargs)
+        self.assertIn(fragment, str(caught.exception))
+        return str(caught.exception)
+
+
+class WriterTests(StoreFixture):
+    def test_tree_path_run_is_named_typed_and_verified_before_it_is_kept(self) -> None:
+        manifest = self.put_run()
+        self.assertEqual(manifest, self.repo / "manifests" / "artifacts" / f"{EXPERIMENT}-{RUN_ID}.manifest.json")
+        entries = {e["name"]: e for e in json.loads(manifest.read_text())["entries"]}
+        self.assertEqual(sorted(entries), [f"{RUN_DIR}/klt-drc.json", f"{RUN_DIR}/layout.gds"])
+        gds, drc = entries[f"{RUN_DIR}/layout.gds"], entries[f"{RUN_DIR}/klt-drc.json"]
+        self.assertEqual((gds["sha256"], gds["size"], gds["media_type"], gds["kind"]),
+                         (sha(GDS), len(GDS), "application/octet-stream", "evidence"))
+        self.assertEqual((drc["sha256"], drc["media_type"]), (sha(DRC), "application/json"))
+        self.assertTrue(gds["uri"].startswith("artifact:") and gds["uri"].endswith("/" + sha(GDS)))
+        # Custody was checked live, after the last put and not in local mode.
+        self.assertEqual(self.verbs(), ["put", "put", "verify"])
+        self.assertNotIn("--local", self.calls()[-1])
+
+    def test_a_run_the_store_does_not_hold_leaves_no_manifest(self) -> None:
+        real_verify = self.store.verify_custody
+
+        def lose_then_verify(manifest, klt=None, expect=None):
+            (self.objects / sha(DRC)).unlink()  # the store loses one object after the put
+            return real_verify(manifest, klt, expect)
+
+        self.store.verify_custody = lose_then_verify
+        with self.assertRaises(self.store.ArtifactStoreError) as caught:
+            self.put_run()
+        self.assertIn("klt-drc.json", str(caught.exception))
+        self.assertIn("missing", str(caught.exception))
+        self.assertFalse((self.repo / "manifests" / "artifacts" / f"{EXPERIMENT}-{RUN_ID}.manifest.json").exists())
+
+    def test_two_files_with_one_name_are_refused_before_anything_is_sent(self) -> None:
+        other = self.staged / "again"
+        other.mkdir()
+        (other / "layout.gds").write_bytes(b"another stream\n")
+        with self.assertRaises(self.store.ArtifactStoreError):
+            self.store.store(EXPERIMENT, RUN_ID, [self.staged / "layout.gds", other / "layout.gds"],
+                             self.klt, tree_paths=True)
+        self.assertEqual(self.verbs(), [])
+
+    def test_the_staging_form_is_unchanged(self) -> None:
+        manifest, entries = self.store.store(EXPERIMENT, RUN_ID, [self.staged / "klt-drc.json"], self.klt)
+        self.assertEqual(self.verbs(), ["put"])  # one put, as before; no tree path, no verify
+        self.assertEqual(entries[0]["name"], str(self.staged / "klt-drc.json"))
+        self.assertTrue(manifest.is_file())
+
+    def test_no_broker_stores_nothing(self) -> None:
+        del os.environ["KLT_ARTIFACT_BROKER"]
+        with self.assertRaises(self.store.ArtifactStoreError):
+            self.put_run()
+        self.assertEqual(self.verbs(), [])
+
+
+class CustodyTests(StoreFixture):
+    def test_every_entry_ok_establishes_custody(self) -> None:
+        manifest = self.put_run()
+        report = self.store.verify_custody(manifest, self.klt, expect={
+            f"{RUN_DIR}/layout.gds": "sha256:" + sha(GDS), f"{RUN_DIR}/klt-drc.json": sha(DRC)})
+        self.assertEqual(sorted(r["status"] for r in report), ["ok", "ok"])
+        self.assertEqual(self.store.main(["--klt", self.klt[0], "--verify-custody", str(manifest)]), 0)
+
+    def test_a_missing_object_fails_even_though_the_other_entry_is_valid(self) -> None:
+        manifest = self.put_run()
+        (self.objects / sha(DRC)).unlink()
+        message = self.assert_no_custody("klt-drc.json", manifest)
+        self.assertIn("missing", message)
+        self.assertNotIn("layout.gds", message)  # the valid entry is not blamed
+        self.assertEqual(self.store.main(["--klt", self.klt[0], "--verify-custody", str(manifest)]), 1)
+
+    def test_a_one_byte_change_in_the_store_fails(self) -> None:
+        manifest = self.put_run()
+        (self.objects / sha(GDS)).write_bytes(bytes([GDS[0] ^ 1]) + GDS[1:])
+        self.assertIn("hash_mismatch", self.assert_no_custody("layout.gds", manifest))
+
+    def test_an_unreachable_store_fails(self) -> None:
+        manifest = self.put_run()
+        os.environ["FAKE_MODE"] = "refuse"
+        self.assert_no_custody("no per-entry report", manifest)
+
+    def test_no_broker_fails_without_asking_klt(self) -> None:
+        manifest = self.put_run()
+        before = len(self.calls())
+        del os.environ["KLT_ARTIFACT_BROKER"]
+        self.assert_no_custody("KLT_ARTIFACT_BROKER is unset", manifest)
+        self.assertEqual(len(self.calls()), before)
+
+    def test_a_local_verify_is_not_custody(self) -> None:
+        manifest = self.put_run()
+        os.environ["FAKE_MODE"] = "local"
+        self.assert_no_custody("local mode", manifest)
+
+    def test_an_entry_the_verify_did_not_report_fails(self) -> None:
+        manifest = self.put_run()
+        os.environ["FAKE_MODE"] = "drop-last"  # status ok, but over one entry only
+        self.assert_no_custody("not reported by the verify", manifest)
+
+    def test_a_digest_the_manifest_does_not_hold_fails(self) -> None:
+        manifest = self.put_run()
+        wrong = sha(bytes([GDS[0] ^ 1]) + GDS[1:])
+        self.assert_no_custody("is not an entry of the manifest", manifest,
+                               expect={f"{RUN_DIR}/layout.gds": "sha256:" + wrong})
+
+
+class RestoreTests(StoreFixture):
+    def test_a_stored_object_is_fetched_and_verified(self) -> None:
+        self.put_run()
+        path = self.store.restore(f"{RUN_DIR}/layout.gds", self.klt)
+        self.assertEqual(path, self.repo / RUN_DIR / "layout.gds")
+        self.assertEqual(path.read_bytes(), GDS)
+        self.assertEqual(self.verbs()[-1], "get")
+        # A second call finds the verified file and does not fetch again.
+        self.store.restore(f"{RUN_DIR}/layout.gds", self.klt)
+        self.assertEqual(self.verbs().count("get"), 1)
+
+    def test_restore_elsewhere_keeps_the_tree_clean(self) -> None:
+        self.put_run()
+        scratch = Path(self._tmp.name) / "scratch"
+        path = self.store.restore(f"{RUN_DIR}/klt-drc.json", self.klt, scratch)
+        self.assertEqual(path.read_bytes(), DRC)
+        self.assertFalse((self.repo / RUN_DIR).exists())
+
+    def test_a_fetch_failure_stops(self) -> None:
+        self.put_run()
+        (self.objects / sha(DRC)).unlink()
+        with self.assertRaises(self.store.ArtifactStoreError) as caught:
+            self.store.restore(f"{RUN_DIR}/klt-drc.json", self.klt)
+        self.assertIn("klt artifact get` failed", str(caught.exception))
+        self.assertFalse((self.repo / RUN_DIR / "klt-drc.json").exists())
+        self.assertEqual(self.store.main(["--klt", self.klt[0], "--restore", f"{RUN_DIR}/klt-drc.json"]), 1)
+
+    def test_a_hash_failure_stops_and_leaves_no_file(self) -> None:
+        self.put_run()
+        (self.objects / sha(DRC)).write_bytes(DRC[:-2] + b"X\n")
+        with self.assertRaises(self.store.ArtifactStoreError):
+            self.store.restore(f"{RUN_DIR}/klt-drc.json", self.klt)
+        os.environ["FAKE_MODE"] = "unchecked-get"  # a client that wrote unverified bytes
+        with self.assertRaises(self.store.ArtifactStoreError) as caught:
+            self.store.restore(f"{RUN_DIR}/klt-drc.json", self.klt)
+        self.assertIn("not the stored object", str(caught.exception))
+        self.assertFalse((self.repo / RUN_DIR / "klt-drc.json").exists())
+
+    def test_no_broker_cannot_read_a_stored_object(self) -> None:
+        self.put_run()
+        del os.environ["KLT_ARTIFACT_BROKER"]
+        with self.assertRaises(self.store.ArtifactStoreError) as caught:
+            self.store.restore(f"{RUN_DIR}/layout.gds", self.klt)
+        self.assertIn("KLT_ARTIFACT_BROKER is unset", str(caught.exception))
+
+    def test_a_foreign_file_at_the_tree_path_is_not_overwritten(self) -> None:
+        self.put_run()
+        target = self.repo / RUN_DIR / "layout.gds"
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b"some other stream\n")
+        with self.assertRaises(self.store.ArtifactStoreError):
+            self.store.restore(f"{RUN_DIR}/layout.gds", self.klt)
+        self.assertEqual(target.read_bytes(), b"some other stream\n")
+
+    def test_a_tracked_file_is_read_as_it_is(self) -> None:
+        tracked = self.repo / "verification/records/layout-check/artifacts/20270101-000000-abc1234/layout.gds"
+        tracked.parent.mkdir(parents=True)
+        tracked.write_bytes(GDS)
+        subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
+        path = self.store.restore(tracked.relative_to(self.repo).as_posix(), self.klt)
+        self.assertEqual(path, tracked)
+        self.assertEqual(self.verbs(), [])  # the committed mode never asks the store
+
+    def test_a_path_neither_tracked_nor_stored_stops(self) -> None:
+        with self.assertRaises(self.store.ArtifactStoreError):
+            self.store.restore(f"{RUN_DIR}/layout.gds", self.klt)
+
+    def write_request(self, doc: dict) -> Path:
+        request = self.repo / "flow" / "request.json"
+        request.parent.mkdir(exist_ok=True)
+        request.write_text(json.dumps(doc), encoding="utf-8")
+        return request
+
+    def test_a_request_gets_its_stored_layout_and_leaves_its_output_alone(self) -> None:
+        self.put_run()
+        request = self.write_request({
+            "schema": "klt.extract.request/1", "deck": "sg13cmos5l",
+            "file": f"../{RUN_DIR}/layout.gds",
+            "output": f"../{RUN_DIR}/layout-gate-level.spice",
+            "abstract_cell_lef": ["$PDK_ROOT/lef/cells.lef"]})
+        self.assertEqual(self.store.request_inputs(request), [f"{RUN_DIR}/layout.gds"])
+        self.assertEqual(self.store.main(["--klt", self.klt[0], "--restore-request", str(request)]), 0)
+        self.assertEqual((self.repo / RUN_DIR / "layout.gds").read_bytes(), GDS)
+        self.assertFalse((self.repo / RUN_DIR / "layout-gate-level.spice").exists())
+
+    def test_a_request_over_tracked_and_local_inputs_asks_the_store_nothing(self) -> None:
+        run = self.repo / "verification/records/layout-check/artifacts/20270101-000000-abc1234"
+        run.mkdir(parents=True)
+        (run / "reference.v").write_text("module top; endmodule\n")
+        subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
+        (run / "layout-gate-level.spice").write_text("* extracted by the step before\n")
+        rel = run.relative_to(self.repo).as_posix()
+        request = self.write_request({"layout": {"netlist": f"../{rel}/layout-gate-level.spice"},
+                                      "reference": {"netlist": f"../{rel}/reference.v"}})
+        self.assertEqual(len(self.store.restore_request(request, self.klt)), 2)
+        self.assertEqual(self.verbs(), [])
+
+    def test_a_request_whose_stored_input_cannot_be_fetched_stops(self) -> None:
+        self.put_run()
+        (self.objects / sha(GDS)).unlink()
+        request = self.write_request({"file": f"../{RUN_DIR}/layout.gds"})
+        with self.assertRaises(self.store.ArtifactStoreError):
+            self.store.restore_request(request, self.klt)
+        missing = self.write_request({"file": f"../{RUN_DIR}/never-made.gds"})
+        with self.assertRaises(self.store.ArtifactStoreError) as caught:
+            self.store.restore_request(missing, self.klt)
+        self.assertIn("neither tracked, store-held nor present", str(caught.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

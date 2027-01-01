@@ -888,6 +888,44 @@ capture, PVT corner sweeps, or Monte Carlo.
   7–10 plus refreshing the netlist/SDF/random-regression/signoff-baseline
   records follows the unified 8x4 GDS run.
 
+- **2027-01-01 (issue #1140): grading evidence that is held in the artifact
+  store.** Append-only; nothing above changes, and the manifest still cites
+  tracked files only, so today's invocation and report are unchanged. From
+  the first layout whose routed GDS or `klt drc` report is over the fleet's
+  5 MB limit, those bytes are in the store and the manifest cites them by
+  `artifact:` URI, in the two forms `klt signoff` reads: item 3's `file` is
+  the stored report's URI (its pin is still the GDS hash), and item 2's
+  envelope names the GDS as `provenance.input.path` =
+  `{"path": "artifact:<key>", "scope": "repo"}`. `scripts/signoff-report.sh`
+  then adds one `--artifact-manifest` per committed store manifest naming a
+  cited URI, and a record carries two reports:
+  - `signoff-report.json`, the report of record, graded through the broker
+    from the fetched, hash-verified bytes. `--check-latest` on a worker with
+    `$KLT_ARTIFACT_BROKER` replays it: a changed verdict, a pin to another
+    layout (`content_hash_pin: stale`) or an object the store cannot serve
+    (`artifact_unavailable`) is a drift and exits 1.
+  - `signoff-report.offline.json`, the same grading with no broker
+    (`scripts/signoff-report.sh --no-broker --out FILE`), in which each
+    store-held item is `unmet` / `artifact_unavailable`. Hosted CI has no
+    broker, so `--check-latest` there grades and compares this one. It is
+    not a skip: every item is graded, a record without the offline report
+    fails, the two reports must agree on every item that is not store-held,
+    and each URI the manifest cites must carry the pin the report of record
+    graded it against (the offline grading cannot read that pin).
+
+  Mint both on a worker with store access, after `python3
+  verification/artifact_store.py --verify-custody MANIFEST` has reported
+  `ok` for each entry; the record convention is in `verification/README.md`,
+  "Store-held inputs". Measured against the live broker with klt `0.10.15`
+  on objects already in the store (read-only; nothing was uploaded): both
+  citation forms grade from the fetched bytes (`input_verified: true` for
+  the envelope form) and replay as `match` in both modes; a pin to another
+  layout, an unreachable broker, a store manifest with a changed digest, a
+  record with no offline report, an offline report that disagrees with the
+  report of record, and a re-pinned manifest with no broker each exit 1. A
+  changed verdict could not be staged without writing to the store; it is
+  covered by `scripts/test_signoff_report.py` with a scripted grader.
+
 - **Every citation pins a `content_hash`**, and what it is the hash of
   depends on the cited envelope (clarified 2026-10-10, issue #168; the
   manifests on `main` have always followed this, the sentence here did

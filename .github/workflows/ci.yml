@@ -80,6 +80,12 @@ jobs:
       # Lint has already validated the record contents. Require the Git diff
       # against the queue's explicit base SHA or the origin/main merge base
       # for pull requests and pushes. An empty queue SHA fails the check.
+      # The diff covers verification/records/ and every artifact-store
+      # manifest under manifests/artifacts/ (issue #1140): a stored run's
+      # evidence is named only by its manifest, so a prior manifest may not
+      # change. This job has no broker and no stored bytes. For store-held
+      # evidence it checks references, schema, duplicate bytes and history;
+      # custody is the live `artifact_store.py --verify-custody` on a worker.
       - name: Record linter, strict append-only against origin/main
         env:
           MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
@@ -129,6 +135,17 @@ jobs:
   # are not needed; setup-env.sh's provisioning (klt from
   # layout/toolchain.json's klt_install + cocotb) is reused verbatim so CI
   # and local developers grade with the same build.
+  #
+  # Store-held evidence (issue #1140). This runner has no artifact broker.
+  # When the manifest cites a routed GDS or DRC report by `artifact:` URI,
+  # scripts/signoff-report.sh still grades every item here: the store-held
+  # ones grade unmet/artifact_unavailable (never met), and the run is
+  # compared with the record's committed `signoff-report.offline.json`. A
+  # record without that report fails -- the grade is never skipped, and this
+  # job is never skipped either (no `if:`), because GitHub counts a skipped
+  # required check as passed. The verdicts of the store-held items are
+  # replayed from the fetched, verified bytes on a worker with store access
+  # (the same command, with $KLT_ARTIFACT_BROKER set).
   signoff:
     name: klt signoff manifest re-run
     runs-on: ubuntu-latest
