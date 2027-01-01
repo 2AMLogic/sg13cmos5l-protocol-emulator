@@ -2759,16 +2759,14 @@ what the pair does and records the readings and the results.
   unknown verdict can start a separate check of W2 for four framed UART
   bytes at 50 clocks per bit with one idle bit between frames. Data is
   sampled twice per cell. An unsuccessful check supplies no evidence.
-- **`uart_peer_watch.asm`** (141 words) samples RXD halfway through the start
-  bit of its XOR reply. The UART sender waits with RXD high, so every byte
-  keeps the timing of `uart_peer.asm`. On the CAN transceiver the same start
-  bit drives RXD low. The peer returns TXD high before the first data bit.
-  After one such collision it answers again after 5 µs of idle, so a UART
-  sender's ordinary retry succeeds. After two in a row it ignores the tail
-  of its own echo and listens. A pulse shorter than a 125 kbit/s CAN bit
-  can let it resume after 10 µs of idle. For longer pulses the peer waits
-  for about 256 µs of idle or 128 low episodes, giving the classifier time
-  to observe the remote CAN frames on W2 (DR 0034 section 7).
+- **`uart_peer_watch.asm`** (143 words) keeps the timing of `uart_peer.asm`
+  for every byte. Just before its reply it checks that RXD is high, and
+  skips the reply if not. Halfway through the start bit it checks RXD again:
+  the UART sender waits with RXD high, but a CAN transceiver echoes the start
+  bit. If RXD is low, the peer sends one more short pulse. Only if RXD
+  follows every edge does it go quiet, for about 256 µs of idle or 128 low
+  episodes, so the classifier sees clean CAN frames on W2. Any other low is
+  noise, and the sender's next retry is answered (DR 0034 section 7).
 - The cold-boot RTL bench checks both directions: CAN acknowledgements and
   replies, silence, a damaged frame, release before rejection (`0x80`), UART
   acceptance (`0x42`) with decoded XOR replies at 1 Mbaud, then CAN again
