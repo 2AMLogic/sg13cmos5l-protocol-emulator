@@ -238,8 +238,6 @@ def run_sim(var, cells, slot_ms):
             return var.start(cell, value)
         finally:
             F.slot_start = lambda kind, value: patched(next(todo), value)
-    twice = [c for c in cells] * 2                # run_sim builds the script, then walks it again
-    todo = iter(twice)
     try:
         return F.run_sim([c.split(":")[0] for c in cells], slot_ms)
     finally:
