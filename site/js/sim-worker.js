@@ -64,7 +64,7 @@ async function run({ load, run: runWord, cycles, flashA, flashB }) {
   let lastProgress = started;
   const batch = [];
   let i = 0;
-  let last = "";
+  let lastPins, lastMaskedA, lastMaskedB;
   while (i < total && running) {
     let pins;
     if (i < load.length) {               // one clock per input word
@@ -77,9 +77,12 @@ async function run({ load, run: runWord, cycles, flashA, flashB }) {
     }
     const obB = Module_._sim_ob_b();
     const obA = Module_._sim_ob_a();
-    const key = `${pins} ${obB & OB_UI_MASK} ${obA & OB_UI_MASK}`;
-    if (key !== last) {
-      last = key;
+    const maskedA = obA & OB_UI_MASK;
+    const maskedB = obB & OB_UI_MASK;
+    if (pins !== lastPins || maskedA !== lastMaskedA || maskedB !== lastMaskedB) {
+      lastPins = pins;
+      lastMaskedA = maskedA;
+      lastMaskedB = maskedB;
       batch.push({ cycle: i - 1, pins: u64(pins), obA: u64(obA), obB: u64(obB) });
     }
     const now = performance.now();

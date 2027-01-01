@@ -1,0 +1,11 @@
+{
+  "predecessor": "verification/records/firmware-swd-target-gate-level/records/20261230-143257-fff32c8.md",
+  "sha256": "sha256:1a54f7139e79690c7b06d74affc47db72770faf422272bd3c3a6cfb1194c9206",
+  "matching_input_pins": 37,
+  "reviewed_tool_changes": {
+    "firmware/tools/pages.py": "sha256:5341baa25315af63d43b1024ee9a15d35f4e2593e57349e18d8fad8616fb72b9",
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20",
+    "firmware/tools/test_pages.py": "sha256:f13c3b8f5b23fbaaba82a60d56cd66a287b0fbb04ae54ba65aae5f61134c0a45"
+  },
+  "archived_passing_rtl_reports": []
+}

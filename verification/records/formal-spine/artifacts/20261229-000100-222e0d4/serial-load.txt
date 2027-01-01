@@ -1,0 +1,34 @@
+094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd  rtl/protocol_program_memory.v
+d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a  rtl/protocol_core.v
+
+== [1/8] standalone loader (formal_top_load_seq): BMC depth 60 + covers + ABC PDR + rIC3 ==
+standalone loader BMC: PASS (depth 60)
+standalone loader covers: all reachable
+standalone loader: ABC PDR PROVED all 5 assertions UNBOUNDED
+
+== [2/8] integrated loader + 8-word SRAM + core (formal_top_load): BMC + 14 covers + ABC PDR (14/14) + rIC3 ==
+Warning: Replacing memory \regs with list of registers. See rtl/protocol_core.v:620
+integrated loader+core BMC: PASS (depth 14)
+integrated loader+core covers: all reachable (depth 40)
+integrated loader+core (8 core + 6 load assertions): ABC PDR PROVED all 14 assertions UNBOUNDED
+
+== [3/8] loader mutant exit-stall (load exit delayed while serial_in is high) ==
+mutant exit-stall: Z3 BMC counterexample found as required
+mutant exit-stall: ABC PDR disproved 4 of 5 assertions as required
+== [4/8] loader mutant bit-stall (intra-word shift stalls at bit 7 when serial_in is high) ==
+mutant bit-stall: Z3 BMC counterexample found as required
+mutant bit-stall: ABC PDR disproved 4 of 5 assertions as required
+== [5/8] loader mutant addr-stall (commit write-address stalls when load_word == 0xA5A5) ==
+mutant addr-stall: Z3 BMC counterexample found as required
+mutant addr-stall: ABC PDR disproved 1 of 5 assertions as required
+== [6/8] integrated end-to-end mutant check (loader exit-stall disproved via integrated model) ==
+integrated mutant exit-stall: ABC PDR disproved 6 of 14 assertions as required
+== [7/8] last-word write at the SRAM pins ==
+Final-write replay: original passed through saturation; suppressed SRAM write failed serial_commit
+== [8/8] first serial instruction issue on the core ==
+Warning: Replacing memory \regs with list of registers. See <scratch>/protocol_core_mut_first_issue.v:623
+first_serial_issue: Z3 BMC counterexample found as required
+
+RESULT: all expectations met (standalone + integrated shift-in proofs closed, covers reached, all loader mutants disproved)
+
+[exited with code 0]

@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/firmware-ws2812-rx/records/20261228-104544-5e6693b.md",
+  "sha256": "sha256:441dec1127dbbb419e0ac572ee2f45e28fda1804165efd9e54b69b9bbf546cb5",
+  "matching_input_pins": 23,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/firmware-ws2812-rx/artifacts/20261228-104544-5e6693b/klt-functional-verification.json",
+      "sha256": "sha256:12fe1cb24bbdf7d23635e0ffd877adff6d755dbccf29377ece24a895f4e5db84",
+      "tests": 5
+    }
+  ]
+}

@@ -1212,7 +1212,8 @@ def _run_twoboard_sim_with_la(
     *,
     flash_a_bytes: Optional[bytes] = None,
     la_out_path: Optional[Path] = None,
-) -> Tuple[Any, Any, LaTraceCapture, Path]:
+) -> Tuple[Any, Any, Optional[LaTraceCapture], Path]:
+    """Parse temporary traces before cleanup. Leave saved traces for the caller to parse."""
     import run_icepi_zero as runner
 
     iverilog = runner.find_sim_tool("iverilog")
@@ -1255,10 +1256,11 @@ def _run_twoboard_sim_with_la(
         bytes_b = bytes(
             int(ln.strip(), 16) for ln in resp_b.read_text(encoding="utf-8").splitlines() if ln.strip()
         )
-        la_cap = parse_la_trace(la_file)
         if la_out_path is None:
+            la_cap = parse_la_trace(la_file)
             saved_la = tmp_dir / "unused"
         else:
+            la_cap = None
             saved_la = la_out_path
 
     return (
@@ -1312,6 +1314,7 @@ def run_twoboard_contention_and_idle_audit() -> Dict[str, Any]:
     lines.append("D 200")
 
     cur_a, cur_b, la_cap, _ = _run_twoboard_sim_with_la(lines)
+    assert la_cap is not None
 
     def read_lanes(cursor: Any) -> int:
         return (codec.decode_read_pins(cursor.take(8))["ui_ext_sync"] >> 1) & 0x0F
@@ -1482,7 +1485,7 @@ def run_twoboard_seeded_hop_simulation(
 
 
 @contextmanager
-def _open_hop_controller(port_a: str, port_b: str, baud: int) -> Iterator[Any]:
+def _open_hop_controller(port_a: str, port_b: str, baud: int, max_program_words: int) -> Iterator[Any]:
     """Verify both lane wrappers, set B's fixed mapping and guard A until close."""
     import run_icepi_zero as runner
 
@@ -1494,6 +1497,8 @@ def _open_hop_controller(port_a: str, port_b: str, baud: int) -> Iterator[Any]:
             port.reset_input_buffer()
             port.write(runner.HostBridgeCodec.encode_ping())
             _, version, status = runner.HostBridgeCodec.decode_ping(port.read(8))
+            if board == "A":
+                runner.check_program_capacity(max_program_words, status)
             if not status & runner.PING_CAP_ONEWAY_LANES:
                 raise RuntimeError(f"Board {board} ICP2 v{version} lacks the one-way lane capability")
 
@@ -1553,7 +1558,8 @@ def run_hardware_board_a_hopper(
         "noise": runner.parse_hex_words(SCRIPT_DIR / "firmware" / "board_a_noise.hex"),
     } if reload_mode == "host-bridge" else {}
 
-    with _open_hop_controller(port_a, port_b, baud) as ser:
+    max_words = max(map(len, images.values()), default=0)
+    with _open_hop_controller(port_a, port_b, baud, max_words) as ser:
         def send(command: bytes, count: int) -> bytes:
             ser.write(command)
             return ser.read(count)

@@ -171,7 +171,7 @@ def percentile(values: list, q: float):
 
 def timing(rows) -> dict:
     """`{part: (median, p95, samples)}` in cycles over `(trace, TwoStep)` whose
-    known member is named exactly (DR 0037's population)."""
+    known member is named exactly (DR 0038's population)."""
     parts = {"step one": [], "load": [], "step two": [], "total": []}
     for trace, got in rows:
         if trace.label == traces.UNKNOWN or got.answer != trace.label:

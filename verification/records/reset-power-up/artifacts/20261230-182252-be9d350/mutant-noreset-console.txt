@@ -1,0 +1,93 @@
+rm -f results.xml
+mkdir -p <repo>/flow/reset-power-up/mutant-noreset/sim_build
+/opt/homebrew/bin/iverilog -o <repo>/flow/reset-power-up/mutant-noreset/sim_build/sim.vvp -s tb -g2012 -DGL_TEST -DFUNCTIONAL -DSIM -I<repo>/test/../src -f <repo>/flow/reset-power-up/mutant-noreset/sim_build/cmds.f  $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v <repo>/test/../art/tt_2am_owl_emblem.v <repo>/flow/reset-power-up/mutant-uio_dir0-noreset.v <repo>/test/tb.v
+rm -f results.xml
+COCOTB_TEST_MODULES=test_reset_power_up COCOTB_TESTCASE=  COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog       \
+		 /opt/homebrew/bin/vvp -m $HOME/.local/share/uv/tools/klayout-tools/lib/python3.12/site-packages/cocotb/libs/libcocotbvpi_icarus.so   <repo>/flow/reset-power-up/mutant-noreset/sim_build/sim.vvp -fst   
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '$HOME/.local/share/uv/python/cpython-3.12.11-macos-aarch64-none/lib/libpython3.12.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '$HOME/.local/share/uv/tools/klayout-tools/lib/python3.12/site-packages/cocotb/simulator.cpython-312-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.12.10 interpreter at $HOME/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1798649446
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from $HOME/.local/share/uv/tools/klayout-tools/lib/python3.12/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_reset_power_up.test_netlist_state_elements (1/5)
+                                                            The bench's flop list is the netlist's (parsed by reset_coverage.py,
+     0.00ns WARNING  py.warnings                        <repo>/verification/test_reset_power_up.py:191: DeprecationWarning: Use `handle[child_name]` syntax instead. If extended identifiers are needed simply add a '\' character before and after the name.
+                                                          inst = up._id(e["instance"], extended=False)
+     0.00ns INFO     cocotb.tb                          1769 flops, 7 macro(s): ['u_eng1_pm.u_sram', 'u_eng2_pm.u_sram', 'u_eng3_pm.u_sram', 'u_ext.u_sram', 'u_ext.u_sram_b', 'u_owl_art', 'u_prog_mem.u_sram']
+    10.00ns INFO     cocotb.regression                  test_reset_power_up.test_netlist_state_elements passed
+    10.00ns INFO     cocotb.regression                  running test_reset_power_up.test_power_up_all_x (2/5)
+                                                            Every flop starts at X (and the SRAM array at X for the stub straps,
+   111.00ns WARNING  cocotb.regression                  test_reset_power_up.test_power_up_all_x failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_reset_power_up.py", line 160, in wrapper
+                                                            await test(dut)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 507, in test_power_up_all_x
+                                                            run = await reset_and_observe(dut, h, straps, label)
+                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                          File "<repo>/verification/test_reset_power_up.py", line 370, in reset_and_observe
+                                                            await sample(dut, h, f"{label}, rst_n asserted", in_reset=True)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 356, in sample
+                                                            assert not v, f"{label}: " + "; ".join(v)
+                                                        AssertionError: all-X power-up, straps 00, rst_n asserted: [row14-b] uio_oe = 0000000X (X/Z on a pin); [row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']
+                                                        assert not ['[row14-b] uio_oe = 0000000X (X/Z on a pin)', "[row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']"]
+   111.00ns INFO     cocotb.regression                  running test_reset_power_up.test_power_up_random_seeds (3/5)
+                                                            For each recorded seed: every flop and every SRAM word starts at a
+  1142.00ns INFO     cocotb.tb                          seed 0x131, straps 00: {'straps': '00', 'edges_after_reset': 82, 'stub_pc': 16, 'sram_reads': 0, 'sram_x_words': 0, 'flop_trace_sha256': 'fe6f80b464ba18f30299ea25b1b69525ecef2aa58449796b1af1af7590f44f77', 'control_trace_sha256': '64acb8e85c1481b6fbf3d70c838b266e6e9a5270c2a48183cbfce27854d44eb7', 'pin_trace_sha256': '05110175e900e2dc41a0f08f637422abf4cfd0f4ed1ba770bbdb8acbf793e2ed'}
+589862.00ns INFO     cocotb.tb                          seed 0x131, straps 01: {'straps': '01', 'edges_after_reset': 58851, 'stub_pc': 231, 'sram_reads': 1, 'sram_x_words': 0, 'flop_trace_sha256': '3be6e27cbb5e28fc2ef0bfaf0f2cbf0d420447bc60c4c56af251705eebd28765', 'control_trace_sha256': '57d3eeb694d2129be0bba73038466146d61a5450940850c6d5a57b34506c7116', 'pin_trace_sha256': '69c7d7fbf4df165ea1843f051b34abb904594e94f5f4327aac3a7771c2da35b8'}
+589962.00ns WARNING  cocotb.regression                  test_reset_power_up.test_power_up_random_seeds failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_reset_power_up.py", line 160, in wrapper
+                                                            await test(dut)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 533, in test_power_up_random_seeds
+                                                            run = await reset_and_observe(dut, h, straps, label)
+                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                          File "<repo>/verification/test_reset_power_up.py", line 370, in reset_and_observe
+                                                            await sample(dut, h, f"{label}, rst_n asserted", in_reset=True)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 356, in sample
+                                                            assert not v, f"{label}: " + "; ".join(v)
+                                                        AssertionError: seed 0x131, straps 10, rst_n asserted: [row14-b] uio_oe = 0x01, documented reset state is 0x00; [row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']
+                                                        assert not ['[row14-b] uio_oe = 0x01, documented reset state is 0x00', "[row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']"]
+589962.00ns INFO     cocotb.regression                  running test_reset_power_up.test_uninitialised_program_memory (4/5)
+                                                            Row 14 (c), with a live detector. The SRAM holds the canary image of
+632193.00ns INFO     cocotb.tb                          canary SRAM, random flops, straps 00: {'straps': '00', 'edges_after_reset': 82, 'stub_pc': 16, 'sram_reads': 0, 'sram_x_words': 0, 'flop_trace_sha256': 'fe6f80b464ba18f30299ea25b1b69525ecef2aa58449796b1af1af7590f44f77', 'control_trace_sha256': '64acb8e85c1481b6fbf3d70c838b266e6e9a5270c2a48183cbfce27854d44eb7', 'pin_trace_sha256': '05110175e900e2dc41a0f08f637422abf4cfd0f4ed1ba770bbdb8acbf793e2ed'}
+1220913.00ns INFO     cocotb.tb                          canary SRAM, random flops, straps 01: {'straps': '01', 'edges_after_reset': 58851, 'stub_pc': 231, 'sram_reads': 1, 'sram_x_words': 0, 'flop_trace_sha256': '3be6e27cbb5e28fc2ef0bfaf0f2cbf0d420447bc60c4c56af251705eebd28765', 'control_trace_sha256': '57d3eeb694d2129be0bba73038466146d61a5450940850c6d5a57b34506c7116', 'pin_trace_sha256': '69c7d7fbf4df165ea1843f051b34abb904594e94f5f4327aac3a7771c2da35b8'}
+1221013.00ns WARNING  cocotb.regression                  test_reset_power_up.test_uninitialised_program_memory failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_reset_power_up.py", line 160, in wrapper
+                                                            await test(dut)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 581, in test_uninitialised_program_memory
+                                                            run = await reset_and_observe(dut, h, straps, label)
+                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                          File "<repo>/verification/test_reset_power_up.py", line 370, in reset_and_observe
+                                                            await sample(dut, h, f"{label}, rst_n asserted", in_reset=True)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 356, in sample
+                                                            assert not v, f"{label}: " + "; ".join(v)
+                                                        AssertionError: canary SRAM, random flops, straps 10, rst_n asserted: [row14-b] uio_oe = 0x01, documented reset state is 0x00; [row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']
+                                                        assert not ['[row14-b] uio_oe = 0x01, documented reset state is 0x00', "[row14-a] in reset, 1 flop(s) not at their documented reset value 0: ['eng0_uio_dir[0]']"]
+1221013.00ns INFO     cocotb.regression                  running test_reset_power_up.test_reselect (5/5)
+                                                            The organizers' deselect/reselect cycle. Load the committed UART TX
+1253304.00ns INFO     cocotb.tb                          reselect 0x131: {'seed': '0x131', 'firmware': 'firmware/build/uart_tx.hex', 'edges_after_mode_drop': 997, 'pin_moves': 10, 'pin_trace_sha256': '4a2e470dad47d9d094be7d9a87d93c97cf8fed0a7835f79777c1b2e370c47bf5', 'flop_trace_sha256': '6ad8335aebdb9adcb98edfc8668b49d3939c749ce0559330d106e9059f51cee7', 'idle_without_reload': {'straps': '00', 'edges_after_reset': 82, 'stub_pc': 16, 'sram_reads': 0, 'sram_x_words': 0, 'flop_trace_sha256': 'fe6f80b464ba18f30299ea25b1b69525ecef2aa58449796b1af1af7590f44f77', 'control_trace_sha256': '64acb8e85c1481b6fbf3d70c838b266e6e9a5270c2a48183cbfce27854d44eb7', 'pin_trace_sha256': '05110175e900e2dc41a0f08f637422abf4cfd0f4ed1ba770bbdb8acbf793e2ed'}}
+1285594.00ns WARNING  cocotb.regression                  test_reset_power_up.test_reselect failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_reset_power_up.py", line 160, in wrapper
+                                                            await test(dut)
+                                                          File "<repo>/verification/test_reset_power_up.py", line 635, in test_reselect
+                                                            assert a == b, f"reselect {seed:#x}: pins differ at edge {e}: first {a}, second {b}"
+                                                        AssertionError: reselect 0x5eed0002: pins differ at edge 0: first 000000, second 000001
+                                                        assert '000000' == '000001'
+1285594.00ns INFO     cocotb.regression                  ***************************************************************************************************************
+                                                        ** TEST                                                   STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ***************************************************************************************************************
+                                                        ** test_reset_power_up.test_netlist_state_elements         PASS          10.00          14.83          0.67  **
+                                                        ** test_reset_power_up.test_power_up_all_x                 FAIL         101.00           0.08       1192.09  **
+                                                        ** test_reset_power_up.test_power_up_random_seeds          FAIL      589851.00         126.22       4673.07  **
+                                                        ** test_reset_power_up.test_uninitialised_program_memory   FAIL      631051.00         118.99       5303.34  **
+                                                        ** test_reset_power_up.test_reselect                       FAIL       64581.00           5.79      11153.92  **
+                                                        ***************************************************************************************************************
+                                                        ** TESTS=5 PASS=1 FAIL=4 SKIP=0                                     1285594.00         265.92       4834.45  **
+                                                        ***************************************************************************************************************
+FST info: dumpfile tb.fst opened for output.
+make: *** [results.xml] Error 4

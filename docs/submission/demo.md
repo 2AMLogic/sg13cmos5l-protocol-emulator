@@ -6,6 +6,17 @@ document is the script and the write-up section the video needs. Filming,
 editing and publishing need a person with the boards; until a video is
 published, nothing here links to one.
 
+**S.6 filming figures, 30 December 2026 UTC.** On two Icepi Zero boards at 50 MHz,
+S.6 named 6,000 of 6,000 switches across UART, CAN, I²C, SPI and WS2812. The
+longest wait was 20.46 ms. There were 329 link errors and 231 failed reply
+checks in 13,216,889 attempts in the second halves of the intervals
+([board logs and results](../../verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md)).
+Keep the build ID (`58905641…`) on screen. The switching test ran on the final
+S.6 image with the corrected link receiver (`lane_link.v`).
+These three runs used the corrected CAN programs and 0.75 to 1.25 seconds per
+interval. The cards below still describe the earlier 256-word design. Use the
+S.6 figures with S.6 footage and label earlier footage with its own results.
+
 ## What exists, and what does not
 
 - **Results the video can show.** Physical Icepi Zero v1.3 boards (Lattice
@@ -124,7 +135,7 @@ the third line's number was measured:
 3. The senders are **our own firmware at fixed rates**. On held-out signals
    the classifier missed 21 of 140 changes to UART, in a separate
    single-board tracking run. (S5 adds: "measured on an FPGA board".) Record
-   [`20261227-053900-582146c`](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md).
+   [`20261227-053900-582146c`](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md). <!-- superseded-ok: the script quotes this earlier run; see the update at the top -->
 
 The write-up adds what the card has no room for (§ Limits).
 
@@ -137,7 +148,7 @@ generated to fit. Both were scored once on the frozen held-out set of #864
 (`split = test`, `1,400` traces). The contest ran as committed firmware on
 the RTL under Icarus Verilog and cocotb, so it is simulation evidence. The
 full report is [`classifier-contest.md`](classifier-contest.md), record
-[`20261226-224403-0e98092`](../../verification/records/classifier-contest/records/20261226-224403-0e98092.md).
+[`20261226-224403-0e98092`](../../verification/records/classifier-contest/records/20261226-224403-0e98092.md). <!-- superseded-ok: the script quotes this earlier run; see the update at the top -->
 
 **Neither classifier qualified.** The pre-registered limit is 1.00% wrong
 names; the rules gave 2.21% and the learned one 3.29%. The limit was not
@@ -195,7 +206,7 @@ with it.
 
 Two complete unattended runs, 1,500 slots of about 10 s, 4.16 h, seeds 1011
 and 1002. Record
-[`20261228-222846-a900051`](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md)
+[`20261228-222846-a900051`](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md) <!-- superseded-ok: the script quotes this earlier run; see the update at the top -->
 (`fpga-follow-demo`), which reproduces every section of its acquisition
 record from the raw logs. FPGA, not silicon.
 
@@ -235,11 +246,11 @@ none got a name. A take made from today's `main` runs a different CAN sender
 - **CAN between the boards** (#873, still open): Board B acknowledged 1,042
   of 1,043 CAN 2.0A frames at 125 kbit/s; in the one failure its CRC check
   refused a damaged frame and it sent no acknowledge. Record
-  [`20261228-051900-a891540`](../../verification/records/fpga-can-handshake/records/20261228-051900-a891540.md).
+  [`20261228-051900-a891540`](../../verification/records/fpga-can-handshake/records/20261228-051900-a891540.md). <!-- superseded-ok: the script quotes this earlier run; see the update at the top -->
 - **Held-out signals on one board** (#886): no wrong name while a known
   protocol played; 21 of 140 changes to UART missed and none of 568 to the
   other four. Record
-  [`20261227-053900-582146c`](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md).
+  [`20261227-053900-582146c`](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md). <!-- superseded-ok: the script quotes this earlier run; see the update at the top -->
   This is the figure on the H5 and S5 cards.
 
 ## Limits
@@ -248,7 +259,7 @@ The write-up states what the cards have no room for:
 
 - The senders are our own firmware at fixed rates. On held-out signals the
   classifier also gave a name to 11 of 146 noise segments
-  (record [`20261227-053900-582146c`](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md)).
+  (record [`20261227-053900-582146c`](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md)). <!-- superseded-ok: the script quotes this earlier run; see the update at the top -->
 - The wires between the boards carry a digital link, not the bus wires. Its
   delay is 533 ± 10 ns each way and it stretches the WS2812 "0" pulse from
   400 to about 480 ns.
@@ -256,10 +267,10 @@ The write-up states what the cards have no room for:
   CAN 16 times and the other pair never did. The wires and the boards were
   not told apart. See the two "Hold test" sections of the
   [report on every run](../../verification/records/fpga-follow-demo/artifacts/20261227-211016-b43805c/report.md), <!-- superseded-ok: archived artifacts that the live record a900051 recounts --> recounted by record
-  [`20261228-222846-a900051`](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md).
+  [`20261228-222846-a900051`](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md). <!-- superseded-ok: the script quotes this earlier run; see the update at the top -->
 - The two boards' clocks differ by under 0.5 ppm, so the runs show no
   tolerance to a clock mismatch (record
-  [`20261227-155204-7687939`](../../verification/records/fpga-clock-difference/records/20261227-155204-7687939.md)).
+  [`20261227-155204-7687939`](../../verification/records/fpga-clock-difference/records/20261227-155204-7687939.md)). <!-- superseded-ok: the script quotes this earlier run; see the update at the top -->
 - The input synchroniser is in the FPGA wrapper, not in the chip (DR 0021).
 - There is no logic analyser capture of both boards together; the times come
   from Board A's own event log, one 20 ns clock for both boards.
@@ -268,12 +279,13 @@ The write-up states what the cards have no room for:
 
 1. **Name the CAN sender.** The hardware record measured the stepped CAN
    sender of firmware revision `8298d1a52` (record
-   [`20261228-222846-a900051`](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md),
+   [`20261228-222846-a900051`](../../verification/records/fpga-follow-demo/records/20261228-222846-a900051.md), <!-- superseded-ok: the script quotes this earlier run; see the update at the top -->
    SHA-256 `46d768f8…`). `main` carries the regenerated one from #1074
-   (SHA-256 `a1b49fc5…`), which has no hardware measurement. Check the
+   (SHA-256 `a1b49fc5…`), which was measured on
+   2026-12-29 (see the update at the top). Check the
    SHA-256 of `fpga/icepi_zero/firmware/can_sender_step.hex` on Board A's
    host with `sha256sum`. If it is not `46d768f8…`, the take runs the
-   unmeasured sender: keep the H4 card, which quotes the record, but do not
+   corrected sender: keep the H4 card, which quotes the record, but do not
    caption the take with the record's CAN figures as if measured on it, and
    do not call the take a repetition of the record.
 2. **Five switches, ten seconds each.** Set up Board B once with
@@ -322,4 +334,4 @@ summarises the per-slot analysis fields stored in the archived
 `simulation/sim90*.json` files; it does not recompute them from raw event
 logs, and it does not rerun the simulation. The third checks the contest
 report. The single-board UART figure has its own commands in record
-[`20261227-053900-582146c`](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md).
+[`20261227-053900-582146c`](../../verification/records/fpga-protocol-tracking/records/20261227-053900-582146c.md). <!-- superseded-ok: the script quotes this earlier run; see the update at the top -->

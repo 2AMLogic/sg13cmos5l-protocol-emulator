@@ -1,0 +1,69 @@
+rm -f results.xml
+mkdir -p <repo>/flow/swd-target-gate-level/mutant/sim_build
+/opt/homebrew/bin/iverilog -o <repo>/flow/swd-target-gate-level/mutant/sim_build/sim.vvp -s tb -g2012 -DGL_TEST -DFUNCTIONAL -DSIM -I<repo>/test/../src -f <repo>/flow/swd-target-gate-level/mutant/sim_build/cmds.f  $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v $PDK_ROOT/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v <repo>/test/../rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v <repo>/test/../art/tt_2am_owl_emblem.v <repo>/flow/swd-target-gate-level/mutant-wait_cnt0-stuck0.v <repo>/test/tb.v
+rm -f results.xml
+COCOTB_TEST_MODULES=test_firmware_swd_target COCOTB_TESTCASE=  COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog COCOTB_RANDOM_SEED=1      \
+		 /opt/homebrew/bin/vvp -m $HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/libs/libcocotbvpi_icarus.so   <repo>/flow/swd-target-gate-level/mutant/sim_build/sim.vvp -none  
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '$HOME/.local/share/uv/python/cpython-3.14.5-macos-aarch64-none/lib/libpython3.14.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '$HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb/simulator.cpython-314-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.14.6 interpreter at $HOME/.local/share/uv/tools/klayout-tools/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from $HOME/.local/share/uv/tools/klayout-tools/lib/python3.14/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_swd_target.test_target_image_fresh_and_pin_clean (1/5)
+                                                            Linked 4-page image matches firmware/build/swd_target.hex and obeys DR 0030's
+     0.00ns INFO     cocotb.tb                          swd_target fresh: conn=254, dp_ap=252, wire_io=245, commit=241 (linked 1009 words)
+     0.00ns INFO     cocotb.regression                  test_firmware_swd_target.test_target_image_fresh_and_pin_clean passed
+     0.00ns INFO     cocotb.regression                  running test_firmware_swd_target.test_target_dpidr_write_posted_readback_and_multi_address (2/5)
+                                                            Golden RTL run against independent SwdHostDriver: DPIDR, CTRL/STAT, SELECT,
+4112861.00ns WARNING  py.warnings                        <repo>/verification/uio_pads.py:375: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          task.kill()
+4112861.00ns WARNING  cocotb.regression                  test_firmware_swd_target.test_target_dpidr_write_posted_readback_and_multi_address failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_firmware_swd_target.py", line 264, in test_target_dpidr_write_posted_readback_and_multi_address
+                                                            assert all(t.ack == ACK_OK for t in rep.transfers), [(t.label, t.ack) for t in rep.transfers]
+                                                        AssertionError: [('dpidr', 'OK'), ('ctrl_clean', 'OK'), ('select', 'OK'), ('csw_posted', 'OK'), ('csw_rdbuff', 'OK'), ('tar_04_w', 'OK'), ...]
+                                                        assert False
+                                                         +  where False = all(<generator object test_target_dpidr_write_posted_readback_and_multi_address.<locals>.<genexpr> at 0x10a068e10>)
+4112861.00ns INFO     cocotb.regression                  running test_firmware_swd_target.test_target_wait_and_retry_write_and_readback (3/5)
+                                                            1-wait-state aperture (0x20000404): first DRW write and first DRW read
+5859362.00ns WARNING  cocotb.regression                  test_firmware_swd_target.test_target_wait_and_retry_write_and_readback failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_firmware_swd_target.py", line 311, in test_target_wait_and_retry_write_and_readback
+                                                            assert by_lbl["rdbuff"].read_data == 0xDEADBEEF
+                                                        AssertionError: assert None == 3735928559
+                                                         +  where None = TransferResult(label='rdbuff', request_byte=189, rn_w=1, ack='NONE', ack_bits=(1, 1, 1), ack_history=['NONE'], read_data=None, read_parity_bit=None, read_parity_ok=None, write_data_sent=None, target_drove_ack=False).read_data
+5859362.00ns INFO     cocotb.regression                  running test_firmware_swd_target.test_target_fault_sticky_error_bad_parity_and_abort_recovery (4/5)
+                                                            Exercises bad request parity (silent ACK_NONE + lockout until line reset),
+10248403.00ns WARNING  cocotb.regression                  test_firmware_swd_target.test_target_fault_sticky_error_bad_parity_and_abort_recovery failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_firmware_swd_target.py", line 379, in test_target_fault_sticky_error_bad_parity_and_abort_recovery
+                                                            assert by_lbl["rdbuff_verify_intact"].read_data == 0x55AA33CC
+                                                        AssertionError: assert None == 1437217740
+                                                         +  where None = TransferResult(label='rdbuff_verify_intact', request_byte=189, rn_w=1, ack='NONE', ack_bits=(1, 1, 1), ack_history=['NONE'], read_data=None, read_parity_bit=None, read_parity_ok=None, write_data_sent=None, target_drove_ack=False).read_data
+10248403.00ns INFO     cocotb.regression                  running test_firmware_swd_target.test_target_negative_controls_must_fail (5/5)
+                                                            Six negative controls (malformed host handshakes + four mutated target
+16203864.00ns WARNING  cocotb.regression                  test_firmware_swd_target.test_target_negative_controls_must_fail failed
+                                                        Traceback (most recent call last):
+                                                          File "<repo>/verification/test_firmware_swd_target.py", line 441, in test_target_negative_controls_must_fail
+                                                            assert rep.transfers[-1].ack == ACK_OK and rep.transfers[-1].read_data == 0xBAD0BEEF, (
+                                                                f"NEGCTL-2 failed to fail: expected corrupted 0xBAD0BEEF, got {rep.transfers[-1]}"
+                                                            )
+                                                        AssertionError: NEGCTL-2 failed to fail: expected corrupted 0xBAD0BEEF, got TransferResult(label='', request_byte=189, rn_w=1, ack='NONE', ack_bits=(1, 1, 1), ack_history=['NONE'], read_data=None, read_parity_bit=None, read_parity_ok=None, write_data_sent=None, target_drove_ack=False)
+                                                        assert ('NONE' == 'OK')
+                                                         +  where 'NONE' = TransferResult(label='', request_byte=189, rn_w=1, ack='NONE', ack_bits=(1, 1, 1), ack_history=['NONE'], read_data=None, read_parity_bit=None, read_parity_ok=None, write_data_sent=None, target_drove_ack=False).ack
+16203864.00ns INFO     cocotb.regression                  ***********************************************************************************************************************************************
+                                                        ** TEST                                                                                   STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ***********************************************************************************************************************************************
+                                                        ** test_firmware_swd_target.test_target_image_fresh_and_pin_clean                          PASS           0.00           0.01          0.00  **
+                                                        ** test_firmware_swd_target.test_target_dpidr_write_posted_readback_and_multi_address      FAIL     4112861.00          59.77      68811.29  **
+                                                        ** test_firmware_swd_target.test_target_wait_and_retry_write_and_readback                  FAIL     1746501.00          27.02      64630.27  **
+                                                        ** test_firmware_swd_target.test_target_fault_sticky_error_bad_parity_and_abort_recovery   FAIL     4389041.00          63.81      68780.27  **
+                                                        ** test_firmware_swd_target.test_target_negative_controls_must_fail                        FAIL     5955461.00          85.08      70002.09  **
+                                                        ***********************************************************************************************************************************************
+                                                        ** TESTS=5 PASS=1 FAIL=4 SKIP=0                                                                    16203864.00         235.70      68749.22  **
+                                                        ***********************************************************************************************************************************************
+VCD info: dumping is suppressed.
+make: *** [results.xml] Error 4

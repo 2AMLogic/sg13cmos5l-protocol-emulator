@@ -20,6 +20,8 @@ import inspect
 import io
 import json
 import os
+import re
+import shutil
 import subprocess
 from pathlib import Path
 import sys
@@ -293,6 +295,37 @@ class VerifySpineTests(unittest.TestCase):
         with self.assertRaisesRegex(verify_spine.SpineVerificationError, "Cycle-table mismatch"):
             verify_spine.verify_cycle_table_and_reports(corrupted)
 
+    def test_cycle_report_with_embedded_literal(self) -> None:
+        cycles = _python_reference_isa_cycles()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for rel in ("firmware/tools/asm.py", "verification/reference_models/isa.py"):
+                dest = root / rel
+                dest.parent.mkdir(parents=True)
+                shutil.copyfile(REPO_ROOT / rel, dest)
+            src = root / "firmware/mixed.asm"
+            src.write_text(".cyclesec mixed\nWAIT 239\nHALT\n.word 0xBEEF\n.word 0xB0EF\n.endcyclesec\n")
+            assembler = root / "firmware/tools/asm.py"
+            assemble = [sys.executable, assembler, src]
+            subprocess.run(assemble, check=True, capture_output=True)
+            report = (root / "firmware/build/mixed.cycles.txt").read_text()
+            self.assertIn("WORD 0xB0EF WAIT 239 cycles=240", report)
+            self.assertIn("WORD 0xBEEF .word 0xbeef cycles=1", report)
+            self.assertIn("TOTAL-CYCLES 243", report)
+            self.assertIn("start=0 end=3 cycles=243", report)
+            result = verify_spine.verify_cycle_table_and_reports(cycles, repo_root=root)
+            self.assertEqual(result["report_instruction_rows"], 2)
+            self.assertEqual(result["report_data_rows"], 2)
+
+            # Mutate the report writer and regenerate so byte-for-byte assembly
+            # still agrees. The independent timing audit must reject this WAIT.
+            assembler.write_text(assembler.read_text().replace(
+                "cycles={ins.cycles}", "cycles={1 if ins.mnemonic == 'WAIT' else ins.cycles}"
+            ))
+            subprocess.run(assemble, check=True, capture_output=True)
+            with self.assertRaisesRegex(verify_spine.SpineVerificationError, "report cycles=1 != Lean=240"):
+                verify_spine.verify_cycle_table_and_reports(cycles, repo_root=root)
+
     def test_lean_kernel_compile_print_axioms_and_exports(self) -> None:
         self._require_formal_tools()
         if self.lean_cache is None:
@@ -402,6 +435,19 @@ class VerifySpineTests(unittest.TestCase):
                     self.assertEqual(tp.stdcell_v, clean_cache / "sg13cmos5l_stdcell.v")
                     self.assertIn("fetched:", tp.stdcell_source)
 
+    def test_equivalence_wrapper_exposes_every_sram_pin(self) -> None:
+        """Count wrapper output bits from its text: 24 pad bits and 93 per SRAM."""
+        for srams in (1, 5, 6):
+            text = verify_spine.build_gl_dsec_wrapper_verilog(srams)
+            ports = text.split(");", 1)[0]
+            bits = 0
+            for msb, names in re.findall(r"output wire (?:\[(\d+):0\] )?([^;]*?)(?=,?\n)", ports):
+                bits += (int(msb or 0) + 1) * len([n for n in names.split(",") if n.strip()])
+            self.assertEqual(bits, 24 + 93 * srams)
+        self.assertEqual(verify_spine.aiger_output_count(b"aig 9 3 2 489 4\n489\n"), 489)
+        with self.assertRaises(verify_spine.SpineVerificationError):
+            verify_spine.aiger_output_count(b"aag 1\n")
+
     def test_quick_mode_skips_lean_and_labels_output_partial(self) -> None:
         fake_tools = verify_spine.ToolPaths(
             lean=None,
@@ -419,9 +465,10 @@ class VerifySpineTests(unittest.TestCase):
             "elapsed_sec": 1.23,
         }
         fake_gl = {
-            "gl_netlist": "verification/records/librelane-gds-signoff-check/artifacts/20261212-021600-420f513/reference-asrouted.v",
+            "gl_netlist": "verification/records/librelane-gds-signoff-check/artifacts/20261228-204000-222e0d4/reference-asrouted.v",
             "sram_macros_verified": 4,
-            "output_bits_verified": 380,
+            "output_bits_verified": 24 + 93 * 4,
+            "address_controls_caught": ["sram0_A_ADDR[9]"],
             "assertions_proved": 47,
             "assertions_total": 47,
             "elapsed_sec": 2.34,
@@ -430,7 +477,7 @@ class VerifySpineTests(unittest.TestCase):
         fake_se = {
             "second_engine_ic3_pdr_sec": 0.5,
             "serial_load_unbounded_pdr_ric3_sec": 0.6,
-            "serial_load_4097_edge_replay_sec": 0.4,
+            "serial_load_16385_edge_replay_sec": 0.4,
             "assertions_proved": 27,
             "ric3_used": False,
             "elapsed_sec": 0.8,
@@ -591,6 +638,8 @@ class VerifySpineTests(unittest.TestCase):
                 return_value={
                     "assertions_proved": 1,
                     "assertions_total": 1,
+                    "output_bits_verified": 1,
+                    "address_controls_caught": [],
                     "gl_netlist": "x",
                     "elapsed_sec": 0.0,
                     "_cache": gl_cache,

@@ -21,6 +21,7 @@ simulation, labelled as one, and whatever the run produced is what the page show
 | `images/` | `flash_watch.hex` (`mkflash` on `firmware/flash_layout_watch.json`) and board A's sender images, byte for byte from `firmware/build/`. |
 | `LICENSE.*` | the licences of everything linked into `chip.wasm` and `chip.js`. |
 | `../js/sim.js`, `../js/sim-worker.js`, `../js/sim-stimulus.js` | the panel, the worker, and the pure stimulus and decoding it shares with the tests. |
+| `../js/asm.js` | the assembler behind **Your own program**. |
 
 ## The two boards
 
@@ -45,6 +46,7 @@ the length of the committed stimulus.
 ```sh
 python3 site/wasm/check_cycle.py                 # ~2 min: Icarus twice, node twice
 python3 site/wasm/check_cycle.py --only can
+node --test site/tests/wasm.test.mjs
 ```
 
 For each stimulus (`uart`: board A runs `uart_sender`; `can`: `can_sender`) it runs Icarus Verilog
@@ -61,12 +63,19 @@ flipped `uo_out_a` bit, a flipped mailbox bit, and a dropped cycle. The words ar
 argument whose name ends in another argument's name to the other one (`uo_out_a, uio_oe_a,
 uo_out_a` by name prints `uo_out_a` twice), so the testbench never passes the pins by name.
 
-Record of the run of 2026-12-29 (Icarus Verilog 13.0, Verilator 5.050, Emscripten 6.0.13, node 24):
+The 2026-12-29 run used the [DR 0039](../../spec/decision-records/0039-second-buffer-pin-change-capture-and-watch-timer.md)
+RTL with six 1,024 × 16 SRAMs per board, four for engine programs and two for shared buffers.
+The tools were Icarus Verilog 13.0, Verilator 5.054, Emscripten 6.0.13 and Node.js 26.
 
 | stimulus | cycles | result |
 |---|---|---|
 | `can` | 503,979 | identical on every cycle; controls fail as they must |
 | `uart` | 501,931 | identical on every cycle; controls fail as they must |
+
+The two demo senders leave the new capture and watch controls off. A separate Node.js test
+loads `firmware/examples/s6/s6_message_archive.hex` into board A. It archives two messages,
+checks both `MSG_COUNT` acknowledgements and reads the first record's header, payload and CRC-8
+back from the second buffer. This catches an older browser build that still passes both demos.
 
 ## What the two runs show (and the finding)
 
@@ -97,10 +106,19 @@ site/wasm/build.sh                 # writes chip.js, chip.wasm and the licences 
 site/wasm/build.sh --out DIR       # or there
 ```
 
+After rebuilding in place, update the digests and check the firmware images.
+
+```sh
+(cd site/wasm && shasum -a 256 chip.js chip.wasm images/*.hex > SHA256SUMS)
+python3 site/wasm/check_images.py
+```
+
 Emscripten `6.0.13` is pinned in `build.sh` and installed on first use into
 `<repo>/target-wasm/emsdk` (git-ignored). `EMSDK_DIR` selects another SDK. On every build the
 script checks that SDK's `em++ -dumpversion` against `EMSDK_VERSION` before generating the model.
-Verilator is whatever `verilator` is on `PATH` (5.050 when this was written).
+Verilator is whatever `verilator` is on `PATH` (5.054 for the committed build).
+Verilator runs with `--no-timing`: the 1,024x16 macro model checks one tie-off after a zero delay
+(`#0`), and the cycle check shows that nothing else depends on it.
 Two things in Verilator's headers have no wasm32 branch and are handled on the `em++` command line
 and in `harness.cpp`: `VL_IGNORE_UNKNOWN_ARCH` (its documented no-op for `VL_CPU_RELAX`), and the
 three pthread affinity functions Emscripten declares but does not define. The build is
@@ -133,7 +151,20 @@ shown while it runs and when it ends (between 0.0065x and 0.0078x real time, 130
 on the dispatch worker under node; the page measures its own). The committed 10 ms takes one to
 three seconds there.
 
-## Not in this change
+## The visitor's own program
 
-The visitor's own assembly program (the third cut of the curator's plan: a ported assembler giving
-the same hex as `firmware/tools/asm.py` for every committed program) is left for a follow-up.
+The card's third choice, **Your own program**, takes assembly source for board A. `../js/asm.js`, a
+port of the assembly pass of `firmware/tools/asm.py`, assembles it in the page (imported when the
+visitor first runs their own program); only the words reach the worker, and no request carries the
+source. A rejected source is reported with its line number and nothing runs. `asm.py` is the
+authority: `site/tests/wasm.test.mjs` requires the same words for every `firmware/asm/**/*.asm` it
+assembles, and the same rejected line for the others and for a set of bad sources. The port has no
+cycle report, no data-dependent-latency warnings and no `--allow-reserved`.
+
+The visitor picks the wires (crossed, or the shared bus). Nothing is known about what their program
+sends, so the card and the scene call it "your program", count no exchanges, take no timing measures
+and call no name from board B right or wrong. Board B is unchanged.
+
+A visitor's traffic can make board B name a protocol its flash has no program for (the example in
+the box, a square wave with a period of 102 clocks at 50 MHz (about 490.2 kHz), is named WS2812).
+The status is shown as read, and the scene keeps B listening, not loading.

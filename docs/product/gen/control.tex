@@ -31,3 +31,36 @@
 \rowcolor{zebra} \texttt{0x1F} & \texttt{SEC\_PM\_LO} & yes & yes & 1 & 1 & W (Engine 0): commit \texttt{\{PM\_DATA\_HI, Rs\}} to stopped target engine SRAM at \texttt{PM\_ADDR}. R: \texttt{pm\_crc[cfg\_target\_eng][7:0]}\\
 \bottomrule
 \end{tabular}}\par\medskip
+\tabletitle{Table 3 (continued). Memory, capture and timers}
+\noindent\makebox[\textwidth][c]{%
+\begin{tabular}{@{}lllll>{\raggedright\arraybackslash}p{0.45in}>{\raggedright\arraybackslash}p{3.55in}@{}}
+\hd \hc{Index} & \hc{Name} & \hc{W} & \hc{R} & \hc{W cyc} & \hc{R cyc} & \hc{Function}\\
+\texttt{0x20} & \texttt{PM\_PAGE} & yes & yes & 1 & 1 & \texttt{[1:0]} data page. \texttt{[5:4]} next \texttt{RUN} page on write, current page on read\\
+\rowcolor{zebra} \texttt{0x21} & \texttt{BUF\_CFG} & yes & yes & 1 & 1 & Engine 0 selects writer \texttt{[1:0]} and reader \texttt{[5:4]}\\
+\texttt{0x22} & \texttt{BUF\_WLO} & yes & yes & 1 & 1 & writer sets write pointer low byte. Read latches high bits\\
+\rowcolor{zebra} \texttt{0x23} & \texttt{BUF\_WHI} & yes & yes & 1 & 1 & writer sets write pointer bits 9:8. Read returns latched bits\\
+\texttt{0x24} & \texttt{BUF\_RLO} & yes & yes & 1 & 1 & reader sets read pointer low byte. Read latches high bits\\
+\rowcolor{zebra} \texttt{0x25} & \texttt{BUF\_RHI} & yes & yes & 1 & 1 & reader sets read pointer bits 9:8. Read returns latched bits\\
+\texttt{0x26} & \texttt{BUF\_HI} & yes & yes & 1 & 1 & stage high byte for store or read high byte at read pointer\\
+\rowcolor{zebra} \texttt{0x27} & \texttt{BUF\_LO} & yes & yes & 1 & 1 & store word and advance write pointer or read low byte and advance reader\\
+\texttt{0x28} & \texttt{CYC\_LO} & no & yes & reserved & 1 & read cycle count low byte and latch all upper bits\\
+\rowcolor{zebra} \texttt{0x29} & \texttt{CYC\_HI} & no & yes & reserved & 1 & read latched bits 15:8 of cycle count\\
+\texttt{0x2A} & \texttt{CAP\_CFG} & yes & yes & 1 & 1 & Engine 0 configures Buffer-1 hardware pin-change capture mode and source\\
+\rowcolor{zebra} \texttt{0x2B} & \texttt{CAP\_MASK} & yes & yes & 1 & 1 & Engine 0 8-bit pin mask for Buffer-1 pin-change capture\\
+\texttt{0x2C} & \texttt{WATCH\_CFG} & yes & yes & 1 & 1 & prescaled response-window and push-pull contention monitor configuration and status\\
+\rowcolor{zebra} \texttt{0x2D} & \texttt{WATCH\_MASK} & yes & yes & 1 & 1 & 8-bit pin mask for response-window reply sense\\
+\texttt{0x2E} & \texttt{WATCH\_LO} & yes & yes & 1 & 1 & W: reload low byte. R: counter low byte and latch high byte\\
+\rowcolor{zebra} \texttt{0x2F} & \texttt{WATCH\_HI} & yes & yes & 1 & 1 & W: reload high byte. R: latched counter high byte\\
+\texttt{0x31} & \texttt{BUF2\_CFG} & yes & yes & 1 & 1 & Engine 0 selects Buffer-2 writer \texttt{[1:0]} and reader \texttt{[5:4]} (clears \texttt{BUF2\_HI} and \texttt{MSG\_COUNT})\\
+\rowcolor{zebra} \texttt{0x32} & \texttt{BUF2\_WLO} & yes & yes & 1 & 1 & Buffer-2 writer sets write pointer low byte. Read latches high bits\\
+\texttt{0x33} & \texttt{BUF2\_WHI} & yes & yes & 1 & 1 & Buffer-2 writer sets write pointer bits 9:8. Read returns latched bits\\
+\rowcolor{zebra} \texttt{0x34} & \texttt{BUF2\_RLO} & yes & yes & 1 & 1 & Buffer-2 reader sets read pointer low byte. Read latches high bits\\
+\texttt{0x35} & \texttt{BUF2\_RHI} & yes & yes & 1 & 1 & Buffer-2 reader sets read pointer bits 9:8. Read returns latched bits\\
+\rowcolor{zebra} \texttt{0x36} & \texttt{BUF2\_HI} & yes & yes & 1 & 1 & stage high byte for Buffer-2 store or read high byte at Buffer-2 read pointer\\
+\texttt{0x37} & \texttt{BUF2\_LO} & yes & yes & 1 & 1 & store word to Buffer-2 and advance write pointer or read low byte and advance reader\\
+\rowcolor{zebra} \texttt{0x38} & \texttt{CYC\_TOP} & no & yes & reserved & 1 & read bits 23:16 of cycle count latched on \texttt{CYC\_LO}\\
+\texttt{0x39} & \texttt{MSG\_COUNT} & yes & yes & 1 & 1 & Buffer-2 writer increments 8-bit message counter; read returns message counter\\
+\rowcolor{zebra} \texttt{0x3A} & \texttt{CAP2\_CFG} & yes & yes & 1 & 1 & Engine 0 configures Buffer-2 hardware pin-change capture mode and source\\
+\texttt{0x3B} & \texttt{CAP2\_MASK} & yes & yes & 1 & 1 & Engine 0 8-bit pin mask for Buffer-2 pin-change capture\\
+\bottomrule
+\end{tabular}}\par\medskip

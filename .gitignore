@@ -154,6 +154,8 @@ test/gate_level_netlist.v
 flow/firmware-gate-level/
 flow/ws2812-gate-level/
 flow/ps2-gate-level/
+flow/swd-target-gate-level/
+flow/lockstep-gate-level/
 # reset / power-up / reselect gate-level regression scratch (issue #131)
 flow/reset-power-up/
 

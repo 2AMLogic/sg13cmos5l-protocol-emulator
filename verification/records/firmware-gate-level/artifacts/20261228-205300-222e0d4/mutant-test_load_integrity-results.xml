@@ -1,0 +1,32 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_readout_equals_crc_hqx_for_random_images" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="172" time="0.03181004524230957" sim_time_ns="592.0" ratio_time="18610.473373756755">
+      <failure error_type="AssertionError" error_msg="seed 0x137a, 2 words: uo_out read 0xc116, binascii.crc_hqx says 0xd136&#10;assert 49430 == 53558" />
+    </testcase>
+    <testcase name="test_readout_is_the_running_crc_and_only_moves_on_a_commit" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="198" time="0.006188154220581055" sim_time_ns="223.0" ratio_time="36036.59379695627">
+      <failure error_type="AssertionError" error_msg="after word 0: readout 0x0f66, CRC of the first 1 words is 0x0f67&#10;assert 3942 == 3943" />
+    </testcase>
+    <testcase name="test_byte_select_is_ui_in_1_alone_and_needs_no_clock" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="234" time="0.027444839477539062" sim_time_ns="1341.1" ratio_time="48865.28853985683">
+      <failure error_type="AssertionError" error_msg="ui_in 0x80, uio_in 0x00: uo_out 0x0c, want the low byte 0x6d&#10;assert 12 == 109" />
+    </testcase>
+    <testcase name="test_truncated_load_mismatches" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="263" time="0.028540849685668945" sim_time_ns="1462.0" ratio_time="51224.8239313669">
+      <failure error_type="AssertionError" error_msg="16 words cut at bit 16: readout 0x21ca, the committed words' CRC is 0x21cb&#10;assert 8650 == 8651" />
+    </testcase>
+    <testcase name="test_dropped_clock_edge_mismatches" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="301" time="0.018206119537353516" sim_time_ns="692.0000000000005" ratio_time="38009.19787328778">
+      <failure error_type="AssertionError" error_msg="4 words, edge 0 dropped: readout 0x52a4, the committed words' CRC is 0x4285&#10;assert 21156 == 17029&#10; +  where 17029 = host_crc([47003, 22033, 21856])" />
+    </testcase>
+    <testcase name="test_doubled_clock_edge_mismatches" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="330" time="0.01812577247619629" sim_time_ns="712.0" ratio_time="39281.08448536666">
+      <failure error_type="AssertionError" error_msg="4 words, edge 0 doubled: readout 0x49cc, the committed words' CRC is 0xc48c&#10;assert 18892 == 50316&#10; +  where 50316 = host_crc([14739, 62377, 6018, 3276])" />
+    </testcase>
+    <testcase name="test_load_protocol_unchanged_by_the_readout" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="433" time="0.1197960376739502" sim_time_ns="5372.0" ratio_time="44842.8854936005">
+      <failure error_type="AssertionError" error_msg="assert 7196 == 39650" />
+    </testcase>
+    <testcase name="test_no_readout_outside_the_load_phase" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="482" time="0.018160343170166016" sim_time_ns="1022.0" ratio_time="56276.46958119995">
+      <failure error_type="AssertionError" error_msg="assert 15206 == 24341" />
+    </testcase>
+    <testcase name="test_readout_holds_at_saturation" classname="test_load_integrity" file="&lt;repo&gt;/verification/test_load_integrity.py" lineno="530" time="3.3609180450439453" sim_time_ns="163902.0" ratio_time="48767.03263910052">
+      <failure error_type="AssertionError" error_msg="assert 57952 == 29657" />
+    </testcase>
+  </testsuite>
+</testsuites>

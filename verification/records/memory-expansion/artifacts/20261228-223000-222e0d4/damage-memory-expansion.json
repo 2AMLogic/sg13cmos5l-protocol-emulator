@@ -1,0 +1,82 @@
+[
+ {
+  "mutant": "unchanged",
+  "bench": "memory-expansion",
+  "status": "pass",
+  "failing_tests": []
+ },
+ {
+  "mutant": "page_after_run",
+  "bench": "memory-expansion",
+  "status": "fail",
+  "failing_tests": [
+   "test_four_pages_load_run_and_crc"
+  ]
+ },
+ {
+  "mutant": "data_page_shared",
+  "bench": "memory-expansion",
+  "status": "fail",
+  "failing_tests": [
+   "test_each_engine_has_its_own_data_page"
+  ]
+ },
+ {
+  "mutant": "writer_reader_swapped",
+  "bench": "memory-expansion",
+  "status": "fail",
+  "failing_tests": [
+   "test_buffer_between_two_engines",
+   "test_stopping_the_writer"
+  ]
+ },
+ {
+  "mutant": "high_byte_dropped",
+  "bench": "memory-expansion",
+  "status": "fail",
+  "failing_tests": [
+   "test_buffer_between_two_engines",
+   "test_stopping_the_writer"
+  ]
+ },
+ {
+  "mutant": "counter_high_not_held",
+  "bench": "memory-expansion",
+  "status": "fail",
+  "failing_tests": [
+   "test_cycle_counter"
+  ]
+ },
+ {
+  "mutant": "unwritten_not_zero",
+  "bench": "memory-expansion",
+  "status": "fail",
+  "failing_tests": [
+   "test_unwritten_buffer_reads_zero"
+  ]
+ },
+ {
+  "mutant": "read_pointer_high_not_held",
+  "bench": "memory-expansion",
+  "status": "fail",
+  "failing_tests": [
+   "test_read_pointer_pair_is_one_value"
+  ]
+ },
+ {
+  "mutant": "moved_pointer_hidden",
+  "bench": "memory-expansion",
+  "status": "fail",
+  "failing_tests": [
+   "test_moved_write_pointer_reads_back_at_once"
+  ]
+ },
+ {
+  "mutant": "stop_keeps_high_byte",
+  "bench": "memory-expansion",
+  "status": "fail",
+  "failing_tests": [
+   "test_stopping_the_writer"
+  ]
+ }
+]

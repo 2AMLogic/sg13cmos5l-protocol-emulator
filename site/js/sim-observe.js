@@ -12,13 +12,23 @@
 import { CLOCK_HZ, RESET_CYCLES } from "./sim-stimulus.js";
 
 export const NS_PER_CYCLE = 1e9 / CLOCK_HZ;
-const PROTOCOLS = { 0x42: "uart", 0x44: "can", 0x45: "i2c", 0x46: "spi", 0x47: "ws2812" };
+/* The status bytes by which board B says it accepted a protocol (DR 0034). */
+export const PROTOCOLS = Object.freeze({ 0x42: "uart", 0x44: "can", 0x45: "i2c", 0x46: "spi", 0x47: "ws2812" });
+
+/* The program name of a visitor's own source. Nothing is known about what it
+   sends, so none of the two sender programs' conventions apply to it. */
+export const CUSTOM = "your program";
+
+/* The names board B's flash holds a program for (firmware/flash_layout_watch.json).
+   B can name others, which it then has nothing to load for. */
+export const LOADABLE = new Set(["uart", "can"]);
 
 /**
- * `program` is board A's ("uart" or "can"); `loadCycles` the number of load
- * words, the last of which is run-phase edge 0.
+ * `program` is board A's ("uart", "can" or CUSTOM); `loadCycles` the number of
+ * load words, the last of which is run-phase edge 0.
  */
 export function createObserver(program, loadCycles) {
+  const custom = program === CUSTOM;
   const runStart = loadCycles - 1;
   const loadStart = (RESET_CYCLES + 1) * NS_PER_CYCLE;
   const events = [
@@ -26,7 +36,7 @@ export function createObserver(program, loadCycles) {
     { t: loadStart, kind: "load_start", board: "A", engine: 0, program, by: "a_log" },
   ];
   const facts = {
-    a: { uo: 0, good: 0, failed: 0, firstFailureAt: null },
+    a: { uo: custom ? null : 0, good: 0, failed: 0, firstFailureAt: null },
     b: { status: null, acceptedAt: null, runMask: 0 },
     edges: [{ cycle: 0, aToB: 1, bToA: 1 }],   // the two wires at each change
   };
@@ -44,7 +54,9 @@ export function createObserver(program, loadCycles) {
       const at = runStart * NS_PER_CYCLE;
       events.push(
         { t: at, kind: "load_end", board: "A", engine: 0, program, by: "a_log" },
-        { t: at, kind: "switch", from: "idle", to: program, priorProtocol: null, by: "a_log" });
+        { t: at, kind: "switch", from: "idle", to: program, priorProtocol: null, by: "a_log",
+          // A custom run has no protocol to judge board B against, and no replies to expect.
+          ...(custom && { slotKind: "custom", truthProtocol: null, interaction: "none" }) });
     }
     // W1 is each transmitter's own contribution, including its idle pull-up.
     // On CAN, both W2 receivers see the AND and cannot identify the driver.
@@ -54,8 +66,10 @@ export function createObserver(program, loadCycles) {
     if (bToA !== last.bToA) events.push({ t, kind: "edge", dir: "b_to_a", lane: 0, level: bToA, by: "wire" });
     if (aToB !== last.aToB || bToA !== last.bToA) facts.edges.push({ cycle, aToB, bToA });
     /* Board A's `uo_out` is its sender's report only in the run phase (before it, the load CRC): a two-cycle
-       pulse, bit 1 after an answered exchange, bit 0 after a failed one. */
-    if (cycle > runStart) {
+       pulse, bit 1 after an answered exchange, bit 0 after a failed one. A visitor's program may drive it
+       for anything, so there it is only the latest value. */
+    if (cycle > runStart && custom) facts.a.uo = a.uo;
+    else if (cycle > runStart) {
       if (a.uo === 0x02 && facts.a.uo !== 0x02) {
         facts.a.good += 1;
         events.push({ t, kind: "round_trip", ok: true, by: "a_log" });
@@ -78,7 +92,8 @@ export function createObserver(program, loadCycles) {
         if (b.uo & 0x40) {
           facts.b.acceptedAt ??= cycle;
           protocol = PROTOCOLS[b.uo] ?? `0x${b.uo.toString(16)}`;
-          events.push({ t, kind: "accepted", protocol, responderRunning, by: "b_status" });
+          events.push({ t, kind: "accepted", protocol, responderRunning, by: "b_status",
+            ...(!LOADABLE.has(protocol) && { noImage: true }) });
         } else if (b.uo === 0x80) {
           events.push({ t, kind: "rejected", protocol: protocol ?? "current", by: "b_status" });
         }
@@ -106,6 +121,7 @@ export function createObserver(program, loadCycles) {
     header: { source: "simulation", label, seed: null, commit: null, date },
     source: "simulation",
     startsInReset: true,
+    custom,
     lanes: { a_to_b: 4, b_to_a: 4 },
     events,
     warnings: [],

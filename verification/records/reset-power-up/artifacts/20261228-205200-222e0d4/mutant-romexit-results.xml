@@ -1,0 +1,18 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_netlist_state_elements" classname="test_reset_power_up" file="&lt;repo&gt;/verification/test_reset_power_up.py" lineno="461" time="15.414276123046875" sim_time_ns="10.0" ratio_time="0.6487492451914987" />
+    <testcase name="test_power_up_all_x" classname="test_reset_power_up" file="&lt;repo&gt;/verification/test_reset_power_up.py" lineno="488" time="0.0632779598236084" sim_time_ns="101.0" ratio_time="1596.1323702841296">
+      <failure error_type="AssertionError" error_msg="all-X power-up, straps 00, rst_n asserted: [row14-c] SRAM read enabled during reset&#10;assert not ['[row14-c] SRAM read enabled during reset']" />
+    </testcase>
+    <testcase name="test_power_up_random_seeds" classname="test_reset_power_up" file="&lt;repo&gt;/verification/test_reset_power_up.py" lineno="511" time="0.040452003479003906" sim_time_ns="101.00000000000001" ratio_time="2496.786099912771">
+      <failure error_type="AssertionError" error_msg="seed 0x131, straps 00, rst_n asserted: [row14-c] SRAM read enabled during reset&#10;assert not ['[row14-c] SRAM read enabled during reset']" />
+    </testcase>
+    <testcase name="test_uninitialised_program_memory" classname="test_reset_power_up" file="&lt;repo&gt;/verification/test_reset_power_up.py" lineno="553" time="0.8007547855377197" sim_time_ns="41301.0" ratio_time="51577.58747862582">
+      <failure error_type="AssertionError" error_msg="canary SRAM, random flops, straps 00, rst_n asserted: [row14-c] SRAM read enabled during reset&#10;assert not ['[row14-c] SRAM read enabled during reset']" />
+    </testcase>
+    <testcase name="test_reselect" classname="test_reset_power_up" file="&lt;repo&gt;/verification/test_reset_power_up.py" lineno="601" time="1.3389830589294434" sim_time_ns="15731.0" ratio_time="11748.468283517643">
+      <failure error_type="AssertionError" error_msg="reselect 0x131: reset without reload, rst_n asserted: [row14-c] SRAM read enabled during reset&#10;assert not ['[row14-c] SRAM read enabled during reset']" />
+    </testcase>
+  </testsuite>
+</testsuites>

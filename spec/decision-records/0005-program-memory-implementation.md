@@ -199,6 +199,14 @@ and this decision record says why.
 
 ## Decision
 
+> **Dated amendment 2026-12-30 (DR 0037, PR #1089): decisions 1 and 3 below are
+> superseded in part.** Each engine's array is
+> `RM_IHPSG13_1P_1024x16_c2_bm_bist`, not the 256x16 macro, and the program
+> size is 1,024 × 16 words in four pages of 256, not 256 × 16. A serial load
+> saturates after 1,024 words. The PC stays 8 bits, and the fetch-ahead
+> amendment to DR 0001 is unchanged. The text below is kept as written. See
+> [`0037-program-pages-shared-buffer-and-cycle-counter.md`](0037-program-pages-shared-buffer-and-cycle-counter.md).
+
 **Adopt the SRAM macro. Do not revise the area budget. Do not shrink the
 program.** Concretely:
 

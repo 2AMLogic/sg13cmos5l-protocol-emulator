@@ -1,0 +1,203 @@
+/* Signal lab. The waveform controls and base palette come from captures.css. */
+nav { height: auto; min-height: 72px; gap: 10px clamp(14px, 2vw, 28px); padding-block: 14px }
+nav a { text-decoration: none }
+nav a:hover { text-decoration: underline }
+header { align-items: end; gap: 12px 32px; margin: clamp(24px, 3vw, 42px) 0 26px }
+header > p { max-width: 42ch; font-size: clamp(16px, 1.3vw, 18px); text-wrap: pretty }
+header h1, .chapter h2, .legend { text-wrap: balance }
+.legend {
+  color: var(--green);
+  margin: 0 0 9px;
+  font: 700 12px/1.35 system-ui, sans-serif;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+#missing, .chapter { overflow-wrap: anywhere }
+#missing, .note { padding: 20px; border-radius: 12px; background: #e1ede8 }
+.chapter { scroll-margin-top: 18px }
+.chapter + .chapter, #scanner, #limits {
+  margin-top: clamp(28px, 5vw, 64px);
+  padding-top: clamp(24px, 4vw, 46px);
+  border-top: 1px solid var(--line);
+}
+.chapter p:not(.legend) { color: var(--dull) }
+.intro { max-width: 80ch; margin: 12px 0 24px }
+.chapter h3 { margin: 0; line-height: 1.2; font-size: clamp(20px, 1.8vw, 26px); letter-spacing: -.026em }
+.chapter details { padding-bottom: 0 }
+.chapter details p { max-width: 90ch; margin: 12px 0 0 }
+.chapter details > a { display: inline-block; margin-top: 12px }
+.chapter code, #missing code { font-family: var(--mono); white-space: normal; color: var(--ink) }
+
+/* Reveal a captured signal, then compare its intervals and wire rules. */
+.bench { padding-bottom: 24px; gap: clamp(20px, 2.5vw, 36px) }
+#category {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 8px;
+  margin-bottom: 10px;
+  background: white;
+  color: var(--ink);
+  border: 1px solid #a5b6ba;
+  border-radius: 7px;
+  font: inherit;
+  cursor: pointer;
+}
+#list { position: relative; max-height: clamp(350px, 46vh, 510px); overscroll-behavior: contain }
+#list a { flex-shrink: 0 }
+#list small { margin-top: 2px }
+#name { font-size: clamp(22px, 2.1vw, 32px) }
+#meta { margin: 6px 0 14px; font-size: 14px }
+#plot svg { cursor: default }
+#cursor { cursor: pointer; height: 30px }
+#step { min-width: 4em }
+#last-state { white-space: pre-wrap }
+.flow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 238px), 1fr));
+  margin-top: 16px;
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  overflow: hidden;
+}
+.flow > div { background: white; padding: clamp(15px, 1.6vw, 22px); min-width: 0 }
+.flow .legend { font-size: 11px }
+.flow p { margin: 7px 0 0; font-size: 15px }
+#answer p + h3 { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line) }
+.files, .choices, footer { display: flex; flex-wrap: wrap; align-items: center }
+.files { gap: 8px 18px; margin-top: 16px; font-size: 14px }
+#share { margin-left: auto }
+
+/* Firmware and payload exhibits. */
+.two, #media, #scores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px }
+.two > div, #media > div { min-width: 0 }
+#chips > div, #media, .paper, #scores > div {
+  padding: clamp(18px, 2vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: white;
+}
+.choices { gap: 7px }
+.choices button { border-color: #b5c6c7 }
+.choices [aria-pressed=true] { border-color: var(--green); background: var(--green); color: white }
+#chips > div { display: flex; flex-direction: column }
+#chips > div > p { flex: 1; margin: 10px 0 20px }
+#chips .choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch }
+#chips button { padding-inline: 5px }
+.return { margin-top: 14px; padding: 16px; background: #0c1c29; border-radius: 9px }
+.return strong { color: #67e6c6; font-size: 17px }
+.chapter .return p { margin-top: 6px; color: #c3d6e2; font: 13px/1.5 var(--mono) }
+#firmware > p:not(.legend,.intro) { margin: 18px 0; font-size: 15px }
+.note { padding: clamp(16px, 2vw, 26px) }
+.note h3 { font-size: 20px }
+.note p { margin: 8px 0 12px; max-width: 84ch }
+#media, .paper { align-items: center; gap: clamp(22px, 4vw, 60px) }
+#payload-pick { margin-bottom: 18px }
+#format-text, .paper p { margin: 10px 0 18px }
+#snippet {
+  background: #eaf1ef;
+  border-radius: 7px;
+  padding: 10px 13px;
+  color: #145e58;
+  font: 600 14px/1.6 var(--mono);
+  word-spacing: .16em;
+}
+#bytes { margin: 8px 0 15px; font-size: 14px }
+#picture, #card { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; border-radius: 9px }
+#picture {
+  min-height: clamp(235px, 26vw, 320px);
+  background: linear-gradient(#1a1f27, #17181c);
+  color: #67e6c6;
+}
+#picture img { width: min(100%, 320px); max-height: 320px; display: block; object-fit: contain; border-radius: inherit }
+#picture code, #picture pre { margin: 0; color: inherit; font: 600 clamp(20px, 2.1vw, 32px)/1.45 var(--mono) }
+#picture pre { color: #ffcb84; font-size: clamp(18px, 1.65vw, 25px) }
+.paper { margin-top: 18px }
+#card-readout { margin: 15px 0 0; font-weight: 600; color: var(--green) }
+#card { background: #fff3d7; color: #443826; border: 1px solid #e1d3b2 }
+#card.woven { background: #0c1c29; color: #f5e6cc; border-color: #0c1c29 }
+#card svg { display: block; min-width: 0; width: 100%; max-width: 570px; height: auto }
+#card text { font: 600 16px var(--mono); fill: currentColor; text-anchor: middle }
+
+/* The random-control readout can omit the first category. Match labels
+   from the end so their dots stay paired with the corresponding segments. */
+#scores {
+  --first: #00776b;
+  --second: #7e97ad;
+  --third: #ce621e;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 18px 0;
+}
+#scores h3 { font-size: 20px }
+.bar { display: flex; height: 12px; margin: 16px 0; border-radius: 4px; overflow: hidden }
+.bar span:first-child, #scores div:nth-last-child(3)::before { background: var(--first) }
+.bar span:nth-child(2), #scores div:nth-last-child(2)::before { background: var(--second) }
+.bar span:last-child, #scores div:last-child::before { background: var(--third) }
+#scores > div > div:not(.bar) {
+  display: grid;
+  grid-template-columns: 9px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  margin-top: 8px;
+  color: var(--dull);
+  font-size: 15px;
+}
+#scores > div > div:not(.bar)::before { content: ""; width: 9px; height: 9px; border-radius: 2px }
+#scores b { font: 600 16px/1.3 var(--mono); color: var(--ink) }
+#explanation { margin-bottom: 22px; max-width: 88ch }
+footer {
+  margin-top: clamp(36px, 5vw, 66px);
+  padding: 25px 0 40px;
+  border-top: 1px solid var(--line);
+  gap: 14px 24px;
+  font-size: 15px;
+}
+footer a:last-child { margin-left: auto }
+
+@media (max-width: 1040px) {
+  header > p { max-width: 70ch }
+  #chips .choices { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  #scores { gap: 10px }
+  #scores > div { padding: 15px }
+}
+@media (max-width: 820px) {
+  nav { min-height: 0; font-size: 13px; gap: 10px 14px }
+  .two, #media, #scores { grid-template-columns: minmax(0, 1fr) }
+  #scores > div { padding: 16px 18px }
+  #picture { min-height: min(70vw, 300px) }
+  #picture img { max-height: min(70vw, 300px) }
+  #card { width: min(100%, 570px); justify-self: center }
+}
+@media (max-width: 760px) {
+  header { margin: 22px 0 16px; gap: 9px }
+  header > p { font-size: 15px }
+  .legend { font-size: 11px; letter-spacing: .065em }
+  .intro { margin: 10px 0 18px }
+  #list { max-height: 100px }
+  #list a { max-width: 78vw }
+  #category { font-size: 16px }
+  #scanner .title { gap: 7px 12px }
+  #share, footer a:last-child { margin-left: 0 }
+  .files { gap: 10px 16px }
+}
+@media (max-width: 630px) {
+  nav {
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+    justify-content: space-between;
+    gap: 13px 5px;
+    font-size: 12px;
+  }
+  nav strong { grid-area: 1 / 1 / 2 / 3 }
+  nav a:last-child { grid-area: 1 / 3 / 2 / -1; justify-self: end }
+  header h1 { font-size: clamp(31px, 7vw, 38px) }
+  #chips > div, #media, .paper { padding: 15px }
+  .choices button { font-size: 13px; padding: 9px }
+  #card text { font-size: 18px }
+  #snippet { font-size: 13px }
+  #card, #picture { margin-inline: -5px }
+  #card { width: calc(100% + 10px) }
+  footer { gap: 12px 20px; font-size: 14px }
+}

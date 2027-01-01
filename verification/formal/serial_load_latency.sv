@@ -18,9 +18,9 @@
  *        - `serial_loaded == s_sl` (rises on the exit edge of a serial load,
  *          remains 0 forever on the `mode_pin == 0` boot-ROM path);
  *        - `pm_crc == s_crc` (CRC-16/XMODEM over words committed on the
- *          shadow's 16th-bit edges while `< 256` words have been written,
+ *          shadow's 16th-bit edges while `< 1,024` words have been written,
  *          which pins MSB-first bit order, 16th-bit commit timing, mid-word
- *          discard on an early `mode_pin` drop, and 256-word saturation).
+ *          discard on an early `mode_pin` drop, and 1,024-word saturation).
  *      Two more assertions compare the macro's effective write strobe on every
  *      edge and its full address at each commit against the shadow loader.
  *
@@ -39,7 +39,7 @@
 
 module serial_load_seq_monitor (
     input wire        sram_write,
-    input wire [7:0]  sram_addr,
+    input wire [9:0]  sram_addr,
     input wire        clk,
     input wire        rst_n,
     input wire        mode_pin,
@@ -69,7 +69,7 @@ module serial_load_seq_monitor (
   reg        s_full    = 1'b0;
   reg        s_any_word = 1'b0;
   reg [3:0]  s_bit     = 4'd0;
-  reg [7:0]  s_addr    = 8'd0;
+  reg [9:0]  s_addr    = 10'd0;
   reg [15:0] s_sreg    = 16'd0;
   reg [15:0] s_crc     = 16'd0;
 
@@ -85,7 +85,7 @@ module serial_load_seq_monitor (
       s_full    <= 1'b0;
       s_any_word <= 1'b0;
       s_bit     <= 4'd0;
-      s_addr    <= 8'd0;
+      s_addr    <= 10'd0;
       s_sreg    <= 16'd0;
       s_crc     <= 16'd0;
     end else begin
@@ -108,8 +108,8 @@ module serial_load_seq_monitor (
           if (s_bit == 4'd15) begin
             s_bit <= 4'd0;
             if (!s_full) begin
-              if (s_addr == 8'd255) s_full <= 1'b1;
-              else                  s_addr <= s_addr + 8'd1;
+              if (s_addr == 10'd1023) s_full <= 1'b1;
+              else                  s_addr <= s_addr + 10'd1;
             end
           end else begin
             s_bit <= s_bit + 4'd1;
@@ -129,8 +129,8 @@ module serial_load_seq_monitor (
         assert (sram_addr == s_addr);
     end
 `ifdef FORMAL
-    cover (rst_n && sram_write && s_load_wen && sram_addr == 8'd2);
-    cover (rst_n && s_load_wen && s_addr == 8'd1);
+    cover (rst_n && sram_write && s_load_wen && sram_addr == 10'd2);
+    cover (rst_n && s_load_wen && s_addr == 10'd1);
     cover (rst_n && s_load && !mode_pin && s_bit != 4'd0);
     cover (rst_n && s_sl && s_run && run_phase && serial_loaded && s_crc != 16'd0);
     cover (rst_n && !s_sl && s_run && run_phase && !serial_loaded);
@@ -180,7 +180,7 @@ module serial_load_latency (
 
   reg        s_started, s_load, s_run, s_exec, s_sl, s_full, s_any_word;
   reg [3:0]  s_bit;
-  reg [7:0]  s_addr;
+  reg [9:0]  s_addr;
   reg [15:0] s_sreg, s_crc;
   reg        s_prev_pm_re;
   reg        s_prev_pm_we;
@@ -202,7 +202,7 @@ module serial_load_latency (
       s_full       <= 1'b0;
       s_any_word   <= 1'b0;
       s_bit        <= 4'd0;
-      s_addr       <= 8'd0;
+      s_addr       <= 10'd0;
       s_sreg       <= 16'd0;
       s_crc        <= 16'd0;
       s_prev_pm_re <= 1'b0;
@@ -226,7 +226,7 @@ module serial_load_latency (
       if (s_load_wen && (s_addr[2:0] == obs_idx)) begin
         obs_valid <= 1'b1;
         obs_word  <= s_word;
-        obs_second_serial <= (s_addr == 8'd1);
+        obs_second_serial <= (s_addr == 10'd1);
       end else if (s_run_wen && (pm_addr[2:0] == obs_idx)) begin
         obs_valid <= 1'b1;
         obs_word  <= pm_wdata;
@@ -248,8 +248,8 @@ module serial_load_latency (
           if (s_bit == 4'd15) begin
             s_bit <= 4'd0;
             if (!s_full) begin
-              if (s_addr == 8'd255) s_full <= 1'b1;
-              else                  s_addr <= s_addr + 8'd1;
+              if (s_addr == 10'd1023) s_full <= 1'b1;
+              else                  s_addr <= s_addr + 10'd1;
             end
           end else begin
             s_bit <= s_bit + 4'd1;
@@ -274,7 +274,7 @@ module serial_load_latency (
       end
     end
 `ifdef FORMAL
-    cover (rst_n && s_load_wen && s_addr == 8'd1);
+    cover (rst_n && s_load_wen && s_addr == 10'd1);
     cover (rst_n && s_load && !mode_pin && s_bit != 4'd0);
     second_serial_fetch: cover (rst_n && observed_fetch && $past(pm_fetch)
                                 && s_sl && obs_second_serial && pc == 8'd1 && instr_word == obs_word);

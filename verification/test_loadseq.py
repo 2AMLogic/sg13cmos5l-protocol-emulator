@@ -92,6 +92,8 @@ def tie_off(dut):
     dut.pm_wdata.value = 0
     dut.pm_crc_clr.value = 0
     dut.fetch_addr.value = 0
+    dut.fetch_page.value = 0  # DR 0037
+    dut.data_page.value = 0
     dut.fetch_en.value = 1  # read the array through the fetch port
 
 
@@ -106,7 +108,8 @@ async def replay(dut, steps):
 
 async def fetch(dut, addr):
     """One manual clock: present addr, edge captures, word valid after it."""
-    dut.fetch_addr.value = addr
+    dut.fetch_page.value = addr >> 8
+    dut.fetch_addr.value = addr & 0xFF
     await Timer(1, unit="ns")
     dut.clk.value = 1
     await Timer(2, unit="ns")
@@ -147,12 +150,12 @@ async def test_committed_images_load_word_for_word(dut):
 
 
 @cocotb.test()
-async def test_asymmetric_one_word_and_full_256(dut):
+async def test_asymmetric_one_word_one_page_and_full_1024(dut):
     one = [0xA5C3]
     assert one[0] != int(f"{one[0]:016b}"[::-1], 2) and one[0] != ((one[0] & 0xFF) << 8 | one[0] >> 8)
     assert_equal_words(await load_and_readback(dut, one), one, "1-word")
     for words in ([0x0001, 0x8000, 0x1234, 0x00FF, 0xFF00, 0x0100, 0x0080],
-                  asymmetric_words(256)):
+                  asymmetric_words(256), asymmetric_words(1024)):
         got = await load_and_readback(dut, words)
         assert len(got) == len(words)
         assert_equal_words(got, words, f"{len(words)}-word")

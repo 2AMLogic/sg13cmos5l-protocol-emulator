@@ -1,0 +1,128 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_firmware_swd_target",
+  "status": "pass",
+  "test_count": 5,
+  "passed_count": 5,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_target_image_fresh_and_pin_clean",
+      "status": "passed",
+      "sim_time_ns": 0.0,
+      "real_time_s": 0.006
+    },
+    {
+      "name": "test_target_dpidr_write_posted_readback_and_multi_address",
+      "status": "passed",
+      "sim_time_ns": 4114841.0,
+      "real_time_s": 9.332
+    },
+    {
+      "name": "test_target_wait_and_retry_write_and_readback",
+      "status": "passed",
+      "sim_time_ns": 1746501.0000000005,
+      "real_time_s": 3.569
+    },
+    {
+      "name": "test_target_fault_sticky_error_bad_parity_and_abort_recovery",
+      "status": "passed",
+      "sim_time_ns": 4180481.000000001,
+      "real_time_s": 10.247
+    },
+    {
+      "name": "test_target_negative_controls_must_fail",
+      "status": "passed",
+      "sim_time_ns": 8458921.0,
+      "real_time_s": 19.19
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "verification/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:21ea70196e8540241edc819674724ab4368f31bbbfe2fbe6342884a313e27ca0"
+    },
+    "test_log": {
+      "path": "verification/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:5f4c8e305d6fe9fa938b13d6bf1c37e0e33c7e436fca7bc81a16f83c00c59ed8"
+    },
+    "build_log": {
+      "path": "verification/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "src/tt_um_2amlogic_protocol_emulator.v",
+        "scope": "repo",
+        "sha256": "d0f188c9f2bcef1fb278f3cfedd5f08ac057a149c0166c02d5659fe0a6dba923"
+      },
+      {
+        "path": "rtl/protocol_core.v",
+        "scope": "repo",
+        "sha256": "d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a"
+      },
+      {
+        "path": "rtl/protocol_boot_rom.v",
+        "scope": "repo",
+        "sha256": "329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe"
+      },
+      {
+        "path": "rtl/protocol_program_memory.v",
+        "scope": "repo",
+        "sha256": "094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd"
+      },
+      {
+        "path": "rtl/protocol_engine_shim.v",
+        "scope": "repo",
+        "sha256": "d1c470505c5688c16bd4b1999bb9c0e5430c3cb4da57f04ae46cf737b38dd5fd"
+      },
+      {
+        "path": "rtl/protocol_extension.v",
+        "scope": "repo",
+        "sha256": "6fef58f68c8dd9374dbc73fad962575327a9c0b30dfa46ec563a297b50966691"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v",
+        "scope": "repo",
+        "sha256": "c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11"
+      },
+      {
+        "path": "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        "scope": "repo",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.10",
+    "klt_git_commit": "a798840becfaaf58afc60767ee10e6721539611d",
+    "klt_reinstall_spec": "klayout-tools==0.10.10",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:ecae7db3d522932ca03e0c2bdb68016efc51a0d49446c4e61a00a868dbcaa7ea"
+    },
+    "request_sha256": "1aa9a4528488bb333263b0e6ba93fee511a56dba7ada9316eaf14904c2c41dcd"
+  }
+}

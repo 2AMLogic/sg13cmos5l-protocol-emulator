@@ -20,8 +20,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 
-import { FLASH_BYTES, RUN_CYCLES, decode, hexBytes, hexWords, stimulus } from "../js/sim-stimulus.js";
-import { NS_PER_CYCLE, createObserver } from "../js/sim-observe.js";
+import { AsmError, WORD_COUNT, assemble } from "../js/asm.js";
+import { FLASH_BYTES, PROGRAMS, RESET_CYCLES, RUN_CYCLES, WIRINGS, decode, hexBytes, hexWords, stimulus } from "../js/sim-stimulus.js";
+import { CUSTOM, LOADABLE, NS_PER_CYCLE, createObserver } from "../js/sim-observe.js";
 import { buildTimeline, viewAt } from "../js/timeline.js";
 import { loadChip, runStimulus } from "../wasm/run_node.mjs";
 
@@ -35,7 +36,7 @@ test("the stimulus the page builds is the one the cycle check ran", () => {
     execFileSync("python3", [resolve(SITE, "wasm/make_stimulus.py"), "--out", dir], { stdio: ["ignore", "ignore", "inherit"] });
     for (const name of ["uart", "can"]) {
       const python = readFileSync(resolve(dir, `stimulus_${name}.hex`), "utf8").trim().split(/\s+/).map((h) => parseInt(h, 16));
-      const js = stimulus(name, hexWords(read(`wasm/images/${name}_sender.hex`)), RUN_CYCLES);
+      const js = stimulus(PROGRAMS[name].wiring, hexWords(read(`wasm/images/${name}_sender.hex`)), RUN_CYCLES);
       const words = [...js.load, ...new Array(js.cycles).fill(js.run)];
       assert.equal(words.length, python.length, `${name}: cycle count`);
       assert.deepEqual(words, python, `${name}: the JavaScript input words differ from make_stimulus.py's`);
@@ -62,7 +63,9 @@ test("a cached compiler with a different version stops the build before generati
   t.after(() => rmSync(sdk, { recursive: true, force: true }));
   const bin = resolve(sdk, "upstream/emscripten");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(resolve(sdk, "emsdk_env.sh"), "");
+  // emsdk 6.0.13 clears inherited EMSDK_* variables in its environment script.
+  writeFileSync(resolve(sdk, "emsdk_env.sh"),
+    'for name in EMSDK_DIR EMSDK_VERSION; do if printenv "$name" >/dev/null; then unset "$name"; fi; done\n');
   for (const name of ["emcc", "em++"]) {
     writeFileSync(resolve(bin, name), '#!/bin/sh\ntest "$1" = -dumpversion || exit 2\necho 6.0.12\n', { mode: 0o755 });
   }
@@ -145,7 +148,9 @@ function loadWorker() {
 }
 
 const runMessage = (program) => {
-  const run = stimulus(program, hexWords(read(`wasm/images/${program}_sender.hex`)));
+  return message(stimulus(PROGRAMS[program].wiring, hexWords(read(`wasm/images/${program}_sender.hex`))));
+};
+const message = (run) => {
   return { type: "run", load: run.load, run: run.run, cycles: run.cycles,
     flashA: new Uint8Array(FLASH_BYTES).fill(0xFF), flashB: hexBytes(read("wasm/images/flash_watch.hex")) };
 };
@@ -188,6 +193,78 @@ async function observed(program) {
   for (const e of events) observer.sample(decode(e.cycle, e.pins, e.obA, e.obB));
   return { message, events, observer };
 }
+
+test("DR 0039: board A archives two messages in the second buffer and reads back the first", async () => {
+  const chip = await loadChip(resolve(SITE, "wasm/chip.js"));
+  const words = hexWords(read("../firmware/examples/s6/s6_message_archive.hex"));
+  const { load, run } = stimulus("crossed", words);
+  const inputs = [...load];
+  const hold = (uiA, clocks) => inputs.push(...new Array(clocks).fill(run | uiA));
+  hold(0, 12);
+  // Drive the same two-strobe messages as test_s6_dr0039_extensions.py.
+  for (const [tag, payload] of [[1, 0x4a], [2, 0xa5]]) {
+    hold(0x80 | (tag << 4) | (payload >> 4), 14);
+    hold(0, 10);
+    hold(0x80 | (payload & 0x0f), 48);
+    hold(0, 10);
+  }
+  hold(0xf0, 40); // Query record zero after the second commit.
+  const outputs = [];
+  const { flashA, flashB } = runMessage("uart");
+  await runStimulus(chip, inputs, flashA, flashB, (cycle, pins) => {
+    if (cycle >= load.length) outputs.push(Number(pins & 0xffn));
+  });
+  const changes = outputs.filter((value, i) => i && value !== outputs[i - 1]);
+  // MSG_COUNT twice, then the first record's header, payload and CRC-8/ATM.
+  assert.deepEqual(changes.slice(0, 5), [1, 2, 0x14, 0x4a, 0xf1]);
+});
+
+test("DR 0039: the assembled loopback reports both recorders and detects a disconnected channel", async () => {
+  const original = read("../fpga/icepi_zero/examples/s6_buffer_loopback.asm");
+  // On the Icepi both pads feed back. The browser bench wires A[6] to B's transmitter.
+  // Move just the second recorder and its driver from bit 6 to the local pull-up on bit 7.
+  const local = original.replaceAll("0x50", "0x90").replaceAll("0x40", "0x80");
+  const programs = [original, local].map(assemble);
+  assert.deepEqual(programs, python([original, local]).map(result => result.words));
+  const chip = await loadChip(resolve(SITE, "wasm/chip.js"));
+  for (const [index, words] of programs.entries()) {
+    const second = index === 0 ? 0x40 : 0x80;
+    const { load, run, flashA, flashB } = message(stimulus("crossed", words));
+    const a = [], b = [], bytes = [];
+    let previous = 0xff;
+    await runStimulus(chip, [...load, ...new Array(4096).fill(run)], flashA, flashB,
+      (cycle, pins, obA, obB) => {
+        if (cycle < load.length) return;
+        const board = decode(cycle, pins, obA, obB).a;
+        assert.equal(board.uioOe & (~(0x10 | second) | board.uioOut), 0, "only pull the selected pins low");
+        // The next clock samples each pad. Two synchronizer clocks precede capture.
+        const stamp = cycle - RESET_CYCLES + 3;
+        const falling = previous & ~board.uioIn;
+        if (falling & 0x10) a.push([board.uioIn, stamp]);
+        if (falling & second) b.push([board.uioIn, stamp]);
+        previous = board.uioIn;
+        bytes.push(board.uo);
+      });
+    const start = bytes.indexOf(0xa6);
+    assert.ok(start >= 0 && start + 45 < bytes.length);
+    assert.equal(a.length, 3);
+    if (index === 0) {
+      assert.equal(b.length, 0);
+      assert.deepEqual(bytes.slice(start, start + 3), [0xa6, 3, 0]);
+      assert.equal(bytes.at(-1), 0xee, "the unmodified program must report the missing second channel");
+      continue;
+    }
+    assert.equal(b.length, 3);
+    assert.deepEqual(bytes.slice(start, start + 3), [0xa6, 3, 3]);
+    assert.deepEqual(b.map(([, t], i) => t - a[i][1]), [8, -16, 0]);
+    assert.ok((a[2][1] & 0xff) < (a[1][1] & 0xff), "the captured low byte wraps");
+    for (let i = 0; i < 3; i++) {
+      const pos = start + 12 * (i + 1);
+      assert.deepEqual(bytes.slice(pos, pos + 4), [a[i][0], a[i][1] & 0xff, b[i][0], b[i][1] & 0xff]);
+    }
+    assert.ok(bytes.slice(start + 45).every(byte => byte === 0x5a));
+  }
+});
 
 test("CAN: the worker reports what the per-cycle reference shows, and the timeline reads it", async () => {
   const { message, events, observer } = await observed("can");
@@ -293,30 +370,41 @@ test("a late recording cannot replace a run, and a late viewer receives the late
 
 /* js/sim.js on a stand-in page: enough DOM to press its button, a worker that records what it is sent. */
 test("one start at a time; an early stop claims no run and no speed", async () => {
-  const nodes = [];
+  const nodes = [], paths = [];
+  let frame;
+  const context = {
+    clearRect() { paths.length = 0; },
+    beginPath() { paths.push([]); },
+    moveTo(x, y) { paths.at(-1).push(["move", x, y]); },
+    lineTo(x, y) { paths.at(-1).push(["line", x, y]); },
+    stroke() {}, fillText() {},
+  };
   const node = () => {
     const n = { children: [], listeners: {}, textContent: "", value: "", disabled: false, clientWidth: 0,
       classList: { toggle() {} }, setAttribute(key, value) { if (key === "id") n.id = value; },
       append(...c) { n.children.push(...c); }, replaceChildren(...c) { n.children = c; },
       addEventListener(type, f) { n.listeners[type] = f; },
-      getContext: () => new Proxy({}, { get: () => () => {} }) };
+      getContext: () => context };
     nodes.push(n);
     return n;
   };
   const posted = [], fetches = [];
   let worker = null;
   Object.assign(globalThis, {
-    document: { readyState: "complete", baseURI: "http://site/", head: node(), body: node(),
+    document: { readyState: "loading", addEventListener() {}, baseURI: "http://site/", head: node(), body: node(),
       createElement: (tag) => Object.assign(node(), tag === "select" ? { value: "uart" } : {}), querySelector: () => null },
     window: { dispatchEvent() {} },
     devicePixelRatio: 1,
     ResizeObserver: class { observe() {} },
-    requestAnimationFrame: () => 1,
+    requestAnimationFrame(draw) { frame = draw; return 1; },
     Worker: class { constructor() { worker = this; } postMessage(m) { posted.push(m); } terminate() {} },
     fetch: (url) => new Promise((answer) => fetches.push(() =>
       answer({ ok: true, text: async () => read(`wasm/images/${String(url).split("/").pop()}`) }))),
   });
-  await import("../js/sim.js");
+  const { mount } = await import("../js/sim.js");
+  const card = mount();
+  const boardA = () => card.facts.children.find((row) => row.children[0].textContent.startsWith("Board A"))
+    .children.map((cell) => cell.textContent);
   const button = nodes.find((n) => n.id === "sim-run");
   const program = nodes.find((n) => n.id === "sim-program");
   const message = nodes.find((n) => n.id === undefined && n.textContent.startsWith("Nothing has run yet"));
@@ -339,4 +427,186 @@ test("one start at a time; an early stop claims no run and no speed", async () =
   assert.match(message.textContent, /not read in the 0\.000 ms simulated/);
   assert.doesNotMatch(message.textContent, /10 ms|NaN/);
   assert.equal(button.textContent, "Run the simulation");
+
+  const source = nodes.find((n) => n.id === "sim-source");
+  const wiring = nodes.find((n) => n.id === "sim-wiring");
+  const afterAssembly = () => import("../js/asm.js").then(() => new Promise(setImmediate));
+  program.value = "own";
+  posted.length = 0;
+  // Stop before the deferred import resolves, then edit the unsubmitted text.
+  source.value = "HALT";
+  button.listeners.click();
+  button.listeners.click();
+  source.value = "LDI";
+  await afterAssembly();
+  assert.equal(card.error.textContent, "");
+  assert.deepEqual([posted.length, fetches.length], [0, 0]);
+
+  source.value = "NOP\nBOGUS";
+  button.listeners.click();
+  await afterAssembly();
+  assert.match(card.error.textContent, /line 2: unknown mnemonic/);
+  assert.deepEqual([posted.length, fetches.length, button.textContent], [0, 0, "Run the simulation"]);
+
+  source.value = "HALT";
+  wiring.value = "shared";
+  button.listeners.click();
+  await afterAssembly();
+  assert.equal(fetches.length, 1, "only board B's flash image: the source needs nothing from the network");
+  frame();
+  assert.deepEqual(boardA(), ["Board A uo_out now", "not yet read"]);
+  button.listeners.click();
+  await settle();
+  assert.deepEqual(boardA(), ["Board A uo_out now", "not yet read"]);
+  assert.equal(posted.length, 0);
+
+  button.listeners.click();
+  await afterAssembly();
+  await settle();
+  const expected = stimulus("shared", assemble("HALT"));
+  assert.deepEqual(posted.map((m) => m.type), ["run"]);
+  assert.deepEqual(posted[0].load, expected.load);
+  assert.equal(posted[0].run, expected.run);
+
+  // A drives low and B stays idle high. The last edge is older than the 2 ms window.
+  worker.onmessage({ data: { type: "events", events: [
+    { cycle: 62, pins: 0x2000000000000000n, obA: 0n, obB: 0n },
+  ] } });
+  worker.onmessage({ data: { type: "done", cycle: 200_000, realtime: null } });
+  frame();
+  assert.deepEqual(boardA(), ["Board A uo_out now", "0x00"]);
+  assert.deepEqual(paths, [96 * 0.42, 96 * 0.95 - 14].map((y) => [["move", 0, y], ["line", 300, y]]));
+
+  // Board B's status byte is its uo_out, bits 31..24 of the pins.
+  const statusB = () => card.facts.children.find((row) => row.children[0].textContent === "Board B status")
+    .children[1].textContent;
+  for (const [uo, text] of [[0x47, "accepted WS2812 (0x47)"], [0x43, "0x43"]]) {
+    worker.onmessage({ data: { type: "events", events: [{ cycle: 200_000, pins: BigInt(uo) << 24n, obA: 0n, obB: 0n }] } });
+    frame();
+    assert.equal(statusB(), text);
+  }
+});
+
+/* asm.py's own answer for each source: its words, or the line it rejects. */
+function python(sources) {
+  const script = `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import asm
+def run(text):
+    try:
+        return {"words": asm.assemble_text(text).words}
+    except asm.AsmError as error:
+        return {"line": error.line_no}
+json.dump([run(text) for text in json.load(sys.stdin)], sys.stdout)`;
+  return JSON.parse(execFileSync("python3", ["-c", script, resolve(ROOT, "firmware/tools")],
+    { input: JSON.stringify(sources), encoding: "utf8", maxBuffer: 1 << 26 }));
+}
+
+const inPage = (text) => {
+  try {
+    return { words: assemble(text) };
+  } catch (error) {
+    if (!(error instanceof AsmError)) throw error;
+    return { line: error.line };
+  }
+};
+
+test("the in-page assembler gives asm.py's words for every committed source", () => {
+  const dir = resolve(ROOT, "firmware/asm");
+  const names = readdirSync(dir, { recursive: true }).filter((name) => name.endsWith(".asm")).sort();
+  assert.ok(names.length >= 50);
+  const sources = names.map((name) => readFileSync(resolve(dir, name), "utf8"));
+  const expected = python(sources);
+  names.forEach((name, i) => assert.deepEqual(inPage(sources[i]), expected[i], name));
+  assert.ok(expected.filter((result) => result.words).length >= 50);
+});
+
+test("the in-page assembler rejects what asm.py rejects, on the same line", () => {
+  const rejected = [
+    "NOP\nFOO R0", "constructor", "LDI R0, 256", "LDI R0, -1", "LDI R0, 0b1", "WAIT 1_0", "LDI R4, 1", "LDI R0",
+    "NOP R0", "SHF R0, UP", "IN R0, UO_OUT", "IN R0, UIO_OUT", "OUT UI_IN, R0", "OUT UIO_IN, R0", "IN R0, toString",
+    "WCTL HW_ID, R0", "RCTL R0, RUN", "WCTL 0x0A, R0", "RCTL R0, NOPE", "a:\na: NOP", "JMP nowhere", "JMP 300",
+    ".word", ".word 65536", ".word 0x12345", ".word -1", "NOP\n".repeat(WORD_COUNT) + ".word 1", "WCTL CYC_LO, R0",
+    "WCTL 0x30, R0", "WCTL CYC_TOP, R0", ".cyclesec", ".cyclesec a\n.cyclesec b", ".endcyclesec", ".cyclesec a\n.endcyclesec",
+    ".cyclesec a\nNOP", ".cyclesec a\nNOP\n.endcyclesec\n.cyclesec a", "NOP\n".repeat(WORD_COUNT + 1),
+    "NOP\n".repeat(WORD_COUNT) + "JMP end\nend:", "NOP\r\nNOP\rBAD\n",
+  ];
+  const accepted = [
+    "", "nop ; comment", "ldi r1,0X_1f\nout uio_out , r1", "x: y : jmp y", "JMP 0x10\nBZ 007\nwctl 0x1f, r3",
+    "HALT\n.word 65535\nt: .word 0xBeEf", "RCTL R2, CYC_HI\nWCTL PM_PAGE, R1\nWCTL 0x26, R0\nRCTL R3, buf_lo\nWCTL CAP2_CFG, R1\nRCTL R0, CYC_TOP\nWCTL 0x37, R2",
+    "NOP\n".repeat(WORD_COUNT), "\tNOP\u00a0\u2028HALT\r\n",
+  ];
+  const expected = python([...rejected, ...accepted]);
+  [...rejected, ...accepted].forEach((source, i) => {
+    assert.equal("line" in expected[i], i < rejected.length, `asm.py on ${JSON.stringify(source.slice(0, 60))}`);
+    assert.deepEqual(inPage(source), expected[i], JSON.stringify(source.slice(0, 60)));
+  });
+});
+
+/* Drives TX (uio[5]) with a square wave and puts 2 then 1 on uo_out, which from a
+   sender program would read as one answered and one failed exchange. */
+const CUSTOM_SOURCE = `
+      LDI  R0, 0x20
+      WCTL UIO_DIR, R0
+      LDI  R1, 2
+      OUT  UO_OUT, R1
+      LDI  R1, 1
+      OUT  UO_OUT, R1
+      LDI  R1, 0
+loop: OUT  UIO_OUT, R0
+      WAIT 49
+      OUT  UIO_OUT, R1
+      WAIT 48
+      JMP  loop
+`;
+
+test("a visitor's program runs with each wiring, and nothing is claimed for it", async () => {
+  assert.deepEqual(Object.keys(WIRINGS), ["crossed", "shared"]);
+  for (const wiring of Object.keys(WIRINGS)) {
+    const worker = loadWorker();
+    const run = message(stimulus(wiring, assemble(CUSTOM_SOURCE), 80_000));
+    const done = worker.finished();
+    worker.send(run);
+    await done;
+    assert.equal(worker.messages.at(-1).type, "done", wiring);
+    const observer = createObserver(CUSTOM, run.load.length);
+    let aHigh = false;
+    for (const e of worker.messages.filter((m) => m.type === "events").flatMap((m) => m.events)) {
+      const sample = decode(e.cycle, e.pins, e.obA, e.obB);
+      observer.sample(sample);
+      if (e.cycle < run.load.length) continue;
+      // Board B is silent this early: crossed wires leave A's receiver idle, the shared bus returns A's own TX.
+      const tx = (sample.a.uioIn >> 5) & 1, rx = (sample.a.uioIn >> 6) & 1;
+      assert.equal(rx, wiring === "shared" ? tx : 1, `${wiring}: A RX at clock ${e.cycle}`);
+      assert.equal((sample.b.uioIn >> 6) & 1, tx, `${wiring}: B RX at clock ${e.cycle}`);
+      aHigh ||= tx === 0;
+    }
+    assert.ok(aHigh, `${wiring}: the program drove its TX line`);
+    assert.deepEqual([observer.facts.a.good, observer.facts.a.failed], [0, 0], wiring);
+    const log = observer.log("test", "2026-01-01");
+    assert.ok(log.events.every((event) => event.kind !== "round_trip" && event.program !== "uart" && event.program !== "can"));
+    // Even if board B names something, a custom run has no right answer to hold it against.
+    const last = log.events.at(-1).t;
+    const timeline = buildTimeline({ ...log, events: [...log.events, { t: last + 20, kind: "accepted", protocol: "uart", by: "b_status" }] });
+    const view = viewAt(timeline, timeline.duration);
+    assert.equal(view.aProtocol, CUSTOM);
+    assert.deepEqual(view.episode.wrongNames, []);
+    assert.deepEqual(view.seen, { ok: 0, failed: 0, wrongNames: [] });
+    for (const measure of Object.values(view.times)) assert.equal(measure.status, "none");
+    assert.ok(!timeline.states.some(({ state }) => state === "rejecting"), "B held no protocol to reject");
+  }
+});
+
+test("a name board B holds no program for is not shown as a load", () => {
+  const layout = JSON.parse(readFileSync(resolve(ROOT, "firmware/flash_layout_watch.json"), "utf8"));
+  assert.deepEqual([...LOADABLE].sort(), layout.slots.filter((slot) => slot.protocol).map((slot) => slot.protocol).sort());
+  const observer = createObserver(CUSTOM, 100);
+  const idle = { uo: 0, uioIn: 0xFF };
+  const observe = (cycle, uo) => observer.sample({ cycle, a: idle, b: { ...idle, uo },
+    obB: { runMask: 3, eng0FetchRom: 0, eng2Loaded: 0, secLoaded: 0, writeEngine: 0 } });
+  observe(1_000, 0x00);
+  observe(2_000, 0x47);
+  const timeline = buildTimeline(observer.log("test", "2026-01-01"), { durationNs: 100_000 });
+  assert.equal(viewAt(timeline, timeline.duration).bState, "listening");
 });

@@ -9,21 +9,23 @@
 # name an existing request file. Order of `include` lines is run order, sorted
 # longest-first (LPT) so parallel runs avoid late straggler tails.
 
+include firmware-nec-ir-rx
 include classifier-contest
+include firmware-classify-learned
 include firmware-classify-rules
 include firmware-classify-roster
+include firmware-dali
+include usb-ls-device
 include firmware-end-to-end
 include firmware-protocol-switch
-include firmware-nec-ir-rx
 include firmware-dmx512-rx
 include boot-uart
 include firmware-nec-ir
-include firmware-dali
 include firmware-onewire-device
 include firmware-onewire
 include boot-spi
-include firmware-classify-learned
 include firmware-supervisor
+include firmware-swd-target
 include firmware-host-txn
 include firmware-can-pair
 include firmware-can-peer
@@ -53,14 +55,24 @@ include isa-lockstep
 include boot-rom
 include firmware-host-supervisor
 include firmware-usb-ls
+include usb-ls-device-timing-controls
 include firmware-i2s
 include firmware-i2s-rx
 include firmware-spi-miso-delay
+include firmware-i2c-rise-time
 include firmware-i2c-ack
 include firmware-i2c
 include load-integrity
 include loadseq
 include control-space
+include memory-expansion
+include s6-dr0039
+include capture-watch-model
+include capture-watch-limits
+include firmware-edge-capture
+include protocol-examples
+include firmware-classifier
+include firmware-classifier-replay-uart
 include primitives
 include firmware-spi-burst
 include reset-release-offsets
@@ -77,5 +89,5 @@ include multi-engine-eth-10bt
 include multi-engine-bridge
 include multi-engine-loopback
 exclude firmware-can-pair-sweep :: evidence-only clock-mismatch sweep of firmware-can-pair (126 two-chip sessions, about 17 min with Icarus); the edges it measured are pinned by firmware-can-pair's test_clock_mismatch_bounds
-exclude firmware-classify-roster-tree :: #891 one-step candidate, which fails DR 0036's test (DR 0037) and is not shipped; its 1,000-trace replay is ~375M cycles and needs Verilator. Run by hand; result in verification/records/firmware-classify-roster-tree/.
-exclude firmware-classify-two-step :: #891 two-step candidate, which fails DR 0036's test (DR 0038) and is not in the flash layout; the replay of every trace on six images needs Verilator. Run by hand; result in verification/records/firmware-classify-two-step/.
+exclude firmware-classify-roster-tree :: #891 one-step candidate, which fails DR 0036's test (DR 0038) and is not shipped; its 1,000-trace replay is ~375M cycles and needs Verilator. Run by hand; result in verification/records/firmware-classify-roster-tree/.
+exclude firmware-classify-two-step :: #891 two-step candidate, which fails DR 0036's test (DR 0041) and is not in the flash layout; the replay of every trace on six images needs Verilator. Run by hand; result in verification/records/firmware-classify-two-step/.

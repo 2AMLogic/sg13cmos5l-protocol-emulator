@@ -230,6 +230,45 @@
       "uses_p1_crc": true,
       "uses_p2_line": true
     },
+    "ep0_control": {
+      "is_protocol": false,
+      "direction": "tx_rx",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": false,
+      "uses_p2_line": false,
+      "bank": 0,
+      "tracking_issue": 914,
+      "evidence": "verification/records/firmware-usb-ls-device/",
+      "bus_pins": "Samples uio[1:0] for SE0 and reports configuration on uo_out[0].",
+      "limitations": "Endpoint zero, eight-byte packets, directly connected modelled host. Reuses usb_ls_rx_e1_line in bank 1."
+    },
+    "ep2_bytes": {
+      "is_protocol": true,
+      "direction": "tx",
+      "cycles_per_unit": [33, 33],
+      "unit": "bit",
+      "uses_p1_crc": true,
+      "uses_p2_line": true,
+      "bank": 2,
+      "tracking_issue": 914,
+      "evidence": "verification/records/firmware-usb-ls-device/",
+      "bus_pins": "Enables uio[1:0] for the device reply, then releases both pins.",
+      "limitations": "Endpoint zero, eight-byte packets, directly connected modelled host. Reuses usb_ls_rx_e1_line in bank 1."
+    },
+    "ep3_packets": {
+      "is_protocol": false,
+      "direction": "none",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": true,
+      "uses_p2_line": false,
+      "bank": 3,
+      "tracking_issue": 914,
+      "evidence": "verification/records/firmware-usb-ls-device/",
+      "bus_pins": "Mailbox only.",
+      "limitations": "Endpoint zero, eight-byte packets, directly connected modelled host. Reuses usb_ls_rx_e1_line in bank 1."
+    },
     "usb_ls_rx_e0_supervisor": {
       "is_protocol": false,
       "direction": "none",
@@ -434,6 +473,14 @@
     "demo_roundtrip": {
       "is_protocol": false,
       "direction": "tx_rx",
+      "cycles_per_unit": null,
+      "unit": "none",
+      "uses_p1_crc": false,
+      "uses_p2_line": false
+    },
+    "edge_capture": {
+      "is_protocol": false,
+      "direction": "rx",
       "cycles_per_unit": null,
       "unit": "none",
       "uses_p1_crc": false,

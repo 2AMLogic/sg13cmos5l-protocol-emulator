@@ -6,18 +6,91 @@ From the repository root, build the same static page as the Pages workflow.
 python3 site/home/build.py --check
 python3 site/home/build.py --out site/home/preview
 node --test site/tests/*.test.mjs
+python3 -B -m unittest discover -s site/tests -p 'test_*.py'
 python3 -m http.server 8080 --bind 127.0.0.1 --directory site/home/preview
 ```
 
 Open [the die art](http://127.0.0.1:8080/#die-art). The HTML and its controls also work from disk. The separate three.js demo uses ES modules and needs the server. The Tiny Tapeout workflow adds the downloadable routed design to the final deployment.
 
+## Contest domain
+
+[2ampe4.2amlogic.com](https://2ampe4.2amlogic.com/) serves a static copy of the contest site.
+The [browser simulator](https://2ampe4.2amlogic.com/demo/#sim-card) runs the two-board RTL in
+WebAssembly. The CAN sender gets five replies. The spaced UART frames leave the receiver
+unidentified. The [cycle check](../wasm/README.md) explains both results.
+
+GitHub Pages publishes from `main` after the layout job finishes. Cloudflare uses a separate deployment.
+Use a fresh checkout of S.6 with the reviewed presentation files from this branch.
+Keep the firmware, simulator, evidence and die images at the tagged commit.
+The [release workflow](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52986189525)
+passed at 1464d0db7. The viewer uses the earlier layout archive from the timing run below.
+
+```sh
+source=$(git rev-parse 'refs/tags/S.6^{commit}')
+presentation=$(git rev-parse HEAD)
+preview=.loom/worktrees/contest-preview
+git worktree add --detach "$preview" "$source"
+cd "$preview"
+git restore --source="$presentation" -- site/home site/recognition.html
+scratch=$(mktemp -d)
+run=52719069817
+gh run download "$run" -n tt_submission --dir "$scratch/layout"
+python3 site/home/cloudflare/stage.py --source "$source" \
+  --layout "$scratch/layout/tt_submission" --out "$scratch/web"
+wrangler dev --local --config "$scratch/web/wrangler.toml" --port 8787
+```
+
+Staging checks the layout digest and workflow identity, pins source links, and
+checks the browser firmware and WebAssembly digests. It uses a fresh build and
+includes only public web assets. Keep private playback files outside that build.
+For the hosted performance, pass `--recording "$approved_wav"` to `stage.py`.
+Use the original bench recording outside the checkout. The stager compares its
+SHA-256 digest with `percussion.json`, then uses FFmpeg to make a 192 kbit/s
+MP3 for this deployment. This option publishes only the listening copy. It
+leaves the WAV, timing CSV, sheet music and per-bar firmware outside the site.
+Omit the option for the summary and local player.
+
+Check the preview, publish the staged directory, then compare the live pages.
+The verifier checks the MP3’s media type, ETag and any reported size with a HEAD request.
+
+```sh
+python3 site/home/cloudflare/verify.py "$scratch/web" --base http://127.0.0.1:8787/
+wrangler deploy --config "$scratch/web/wrangler.toml"
+python3 site/home/cloudflare/verify.py "$scratch/web"
+```
+
+## The protocol library
+
+Open [the library](http://127.0.0.1:8080/protocols.html) or link directly to a program such as [SpaceWire](http://127.0.0.1:8080/protocols.html#spacewire). The search, assembly, scope and downloads work from disk. The site build assembles the contest examples, compares them with the checked-in images and checks the [additional pin records](../../firmware/examples/protocols/README.md). The library keeps the evidence for the two chip revisions separate.
+
+The source template is `protocols.html`. Open the copy under `preview/` after building. Use `python3 firmware/examples/protocols/lab.py audit` for a fresh comparison with the instruction model and the generated Markdown index.
+
+## Hardware demos
+
+The [clock comparison](http://127.0.0.1:8080/#checks) separates the full S.6
+Icepi build at 50 MHz, the single-engine ROM at 60 MHz and the routed ASIC
+simulation at 60 MHz. The [Ethernet packet](http://127.0.0.1:8080/#ethernet)
+uses the [three simulation reports](../../verification/records/post-layout-sdf-regression/records/20261230-182242-be9d350.md).
+The builder verifies each digest, decodes the frame using each output's edge times
+and checks the payload against the saved receiver result. Choose a character and
+timing corner to see both simulated output lines for that byte.
+
+[Replay both S.6 recorders](http://127.0.0.1:8080/recorder.html) to see the
+output enables and the timestamp bytes returned from memory. The page builder
+runs [the offline grader](../../fpga/icepi_zero/check_s6_record.py) before
+embedding the 40 normal captures and both deliberately wrong programs’ traces.
+The browser compares the intervals again from those samples. The replay works
+offline and needs no connection to the boards.
+
+The [FPGA scope](http://127.0.0.1:8080/demo/captures.html) lets visitors switch between boards and inspect raw output changes. The [recognition timeline](http://127.0.0.1:8080/demo/recognition.html) shows the first edges, the reported decision and the readout of the shared buffer. The [60 MHz section](http://127.0.0.1:8080/demo/recognition.html#clock) covers a separate single-engine ROM build. Both built pages can be opened from disk. The build verifies the [board recordings](../../fpga/icepi_zero/examples/README.md) before embedding them.
+
 ## What visitors see
 
-The reference die image links to two views of a 288 × 264.6 µm artwork cell. The owl uses vertical gratings on Metal3 and the wordmark uses horizontal gratings on Metal2. The magnifier displays the GDS rectangles. The comparison dialog also offers a fixed, earlier waveform study from the original local viewer at 13.5°. Those traces are decorative.
+The die image shows S.6. The viewer opens on the compact S.6 crest (86.4 × 83.16 µm). Switch to S.5 to compare the original 288 × 264.6 µm cell. Both draw the owl in vertical Metal3 gratings and the wordmark in horizontal Metal2 gratings. The magnifier shows the GDS rectangles. The comparison dialog also offers the first four-trace sketch at 13.5°. Those traces are decorative.
 
-The model uses a camera looking down, a numerical aperture of 0.016 and one exposure for both directions across 31 tilts from 12° to 15°. It averages over nearby tracks to illustrate the color response. Bright field uses overhead illumination. The colors, brightness and fine detail await measurements on fabricated silicon. The optional Metal4 overlay comes from the reference route identified in `routing.json` and can change with routing.
+The simulation looks down at the artwork with a numerical aperture of 0.016. It averages over nearby tracks and uses one exposure per layout for both directions across 31 tilts from 12° to 15°. Bright field uses overhead light. The colors and brightness await measurements on fabricated silicon. Only the original view offers a Metal4 overlay, from the reference route in `routing.json`.
 
-The home page compares the SHA-256 digest of `art/tt_2am_owl_emblem.gds` with `die-art/layout.sha256`. It describes a different cell as a proposed version. The comparison says nothing about full-chip signoff. The die photo and recorded results retain their original provenance.
+For both previews the builder checks `layout.sha256`. The S.6 digest must match `art/tt_2am_owl_emblem.gds` and the S.5 digest must match the cell from `222e0d44c`. These checks identify the artwork. Full-chip timing and physical checks have separate evidence.
 
 ## Refresh the optical data
 
@@ -34,4 +107,39 @@ python -m unittest discover -s site/tests -p 'test_render_art.py'
 
 CI does not run the renderer tests, which skip without these packages.
 
-Use `--art path/to/art` if the color layout lives on a separate branch. The renderer checks the two generated layers against the supplied GDS before computing visible areas. It refreshes the tilt frames, bright-field views, lens geometry, strap overlay and layout digest. Images are rendered aside and copied in only when the whole set is done. If that copy is interrupted, the digest is missing and the site build fails until the refresh is rerun. The archived `trace-study.png` is separate. The 2AM Logic owl is a trademark of Two AM Logic, Inc. See [the artwork notice](../../art/owl/NOTICE).
+For the S.5 preview, add `--reference --art path/to/S.5/art` with the artwork from `222e0d44c`. Each layout uses 960 pixels across, with a raster pitch of 90 nm on S.6 and 300 nm on S.5. The renderer checks the two generated layers against the supplied GDS before computing visible areas. It refreshes the tilt frames, bright-field views, lens geometry, layout digest and any available strap overlay. Images are rendered aside and copied in only when the whole set is done. If that copy is interrupted, the digest is missing and the site build fails until the refresh is rerun. The archived `trace-study.png` is separate. The 2AM Logic owl is a trademark of Two AM Logic, Inc. See [the artwork notice](../../art/owl/NOTICE).
+
+## From pulses to symbols
+
+The [signal lab](http://127.0.0.1:8080/demo/identify.html) uses
+[raw replies from two boards](../../fpga/icepi_zero/examples/autoscan/README.md).
+The builder checks each recording and evaluates the scanner at eight points
+on every trace. The four-engine rhythm comes from measured pins. The
+interactive parity example runs in the browser on freshly generated bits.
+
+The [percussion study](http://127.0.0.1:8080/black-page.html) uses the
+aggregate word counts and trigger totals in `percussion.json`. One isolated
+Icepi ran 30 separate programs. Its private reference is the purchased
+Jeff Tincher arrangement of *The Black Page #1*. The default build checks the
+summary and ships the timing experiment and local player. The Cloudflare
+deployment can also sync the approved recording with the 30 program bars.
+The player can open the owner's timing and WAV files locally. It compares
+their SHA-256 digests with the summary before playback.
+
+The [assembly walkthrough](http://127.0.0.1:8080/black-page.html#assembly)
+runs the project assembler and instruction model at build time. It includes
+two isolated eight-clock triggers, the DShot600 motor-stop example and two
+passes through the pulse train loop. The page shows the state after each
+instruction and offers the complete source of each example. The single-hit
+examples end in HALT. The bar programs continue to the next event. Local
+verification checks their trigger instructions against the FPGA readback.
+No arrangement, bar firmware or event schedule goes into the walkthrough.
+
+To recheck a demonstration folder containing the original bridge replies,
+program images, timing CSV and render, use
+`python3 site/home/performance.py --verify "$STUDY"`. Keep the folder outside
+the repository. For a local presentation, build into a fresh `"$STUDY/entry"`
+with `python3 site/home/build.py --out "$STUDY/entry"`, then run
+`python3 site/home/performance.py --preview "$STUDY"`. Open the local
+`entry/black-page.html` from disk. That copy includes the measured triggers
+and reads the adjacent local audio. Use the normal build for publication.

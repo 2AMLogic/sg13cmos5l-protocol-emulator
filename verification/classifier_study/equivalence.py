@@ -156,6 +156,9 @@ def _reset_machine_from_template(
     m.mbox_dest = [1, 2, 3, 0]
     m.sec_crc = [0, 0, 0, 0]
     m.sec_pm = [{}, {}, {}, {}]
+    m.ext = isa.Extension()
+    m.ext.clock()
+    m._ext_ops = []
     m.primed = True
     m.edge = 1
     m._remaining = 0

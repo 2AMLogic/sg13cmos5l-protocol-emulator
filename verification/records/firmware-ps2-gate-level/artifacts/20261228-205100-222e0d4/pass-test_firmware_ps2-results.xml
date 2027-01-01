@@ -1,0 +1,23 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_committed_image_is_fresh" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="396" time="0.001528024673461914" sim_time_ns="0.0" ratio_time="0.0" />
+    <testcase name="test_power_up_frame" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="419" time="87.42499828338623" sim_time_ns="4020900.0" ratio_time="45992.565958838684" />
+    <testcase name="test_host_commands_are_acked_and_echoed" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="434" time="207.745099067688" sim_time_ns="16427460.0" ratio_time="79075.07841928712" />
+    <testcase name="test_bad_frames_get_resend" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="454" time="74.7638828754425" sim_time_ns="6797840.0" ratio_time="90924.1165460237" />
+    <testcase name="test_inhibit_mid_frame_abandons_and_resends" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="477" time="219.4750850200653" sim_time_ns="11990880.0" ratio_time="54634.356327524576" />
+    <testcase name="test_inhibited_bus_is_not_used" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="506" time="46.164674043655396" sim_time_ns="2421040.0" ratio_time="52443.56318232758" />
+    <testcase name="test_request_to_send_while_a_byte_is_pending" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="523" time="72.82182216644287" sim_time_ns="3999340.0" ratio_time="54919.52660644822" />
+    <testcase name="test_host_abort_then_recovery" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="538" time="127.04046297073364" sim_time_ns="6557340.0" ratio_time="51616.15320553906" />
+    <testcase name="test_unused_pins_are_never_driven" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="558" time="55.26118993759155" sim_time_ns="3446720.0" ratio_time="62371.44013533738" />
+    <testcase name="test_negative_no_inhibit_check" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="631" time="51.83755803108215" sim_time_ns="2092100.0" ratio_time="40358.76841932953" />
+    <testcase name="test_negative_short_hold_off" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="642" time="35.07143020629883" sim_time_ns="1568380.0" ratio_time="44719.590583400815" />
+    <testcase name="test_negative_no_ack" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="649" time="53.851064682006836" sim_time_ns="3344720.0" ratio_time="62110.56401114323" />
+    <testcase name="test_negative_data_too_late" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="658" time="32.69716787338257" sim_time_ns="1740900.0" ratio_time="53243.14346555977" />
+    <testcase name="test_negative_data_too_soon_after_rise" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="667" time="28.034225940704346" sim_time_ns="1341700.0" ratio_time="47859.35601852721" />
+    <testcase name="test_negative_even_parity" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="677" time="32.358054876327515" sim_time_ns="1520560.0" ratio_time="46991.699773412845" />
+    <testcase name="test_negative_push_pull_instead_of_open_drain" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="686" time="26.964074850082397" sim_time_ns="2092100.0" ratio_time="77588.42132103068" />
+    <testcase name="test_negative_parity_not_checked" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="702" time="39.48022389411926" sim_time_ns="2946720.0" ratio_time="74637.8745952078" />
+    <testcase name="test_negative_log_path_can_fail" classname="test_firmware_ps2" file="&lt;repo&gt;/verification/test_firmware_ps2.py" lineno="722" time="19.001424074172974" sim_time_ns="1220900.0" ratio_time="64253.0788868328" />
+  </testsuite>
+</testsuites>

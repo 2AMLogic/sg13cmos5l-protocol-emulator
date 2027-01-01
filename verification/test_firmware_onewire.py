@@ -138,12 +138,13 @@ STATUS_OK, STATUS_NO_PRESENCE, STATUS_CRC_ROM, STATUS_CRC_SCR = 1, 2, 3, 4
 #: The assembler's data-dependent-latency warnings, as (mnemonic, branch
 #: target label) in program order. Four are pin-data handshakes (presence
 #: detect, conversion poll) or data-neutral skips (the two CRC feedback
-#: branches); five branch on the PM_ADDR bit counter, whose pin taint is an
-#: artifact of the lint's linear scan forgetting control state at labels
-#: (the firmware header documents each). No timing budget rides on any of
+#: branches); five branch on the PM_ADDR bit counter and one on the byte to
+#: write, reloaded from PM_ADDR. That pin taint is an artifact of the lint
+#: forgetting control state at labels (the firmware header documents each). No timing budget rides on any of
 #: them: every wait loop runs on constants.
 EXPECTED_WARNINGS = (
     ("BNZ", "rsnop"),
+    ("BNZ", "wrone"),
     ("BNZ", "wrtwo"),
     ("BZ", "poll"),
     ("BZ", "rd1cn"),
@@ -466,7 +467,7 @@ def mutant_words(name, text):
 @cocotb.test()
 async def test_committed_image_is_fresh(dut):
     """The committed image and report match the source; the program fits;
-    every assembler lint warning is one of the nine documented ones."""
+    every assembler lint warning is one of the ten documented ones."""
     program = asm.assemble_file(SRC)
     drift = asm.check_against(program, HEX.parent)
     assert not drift, f"committed firmware/build/ artifacts drifted: {drift}"

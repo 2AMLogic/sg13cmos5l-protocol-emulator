@@ -1,0 +1,28 @@
+69506c69506
+<  sg13cmos5l_or3_1 _14979_ (.A(\u_core.rom_exit ),
+---
+>  sg13cmos5l_or3_1 _14979_ (.A(1'b1),
+69518c69518
+<  sg13cmos5l_or3_1 _14982_ (.A(\u_core.rom_exit ),
+---
+>  sg13cmos5l_or3_1 _14982_ (.A(1'b1),
+69530c69530
+<  sg13cmos5l_or3_1 _14985_ (.A(\u_core.rom_exit ),
+---
+>  sg13cmos5l_or3_1 _14985_ (.A(1'b1),
+69544c69544
+<  sg13cmos5l_or3_1 _14989_ (.A(\u_core.rom_exit ),
+---
+>  sg13cmos5l_or3_1 _14989_ (.A(1'b1),
+75347c75347
+<  sg13cmos5l_nor2_1 _16542_ (.A(\u_core.rom_exit ),
+---
+>  sg13cmos5l_nor2_1 _16542_ (.A(1'b1),
+75388c75388
+<     .A(\u_core.rom_exit ));
+---
+>     .A(1'b1));
+118358c118358
+<  sg13cmos5l_dlygate4sd3_1 hold4134 (.A(\u_core.rom_exit ),
+---
+>  sg13cmos5l_dlygate4sd3_1 hold4134 (.A(1'b1),

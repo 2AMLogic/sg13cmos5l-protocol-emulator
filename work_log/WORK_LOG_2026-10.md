@@ -2,6 +2,11 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-29
+
+- **PR #366**: records: reproduce SRAM-macro DRC findings on the bare macro
+- **PR #362**: docs: classify SRAM-macro DRC findings, propose waiver options
+
 ### 2026-10-28
 
 - **PR #363**: feat: attest T1 items 1, 9, 10 with klt signoff --attest inventories

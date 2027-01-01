@@ -1069,6 +1069,17 @@ capture, PVT corner sweeps, or Monte Carlo.
   `functional-verification` report for the functional half and does not
   read the broker. Every number above is the klt flow's own; no LibreLane
   figure stands in for a klt one.
+- **Item 5 now cites the 1,024-word layout (2026-12-29, DR 0037)**: the
+  bullet above describes the citation of the 256-word layout. The entry now
+  names the three post-route `klt sta` envelopes of record
+  `verification/records/sta-corner-sweep/records/20261228-203300-222e0d4.md`
+  (gds run 52359005000, constrained at 16.6667 ns, `0` setup and `0` hold
+  violations per corner; setup WNS `+0.98171 / +6.88582 / +8.45418 ns`, hold
+  WNS `+0.67829 / +0.33366 / +0.13350 ns`, slow / typ / fast) and the
+  functional envelope item 7 cites. The `sta` members pin the routed DEF
+  `sha256:ba2a750b...`, kept compressed beside the record. Caveats (1), (3)
+  and (5) above still hold. klt does not apply the constraint file's derates;
+  LibreLane does, and its smaller slacks are the ones to quote.
 - **Item 6 is cited in the `not_applicable` form (2026-11-19, issue #348;
   before that it was uncited by explicit statement in this README — prose
   that bound nothing)**: this block's spec table (`spec/target-spec.md`)

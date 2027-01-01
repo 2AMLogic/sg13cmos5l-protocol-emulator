@@ -1,0 +1,15 @@
+{
+  "predecessor": "verification/records/boot-rom/records/20261228-104641-5e6693b.md",
+  "sha256": "sha256:36cc70ab16841fe5cc3955b7f47d62144014f5bad95b6bc5b883b49b2f6a94d4",
+  "matching_input_pins": 17,
+  "reviewed_tool_changes": {
+    "firmware/tools/asm.py": "sha256:4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20"
+  },
+  "archived_passing_rtl_reports": [
+    {
+      "file": "verification/records/boot-rom/artifacts/20261228-104641-5e6693b/klt-functional-verification.json",
+      "sha256": "sha256:ba36a85f75721f7945de17275d07e08cfb2719208fedcb88cc23e986f8539cea",
+      "tests": 7
+    }
+  ]
+}

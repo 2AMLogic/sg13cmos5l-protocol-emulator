@@ -1,0 +1,28 @@
+{
+ "merged_revision": "4f54cc59d1b252c10f1e093dcdee3243e671a11b",
+ "historical_record": "20261230-141746-374e62de",
+ "historical_gds_run": 48902157729,
+ "s6_gds_run": 52719069817,
+ "stale_harness_inputs": [
+  {
+   "path": "verification/test_protocol_emulator.py",
+   "recorded": "sha256:a9be5a5969655c99d0608dbca0340e8ec009b944b044c5d883ceceeed9273670",
+   "merged": "sha256:c58a6826c232754e4ce357b8d2ffd4d9ec624b2b416af28ba86c913af2c0873f"
+  },
+  {
+   "path": "firmware/tools/asm.py",
+   "recorded": "sha256:8fdd9bc479fb1bb3d066f0758756d1119be705f3a2e63e9ee12a30012e08ceec",
+   "merged": "sha256:39656bbeba67935c7b9f032d6128f5ed900724370671abae213c73cb26274022"
+  },
+  {
+   "path": "flow/usb_ls_rx_netlist.py",
+   "recorded": "sha256:82532cadfd8b6ed5b325773e875fa6ab0192c488de11b23c18e00697d41a313a",
+   "merged": "sha256:690286cebfffa1bd7b319d95084ef78e06e024968a27e2b282d68b1bfeb5a6bc"
+  },
+  {
+   "path": "scripts/run_silicon_assurance.py",
+   "recorded": "sha256:e77e34238157b70aaccedf2f32a8836974de555d4339be3d9a5fbef14098cefc",
+   "merged": "sha256:746788a83675f361c6b59b293dd6d29e7927c717f8657f5c6c8f5ec45d572d51"
+  }
+ ]
+}

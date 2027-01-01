@@ -275,6 +275,156 @@
       "dr": 28,
       "ref": "#299",
       "summary": "Batch-2 two-key act (issue #299, DR 0028): Status line flipped from Proposed to Ratified 2026-12-12 with the 2026-10-10 status paragraph preserved verbatim in a blockquote; decided flag and shift rules unchanged; no RTL, timing or interface change"
+    },
+    {
+      "path": "rtl/protocol_extension.v",
+      "op": "pin",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_after": "6fef58f68c8dd9374dbc73fad962575327a9c0b30dfa46ec563a297b50966691",
+      "dr": 37,
+      "summary": "DR 0037 new: PM_PAGE, the shared 1,024-word buffer (BUF_*) and the cycle counter (CYC_LO, CYC_HI) at control indices 0x20..0x29, all 1-cycle; reset leaves every engine in page 0; row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
+    },
+    {
+      "path": "rtl/protocol_program_memory.v",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "d3cc4acf674ad1bb8b4d8da3e38cffa6fdfaa5db7e0d891f96d613c6d4e50022",
+      "sha256_after": "094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd",
+      "dr": 37,
+      "summary": "DR 0037 program memory of 1,024 words in four pages: fetch_page and the data page extend the unchanged 8-bit addresses, serial load saturates at 1,024 words instead of 256; a program of up to 256 words loads, fetches and reads its memory as before; row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
+    },
+    {
+      "path": "src/tt_um_2amlogic_protocol_emulator.v",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "29eec37b183406c05e7c479488d171e7264e39d7598329f18d25785260a694c2",
+      "sha256_after": "d0f188c9f2bcef1fb278f3cfedd5f08ac057a149c0166c02d5659fe0a6dba923",
+      "dr": 37,
+      "summary": "DR 0037 instantiates protocol_extension (u_ext) and connects its registers to the four engines; no existing register, pin or latency changes; row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
+    },
+    {
+      "path": "rtl/protocol_engine_shim.v",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "284547cde1b682f81fc99db5c3ab24beacc03530bbb599ae9eab43d410a4cebf",
+      "sha256_after": "d1c470505c5688c16bd4b1999bb9c0e5430c3cb4da57f04ae46cf737b38dd5fd",
+      "dr": 37,
+      "summary": "DR 0037 decodes 1-cycle RCTL/WCTL for 0x20..0x2F as well as 0x1A..0x1F (0x2A..0x2F read 0); row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
+    },
+    {
+      "path": "firmware/tools/asm.py",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "8fdd9bc479fb1bb3d066f0758756d1119be705f3a2e63e9ee12a30012e08ceec",
+      "sha256_after": "d1255306e0597b583a84117d687e2ae85cb9ef3807f13db139cd59817a3e6ee4",
+      "dr": 37,
+      "summary": "DR 0037 names the control indices 0x20..0x29 and adds the .word data directive; every existing program assembles to the same words; row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
+    },
+    {
+      "path": "verification/reference_models/isa.py",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "c4c3c3a0eedb3976b2ba3ff1579f85f8118fd59b8902d391882a9c0f5722299b",
+      "sha256_after": "30c0e2d06d3c3c737980ace1087311f70a0d2f996e5b3b5f91a6e8e115c29fd2",
+      "dr": 37,
+      "summary": "DR 0037 models the program pages, the shared buffer and the cycle counter; unchanged results for programs that do not use them; row 13 programs use none of it, stay in page 0 and are rerun on this RTL"
+    },
+    {
+      "path": "spec/decision-records/0001-isa.md",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "818ef8c44db135e3e52bbb9fa4671be4e53bb240e4e02f0cc12bfdb7b93aeadb",
+      "sha256_after": "eae6617cef49c9ed5db4c7cff297f33849112cc2788532f24f395758d558543e",
+      "dr": 37,
+      "summary": "DR 0037 supersedes in part 'Program memory sizing and loading': 1,024 words per engine in four pages of 256 (was 256), and a serial load saturates after 1,024 words; dated note added, existing text preserved; row 13 programs stay in page 0"
+    },
+    {
+      "path": "spec/decision-records/0005-program-memory-implementation.md",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "9e7c570dcbe1a7e4262b96dc1d3fc6add2f03425d0e8f3ac17bfdc3d5687d603",
+      "sha256_after": "76fc7ff91482864dc9515042e935b7510807e351c74964bd76539496ac3d3225",
+      "dr": 37,
+      "summary": "DR 0037 supersedes in part decisions 1 and 3: the macro is RM_IHPSG13_1P_1024x16_c2_bm_bist and the program size 1,024 x 16 (was 256 x 16); dated note added, existing text preserved; row 13 programs stay in page 0"
+    },
+    {
+      "path": "firmware/tools/asm.py",
+      "op": "modify",
+      "kind": "conformance-fix",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "d1255306e0597b583a84117d687e2ae85cb9ef3807f13db139cd59817a3e6ee4",
+      "sha256_after": "4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20",
+      "dr": 37,
+      "ref": "#1089",
+      "summary": "DR 0037 timing diagnostics account for shared buffer ownership and pointer snapshots, and for register and Z provenance at linked RUN destinations. Instruction encodings, cycles and hardware are unchanged."
+    },
+    {
+      "path": "rtl/protocol_extension.v",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "6fef58f68c8dd9374dbc73fad962575327a9c0b30dfa46ec563a297b50966691",
+      "sha256_after": "bcbc59bc984b15e94848f2101fe4804b2e691c8a24fe1094b5705acb924e4e6e",
+      "dr": 39,
+      "summary": "DR 0039 adds the second 1,024-word shared buffer (`u_sram_b`, `BUF2_*`, `MSG_COUNT`), 24-bit `CYC_TOP`, dual hardware pin-change timestamp capture (`CAP_*`, `CAP2_*`, off at reset), and the prescaled response-window / bus-contention monitor (`WATCH_*`, disarmed at reset) at 1-cycle indices 0x2A..0x3B; row 13 and DR 0037 programs use none of 0x2A..0x3B and execute identically"
+    },
+    {
+      "path": "rtl/protocol_engine_shim.v",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "d1c470505c5688c16bd4b1999bb9c0e5430c3cb4da57f04ae46cf737b38dd5fd",
+      "sha256_after": "43aa290999a937aa07bf773e5074daa18cd480e174c8273ddcda1aecdda21ff3",
+      "dr": 39,
+      "summary": "DR 0039 widens 1-cycle RCTL/WCTL decode from 0x1A..0x2F to 0x1A..0x3F; all 65,536 instruction cycle costs remain identical"
+    },
+    {
+      "path": "src/tt_um_2amlogic_protocol_emulator.v",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "d0f188c9f2bcef1fb278f3cfedd5f08ac057a149c0166c02d5659fe0a6dba923",
+      "sha256_after": "c861fdbe954cbf694954185f4008a73515376ce3e896f9dd67b2c3822a029689",
+      "dr": 39,
+      "summary": "DR 0039 connects top-level `ui_in`, `uio_in`, `uio_out`, `uio_oe`, and `uio_od` to `u_ext` (`protocol_extension`); no existing register, pin mux, or latency changes"
+    },
+    {
+      "path": "firmware/tools/asm.py",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "4fedc81a363048d1062d63dcc9d12025aa31278f447a0b6477421978a5fcba20",
+      "sha256_after": "a971e5eed7e9ddb5ac33aa3a280885ecfa61e619852494ace346b0742837177a",
+      "dr": 39,
+      "summary": "DR 0039 names the 1-cycle control indices 0x2A..0x3B and classifies their taint properties; every existing program assembles to identical words"
+    },
+    {
+      "path": "verification/reference_models/isa.py",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "30c0e2d06d3c3c737980ace1087311f70a0d2f996e5b3b5f91a6e8e115c29fd2",
+      "sha256_after": "ab0c4e054ddf400210ffc39394c9f44d55127c1d3367c48000ead993e9ef333c",
+      "dr": 39,
+      "summary": "DR 0039 models Buffer 2 (`BUF2_*`, `MSG_COUNT`), 24-bit `CYC_TOP`, dual pin-change capture (`CAP_*`, `CAP2_*`), and `WATCH_*` in `Extension`; unchanged results for programs that do not use 0x2A..0x3B"
+    },
+    {
+      "path": "firmware/tools/asm.py",
+      "op": "modify",
+      "kind": "isa-change",
+      "invalidates_row13_evidence": false,
+      "sha256_before": "a971e5eed7e9ddb5ac33aa3a280885ecfa61e619852494ace346b0742837177a",
+      "sha256_after": "39656bbeba67935c7b9f032d6128f5ed900724370671abae213c73cb26274022",
+      "dr": 39,
+      "summary": "The data-dependent-latency lint follows registers and flags along every path, including RUN between linked pages, and treats all state the engines share (DR 0027, DR 0037, DR 0039) as pin-derived; it only adds warnings, and every existing program assembles to identical words"
     }
   ],
   "row13_excluded_protocols": {

@@ -18,7 +18,7 @@
 # grades are core cycles x the 20 ns simulation clock.
 #
 # Which netlist: by default the same frozen copy flow/run-firmware-gate-level.sh
-# uses, the `tt_submission` netlist of gds run 38083802720, frozen under
+# uses, the `tt_submission` netlist of GDS run 52719069817, frozen under
 # verification/records/post-layout-sdf-regression/. Override with
 # --netlist <file>.
 #
@@ -43,7 +43,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUNNER="${BASH_SOURCE[0]}"
 SCRATCH="${REPO_ROOT}/flow/ws2812-gate-level"
-NETLIST="${REPO_ROOT}/verification/records/post-layout-sdf-regression/artifacts/20261212-022000-420f513/tt_um_2amlogic_protocol_emulator.v"
+NETLIST="${REPO_ROOT}/verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350/tt_um_2amlogic_protocol_emulator.v"
 MODULE=test_firmware_ws2812
 PROTOCOL="WS2812"
 

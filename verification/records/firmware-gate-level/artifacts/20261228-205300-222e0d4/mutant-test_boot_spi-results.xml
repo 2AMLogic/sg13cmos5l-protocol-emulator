@@ -1,0 +1,15 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_model_chain_and_prediction" classname="test_boot_spi" file="&lt;repo&gt;/verification/test_boot_spi.py" lineno="514" time="0.22284579277038574" sim_time_ns="20.0" ratio_time="89.74816060632321" />
+    <testcase name="test_good_flash_boots_a_program_that_starts_in_the_reset_state" classname="test_boot_spi" file="&lt;repo&gt;/verification/test_boot_spi.py" lineno="553" time="60.29132008552551" sim_time_ns="1176841.0" ratio_time="19519.24420182883">
+      <failure error_type="AssertionError" error_msg="probe image 1: marker: uo_out after edge 58813 is 0x00, want 0xa5&#10;assert 0 == 165" />
+    </testcase>
+    <testcase name="test_protocol_programs_boot_from_flash_and_pass_reference_models" classname="test_boot_spi" file="&lt;repo&gt;/verification/test_boot_spi.py" lineno="580" time="58.65756607055664" sim_time_ns="1211720.9999999998" ratio_time="20657.53970327499">
+      <failure error_type="AssertionError" error_msg="decoded 0 frames: []&#10;assert 0 == 2&#10; +  where 0 = len([])&#10; +  and   2 = len(((90, 'uart_bit_frame1'), (165, 'uart_bit_frame2')))&#10; +    where ((90, 'uart_bit_frame1'), (165, 'uart_bit_frame2')) = fu.FRAMES" />
+    </testcase>
+    <testcase name="test_blank_or_absent_flash_never_runs" classname="test_boot_spi" file="&lt;repo&gt;/verification/test_boot_spi.py" lineno="694" time="248.37531900405884" sim_time_ns="5969881.0" ratio_time="24035.725546073452" />
+    <testcase name="test_corrupt_flash_never_runs" classname="test_boot_spi" file="&lt;repo&gt;/verification/test_boot_spi.py" lineno="711" time="506.9034481048584" sim_time_ns="10596961.0" ratio_time="20905.284901135463" />
+    <testcase name="test_zero_signature_is_refused" classname="test_boot_spi" file="&lt;repo&gt;/verification/test_boot_spi.py" lineno="730" time="123.14902305603027" sim_time_ns="2353881.0" ratio_time="19114.085857823105" />
+  </testsuite>
+</testsuites>

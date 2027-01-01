@@ -4,7 +4,8 @@ import hashlib
 from pathlib import Path
 
 
-def track1_coverage_errors(track: dict, build_dir: Path, pending: set[str]) -> list[str]:
+def track1_coverage_errors(track: dict, build_dir: Path, pending: set[str],
+                           elsewhere: frozenset[str] = frozenset()) -> list[str]:
     on_disk = {p.stem: hashlib.sha256(p.read_bytes()).hexdigest() for p in build_dir.glob("*.hex")}
     errors = []
     covered: set[str] = set()
@@ -55,7 +56,11 @@ def track1_coverage_errors(track: dict, build_dir: Path, pending: set[str]) -> l
         errors.append(f"PENDING_COVERAGE_IMAGES lists missing firmware/build/{stem}.hex")
     for stem in sorted(pending & covered):
         errors.append(f"PENDING_COVERAGE_IMAGES still lists covered image {stem}")
-    unaccounted = sorted(on_disk.keys() - covered - pending)
+    for stem in sorted(elsewhere - on_disk.keys()):
+        errors.append(f"IMAGES_CHECKED_ELSEWHERE lists missing firmware/build/{stem}.hex")
+    for stem in sorted(elsewhere & (covered | pending)):
+        errors.append(f"IMAGES_CHECKED_ELSEWHERE still lists covered or pending image {stem}")
+    unaccounted = sorted(on_disk.keys() - covered - pending - elsewhere)
     if unaccounted:
         errors.append(f"silicon_assurance_summary.json covers {singles} images in the single-engine leg; "
                       f"unaccounted firmware/build images: {', '.join(unaccounted)}")

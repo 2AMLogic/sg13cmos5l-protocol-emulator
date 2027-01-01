@@ -1,0 +1,98 @@
+{
+  "schema": "pe.usb_ls_rx_netlist/1",
+  "mode": "gates",
+  "prepare": {
+    "netlist": {
+      "source": "verification/records/post-layout-sdf-regression/artifacts/20261228-204500-222e0d4/tt_um_2amlogic_protocol_emulator.v",
+      "source_sha256": "sha256:9f4a893376fe0314e8ae120edadaa84bc1fcf20d1066c692dfaa75c680018a6f",
+      "sim_sha256": "sha256:344e5e74b0038778bf3cd12944813b9c39905bc6eaedd007ed064999a9075738",
+      "physical_only_cells_pruned": 37495,
+      "instance_renames": 565
+    },
+    "flow": "LibreLane (Tiny Tapeout gds workflow, run 52359005000) netlist; Icarus via klt",
+    "cell_models": {
+      "sg13cmos5l_stdcell.v": "sha256:485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735",
+      "sg13cmos5l_udp.v": "sha256:5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+    },
+    "sram_models": {
+      "rtl/vendor/RM_IHPSG13_1P_1024x16_c2_bm_bist.v": "sha256:c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11",
+      "rtl/vendor/RM_IHPSG13_1P_256x16_c2_bm_bist.v": "sha256:9d456840a37dff650ee6a09dc1f3d4e2d8d3348fcea7dc305933dd4543feff1a",
+      "rtl/vendor/RM_IHPSG13_1P_core_behavioral_bm_bist.v": "sha256:e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+    },
+    "sdc": {
+      "source": "verification/records/post-layout-sdf-regression/artifacts/20261228-204500-222e0d4/tt_um_2amlogic_protocol_emulator.sdc",
+      "sha256": "sha256:e9b9f8e45449a5f7697a1fd49fdcb8b5c4f133d46780dacee61e0d853241c536"
+    },
+    "alignment": {
+      "clock_period_ns": 20.0,
+      "drive_offset_ns": 4.0,
+      "sample_offset_ns": 16.0,
+      "output_delay_ns": 4.0
+    },
+    "sdf": {}
+  },
+  "limitations": [
+    "Zero-delay gates and functional SRAM models.",
+    "no pad electrical behaviour; D+/D- are ideal digital levels",
+    "SDF annotation is partial: see each envelope's environment.sdf"
+  ],
+  "runs": [
+    {
+      "run": "golden",
+      "kind": "gates",
+      "corner": null,
+      "rc": 0,
+      "elapsed_s": 280,
+      "as_required": true,
+      "reasons": [],
+      "netlist_sha256": "sha256:344e5e74b0038778bf3cd12944813b9c39905bc6eaedd007ed064999a9075738",
+      "tests": {
+        "test_committed_images_are_fresh": "passed",
+        "test_report_pins_and_no_drive_on_the_pair": "passed",
+        "test_tokens_data_and_handshake_decode": "passed",
+        "test_one_dribble_bit_is_accepted": "passed",
+        "test_se0_glitch_filter": "passed",
+        "test_eop_must_return_to_idle_j": "passed",
+        "test_se1_aborts_packet_and_recovers": "passed",
+        "test_negative_controls": "passed",
+        "test_independent_receiver_grades_the_same_lines": "passed",
+        "test_shortest_eop_and_idle": "passed",
+        "test_trailing_transition_is_not_dribble": "passed",
+        "test_supported_and_reserved_pids": "passed"
+      },
+      "sdf": null,
+      "pin_events": null
+    },
+    {
+      "run": "mutant-eng1-wait_cnt0-stuck0",
+      "kind": "control",
+      "corner": null,
+      "rc": 3,
+      "elapsed_s": 4,
+      "as_required": true,
+      "reasons": [],
+      "netlist_sha256": "sha256:c82dd2b1e4a36d0c051a8a87c6091085f816bbf7f4ce8c16a18875c33e6b9c5b",
+      "tests": {
+        "test_report_pins_and_no_drive_on_the_pair": "failed"
+      },
+      "sdf": null,
+      "pin_events": null
+    },
+    {
+      "run": "mutant-uio_oe3-stuck0",
+      "kind": "control",
+      "corner": null,
+      "rc": 3,
+      "elapsed_s": 5,
+      "as_required": true,
+      "reasons": [],
+      "netlist_sha256": "sha256:e2cbe0d8f36a96c641685dab7e5b9dac494dd64c39abae8fa112ad520a854524",
+      "tests": {
+        "test_report_pins_and_no_drive_on_the_pair": "failed"
+      },
+      "sdf": null,
+      "pin_events": null
+    }
+  ],
+  "all_as_required": true
+}

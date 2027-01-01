@@ -1,0 +1,988 @@
+[
+{
+  "corner": "nom_fast_1p32V_m40C",
+  "alignment": {
+    "clock_period_ns": 16.666,
+    "drive_offset_ns": 3.333,
+    "sample_offset_ns": 13.333
+  },
+  "run_rc": 0,
+  "sdf_annotated": true,
+  "status": "pass",
+  "elapsed_s": 251,
+  "response": {
+    "schema_version": 4,
+    "engine": "icarus",
+    "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+    "testbench": "sdf_alignment",
+    "status": "pass",
+    "test_count": 13,
+    "passed_count": 12,
+    "failed_count": 0,
+    "skipped_count": 1,
+    "tests": [
+      {
+        "name": "test_run_entry_fetch_ahead_costs_exactly_one_cycle",
+        "status": "passed",
+        "sim_time_ns": 1079.958,
+        "real_time_s": 221.759
+      },
+      {
+        "name": "test_reset_and_load_leaves_pins_cleared",
+        "status": "passed",
+        "sim_time_ns": 669.973,
+        "real_time_s": 0.044
+      },
+      {
+        "name": "test_ldi_mov_out_write_latency",
+        "status": "passed",
+        "sim_time_ns": 1946.5900000000001,
+        "real_time_s": 0.228
+      },
+      {
+        "name": "test_alu_results_pin_observable",
+        "status": "passed",
+        "sim_time_ns": 5046.466,
+        "real_time_s": 0.607
+      },
+      {
+        "name": "test_alu_flags_whitebox",
+        "status": "skipped",
+        "sim_time_ns": null,
+        "real_time_s": 0.0
+      },
+      {
+        "name": "test_shf_results_pin_observable",
+        "status": "passed",
+        "sim_time_ns": 2213.245999999999,
+        "real_time_s": 0.228
+      },
+      {
+        "name": "test_in_ports_and_direction_noops",
+        "status": "passed",
+        "sim_time_ns": 3029.880000000001,
+        "real_time_s": 0.378
+      },
+      {
+        "name": "test_out_port11_drives_uio_out_not_oe",
+        "status": "passed",
+        "sim_time_ns": 1079.958999999999,
+        "real_time_s": 0.144
+      },
+      {
+        "name": "test_wait_cycle_exact",
+        "status": "passed",
+        "sim_time_ns": 3163.2080000000005,
+        "real_time_s": 0.558
+      },
+      {
+        "name": "test_branches_taken_and_not_taken",
+        "status": "passed",
+        "sim_time_ns": 4163.167999999998,
+        "real_time_s": 0.544
+      },
+      {
+        "name": "test_bnz_taken_countdown_loop",
+        "status": "passed",
+        "sim_time_ns": 2596.564000000002,
+        "real_time_s": 0.633
+      },
+      {
+        "name": "test_nop_costs_one_cycle",
+        "status": "passed",
+        "sim_time_ns": 2496.5679999999993,
+        "real_time_s": 0.352
+      },
+      {
+        "name": "test_latency_independent_of_data",
+        "status": "passed",
+        "sim_time_ns": 4996.468000000001,
+        "real_time_s": 0.978
+      }
+    ],
+    "coverage": null,
+    "trace": null,
+    "environment": {
+      "engine": "icarus",
+      "engine_version": "13.0",
+      "tools": [],
+      "cocotb_version": "2.1.0",
+      "results_xml": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:ac05a7c109b7591680deb0fb9c3fa973ece173754eed5cf6f0d7b3399afd31bc"
+      },
+      "test_log": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:2fecf4c2a376c4a9849ac382a2de6ae873ee9acbd3afaa2b39cbd68edd458dde"
+      },
+      "build_log": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:a5b37ad3e178b88d7678c752ead15aa283dee283ce61eb3827b66cb286f14e47"
+      },
+      "random_seed": 1,
+      "source_defines": [],
+      "env": {},
+      "parameters": {},
+      "plusargs": [],
+      "initial_state": null,
+      "sdf": {
+        "file": {
+          "path": null,
+          "scope": "external",
+          "sha256": "sha256:bafec7439da3706a4a5e528d23dcea0a00e952e822bcf6457f3814e11e7e1058"
+        },
+        "corner": "typ",
+        "entries": "all",
+        "annotated": true,
+        "partial": true,
+        "dropped": {
+          "iopath_cond_expression": {
+            "count": 19432,
+            "reason": "Icarus Verilog's SDF parser accepts only a bare signal or a simple equality as a conditional-path condition; an operator expression (e.g. '(COND ~CLK&~D&SETN (IOPATH ...))', OpenSTA's write_sdf shape for state-dependent arcs) is 'Invalid/malformed COND' and aborts the whole annotation. Those COND-wrapped IOPATH entries were removed before annotation and counted here, and 'arcs' names every affected cell arc. The cell's unconditional arcs are kept, but the state-dependent delay detail of the dropped arcs is NOT represented in this run. A dropped arc with no unconditional IOPATH on the same from/to in the same cell would run with no delay, so the run is refused before the build (issue #9513) and a refusal's 'count' and 'arcs' cover only those arcs. Simple 'COND D' / 'COND D==1'b1' and CONDELSE entries stay in the SDF, counted as 'iopath_cond_unsupported'",
+            "arcs": [
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "B1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "B1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a21oi_2",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "A1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "A2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "B2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "C1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "A1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "A2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "B2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_mux2_1",
+                "from": "S",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux2_2",
+                "from": "S",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux4_1",
+                "from": "S0",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux4_1",
+                "from": "S1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_o21ai_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xnor2_1",
+                "from": "A",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xnor2_1",
+                "from": "B",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xor2_1",
+                "from": "A",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_xor2_1",
+                "from": "B",
+                "to": "X"
+              }
+            ]
+          },
+          "iopath_cond_unsupported": {
+            "count": 412,
+            "reason": "Icarus Verilog applies no COND-wrapped IOPATH entry. A simple condition (e.g. '(COND D (IOPATH ...))' or '(COND D==1'b1 ...)') and CONDELSE parse, but the simulator discards the entry unannotated ('COND not supported.' / 'CONDELSE not supported.', printed only under 'vvp -sdf-warn', which this run passes). Those entries were left in the SDF and counted here, and 'arcs' names every affected cell arc. Each listed arc still carries the delay of the unconditional IOPATH on the same from/to in the same cell, because an arc with none is refused before the build (issue #9513); only the state-dependent delay detail of the conditional entries is not represented in this run",
+            "arcs": [
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "A1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "A2",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "A1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "A2",
+                "to": "X"
+              }
+            ]
+          },
+          "timingcheck": {
+            "count": 1346,
+            "reason": "Icarus Verilog implements SDF delay annotation (IOPATH/INTERCONNECT) but not SDF TIMINGCHECK -- every TIMINGCHECK section in the SDF is dropped, so $setup/$hold/$width checks run against the cell library's own placeholder timing, not the characterised limits in the SDF"
+          }
+        },
+        "timescale": "1ns",
+        "time_unit": "1ns"
+      },
+      "sources": [
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "59866928bf77aaf4aaa83fdf512dce23e46b2d2bf97b8ee1692d432ece701b51"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "05740072f7c133d01ebb10ad98b7d0ade16d4f440a068cdce5d3dbaa6c85468e"
+        }
+      ]
+    },
+    "provenance": {
+      "klt_version": "0.10.13",
+      "klt_git_commit": "1620922aec40d3d15ecb06207930397bdef69f07",
+      "klt_reinstall_spec": "klayout-tools==0.10.13",
+      "klayout_version": "0.30.14",
+      "pdk": null,
+      "deck": null,
+      "input": {
+        "role": "source",
+        "content_hash": "sha256:1db896b552df0f1bf2657ba5b6c616477925ed00b385be4292906ed563068294"
+      },
+      "request_sha256": "0ef228dc3fc3a5fd5bb7a8dca8d12afeedc1f47449c791889a9a5d2f1e8956fc",
+      "sdf_sha256": "bafec7439da3706a4a5e528d23dcea0a00e952e822bcf6457f3814e11e7e1058"
+    }
+  }
+},
+{
+  "corner": "nom_slow_1p08V_125C",
+  "alignment": {
+    "clock_period_ns": 16.666,
+    "drive_offset_ns": 3.333,
+    "sample_offset_ns": 13.333
+  },
+  "run_rc": 0,
+  "sdf_annotated": true,
+  "status": "pass",
+  "elapsed_s": 259,
+  "response": {
+    "schema_version": 4,
+    "engine": "icarus",
+    "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+    "testbench": "sdf_alignment",
+    "status": "pass",
+    "test_count": 13,
+    "passed_count": 12,
+    "failed_count": 0,
+    "skipped_count": 1,
+    "tests": [
+      {
+        "name": "test_run_entry_fetch_ahead_costs_exactly_one_cycle",
+        "status": "passed",
+        "sim_time_ns": 1079.958,
+        "real_time_s": 231.701
+      },
+      {
+        "name": "test_reset_and_load_leaves_pins_cleared",
+        "status": "passed",
+        "sim_time_ns": 669.973,
+        "real_time_s": 0.043
+      },
+      {
+        "name": "test_ldi_mov_out_write_latency",
+        "status": "passed",
+        "sim_time_ns": 1946.5900000000001,
+        "real_time_s": 0.116
+      },
+      {
+        "name": "test_alu_results_pin_observable",
+        "status": "passed",
+        "sim_time_ns": 5046.466,
+        "real_time_s": 0.412
+      },
+      {
+        "name": "test_alu_flags_whitebox",
+        "status": "skipped",
+        "sim_time_ns": null,
+        "real_time_s": 0.0
+      },
+      {
+        "name": "test_shf_results_pin_observable",
+        "status": "passed",
+        "sim_time_ns": 2213.245999999999,
+        "real_time_s": 0.163
+      },
+      {
+        "name": "test_in_ports_and_direction_noops",
+        "status": "passed",
+        "sim_time_ns": 3029.880000000001,
+        "real_time_s": 0.278
+      },
+      {
+        "name": "test_out_port11_drives_uio_out_not_oe",
+        "status": "passed",
+        "sim_time_ns": 1079.958999999999,
+        "real_time_s": 0.067
+      },
+      {
+        "name": "test_wait_cycle_exact",
+        "status": "passed",
+        "sim_time_ns": 3163.2080000000005,
+        "real_time_s": 0.288
+      },
+      {
+        "name": "test_branches_taken_and_not_taken",
+        "status": "passed",
+        "sim_time_ns": 4163.167999999998,
+        "real_time_s": 0.418
+      },
+      {
+        "name": "test_bnz_taken_countdown_loop",
+        "status": "passed",
+        "sim_time_ns": 2596.564000000002,
+        "real_time_s": 0.245
+      },
+      {
+        "name": "test_nop_costs_one_cycle",
+        "status": "passed",
+        "sim_time_ns": 2496.5679999999993,
+        "real_time_s": 0.261
+      },
+      {
+        "name": "test_latency_independent_of_data",
+        "status": "passed",
+        "sim_time_ns": 4996.468000000001,
+        "real_time_s": 0.468
+      }
+    ],
+    "coverage": null,
+    "trace": null,
+    "environment": {
+      "engine": "icarus",
+      "engine_version": "13.0",
+      "tools": [],
+      "cocotb_version": "2.1.0",
+      "results_xml": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:2e60bd782861c762746581b0024b8f51b2d439a6ef6ab1784b8953671c8753d5"
+      },
+      "test_log": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:b453d2dfe0eeedbf71b3816f93eb2e0fc4f5e934f13b32a88798327a207743dd"
+      },
+      "build_log": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:a5b37ad3e178b88d7678c752ead15aa283dee283ce61eb3827b66cb286f14e47"
+      },
+      "random_seed": 1,
+      "source_defines": [],
+      "env": {},
+      "parameters": {},
+      "plusargs": [],
+      "initial_state": null,
+      "sdf": {
+        "file": {
+          "path": null,
+          "scope": "external",
+          "sha256": "sha256:684fb76a164db36a57f56f140f67f556bcefd3e98d1c2bb3b6ca08b9e0630d66"
+        },
+        "corner": "typ",
+        "entries": "all",
+        "annotated": true,
+        "partial": true,
+        "dropped": {
+          "iopath_cond_expression": {
+            "count": 19432,
+            "reason": "Icarus Verilog's SDF parser accepts only a bare signal or a simple equality as a conditional-path condition; an operator expression (e.g. '(COND ~CLK&~D&SETN (IOPATH ...))', OpenSTA's write_sdf shape for state-dependent arcs) is 'Invalid/malformed COND' and aborts the whole annotation. Those COND-wrapped IOPATH entries were removed before annotation and counted here, and 'arcs' names every affected cell arc. The cell's unconditional arcs are kept, but the state-dependent delay detail of the dropped arcs is NOT represented in this run. A dropped arc with no unconditional IOPATH on the same from/to in the same cell would run with no delay, so the run is refused before the build (issue #9513) and a refusal's 'count' and 'arcs' cover only those arcs. Simple 'COND D' / 'COND D==1'b1' and CONDELSE entries stay in the SDF, counted as 'iopath_cond_unsupported'",
+            "arcs": [
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "B1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "B1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a21oi_2",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "A1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "A2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "B2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "C1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "A1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "A2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "B2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_mux2_1",
+                "from": "S",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux2_2",
+                "from": "S",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux4_1",
+                "from": "S0",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux4_1",
+                "from": "S1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_o21ai_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xnor2_1",
+                "from": "A",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xnor2_1",
+                "from": "B",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xor2_1",
+                "from": "A",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_xor2_1",
+                "from": "B",
+                "to": "X"
+              }
+            ]
+          },
+          "iopath_cond_unsupported": {
+            "count": 412,
+            "reason": "Icarus Verilog applies no COND-wrapped IOPATH entry. A simple condition (e.g. '(COND D (IOPATH ...))' or '(COND D==1'b1 ...)') and CONDELSE parse, but the simulator discards the entry unannotated ('COND not supported.' / 'CONDELSE not supported.', printed only under 'vvp -sdf-warn', which this run passes). Those entries were left in the SDF and counted here, and 'arcs' names every affected cell arc. Each listed arc still carries the delay of the unconditional IOPATH on the same from/to in the same cell, because an arc with none is refused before the build (issue #9513); only the state-dependent delay detail of the conditional entries is not represented in this run",
+            "arcs": [
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "A1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "A2",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "A1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "A2",
+                "to": "X"
+              }
+            ]
+          },
+          "timingcheck": {
+            "count": 1346,
+            "reason": "Icarus Verilog implements SDF delay annotation (IOPATH/INTERCONNECT) but not SDF TIMINGCHECK -- every TIMINGCHECK section in the SDF is dropped, so $setup/$hold/$width checks run against the cell library's own placeholder timing, not the characterised limits in the SDF"
+          }
+        },
+        "timescale": "1ns",
+        "time_unit": "1ns"
+      },
+      "sources": [
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "59866928bf77aaf4aaa83fdf512dce23e46b2d2bf97b8ee1692d432ece701b51"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "05740072f7c133d01ebb10ad98b7d0ade16d4f440a068cdce5d3dbaa6c85468e"
+        }
+      ]
+    },
+    "provenance": {
+      "klt_version": "0.10.13",
+      "klt_git_commit": "1620922aec40d3d15ecb06207930397bdef69f07",
+      "klt_reinstall_spec": "klayout-tools==0.10.13",
+      "klayout_version": "0.30.14",
+      "pdk": null,
+      "deck": null,
+      "input": {
+        "role": "source",
+        "content_hash": "sha256:1db896b552df0f1bf2657ba5b6c616477925ed00b385be4292906ed563068294"
+      },
+      "request_sha256": "fc8474e4fe571555ee7d09135a440868d68df2a5b3dc1f2d1ca3cf1c30f418c9",
+      "sdf_sha256": "684fb76a164db36a57f56f140f67f556bcefd3e98d1c2bb3b6ca08b9e0630d66"
+    }
+  }
+},
+{
+  "corner": "nom_typ_1p20V_25C",
+  "alignment": {
+    "clock_period_ns": 16.666,
+    "drive_offset_ns": 3.333,
+    "sample_offset_ns": 13.333
+  },
+  "run_rc": 0,
+  "sdf_annotated": true,
+  "status": "pass",
+  "elapsed_s": 263,
+  "response": {
+    "schema_version": 4,
+    "engine": "icarus",
+    "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+    "testbench": "sdf_alignment",
+    "status": "pass",
+    "test_count": 13,
+    "passed_count": 12,
+    "failed_count": 0,
+    "skipped_count": 1,
+    "tests": [
+      {
+        "name": "test_run_entry_fetch_ahead_costs_exactly_one_cycle",
+        "status": "passed",
+        "sim_time_ns": 1079.958,
+        "real_time_s": 245.139
+      },
+      {
+        "name": "test_reset_and_load_leaves_pins_cleared",
+        "status": "passed",
+        "sim_time_ns": 669.973,
+        "real_time_s": 0.044
+      },
+      {
+        "name": "test_ldi_mov_out_write_latency",
+        "status": "passed",
+        "sim_time_ns": 1946.5900000000001,
+        "real_time_s": 0.144
+      },
+      {
+        "name": "test_alu_results_pin_observable",
+        "status": "passed",
+        "sim_time_ns": 5046.466,
+        "real_time_s": 0.337
+      },
+      {
+        "name": "test_alu_flags_whitebox",
+        "status": "skipped",
+        "sim_time_ns": null,
+        "real_time_s": 0.0
+      },
+      {
+        "name": "test_shf_results_pin_observable",
+        "status": "passed",
+        "sim_time_ns": 2213.245999999999,
+        "real_time_s": 0.143
+      },
+      {
+        "name": "test_in_ports_and_direction_noops",
+        "status": "passed",
+        "sim_time_ns": 3029.880000000001,
+        "real_time_s": 0.19
+      },
+      {
+        "name": "test_out_port11_drives_uio_out_not_oe",
+        "status": "passed",
+        "sim_time_ns": 1079.958999999999,
+        "real_time_s": 0.059
+      },
+      {
+        "name": "test_wait_cycle_exact",
+        "status": "passed",
+        "sim_time_ns": 3163.2080000000005,
+        "real_time_s": 0.194
+      },
+      {
+        "name": "test_branches_taken_and_not_taken",
+        "status": "passed",
+        "sim_time_ns": 4163.167999999998,
+        "real_time_s": 0.251
+      },
+      {
+        "name": "test_bnz_taken_countdown_loop",
+        "status": "passed",
+        "sim_time_ns": 2596.564000000002,
+        "real_time_s": 0.192
+      },
+      {
+        "name": "test_nop_costs_one_cycle",
+        "status": "passed",
+        "sim_time_ns": 2496.5679999999993,
+        "real_time_s": 0.125
+      },
+      {
+        "name": "test_latency_independent_of_data",
+        "status": "passed",
+        "sim_time_ns": 4996.468000000001,
+        "real_time_s": 0.292
+      }
+    ],
+    "coverage": null,
+    "trace": null,
+    "environment": {
+      "engine": "icarus",
+      "engine_version": "13.0",
+      "tools": [],
+      "cocotb_version": "2.1.0",
+      "results_xml": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:9a071a7c353541f7abc7a384f30295eaf170e579790b54414561d320b639d316"
+      },
+      "test_log": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:289a5f7f36a268f520c2780432ae3aab716b0f352d570ecccd21a211c914f1ff"
+      },
+      "build_log": {
+        "path": null,
+        "scope": "external",
+        "sha256": "sha256:a5b37ad3e178b88d7678c752ead15aa283dee283ce61eb3827b66cb286f14e47"
+      },
+      "random_seed": 1,
+      "source_defines": [],
+      "env": {},
+      "parameters": {},
+      "plusargs": [],
+      "initial_state": null,
+      "sdf": {
+        "file": {
+          "path": null,
+          "scope": "external",
+          "sha256": "sha256:30612c91b59b5ee867d771716af29de3ea456fd74e366c9e61002506409f4820"
+        },
+        "corner": "typ",
+        "entries": "all",
+        "annotated": true,
+        "partial": true,
+        "dropped": {
+          "iopath_cond_expression": {
+            "count": 19432,
+            "reason": "Icarus Verilog's SDF parser accepts only a bare signal or a simple equality as a conditional-path condition; an operator expression (e.g. '(COND ~CLK&~D&SETN (IOPATH ...))', OpenSTA's write_sdf shape for state-dependent arcs) is 'Invalid/malformed COND' and aborts the whole annotation. Those COND-wrapped IOPATH entries were removed before annotation and counted here, and 'arcs' names every affected cell arc. The cell's unconditional arcs are kept, but the state-dependent delay detail of the dropped arcs is NOT represented in this run. A dropped arc with no unconditional IOPATH on the same from/to in the same cell would run with no delay, so the run is refused before the build (issue #9513) and a refusal's 'count' and 'arcs' cover only those arcs. Simple 'COND D' / 'COND D==1'b1' and CONDELSE entries stay in the SDF, counted as 'iopath_cond_unsupported'",
+            "arcs": [
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "B1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "B1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a21oi_2",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "A1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "A2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "B2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a221oi_1",
+                "from": "C1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "A1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "A2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_a22oi_1",
+                "from": "B2",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_mux2_1",
+                "from": "S",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux2_2",
+                "from": "S",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux4_1",
+                "from": "S0",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_mux4_1",
+                "from": "S1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_o21ai_1",
+                "from": "B1",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xnor2_1",
+                "from": "A",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xnor2_1",
+                "from": "B",
+                "to": "Y"
+              },
+              {
+                "celltype": "sg13cmos5l_xor2_1",
+                "from": "A",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_xor2_1",
+                "from": "B",
+                "to": "X"
+              }
+            ]
+          },
+          "iopath_cond_unsupported": {
+            "count": 412,
+            "reason": "Icarus Verilog applies no COND-wrapped IOPATH entry. A simple condition (e.g. '(COND D (IOPATH ...))' or '(COND D==1'b1 ...)') and CONDELSE parse, but the simulator discards the entry unannotated ('COND not supported.' / 'CONDELSE not supported.', printed only under 'vvp -sdf-warn', which this run passes). Those entries were left in the SDF and counted here, and 'arcs' names every affected cell arc. Each listed arc still carries the delay of the unconditional IOPATH on the same from/to in the same cell, because an arc with none is refused before the build (issue #9513); only the state-dependent delay detail of the conditional entries is not represented in this run",
+            "arcs": [
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "A1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_1",
+                "from": "A2",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "A1",
+                "to": "X"
+              },
+              {
+                "celltype": "sg13cmos5l_a21o_2",
+                "from": "A2",
+                "to": "X"
+              }
+            ]
+          },
+          "timingcheck": {
+            "count": 1346,
+            "reason": "Icarus Verilog implements SDF delay annotation (IOPATH/INTERCONNECT) but not SDF TIMINGCHECK -- every TIMINGCHECK section in the SDF is dropped, so $setup/$hold/$width checks run against the cell library's own placeholder timing, not the characterised limits in the SDF"
+          }
+        },
+        "timescale": "1ns",
+        "time_unit": "1ns"
+      },
+      "sources": [
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "59866928bf77aaf4aaa83fdf512dce23e46b2d2bf97b8ee1692d432ece701b51"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+        },
+        {
+          "path": null,
+          "scope": "external",
+          "sha256": "05740072f7c133d01ebb10ad98b7d0ade16d4f440a068cdce5d3dbaa6c85468e"
+        }
+      ]
+    },
+    "provenance": {
+      "klt_version": "0.10.13",
+      "klt_git_commit": "1620922aec40d3d15ecb06207930397bdef69f07",
+      "klt_reinstall_spec": "klayout-tools==0.10.13",
+      "klayout_version": "0.30.14",
+      "pdk": null,
+      "deck": null,
+      "input": {
+        "role": "source",
+        "content_hash": "sha256:1db896b552df0f1bf2657ba5b6c616477925ed00b385be4292906ed563068294"
+      },
+      "request_sha256": "e9cf843b8938e704aefb0838bbd86a17afe838849ba2c3657afe8764c2f3fbd7",
+      "sdf_sha256": "30612c91b59b5ee867d771716af29de3ea456fd74e366c9e61002506409f4820"
+    }
+  }
+}]

@@ -3,23 +3,27 @@
     <div class="art-heading">
       <div class="art-label">Silicon artwork <span>Optical simulation</span></div>
       <h2 id="art-title">One owl. <span>Two layers.</span></h2>
-      <p>Shine light from the right to see the owl. Move it a quarter turn to reveal the 2AM Logic name in the metal beneath.</p>
+      <p>Turn the light 90° to reveal the 2AM Logic name beneath the owl. We shrank the artwork by 90.6% in area to fit a sixth memory on S.6.</p>
     </div>
     <figure>
-      <div id="art-stage">
-        <img id="art-frame" loading="lazy" decoding="async" width="960" height="882" src="die-art/owl-135.webp" alt="The 2AM Logic owl with a cyan crest, gold face and red eyes.">
+      <div id="art-stage" class="compact">
+        <img id="art-frame" loading="lazy" decoding="async" width="960" height="924" src="die-art/s6/owl-135.webp" alt="The 2AM Logic owl with a cyan crest, gold face and red eyes.">
         <img id="art-rails" loading="lazy" width="960" height="882" src="die-art/straps.svg" alt="" hidden>
-        <span class="art-scale">50 µm</span>
+        <span class="art-scale">15 µm</span>
         <div id="art-lens" hidden></div>
       </div>
       <figcaption>
         <span id="art-caption" aria-live="polite">Metal3 · Vertical lines</span>
-        <span id="art-extent">288 × 264.6 µm</span>
+        <span id="art-extent">86.4 × 83.16 µm</span>
       </figcaption>
       <div id="art-key" hidden><b>Metal2</b> · <b>Metal3</b><span hidden> · Metal4</span>　Move the lens by touch, pointer or arrow keys.</div>
     </figure>
     <div class="art-settings">
       <div id="art-controls" hidden>
+        <div class="art-modes art-layouts" role="group" aria-label="Artwork version">
+          <button type="button" data-layout="s6" aria-pressed="true">S.6 · Compact</button>
+          <button type="button" data-layout="s5" aria-pressed="false">S.5 · Original</button>
+        </div>
         <div class="art-modes" role="group" aria-label="Illumination direction">
           <button type="button" data-mode="owl" aria-pressed="true">Owl · 0°</button>
           <button type="button" data-mode="wordmark" aria-pressed="false">Name · 90°</button>
@@ -30,17 +34,17 @@
           <input id="art-tilt" type="range" min="12" max="15" step="0.1" value="13.5">
           <div class="art-row" aria-hidden="true"><span>12°</span><span>13.5°</span><span>15°</span></div>
         </div>
-        <label class="art-row art-switch">Show Metal4 power straps<input type="checkbox" role="switch" id="art-power"></label>
+        <label class="art-row art-switch" hidden>Show Metal4 power straps<input type="checkbox" role="switch" id="art-power"></label>
         <div class="art-row art-links">
           <button type="button" id="art-inspect" aria-pressed="false">Inspect metal</button>
           <button type="button" id="art-compare" aria-haspopup="dialog">Side by side</button>
           <button type="button" id="art-reset">Reset</button>
         </div>
       </div>
-      <noscript><p><a href="die-art/wordmark-135.webp">See the 2AM LOGIC wordmark</a> · <a href="die-art/bright.webp">See the overhead view</a></p></noscript>
+      <noscript><p><a href="die-art/s6/wordmark-135.webp">See the 2AM LOGIC wordmark</a> · <a href="die-art/s6/bright.webp">See the overhead view</a></p></noscript>
       <p id="art-info">Vertical lines in Metal3 diffract light into different colors. They repeat every 2.1 µm for cyan, 2.5 µm for gold and 2.8 µm for red.</p>
-      <p id="art-route" hidden>In the reference layout, twelve power straps cross 8.75% of the artwork.</p>
-      <p class="dim" id="art-status">@@ART_STATUS@@ <a href="https://github.com/2AMLogic/chip-art">Chip-art</a> predicts these colors. Actual colors await measurements on silicon.</p>
+      <p id="art-route" hidden>The S.5 overlay shows the 12 power straps that cross 8.75% of that design’s artwork.</p>
+      <p class="dim" id="art-status">@@ART_STATUS@@ The compact preview hides the 11 Metal4 power straps that cross the S.6 artwork. They remain in the <a href="tinytapeout.gds">routed layout</a>. <a href="https://github.com/2AMLogic/chip-art">Chip-art</a> predicts these colors. Actual colors await measurements on silicon.</p>
     </div>
   </div>
   <dialog id="art-pair" aria-labelledby="art-pair-title">
@@ -54,6 +58,6 @@
       <figure><img alt="The gold and cyan 2AM LOGIC wordmark" width="960" height="882"><figcaption id="art-second">Wordmark · 90°</figcaption></figure>
     </div>
     <p class="dim" id="art-pair-info"></p>
-    <p class="dim" id="art-early-note" hidden>In the first sketch the name shared Metal2 with four example waveforms for UART, SPI, I²C and USB. The newer design gives the name the whole layer.</p>
+    <p class="dim" id="art-early-note" hidden>In the first sketch the name shared Metal2 with four example waveforms for UART, SPI, I²C and USB. The later designs give the name the whole layer.</p>
   </dialog>
 </section>
