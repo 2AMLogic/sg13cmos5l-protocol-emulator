@@ -455,7 +455,8 @@ def assert_measured_budgets(dut, mode: _Mode, report, scl: Signal) -> None:
     checked against the programs' committed budgets. Relative
     measurements between same-edge samples carry no clock-rate
     assumption; /20 ns is the named nominal of the module docstring."""
-    m = report.measurements
+    # Edge times are float ns. Drop the representation error, far below the 1 ps timescale.
+    m = {key: round(value, 6) for key, value in report.measurements.items()}
     assert m["t_LOW(min)"] == mode.low_ns, (
         f"{mode.name}: model measured t_LOW(min) {m['t_LOW(min)']} ns, the "
         f"committed budget is {mode.t_low} cycles = {mode.low_ns} ns"
