@@ -2460,7 +2460,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_protocol_switch.py",
         "passed": true,
-        "content_hash": "sha256:99366f195c9b5bf3544f79664256dba4a6c78e157757d3455770c35acf169871"
+        "content_hash": "sha256:4562bfd7439f254cfc3246d941f4a8a230db356658ce0cfc646093d03700774f"
       },
       {
         "check": "present",

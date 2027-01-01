@@ -1,0 +1,55 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '<home>/.local/share/uv/python/cpython-3.12.11-macos-aarch64-none/lib/libpython3.12.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '<scratch>/klt15/lib/python3.12/site-packages/cocotb/simulator.cpython-312-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.12.10 interpreter at <scratch>/klt15/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <scratch>/klt15/lib/python3.12/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_protocol_switch.test_images_and_switch_flash (1/4)
+    20.00ns INFO     cocotb.regression                  test_firmware_protocol_switch.test_images_and_switch_flash passed
+    20.00ns INFO     cocotb.regression                  running test_firmware_protocol_switch.test_hear_can_talk_switch_to_uart_and_back (2/4)
+                                                            The checklist of #886, in the order the committed images allow:
+2223820.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E classifier_start edge=111178 t=2223820.0 ns
+2524270.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E first_edge edge=126200 t=2524270.0 ns
+2524270.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E classifier_first_edge edge=126200 t=2524270.0 ns
+2832000.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E verdict edge=141587 t=2832000.0 ns
+4442780.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E peer_start edge=222126 t=4442780.0 ns
+5160820.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E first_dominant edge=258028 t=5160820.0 ns
+50578340.00ns WARNING  py.warnings                        <tree>/verification/test_firmware_end_to_end.py:441: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          self._task.kill()
+50578340.00ns WARNING  py.warnings                        <tree>/verification/test_firmware_end_to_end.py:444: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          task.kill()
+50578340.00ns WARNING  py.warnings                        <tree>/verification/uio_pads.py:375: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          task.kill()
+50578340.00ns WARNING  cocotb.regression                  test_firmware_protocol_switch.test_hear_can_talk_switch_to_uart_and_back failed
+                                                        Traceback (most recent call last):
+                                                          File "<tree>/verification/test_firmware_protocol_switch.py", line 455, in test_hear_can_talk_switch_to_uart_and_back
+                                                            assert not changes, f"UART-only retries changed status: {changes[:3]}, {len(replies)} replies"
+                                                        AssertionError: UART-only retries changed status: [(19175660.001, '0x80'), (19775060.001, '0x80'), (19775240.001, '0x80')], 1 replies
+                                                        assert not [(19175660.001, '0x80'), (19775060.001, '0x80'), (19775240.001, '0x80'), (19775500.001, '0x44'), (19775920.001, '0x44'), (19775960.001, '0x44'), ...]
+50578340.00ns INFO     cocotb.regression                  running test_firmware_protocol_switch.test_names_without_peer_images (3/4)
+                                                            Cold boot; real two- and three-wire bursts name I2C and SPI.
+52802140.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E classifier_start edge=111178 t=52802140.0 ns
+52851240.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E verdict edge=113633 t=52851240.0 ns
+55522540.00ns INFO     cocotb.regression                  test_firmware_protocol_switch.test_names_without_peer_images passed
+55522540.00ns INFO     cocotb.regression                  running test_firmware_protocol_switch.test_negative_control_the_comparison_can_fail (4/4)
+                                                            The bench's own check: the firmware's events with the first rejection
+55522540.00ns INFO     ..tt_um_2amlogic_protocol_emulator SWITCH negative control (rejections removed): caught: control: rejections removed: firmware ['0x42', '0x44', '0x42'] vs model ['0x42', '0x80', '0x44', '0x80', '0x42']
+                                                        assert [66, 68, 66] == [66, 128, 68, 128, 66]
+55522540.00ns INFO     ..tt_um_2amlogic_protocol_emulator SWITCH negative control (a rejection moved by 200 us): caught: control: a rejection moved by 200 us: status 0x80 at 202000.0 ns, model 2005.0 ns
+                                                        assert 199995.0 <= 20
+                                                         +  where 199995.0 = abs((202000.0 - 2005.0))
+55522540.00ns INFO     ..tt_um_2amlogic_protocol_emulator SWITCH negative control (a rejection reported as an acceptance): caught: control: a rejection reported as an acceptance: firmware ['0x42', '0x44', '0x44', '0x44', '0x42'] vs model ['0x42', '0x80', '0x44', '0x80', '0x42']
+                                                        assert [66,
+55522580.00ns INFO     cocotb.regression                  test_firmware_protocol_switch.test_negative_control_the_comparison_can_fail passed
+55522580.00ns INFO     cocotb.regression                  *************************************************************************************************************************************
+                                                        ** TEST                                                                         STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        *************************************************************************************************************************************
+                                                        ** test_firmware_protocol_switch.test_images_and_switch_flash                    PASS          20.00           0.00      11398.72  **
+                                                        ** test_firmware_protocol_switch.test_hear_can_talk_switch_to_uart_and_back      FAIL    50578320.00         112.72     448708.72  **
+                                                        ** test_firmware_protocol_switch.test_names_without_peer_images                  PASS     4944200.00          12.16     406710.46  **
+                                                        ** test_firmware_protocol_switch.test_negative_control_the_comparison_can_fail   PASS          40.00           0.00     194489.16  **
+                                                        *************************************************************************************************************************************
+                                                        ** TESTS=4 PASS=3 FAIL=1 SKIP=0                                                          55522580.00         124.88     444608.45  **
+                                                        *************************************************************************************************************************************

@@ -1,0 +1,123 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "tt_um_2amlogic_protocol_emulator",
+  "testbench": "test_firmware_protocol_switch",
+  "status": "pass",
+  "test_count": 4,
+  "passed_count": 4,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_images_and_switch_flash",
+      "status": "passed",
+      "sim_time_ns": 20.0,
+      "real_time_s": 0.002
+    },
+    {
+      "name": "test_hear_can_talk_switch_to_uart_and_back",
+      "status": "passed",
+      "sim_time_ns": 46382320.0,
+      "real_time_s": 109.094
+    },
+    {
+      "name": "test_names_without_peer_images",
+      "status": "passed",
+      "sim_time_ns": 4944200.0,
+      "real_time_s": 12.17
+    },
+    {
+      "name": "test_negative_control_the_comparison_can_fail",
+      "status": "passed",
+      "sim_time_ns": 40.0,
+      "real_time_s": 0.0
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "results_icarus.xml",
+      "scope": "external",
+      "sha256": "sha256:e01a66bcbba615d01d22d91e8acce733215461395fe5311a0a62756627f0339a"
+    },
+    "test_log": {
+      "path": "test_icarus.txt",
+      "scope": "external",
+      "sha256": "sha256:c1bd69ed85434b210d4d6db86b99ced806ad19e7beb191580ac1b6cca101396c"
+    },
+    "build_log": {
+      "path": "build_icarus.txt",
+      "scope": "external",
+      "sha256": "sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+    },
+    "random_seed": 1,
+    "source_defines": [],
+    "env": {},
+    "parameters": {},
+    "plusargs": [],
+    "initial_state": null,
+    "runs": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "c861fdbe954cbf694954185f4008a73515376ce3e896f9dd67b2c3822a029689"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "d4bab243a80af56a41b8ef730bc0ecbee889f2c02f4587311d6f9f694636437a"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "329ed189d457010b259349e5d59e36db09d67422b4909320253929c3e0fdbebe"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "094b34b7e0730963098ca524d6758b7fb2024636272c8dd4b434810b7e3ac1fd"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "43aa290999a937aa07bf773e5074daa18cd480e174c8273ddcda1aecdda21ff3"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "bcbc59bc984b15e94848f2101fe4804b2e691c8a24fe1094b5705acb924e4e6e"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "c02a559c25515dc90f7a2266ef4b1eb2dc50d8a779f1853b2ca698fe980acc11"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "e2e43ec0159cbc34662fe91114e8cb03a697a2a829ad63b0d4f06631908ea787"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.15",
+    "klt_git_commit": "1b91a1d15f443eec46f0f42506c2b3ff4dcd9fcf",
+    "klt_reinstall_spec": "klayout-tools==0.10.15",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:90a036272203fbd999e23e927ba5579b498e69f55c2b26af539af01fdb1fa821"
+    },
+    "request_sha256": "da08a4322f3935f234a120fe38720a03c594ed107ebf12732595ad2dbe8ee1d4"
+  }
+}

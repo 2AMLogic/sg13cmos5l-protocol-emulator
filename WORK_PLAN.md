@@ -3,12 +3,12 @@
 This roadmap is generated from the current GitHub label state.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-31T04:15:54Z (snapshot; compare against live labels)_
+_Generated: 2027-01-01T12:25:36Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#833**: docs(flow): drop retired klt pin text from two runners, with the coupled re-mints *(held: champion ratification hold)*
+_None._
 
 ## Very Important
 
@@ -31,6 +31,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 - **#901**: [Epic #889] Phase 2: Live mode: the site follows the real boards *(held)*
 - **#902**: [Epic #888] Phase 3: Full roster hopping run in simulation *(held)*
 - **#976**: Submission: capstone judge-package reconciliation and 60-second cold-start judge tour *(held)*
+- **#1132**: I2C Fast mode: lengthen SCL low time to the 1,300 ns minimum (1,280 ns measured) *(held)*
 
 ## Ready
 
@@ -53,28 +54,24 @@ Issues currently being built (`loom:building`).
 - **#891**: [Epic #888] Phase 1: Two-step identification, so one small classifier does not have to know 15 protocols
 - **#895**: [Epic #888] Phase 2: DALI control gear and SWD target
 - **#898**: [Epic #889] Phase 1: The page around the scene: what it is, why it matters, the results
-- **#1041**: Remove unused classifier waveform and bytes forwarding methods from RecordedTrace
-- **#1056**: Stop retaining completed virtual-bus tasks in DiscreteEventSim
-- **#1068**: Skip the discarded analyzer parse in Board A hop rehearsals
 - **#1081**: Prevent recurrent stale signoff-baseline merges on main via merge.treeChecks and full multi-leaf signoff-baseline re-mint
-- **#1104**: asm.py crashes on zero-padded decimal .word data
-- **#1108**: Use one lookup for Board B accepted-protocol codes
+- **#1140**: Accept a store-held layout where records and checks read a layout over 5 MB from the checkout
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
+- **#1075**: Detect the switch back from UART to CAN and finish the two-way handoff (#886)
 - **#1091**: Demo plays a recorded run; recognition section and derived figures on the home page *(held)*
-- **#1111**: refactor: remove redundant RecordedTrace classifier methods *(held)*
-- **#1113**: perf: defer parsing saved Board A traces to truth generation *(held)*
-- **#1116**: Use one lookup for Board B accepted-protocol codes *(held)*
-- **#1123**: Stop retaining completed virtual-bus tasks in DiscreteEventSim *(held)*
+- **#1094**: Two-step classifier loaded from flash: better than one step, still fails the test (#891)
+- **#1139**: fix(i2c): lengthen Fast-mode controller write SCL low time to >= 1,300 ns (#1132)
+- **#1141**: Accept a store-held layout in records, grading and checks (#1140)
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-- **#833**: docs(flow): drop retired klt pin text from two runners, with the coupled re-mints — closes #813 *(held: champion ratification hold)*
+_None._
 
 ## Proposed
 
@@ -96,7 +93,10 @@ Issues carrying `loom:curated`.
 - **#901**: [Epic #889] Phase 2: Live mode: the site follows the real boards *(curated)* *(held)*
 - **#922**: [Epic #909] Phase 3: Results, figures and tables from one script *(curated)* *(held)*
 - **#1081**: Prevent recurrent stale signoff-baseline merges on main via merge.treeChecks and full multi-leaf signoff-baseline re-mint *(curated)*
-- **#1104**: asm.py crashes on zero-padded decimal .word data *(curated)*
+- **#1104**: asm.py crashes on zero-padded decimal .word data *(curated)* *(held)*
+- **#1130**: Provide a broker-equipped verification session for assembler evidence on #1104 *(curated)* *(held)*
+- **#1132**: I2C Fast mode: lengthen SCL low time to the 1,300 ns minimum (1,280 ns measured) *(curated)* *(held)*
+- **#1140**: Accept a store-held layout where records and checks read a layout over 5 MB from the checkout *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -108,6 +108,8 @@ Issues carrying `loom:curated`.
 - **#1125**: Trim unused fields from decoded simulator observations *(hermit)*
 - **#1126**: Skip non-byte events when drawing demo byte sprites *(hermit)*
 - **#1127**: Copy LargeClassifierModel states with dataclasses.replace in the compression steps *(hermit)*
+- **#1131**: Build replay lane waveforms directly in one event pass *(hermit)*
+- **#1134**: Define the classifier study’s common ISA proof substeps once *(hermit)*
 
 ## Epics
 
@@ -121,15 +123,15 @@ Issues carrying `loom:curated`.
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
+| Operator merge-risk holds | 0 |
 | Very important | 1 |
-| Important | 11 |
+| Important | 12 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 11 |
-| Held, no other bucket | 10 |
+| In Progress (`loom:building`) | 7 |
+| Held, no other bucket | 9 |
 | PRs awaiting review | 5 |
-| Approved PRs awaiting merge | 1 |
-| Curated | 17 |
-| Architect / Hermit proposals | 8 |
+| Approved PRs awaiting merge | 0 |
+| Curated | 20 |
+| Architect / Hermit proposals | 10 |
 | Active epics | 5 |
 <!-- guide:plan-body:end -->

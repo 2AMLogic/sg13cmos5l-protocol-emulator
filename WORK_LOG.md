@@ -21,8 +21,27 @@ Chronological record of merged pull requests and closed issues, newest first.
 
 ## Entries
 
+### 2027-01-01
+
+- **PR #1138**: Show S.6 chip art one grating period at a time
+- **Issue #1041** (closed): Remove unused classifier waveform and bytes forwarding methods from RecordedTrace
+- **Issue #1038** (closed): Remove the SPI controller’s unused MISO history reader and timestamp
+- **PR #1111**: refactor: remove redundant RecordedTrace classifier methods
+- **PR #1061**: docs: describe workbench-io as designed, not only a concept
+- **Issue #1056** (closed): Stop retaining completed virtual-bus tasks in DiscreteEventSim
+- **PR #1123**: Stop retaining completed virtual-bus tasks in DiscreteEventSim
+- **PR #1137**: Add Listen buttons that lead to the Black Page recording
+
 ### 2026-12-31
 
+- **PR #1136**: Show the S.6 contest demos and decode a simulated Ethernet packet
+- **PR #1135**: Record the S.6 form answers and use the contest site link
+- **PR #1133**: Fix the S.6 review notes and split the RTL bench job
+- **Issue #1068** (closed): Skip the discarded analyzer parse in Board A hop rehearsals
+- **PR #1113**: perf: defer parsing saved Board A traces to truth generation
+- **Issue #1108** (closed): Use one lookup for Board B accepted-protocol codes
+- **PR #1116**: Use one lookup for Board B accepted-protocol codes
+- **PR #1128**: Second shared buffer, pin-change recorders and reply timer: DR 0039 (S.6)
 - **Issue #1097** (closed): Bench bridge: raw link modes are acknowledged as framed mode
 - **PR #1089**: Memory expansion: 1,024-word programs, a shared buffer and DR 0037 (S.5)
 
