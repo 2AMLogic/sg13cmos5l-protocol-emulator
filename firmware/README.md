@@ -662,11 +662,17 @@ cycle-budget sketch → I2C". `i2c_fast.asm` paces the Fast-mode budget
 with 80 cycles low and 55 high. At the nominal 20 ns core period each
 clock takes 2,700 ns, about 370 kHz; 400 kHz is a maximum, not a required
 rate. In the finite-slew pad model the low phase at 0.3 VDD lasts at least
-1,600 ns minus the fall time. The high phase at 0.7 VDD lasts 1,100 ns minus
-the delay from release to 0.7 VDD. On an RC pull-up that delay is 1.42 times
-the 30-70 % rise time, because the line first has to reach 0.3 VDD. At the
-Fast-mode 300 ns bounds the phases last 1,300 ns and 673 ns, against the
-1,300 ns and 600 ns floors of UM10204 Rev. 7 Table 11. `i2c_std.asm` uses
+1,600 ns minus the drive-to-0.3 VDD fall delay (passed unscaled in the
+sweep; an RC-shaped 0.7-0.3 VDD fall time `t_f` takes `1.42 × t_f` to reach
+0.3 VDD). The high phase at 0.7 VDD lasts 1,100 ns minus the delay from
+release to 0.7 VDD. On an RC pull-up that delay is 1.42 times the 30-70 %
+rise time, because the line first has to reach 0.3 VDD. At `t_r = 300 ns`
+(0.3-0.7 VDD) and a 300 ns drive-to-0.3 VDD fall delay (an RC `t_f` of
+about 211 ns; an RC `t_f = 300 ns` would take 426 ns and leave 1,174 ns
+low), the phases last 1,300 ns and 673 ns, against the 1,300 ns and 600 ns
+floors of UM10204 Rev. 7 Table 11; over the 27 compliant loads in the
+`ngspice-47` PSP103 pad audit, the simulated `sg13cmos5l_io` pads measure at
+most 16.5 ns `t_f` and 29.3 ns from drive to 0.3 VDD. `i2c_std.asm` uses
 the same instruction stream on the
 Standard-mode budget (low = 258, high = 242 — a 500-cycle clock, i.e. no
 faster than the 100 kHz Standard-mode ceiling at the unconfirmed nominal

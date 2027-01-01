@@ -40,11 +40,11 @@
       "not_applicable": {
         "spec": {
           "file": "spec/target-spec-ratified.json",
-          "content_hash": "sha256:0891fb0a8689911f3228e6d9937377440e1b797a54ec7ffb3366ac7d846552eb"
+          "content_hash": "sha256:b56e1113ffcd63ce4881fc1b72194996c7a41241a56ce21c256cb76ebb61aa6b"
         },
         "statement": {
           "file": "spec/statistical-claims-na.json",
-          "content_hash": "sha256:3778f8ddd951bb0619643267af2a7d8f0b69812f461c5d04518f99ee417373c6"
+          "content_hash": "sha256:38637f7058f619ac8b691573d57b3a0bccd784aa7fea45e8d1aad9856fe7c65f"
         }
       }
     },
@@ -54,7 +54,7 @@
     },
     "8": {
       "file": "manifests/evidence/characterization.json",
-      "content_hash": "sha256:d93cdbda946fc8e844dbdef1ff007fbea3b3b43b26eaca10acd6a15eb88384f5"
+      "content_hash": "sha256:639ee99348b6e0519194175cbf251fc0d672c17ad5e1eb618aee4599ce76d103"
     },
     "9": {
       "file": "manifests/evidence/testbenches.json",
