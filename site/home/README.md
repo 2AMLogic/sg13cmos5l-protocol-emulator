@@ -48,7 +48,9 @@ Use the original bench recording outside the checkout. The stager compares its
 SHA-256 digest with `percussion.json`, then uses FFmpeg to make a 192 kbit/s
 MP3 for this deployment. This option publishes only the listening copy. It
 leaves the WAV, timing CSV, sheet music and per-bar firmware outside the site.
-Omit the option for the summary and local player.
+Omit the option for the summary and local player. Cloudflare staging then
+removes the Listen buttons because the hosted player has no recording.
+GitHub Pages keeps its links to the hosted player.
 
 Check the preview, publish the staged directory, then compare the live pages.
 The verifier checks the MP3’s media type, ETag and any reported size with a HEAD request.

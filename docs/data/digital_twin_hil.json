@@ -37,7 +37,8 @@
     "serial_load_corrupted_stream_pm_crc_mismatch_abort",
     "ws2812_1p2x_stretched_waveform_rejection",
     "uart_1p06x_baud_drift_waveform_rejection",
-    "i2c_0p9x_compressed_waveform_table10_rejection"
+    "i2c_0p9x_compressed_waveform_table10_rejection",
+    "i2c_0p8x_compressed_low_time_rejection"
   ],
   "optional_hooks": {
     "usb_ls": {
@@ -331,7 +332,7 @@
       "write_transaction": {
         "image": "firmware/build/i2c_fast.hex",
         "word_count": 245,
-        "verified_pm_crc_on_uo_out_hex": "0xb959",
+        "verified_pm_crc_on_uo_out_hex": "0x5946",
         "run_cycles": 3000,
         "decoded_data_hex": [
           "0x5a"
@@ -340,13 +341,13 @@
           true,
           true
         ],
-        "t_low_min_ns": 1400.0,
-        "t_high_min_ns": 1100.0,
+        "t_low_min_ns": 1600.0,
+        "t_high_min_ns": 900.0,
         "t_scl_min_ns": 2500.0,
         "uio_oe_seen_hex": "0x0c",
         "uio_drove_high_hex": "0x00",
         "pad_contention_count": 0,
-        "negative_control_violations": 36
+        "negative_control_violations": 18
       },
       "repeated_start_readback_and_clock_stretch": {
         "image": "firmware/build/i2c_fast_sr_poll.hex",

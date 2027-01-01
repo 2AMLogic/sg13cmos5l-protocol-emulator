@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 843/843 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 847/847 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 843,
-    "passed_count": 843,
+    "check_count": 847,
+    "passed_count": 847,
     "checks": [
       {
         "check": "present",
@@ -535,7 +535,7 @@
         "role": "testbench",
         "path": "scripts/rtl-bench-inventory.txt",
         "passed": true,
-        "content_hash": "sha256:611ce928c3087d4e0de35cffda9ff143f6778b2479e60789a200f9e5bc29e646"
+        "content_hash": "sha256:c01e89cea1234d9336bc45ce42f71bb7a9853c2f2841d4ec08c8f871c5dbb458"
       },
       {
         "check": "present",
@@ -605,7 +605,7 @@
         "role": "testbench",
         "path": "scripts/test_digital_twin_hil.py",
         "passed": true,
-        "content_hash": "sha256:544e9adcd1ce9b194e557759889cb62b832292e7688c7ac6ec614610b311c6c2"
+        "content_hash": "sha256:1c65b667fc756984ccd3a7e1d8b9140c0bc220a3853805bf47727772a1e07e9b"
       },
       {
         "check": "present",
@@ -745,21 +745,21 @@
         "role": "testbench",
         "path": "verification/bus_devices/recorder.py",
         "passed": true,
-        "content_hash": "sha256:ed3f303f5ac9551c2a4e4a2e6606e7578d7fc307a34399b8b77c393279e2053c"
+        "content_hash": "sha256:932dc58000ee33692eb29e4279d966157ceea3cdda2f0298f3a0c1f771a024d2"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/sim.py",
         "passed": true,
-        "content_hash": "sha256:cb732752d0e32aefc8cc105001bfd4ba688aef5f54fd3891116c3cd80abdd201"
+        "content_hash": "sha256:1c3ce2a1aaf252e2d1ec7d42532c9b5a556a7d1b37fdf6e5b4261d50a2af9e60"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/bus_devices/spi_devices.py",
         "passed": true,
-        "content_hash": "sha256:761aae4f8d3a63d0a1b09d039c81c985f3a9af37a4d66f6098445075db07be03"
+        "content_hash": "sha256:a50700276a7d4c458fe2f93038db8500ce31b88f0489abadfbff92e13aa33a1a"
       },
       {
         "check": "present",
@@ -1200,7 +1200,7 @@
         "role": "testbench",
         "path": "verification/i2c_ack_schedule_mutants.py",
         "passed": true,
-        "content_hash": "sha256:4c08458ccfa73d37904b2fa68663847287622800d91a88b18f2564ae81d2f112"
+        "content_hash": "sha256:b1733f9293d890c917e844a42d5a51ed0b109243ce527d30aa826267a379952e"
       },
       {
         "check": "present",
@@ -1424,7 +1424,7 @@
         "role": "testbench",
         "path": "verification/remint_records.py",
         "passed": true,
-        "content_hash": "sha256:47f53ad5dd422acbd67ab99c40a7a83220b5744e9684c8160b29b3f2fd043702"
+        "content_hash": "sha256:27860508bcd34c61dcbf41282231d461da84396645fe624e18db4efc15592626"
       },
       {
         "check": "present",
@@ -1856,6 +1856,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-i2c-fast-write-timing.json",
+        "passed": true,
+        "content_hash": "sha256:6bb67bb45bbc9e28851286988b379b67e122db1f194143d0f537c015063ba6d4"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-isa-lockstep.json",
         "passed": true,
         "content_hash": "sha256:7b5163d23e76c59bec9a20bfa77637ea35d0be1e530c24fde07bd6de3a99c10b"
@@ -2124,7 +2131,7 @@
         "role": "testbench",
         "path": "verification/test_bus_devices.py",
         "passed": true,
-        "content_hash": "sha256:dc8b58c84101bce022bfbc2b6577fa834504a5480abf53979af19ef55b664237"
+        "content_hash": "sha256:ea54407262e6c60ae1c35547ec5d84093988fdb0d87ee17498ceca82622cacb3"
       },
       {
         "check": "present",
@@ -2348,21 +2355,21 @@
         "role": "testbench",
         "path": "verification/test_firmware_i2c.py",
         "passed": true,
-        "content_hash": "sha256:c13990f72f3d62c71f50d833eeaba45987c3b1c68b7309149b5eea36c295afe1"
+        "content_hash": "sha256:3d9641fa2235a6480d624bcaecf16b855675f2edd518b9927da833cb85a9f96c"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/test_firmware_i2c_ack.py",
         "passed": true,
-        "content_hash": "sha256:afcb314d6c51fa0d893eac3a8a66ccd92a3c4ec94dfb428f64fc31ebbacd536f"
+        "content_hash": "sha256:724d7f3f3f67f3c333e40455b87d23fd74427557a571a8a9e0279a0639f3bec4"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/test_firmware_i2c_rise_time.py",
         "passed": true,
-        "content_hash": "sha256:8184f0cb3d68fa59b47339ba64cfdfe69e69730b485814de918a93eda4fc1b51"
+        "content_hash": "sha256:42f7cabb5e76ca8c24fbc1dbf8141e43dc98605e09a68860d049e41d51c8ec6e"
       },
       {
         "check": "present",
@@ -2460,7 +2467,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_protocol_switch.py",
         "passed": true,
-        "content_hash": "sha256:99366f195c9b5bf3544f79664256dba4a6c78e157757d3455770c35acf169871"
+        "content_hash": "sha256:3eee6ae41beaf24896bbf894f1fae1ad1a6bedfd117aad2d39f2f9a6445942fa"
       },
       {
         "check": "present",
@@ -2587,6 +2594,13 @@
         "path": "verification/test_formal_529_gates.py",
         "passed": true,
         "content_hash": "sha256:f83340326229966e7d83fda5c70968ee79fc02eb7fe1263b29ddff47715afb45"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_i2c_fast_write_timing.py",
+        "passed": true,
+        "content_hash": "sha256:66b57856200dc1f455c1c7f4e95479b77349a8bfa56e246295244e02a3e83c47"
       },
       {
         "check": "present",
@@ -4807,6 +4821,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-i2c-fast-write-timing.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-isa-lockstep.json",
         "declared": 0,
         "passed": true
@@ -5542,6 +5563,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_i2c_fast_write_timing.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_i2c_rise_time.py",
         "declared": 0,
         "passed": true
@@ -5938,7 +5966,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:76ee5742d21f809fd0fa87295f9d74a741e5ca11cc09d5b601dbc4ab27281e51"
+      "content_hash": "sha256:010330074b65631442ff01073747d2f28453edba32eadd665d4a66c70df1ab1b"
     }
   }
 }

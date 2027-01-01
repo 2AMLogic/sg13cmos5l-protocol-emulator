@@ -49,8 +49,33 @@ def uart_then_can_waveform(seed: int = 1, n_uart: int = 40, n_can: int = 40) -> 
     return traces.Waveform((traces.Wire(1, edges),), int(t + 500_000))
 
 
+def drive_uart_peer(machine, levels, *, can_bus=False):
+    """Drive one RXD level per clock and return the TXD edges (clock, level).
+    On the CAN transceiver, RXD sees the wired AND of both transmitters.
+    """
+    def txd():
+        return (machine.uio >> 5) & 1 if machine.uio_dir & 0x20 else 1
+
+    changes = []
+    last = txd()
+    for clock, level in enumerate(levels):
+        rxd = level & last if can_bus else level
+        machine.step(0, rxd << 6)
+        current = txd()
+        if current != last:
+            changes.append((clock, current))
+        last = current
+    return changes
+
+
+def uart_request(byte):
+    """One 1-Mbaud request, including idle before it and time for its reply."""
+    cells = [1] * 12 + [0] + [(byte >> i) & 1 for i in range(8)] + [1] * 16
+    return [level for level in cells for _ in range(50)]
+
+
 class Images(unittest.TestCase):
-    """The two watch images on the tree are what their sources build to, and
+    """The three watch images on the tree are what their sources build to, and
     the watch supervisor shares the frozen SPI data and CRC loops."""
 
     def test_watch_images_match_their_sources(self):
@@ -58,7 +83,7 @@ class Images(unittest.TestCase):
         from firmware_artifacts import parse_cycle_sections, parse_hex_image, total_cycles
         root = Path(__file__).resolve().parent.parent
         build = root / "firmware" / "watch"      # outside the signed-off build/ image counts
-        for name in ("classify_watch", "supervisor_watch"):
+        for name in ("classify_watch", "supervisor_watch", "uart_peer_watch"):
             src = root / "firmware" / "asm" / "watch" / f"{name}.asm"
             prog = asm.assemble_file(src)
             self.assertEqual(list(prog.words), parse_hex_image(build / f"{name}.hex"), name)
@@ -69,12 +94,138 @@ class Images(unittest.TestCase):
         self.assertLessEqual(len(parse_hex_image(build / "supervisor_watch.hex")), 255)
         self.assertEqual(parse_cycle_sections((build / "supervisor_watch.cycles.txt").read_text())["spi_read_bit"][2], 11)
 
+    def test_watch_uart_peer_answers_every_byte_on_the_frozen_cycles(self):
+        """DR 0034 section 7: from reset every byte is answered as
+        `uart_peer.asm` answers it, on the same cycles."""
+        from firmware_artifacts import parse_hex_image
+        from reference_models import isa
+        root = Path(__file__).resolve().parent.parent / "firmware"
+        frozen = parse_hex_image(root / "build" / "uart_peer.hex")
+        watched = parse_hex_image(root / "watch" / "uart_peer_watch.hex")
+
+        for byte in range(256):
+            request = uart_request(byte)
+            reference = drive_uart_peer(isa.Machine(frozen), request)
+            self.assertTrue(reference, f"{byte:#04x}: uart_peer did not answer")
+            self.assertEqual(drive_uart_peer(isa.Machine(watched), request), reference, f"{byte:#04x}")
+
+    def test_shipped_sender_passes_all_256_values_through_the_watch_peer(self):
+        """The unchanged `uart_sender.asm` wired to the watch peer, with every
+        reply intact and with the first reply to `0x80` lost."""
+        for lose in (False, True):
+            good, failed = sender_against_watch_peer(600_000, lose)
+            self.assertGreater(good, 256, f"lose={lose}")
+            self.assertEqual(failed > 0, lose, f"lose={lose}: {failed} failed exchanges")
+            self.assertLessEqual(failed, 3)
+
+    def test_watch_uart_peer_falls_silent_on_can_traffic(self):
+        """On a 125 kbit/s CAN transceiver, abort the first UART start bit."""
+        from firmware_artifacts import parse_hex_image
+        from reference_models import can_2a, isa
+        image = parse_hex_image(Path(__file__).resolve().parent.parent / "firmware/watch/uart_peer_watch.hex")
+        for seed in range(20):
+            rng = random.Random(seed)
+            levels = [1] * 2000
+            for _ in range(3):
+                bits, tail = can_2a.encode_frame(rng.randrange(0x800), bytes(rng.randrange(256) for _ in range(rng.randint(0, 8))))
+                for bit in bits + tail[:1] + [0] + tail[2:] + [1, 1, 1]:
+                    levels += [bit] * 400
+                levels += [1] * int(rng.uniform(3, 20) * 400)
+            changes = drive_uart_peer(isa.Machine(image), levels, can_bus=True)
+            self.assertEqual([value for _, value in changes], [0, 1, 0, 1], f"seed {seed}")
+            for fall, rise in zip(changes[::2], changes[1::2]):
+                self.assertLess(rise[0] - fall[0], 50, f"seed {seed}: completed a start bit")
+
+    def test_watch_uart_peer_goes_deaf_only_after_two_collisions(self):
+        from firmware_artifacts import parse_hex_image
+        from reference_models import isa, uart
+        from reference_models.waveform import Signal
+        image = parse_hex_image(Path(__file__).resolve().parent.parent / "firmware/watch/uart_peer_watch.hex")
+
+        def replies(peer, levels):
+            line = Signal(1)
+            for clock, level in drive_uart_peer(peer, levels):
+                line.add(clock * watch.CLK_PERIOD_NS, level)
+            return [frame.data for frame in uart.UartDecoder(1_000_000).decode(line)]
+
+        peer = isa.Machine(image)
+        collision = drive_uart_peer(peer, uart_request(0x80), can_bus=True)
+        self.assertEqual([value for _, value in collision], [0, 1])
+        self.assertEqual(replies(peer, uart_request(0xFC)), [0xA6])   # one strike: answered
+        for _ in range(2):                                            # two in a row
+            drive_uart_peer(peer, uart_request(0x80), can_bus=True)
+        self.assertEqual(replies(peer, uart_request(0xFC)), [])
+        self.assertEqual(drive_uart_peer(peer, [1] * 15_000), [])     # 300 us
+        self.assertEqual(replies(peer, uart_request(0x80)), [0xDA])
+
+    def test_shipped_sender_recovers_from_a_disturbed_stop_bit(self):
+        """Disturb a request and its immediate retry, not two different bytes."""
+        for disturbed, misses in (((17,), 1), ((17, 18), 3)):
+            with self.subTest(disturbed=disturbed):
+                good, failed = sender_against_watch_peer(600_000, False, disturbed)
+                self.assertEqual(failed, misses)
+                self.assertGreater(good, 256)
+
+    def test_bounded_retry_on_a_can_length_uart_pulse(self):
+        """Attempt 39 is 0x80. Its 8 us low could also be a 125 kbit/s CAN bit.
+        Disable the count-based retry in a copy of the image to prove the
+        consecutive disturbance actually exercises that path."""
+        import asm
+        src = Path(__file__).resolve().parent.parent / "firmware/asm/watch/uart_peer_watch.asm"
+        program = asm.assemble_file(src)
+        branch, = [i for i in program.instructions if i.text == "BZ retry"]
+        mutant = list(program.words)
+        mutant[branch.addr] = branch.word & 0xFF00 | (branch.addr + 1)
+        good, failed = sender_against_watch_peer(600_000, False, (39, 40))
+        self.assertGreater(good, 256)
+        self.assertGreaterEqual(failed, 128)
+        self.assertLessEqual(failed, 130)
+        stuck, losses = sender_against_watch_peer(600_000, False, (39, 40), peer_words=mutant)
+        self.assertEqual(stuck, 38)
+        self.assertGreater(losses, 130)
+
     def test_supervisor_stream_and_crc_check_match_the_frozen_loader(self):
         root = Path(__file__).resolve().parent.parent / "firmware" / "asm"
         def stream(path):
             src = path.read_text().split("spi_word:\n", 1)[1]
             return src.split("        ; CRC verified", 1)[0].replace("poll_new", "poll_mbox")
         self.assertEqual(stream(root / "supervisor.asm"), stream(root / "watch" / "supervisor_watch.asm"))
+
+
+def sender_against_watch_peer(clocks, lose_first_0x80_reply, disturbed=(), *, peer_words=None):
+    """`(good, failed)` exchanges of `uart_sender.asm` against the watch peer."""
+    from firmware_artifacts import parse_hex_image
+    from reference_models import isa
+    root = Path(__file__).resolve().parent.parent / "firmware"
+    sender = isa.Machine(parse_hex_image(root / "build" / "uart_sender.hex"))
+    if peer_words is None:
+        peer_words = parse_hex_image(root / "watch" / "uart_peer_watch.hex")
+    peer = isa.Machine(peer_words)
+    txd = lambda m: (m.uio >> 5) & 1 if m.uio_dir & 0x20 else 1
+    good = failed = status = starts = mute_until = 0
+    last_reply, frame_end = 1, 0
+    last_request, request_end, requests, noise = 1, 0, 0, range(0)
+    for clock in range(clocks):
+        to_peer, reply = txd(sender), txd(peer)
+        if last_reply and not reply and clock >= frame_end:
+            frame_end = clock + 500
+            starts += 1                         # reply n answers value 0x5A + n - 1
+            if lose_first_0x80_reply and starts == 0x80 - 0x5A + 1:
+                mute_until = frame_end
+        last_reply = reply
+        if last_request and not to_peer and clock >= request_end:
+            request_end = clock + 500
+            requests += 1                       # count attempts, including retries
+            if requests in disturbed:
+                noise = range(clock + 488, clock + 548)
+        last_request = to_peer
+        sender.step(0, (1 if clock < mute_until else reply) << 6)
+        peer.step(0, (0 if clock in noise else to_peer) << 6)
+        if sender.uo != status:
+            status = sender.uo
+            good += bool(status & 2)
+            failed += bool(status & 1)
+    return good, failed
 
 
 def supervisor_on_the_model():

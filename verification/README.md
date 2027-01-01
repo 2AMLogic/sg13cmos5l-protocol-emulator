@@ -98,13 +98,16 @@ coverage.
   0034 (issue #886) from cold power-up, on the board of
   `test_firmware_end_to_end.py` (which it imports unchanged) and the flash
   of `firmware/flash_layout_watch.json` (`supervisor_watch`, `classify_watch`,
-  `uart_peer`, `can_peer`). The CAN node gets acknowledgements and replies.
+  `uart_peer_watch`, `can_peer`). The CAN node gets acknowledgements and replies.
   Silence and one damaged CAN frame leave CAN held. A 1-Mbaud UART stream
-  then causes rejection, pin release and a UART acceptance. The installed
-  peer answers a request with the expected XOR byte. On the reverse switch
-  the bench captures eight complete classifier writes. It checks W1 and W2
-  transitions for each two-wire name and compares every byte with the
-  supervisor model's decision on the recorded pins.
+  then causes rejection, pin release and UART acceptance. The status pins
+  hold UART through 233 requests with starts 50 µs apart. W2 is pulled low
+  across the ends of the first two stop bits in a run of 180 `0xFC` bytes.
+  The peer aborts both replies, skips one request and returns the next 177
+  XOR bytes. A separate disturbance on `0x80` costs just that reply. The
+  bench checks all 52 remaining replies.
+  CAN traffic then resumes with that peer loaded and causes rejection, pin
+  release, a CAN acceptance and a CAN-peer load.
   A second cold boot identifies I²C and SPI with Engine 2 stopped and the
   flash reads limited to slots 0 and 1. The status events are compared with
   the host model on the recorded wires. A negative control alters the
@@ -210,6 +213,22 @@ coverage.
   the pre-DR-0012 `uio_oe = 8'h00`), each of which the I2C benches must
   fail on. None of them changes `uio_out`, so none could change the
   verdict of the old bench-composed bus.
+- `test_i2c_fast_write_timing.py` checks the shipped Fast write on the
+  four-engine RTL with a 20 ns clock. Replay with
+  `klt functional-verification verification/request-i2c-fast-write-timing.json`.
+  It also loads the frozen 70/55 image as a failing control. The pad model uses
+  one fixed rise time and one fixed fall time on both pulled-up lines per run,
+  with an unstretched clock and a reactive open-drain target. The sweep crosses
+  20, 120 and 300 ns independently and includes a sub-cycle timing point.
+  Each data, ACK/NACK and pre-STOP low lasts 80 cycles from pull to release.
+  The 0.3 VDD falling crossing is delayed by the bus fall time and the 0.3 VDD
+  rising crossing occurs at release. Thus the lower bound throughout the modeled
+  range is 1,600 − 300 = 1,300 ns. At 0.7 VDD the shortest high is
+  900 − 300 = 600 ns. The low/high split preserves the 2,500 ns period.
+  The bench checks START hold, STOP setup and data setup at their respective
+  Table 11 thresholds and verifies the controller's ACK sample. This envelope
+  describes the finite-slew RTL pad model at the nominal clock. The separate
+  transistor-level RC sweep is recorded in `docs/data/spice_pad_audit.json`.
 - `test_firmware_i2c_ack.py` — the I2C write programs' ACK slots (issue
   #258), on the pad model like its sibling `test_firmware_i2c.py` (which
   it imports and leaves unchanged): statically, each ACK `IN` sits
@@ -1116,12 +1135,14 @@ produced it. `--rerun [--only EXPERIMENT] [--klt CMD]` re-runs just those
 requests with `klt functional-verification` and mints superseding records
 (new ID, `supersedes` = the stale record, artifacts under `artifacts/<new-id>/`).
 Old records are never touched. The new prose is copied from the old record
-with Record ID, Result, Run configuration, Timestamp and Supersedes rewritten
+with Record ID, Result, Run configuration, klt provenance, Timestamp and Supersedes rewritten
 and the Links block's `artifacts/<old-id>/` references retargeted to
 `artifacts/<new-id>/` (#588). **Run configuration** is generated from this
 run -- the request(s) re-run, the toolchain the envelopes report and the CPU
 count -- and never inherited, since the predecessor's may describe the worker
-it ran on (#789). The results XML is published with its `hostname` blanked
+it ran on (#789). The klt provenance bullet reports the version and commit
+from the new envelopes, using `klt --version` when an envelope omits the version.
+The results XML is published with its `hostname` blanked
 (see "Run-host names" below); review the Claim before committing. Records
 with no request file are reported and must be re-minted by hand. Self-test:
 `test_remint_records.py`.

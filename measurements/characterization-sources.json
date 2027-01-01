@@ -199,7 +199,7 @@
           "experiment": "firmware-uart-rx"
         },
         {
-          "record_id": "20261230-182244-be9d350",
+          "record_id": "20261231-161727-b93efb21e",
           "experiment": "post-layout-sdf-regression"
         },
         {
@@ -228,7 +228,7 @@
         },
         {
           "experiment": "post-layout-sdf-regression",
-          "record_id": "20261230-182244-be9d350"
+          "record_id": "20261231-161727-b93efb21e"
         },
         {
           "experiment": "random-regression"
@@ -243,11 +243,12 @@
     },
     "12": {
       "target": "I2C Standard and Fast-mode minimum timings",
-      "measured": "Minimums met in cycles on the logical + SPICE-calibrated pad model (70/55 Fast-mode images verified at RTL, bounded ACK formal, zero-delay gate level and 3-corner SDF on the 8x4 netlist; DRs 0008, 0012 and 0020 Ratified under DR 0028, #275 and #304 closed); Images that meet every checked UM10204 minimum in the RTL rise-time sweep: Fast mode, i2c_fast (write) and i2c_fast_sr_poll (write, repeated START, read) at 0, 120 and 300 ns, the mode limit; Standard mode, i2c_std_sr_poll (write, repeated START, read) at 0, 120 and 1,000 ns, the mode limit. Three fixed-count images meet them only at 0 ns and are not for buses with slow edges (#821): i2c_fast_sr misses t_SU;STA by 120 ns at 120 ns and 300 ns at 300 ns, i2c_std and i2c_std_sr miss t_SU;STO by 20 ns at 120 ns and 900 ns at 1,000 ns, i2c_std_sr also misses t_SU;STA by 120 ns at 120 ns and 1,000 ns at 1,000 ns; both of these Standard-mode images also miss t_HIGH by 160 ns at 1,000 ns. Silicon measurement remains open",
-      "conditions": "RTL, zero-delay gate level and 3-corner SDF on 8x4 netlist, logical + SPICE-calibrated pad model; rise-time sweep: S.6 RTL at a 20 ns clock, equal SCL and SDA rise times, zero fall time, 0.3 and 0.7 VDD crossings",
+      "measured": "The repaired 80/45 Fast write measures 1,480 ns low at 120/120 ns rise/fall (+180 ns), with minima of 1,300 ns low, 600 ns high and 2,500 ns period over 480 complete lows at the sampled loads. The 9/9 SPICE-qualified loads were measured with the preceding 70/55 write. Images that meet every checked UM10204 minimum in the RTL rise-time sweep: Fast mode, i2c_fast (write) and i2c_fast_sr_poll (write, repeated START, read) at 0, 120 and 300 ns, the mode limit; Standard mode, i2c_std_sr_poll (write, repeated START, read) at 0, 120 and 1,000 ns, the mode limit. Three fixed-count images meet them only at 0 ns and are not for buses with slow edges (#821): i2c_fast_sr misses t_SU;STA by 120 ns at 120 ns and 300 ns at 300 ns, i2c_std and i2c_std_sr miss t_SU;STO by 20 ns at 120 ns and 900 ns at 1,000 ns, i2c_std_sr also misses t_SU;STA by 120 ns at 120 ns and 1,000 ns at 1,000 ns; both of these Standard-mode images also miss t_HIGH by 160 ns at 1,000 ns. Silicon measurement remains open",
+      "conditions": "RTL, zero-delay gate level and 3-corner SDF on 8x4 netlist, logical + SPICE-calibrated pad model; rise-time sweep: S.6 RTL at a 20 ns clock, equal SCL and SDA rise times, zero fall time, 0.3 and 0.7 VDD crossings. For the repaired Fast write, rise and fall were also varied independently through 300 ns",
       "evidence": [
         {
-          "experiment": "firmware-i2c"
+          "experiment": "firmware-i2c",
+          "record_id": "20261231-161300-b93efb2"
         },
         {
           "experiment": "i2c-rise-time"
@@ -260,7 +261,7 @@
         },
         {
           "experiment": "post-layout-sdf-regression",
-          "record_id": "20261230-182244-be9d350"
+          "record_id": "20261231-161727-b93efb21e"
         }
       ],
       "owner": {

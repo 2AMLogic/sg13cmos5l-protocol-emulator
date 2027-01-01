@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 HOST = "https://2ampe4.2amlogic.com/"
+PLAYER = HOST + "black-page.html#player"
 PAGES = "https://2amlogic.github.io/sg13cmos5l-protocol-emulator/"
 
 
@@ -51,14 +52,28 @@ def pin_links(html, ref, tracked):
 
 
 def add_performance(assets, recording):
-    """Prepare only the verified, owner-supplied take for the hosted player."""
+    """Point the hosted site's links at its own player only when it has a take."""
+    study = assets / "black-page.html"
+    page = study.read_text(encoding="utf-8")
+    index = assets / "index.html"
+    home = index.read_text(encoding="utf-8")
+    remote = f'<a class="listen" id="listen-hosted" href="{PLAYER}">▶ Listen to the recording</a>'
+    button = f'<a class="listen" href="{PLAYER}">▶ Listen to the recording</a>'
+    if (page.count(remote) != 1 or page.count(button) != 1 or page.count(PLAYER) != 2
+            or home.count(button + "<br>") != 1 or home.count(PLAYER) != 1):
+        raise ValueError("Missing links to the hosted player")
+    page = page.replace(remote, "")
+    if recording is None:
+        # Absolute links on the canonical host would lead back to its hidden player.
+        study.write_text(page.replace(button, ""), encoding="utf-8")
+        index.write_text(home.replace(button + "<br>", ""), encoding="utf-8")
+        return
+
     public = json.loads((assets / "percussion.json").read_text())
     # Hash and transcode the same bytes. A filename alone cannot identify the take.
     wav = recording.read_bytes()
     if hashlib.sha256(wav).hexdigest() != public["wav_sha256"]:
         raise ValueError("The supplied WAV does not match the FPGA recording")
-    study = assets / "black-page.html"
-    page = study.read_text(encoding="utf-8")
     if (page.count('data-recording=""') != 1 or 'id="local-data"></script>' not in page
             or public["wav_sha256"] not in page or 'bar,rise_clock' in page):
         raise ValueError("Expected a public study with an empty player")
@@ -77,13 +92,9 @@ def add_performance(assets, recording):
     player = (HERE / "recording.js").read_text(encoding="utf-8")
     page = page.replace("default-src 'none';", "default-src 'none'; connect-src 'self';")
     page = page.replace('data-recording=""', f'data-recording="{filename}"')
+    page = page.replace(PLAYER, "#player")
     study.write_text(page.replace(marker, f"<script>{player}</script>"), encoding="utf-8")
-    index = assets / "index.html"
-    home = index.read_text(encoding="utf-8")
-    link = "Explore the 30-bar timing study →"
-    if home.count(link) != 1:
-        raise ValueError("Missing timing study link")
-    index.write_text(home.replace(link, "Listen to the recording and explore all 30 bars →"), encoding="utf-8")
+    index.write_text(home.replace(PLAYER, "black-page.html#player"), encoding="utf-8")
 
 
 def stage(layout, ref, out, *, recording=None):
@@ -119,8 +130,7 @@ def stage(layout, ref, out, *, recording=None):
                 dest.write_text(pin_links(src.read_text(encoding="utf-8"), ref, tracked), encoding="utf-8")
             else:
                 shutil.copyfile(src, dest)
-    if recording is not None:
-        add_performance(assets, recording)
+    add_performance(assets, recording)
     for src in layouts:
         shutil.copyfile(src, assets / ("tinytapeout" + src.suffix))
     for name in ("_headers", "_redirects"):
