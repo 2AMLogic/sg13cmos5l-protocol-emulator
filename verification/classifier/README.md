@@ -173,6 +173,11 @@ confirms those two readings as written and adds the chain they score:
   `--check-switch` reproduces the switch measurements and their table.
   `--write` also remeasures steady traffic (30 simulated minutes per
   protocol, two processes, about half an hour).
+* The steady seed (`886002` in `switch_set.json`) pins the traces only for
+  the generator at the same revision. The generator changed after the
+  historical rows measured at `e8dd8e303`: CAN traces are now fully stuffed
+  (`terminal_stuff=False` is gone) and each rate has 10 traces, not 2. The
+  same seed therefore does not reproduce those earlier traces.
 * `../test_firmware_protocol_switch.py` checks CAN to UART, the UART
   replies at 1 Mbaud, and UART back to CAN with the watch UART peer
   (`uart_peer_watch.asm`, DR 0034 section 7) loaded.
