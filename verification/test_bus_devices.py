@@ -37,10 +37,12 @@ Run by `npm run lint`. Standard library only.
 
 from __future__ import annotations
 
+import gc
 import json
 import subprocess
 import sys
 import unittest
+import weakref
 from pathlib import Path
 
 VERIFICATION_DIR = Path(__file__).resolve().parent
@@ -52,10 +54,12 @@ from reference_models.uart import UartDecoder, UartFrameError, bit_period_ns  # 
 
 import bus_devices.can_node as can_node_mod  # noqa: E402
 import bus_devices.uart_terminal as uart_term_mod  # noqa: E402
+from bus_devices.sim import VirtualCanEndpoint  # noqa: E402
 from bus_devices import (  # noqa: E402
     DEFAULT_PINS,
     CanBusNode,
     DeviceTimebase,
+    DiscreteEventSim,
     PinMap,
     RecordedTrace,
     SessionRecorder,
@@ -395,6 +399,47 @@ class TestRecordingAndSeedDeterminism(unittest.TestCase):
         self.assertEqual(decoded.violations, [])
         self.assertEqual(len(decoded.frames), 1)
         self.assertEqual(decoded.frames[0].can_id, 0x321)
+
+
+class TestSchedulerTaskRetention(unittest.TestCase):
+    """The scheduler holds only tasks with pending work (issue #1056)."""
+
+    def test_completed_and_detached_handles_are_released(self):
+        sim = DiscreteEventSim()
+        bus = VirtualCanBus(sim=sim)
+
+        async def short_job():
+            return None
+
+        refs = []
+        for seed in range(3):
+            refs.append(weakref.ref(sim.spawn(short_job())))
+            refs.append(weakref.ref(bus.attach(CanBusNode(DeviceTimebase(8000.0, seed=seed)))))
+            sim.run_until(max_time_ps=1)
+            bus.detach_all()
+        # A signal change purges cancelled watchers; running on drains timers.
+        sim.notify_signal_change()
+        sim.run_until(max_time_ps=1_000_000_000)
+        gc.collect()
+        self.assertEqual([ref() for ref in refs], [None] * len(refs))
+
+    def test_live_task_without_caller_held_handle_resumes_on_signal(self):
+        sim = DiscreteEventSim()
+        endpoint = VirtualCanEndpoint(VirtualCanBus(sim=sim), 0)
+        signal: list[bool] = []
+        resumed: list[bool] = []
+
+        async def waiter():
+            resumed.append(await endpoint.wait_until(lambda: bool(signal)))
+
+        sim.spawn(waiter())  # handle deliberately discarded
+        sim.run_until(max_time_ps=10)
+        gc.collect()
+        self.assertEqual(resumed, [])
+        signal.append(True)
+        sim.notify_signal_change()
+        sim.run_until(max_time_ps=10)
+        self.assertEqual(resumed, [True])
 
 
 class TestSwapDemoScript(unittest.TestCase):
