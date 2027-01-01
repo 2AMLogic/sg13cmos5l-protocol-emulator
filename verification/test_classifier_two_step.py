@@ -29,7 +29,29 @@ class RepeatingBus(unittest.TestCase):
         got = two_step.view(wave([(100, 0)]), 0, 2 * period)
         self.assertEqual(got.wires[0].initial, 1)
         self.assertEqual(got.wires[0].edges,
-                         ((100, 0), (1_020, 1), (period + 100, 0), (period + 1_020, 1)))
+                         ((100, 0), (1_000, 1), (period + 100, 0), (period + 1_000, 1)))
+
+    def test_every_trace_idles_for_the_full_gap(self):
+        """`two_step_protocol.json`: 5,000,000 ns at the initial levels between
+        copies.  319 of the 1,000 traces end with a wire away from its initial
+        level, which is where a late restore would shorten the gap."""
+        gap = 5_000_000
+        restored = 0
+        for trace in roster.generate_roster():
+            wf = trace.waveform()
+            end, period = wf.duration_ns, wf.duration_ns + gap
+            stream = two_step.view(wf, 0, period + end)
+            restored += any(t == end for w in stream.wires for t, _ in w.edges)
+            for source, wire in zip(wf.wires, stream.wires):
+                level, last = wire.initial, 0
+                for t, v in wire.edges:
+                    if t > end:
+                        break
+                    level, last = v, t
+                self.assertEqual(level, source.initial, trace.trace_id)
+                self.assertLessEqual(last, end, trace.trace_id)
+                self.assertFalse([t for t, _ in wire.edges if end < t < period], trace.trace_id)
+        self.assertEqual(restored, 319)
 
     def test_a_late_listener_starts_at_the_level_of_that_instant(self):
         got = two_step.view(wave([(100, 0), (300, 1)]), 200, 500)

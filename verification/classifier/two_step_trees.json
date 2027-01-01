@@ -45,12 +45,12 @@
  "step_one": {
   "chosen": {
    "coverage_weight": 1,
-   "exact": 7390,
+   "exact": 7389,
    "missing": [],
    "purity": 0.0,
    "traces": 10000,
    "tree_words": 40,
-   "wrong": 929
+   "wrong": 930
   },
   "tree": {
    "feature": "nwires",

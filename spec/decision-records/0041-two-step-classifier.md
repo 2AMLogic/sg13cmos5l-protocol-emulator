@@ -5,7 +5,8 @@ reviews (`docs/ratification-gate.md`). It changes no RTL, no ISA file, no
 target-spec value and no reading in
 [`roster_protocol.json`](../../verification/classifier/roster_protocol.json),
 and makes no target-spec row met.
-Date: 2026-12-29; figures corrected 2026-12-31 (see "The load time")
+Date: 2026-12-29; figures corrected 2026-12-31 (see "The load time") and
+2027-01-01 (see "The idle gap")
 Numbering: drafted as 0038; renumbered because `main` then used 0038 to 0040.
 Issues: #891 (phase 1 of epic #888)
 Follows: DR [`0038`](0038-one-step-roster-candidate.md), which admitted a
@@ -44,10 +45,20 @@ started step two up to a few cycles off and changed some answers: it gave 68
 wrong names where the corrected model and RTL give 63. Trees and readings are
 unchanged.
 
+### The idle gap
+
+Until 2027-01-01 the replay returned wires to idle one clock (20 ns) after the
+end of a message, so on 319 of the 1,000 traces the gap was 20 ns short of the
+5 ms fixed in the readings. With the full gap six commit times move, by at most
+1,140 ns, and no answer changes. A refit gives the same trees.
+
 ## Result on `roster-v4`
 
 The [RTL record](../../verification/records/firmware-classify-two-step/records/)
-gives the replay of every trace against the host model.
+gives the replay of every trace against the host model. In that replay the test
+bench loads each image and starts step two at the modelled time. Only nine
+traces run from power-up with every image read from flash, and eight of those
+load a second step.
 
 | One-step condition (DR 0036) | One step (DR 0038) | Two steps | Verdict |
 |---|---|---|---|
@@ -61,6 +72,9 @@ gives the replay of every trace against the host model.
 | Known traffic, member named | 596 / 800 | 672 / 800 |
 | Known traffic, family named | 656 / 800 | 717 / 800 |
 | Unknown traffic named | 49 / 200 | 6 / 200 |
+
+The load row below is therefore the model's distribution, checked to the exact
+cycle on those eight loads.
 
 The 6 unknown traces given a name are all USB full-speed. Noise, idle, stuck
 and 10BASE-T got none. The 40 idle traces got no answer at all.
@@ -91,8 +105,10 @@ is slow mostly because it starts mid-message and then waits for 18 edges or
    out of `flash_layout.json`.
 2. A later attempt needs a feature that tells wires apart for `spi` against
    `jtag`, fitted on data other than `roster-v4`. The same-family pairs of
-   DR 0036 keep the 1.00 % limit out of reach for a pulse-shape reading unless
-   a new record changes that reading before scoring.
+   DR 0036 (`uart` with `midi` or `modbus_rtu`) account for 9 of the 63 wrong
+   names, so they alone do not explain this failure. Whether any tree on these
+   features can stay within ten wrong names was not tested. Changing how those
+   pairs are read would need a new record before scoring.
 
 ## Not done here
 

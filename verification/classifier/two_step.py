@@ -87,7 +87,7 @@ def view(waveform: traces.Waveform, start_ns: int, length_ns: int) -> traces.Wav
     for wire in waveform.wires:
         one = [e for e in wire.edges if e[0] < waveform.duration_ns]
         if one and one[-1][1] != wire.initial:
-            one.append((waveform.duration_ns + CLK_NS, wire.initial))
+            one.append((waveform.duration_ns, wire.initial))   # the full gap is idle
         times = [t for t, _ in one]
         offset = start_ns - first * period
         at = bisect_right(times, offset)
@@ -216,7 +216,6 @@ def main(argv=None) -> int:
         stages = read_stages(args.results)
         rows = [(t, stages[t.trace_id]) for t in trace_set]
     else:
-        trees = load_trees()
         rows = [(t, classify(t.waveform(), trees)) for t in trace_set]
     results = [roster_members.MemberResult(t.trace_id, g.answer, g.commit_ns) for t, g in rows]
     title = f"{roster.ROSTER} set, two steps, " + (f"results from {Path(args.results).name}"
