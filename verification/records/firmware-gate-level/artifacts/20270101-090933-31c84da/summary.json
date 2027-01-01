@@ -1,0 +1,649 @@
+{
+  "netlist": "verification/records/post-layout-sdf-regression/artifacts/20261230-182240-be9d350/tt_um_2amlogic_protocol_emulator.v",
+  "netlist_sha256": "7603db69a73324b3b388c68fd612097fef73f4ead11caa556ddfed531d49254b",
+  "flow": "LibreLane (Tiny Tapeout gds workflow) netlist; Icarus+cocotb zero-delay simulation",
+  "runs": [
+    {
+      "kind": "golden",
+      "module": "test_firmware_uart",
+      "verdict": "pass",
+      "failed_cases": [],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/pass-test_firmware_uart.xml",
+          "cases": [
+            "test_committed_image_is_fresh",
+            "test_uart_frames_pass_independent_reference_model",
+            "test_reference_model_negative_control_still_fails"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "golden",
+      "module": "test_firmware_uart_rx",
+      "verdict": "pass",
+      "failed_cases": [],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/pass-test_firmware_uart_rx.xml",
+          "cases": [
+            "test_committed_images_are_fresh",
+            "test_pin_timing_calibration",
+            "test_uart_rx_1mbaud_class",
+            "test_uart_rx_115200_class",
+            "test_uart_rx_9600_class",
+            "test_negative_control_rate_error_beyond_tolerance",
+            "test_framing_error_flag_and_recovery",
+            "test_ui_in0_prog_ser_has_no_effect",
+            "test_negative_control_spacing_checker_can_fail",
+            "test_uart_tx_9600_low_baud",
+            "test_uart_tx_115200_class"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "golden",
+      "module": "test_firmware_spi",
+      "verdict": "pass",
+      "failed_cases": [],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/pass-test_firmware_spi.xml",
+          "cases": [
+            "test_committed_images_are_fresh",
+            "test_all_four_modes_pass_independent_reference_model",
+            "test_reference_model_negative_controls_still_fail",
+            "test_zero_setup_programs_are_rejected_negative_control",
+            "test_mosi_timing_grade_on_model_waveforms"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "golden",
+      "module": "test_firmware_i2c",
+      "verdict": "pass",
+      "failed_cases": [],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "pass-test_firmware_i2c.xml",
+          "cases": [
+            "test_committed_images_are_fresh",
+            "test_i2c_both_grades_pass_independent_reference_model",
+            "test_uio_od_left_at_reset_cannot_drive_the_bus",
+            "test_reference_model_negative_control_still_fails"
+          ],
+          "source": "fresh"
+        }
+      ]
+    },
+    {
+      "kind": "golden",
+      "module": "test_firmware_i2c_sr",
+      "verdict": "pass",
+      "failed_cases": [],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "pass-test_firmware_i2c_sr.xml",
+          "cases": [
+            "test_sr_images_fresh",
+            "test_sr_exact_programs_pass_model_with_negative_controls",
+            "test_sr_poll_programs_stretch",
+            "test_sr_uio_od_left_at_reset_cannot_drive_the_bus",
+            "test_sr_model_nominal_repeated_start_passes"
+          ],
+          "source": "fresh"
+        }
+      ]
+    },
+    {
+      "kind": "golden",
+      "module": "test_control_space",
+      "verdict": "pass",
+      "failed_cases": [],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "pass-test_control_space.xml",
+          "cases": [
+            "test_reset_values_and_identity",
+            "test_readback_and_pin_mode_logic",
+            "test_open_drain_pad_data_is_tied_low",
+            "test_reserved_indices_and_remaining_noops",
+            "test_fixed_stall_is_exact_and_data_independent",
+            "test_no_flag_side_effects",
+            "test_program_memory_write_read_roundtrip",
+            "test_written_code_executes_and_run_jumps",
+            "test_pm_crc_matches_binascii_crc_hqx",
+            "test_i2c_images_open_drain_preamble"
+          ],
+          "source": "fresh"
+        }
+      ]
+    },
+    {
+      "kind": "golden",
+      "module": "test_boot_rom",
+      "verdict": "pass",
+      "failed_cases": [],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/pass-test_boot_rom.xml",
+          "cases": [
+            "test_boot_image_chain_and_model",
+            "test_stub_straps_idle_on_unwritten_memory",
+            "test_mode_low_never_runs_unverified_memory",
+            "test_warm_start_runs_a_verified_image",
+            "test_warm_start_rejects_corrupted_images",
+            "test_warm_start_refuses_a_zero_signature",
+            "test_warm_start_runs_zero_padded_images"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "golden",
+      "module": "test_boot_spi",
+      "verdict": "pass",
+      "failed_cases": [],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261230-182253-be9d350/pass-test_boot_spi-results.xml",
+          "cases": [
+            "test_blank_or_absent_flash_never_runs",
+            "test_corrupt_flash_never_runs",
+            "test_good_flash_boots_a_program_that_starts_in_the_reset_state",
+            "test_model_chain_and_prediction",
+            "test_protocol_programs_boot_from_flash_and_pass_reference_models",
+            "test_zero_signature_is_refused"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "golden",
+      "module": "test_primitives",
+      "verdict": "pass",
+      "failed_cases": [],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/pass-test_primitives.xml",
+          "cases": [
+            "test_crc_catalogue_check_values",
+            "test_crc_random_messages",
+            "test_crc_bit_steps",
+            "test_lfsr_prbs",
+            "test_crc_registers_pointer_and_masking",
+            "test_line_usb_nrzi_stuff6",
+            "test_line_hdlc_stuff5",
+            "test_line_can_stuff5_equal",
+            "test_line_stuff_slot_ignores_rs_and_registers",
+            "test_fixed_latency_is_data_independent",
+            "test_no_flag_side_effects_and_unassigned"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "golden",
+      "module": "test_boot_uart",
+      "verdict": "pass",
+      "failed_cases": [],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "pass-test_boot_uart-image-chain.xml",
+          "cases": [
+            "test_boot_image_chain_and_host_agreement"
+          ],
+          "source": "fresh"
+        },
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/pass-test_boot_uart-other.xml",
+          "cases": [
+            "test_nominal_load_runs_the_image",
+            "test_garbage_before_the_magic_is_ignored",
+            "test_end_to_end_protocol_program_over_uart",
+            "test_full_image_and_warm_start",
+            "test_fallthroughs_into_the_uart_load"
+          ],
+          "source": "archived"
+        },
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261230-182253-be9d350/pass-test_boot_uart-results.xml",
+          "cases": [
+            "test_bad_images_never_run",
+            "test_row10_tolerance_edges"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "golden",
+      "module": "test_load_integrity",
+      "verdict": "pass",
+      "failed_cases": [],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/pass-test_load_integrity.xml",
+          "cases": [
+            "test_readout_equals_crc_hqx_for_random_images",
+            "test_readout_is_the_running_crc_and_only_moves_on_a_commit",
+            "test_byte_select_is_ui_in_1_alone_and_needs_no_clock",
+            "test_truncated_load_mismatches",
+            "test_dropped_clock_edge_mismatches",
+            "test_doubled_clock_edge_mismatches",
+            "test_load_protocol_unchanged_by_the_readout",
+            "test_no_readout_outside_the_load_phase",
+            "test_readout_holds_at_saturation"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "negative-control",
+      "module": "test_firmware_uart",
+      "verdict": "fault detected",
+      "failed_cases": [
+        "test_uart_frames_pass_independent_reference_model"
+      ],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/mutant-test_firmware_uart.xml",
+          "cases": [
+            "test_committed_image_is_fresh",
+            "test_uart_frames_pass_independent_reference_model",
+            "test_reference_model_negative_control_still_fails"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "negative-control",
+      "module": "test_firmware_uart_rx",
+      "verdict": "fault detected",
+      "failed_cases": [
+        "test_uart_rx_1mbaud_class",
+        "test_uart_rx_115200_class",
+        "test_uart_rx_9600_class",
+        "test_negative_control_rate_error_beyond_tolerance",
+        "test_framing_error_flag_and_recovery",
+        "test_ui_in0_prog_ser_has_no_effect",
+        "test_negative_control_spacing_checker_can_fail",
+        "test_uart_tx_9600_low_baud",
+        "test_uart_tx_115200_class"
+      ],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/mutant-test_firmware_uart_rx.xml",
+          "cases": [
+            "test_committed_images_are_fresh",
+            "test_pin_timing_calibration",
+            "test_uart_rx_1mbaud_class",
+            "test_uart_rx_115200_class",
+            "test_uart_rx_9600_class",
+            "test_negative_control_rate_error_beyond_tolerance",
+            "test_framing_error_flag_and_recovery",
+            "test_ui_in0_prog_ser_has_no_effect",
+            "test_negative_control_spacing_checker_can_fail",
+            "test_uart_tx_9600_low_baud",
+            "test_uart_tx_115200_class"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "negative-control",
+      "module": "test_firmware_spi",
+      "verdict": "fault detected",
+      "failed_cases": [
+        "test_all_four_modes_pass_independent_reference_model",
+        "test_zero_setup_programs_are_rejected_negative_control"
+      ],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/mutant-test_firmware_spi.xml",
+          "cases": [
+            "test_committed_images_are_fresh",
+            "test_all_four_modes_pass_independent_reference_model",
+            "test_reference_model_negative_controls_still_fail",
+            "test_zero_setup_programs_are_rejected_negative_control",
+            "test_mosi_timing_grade_on_model_waveforms"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "negative-control",
+      "module": "test_firmware_i2c",
+      "verdict": "fault detected",
+      "failed_cases": [
+        "test_i2c_both_grades_pass_independent_reference_model",
+        "test_uio_od_left_at_reset_cannot_drive_the_bus"
+      ],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "mutant-test_firmware_i2c.xml",
+          "cases": [
+            "test_committed_images_are_fresh",
+            "test_i2c_both_grades_pass_independent_reference_model",
+            "test_uio_od_left_at_reset_cannot_drive_the_bus",
+            "test_reference_model_negative_control_still_fails"
+          ],
+          "source": "fresh"
+        }
+      ]
+    },
+    {
+      "kind": "negative-control",
+      "module": "test_firmware_i2c_sr",
+      "verdict": "fault detected",
+      "failed_cases": [
+        "test_sr_exact_programs_pass_model_with_negative_controls",
+        "test_sr_poll_programs_stretch",
+        "test_sr_uio_od_left_at_reset_cannot_drive_the_bus"
+      ],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "mutant-test_firmware_i2c_sr.xml",
+          "cases": [
+            "test_sr_images_fresh",
+            "test_sr_exact_programs_pass_model_with_negative_controls",
+            "test_sr_poll_programs_stretch",
+            "test_sr_uio_od_left_at_reset_cannot_drive_the_bus",
+            "test_sr_model_nominal_repeated_start_passes"
+          ],
+          "source": "fresh"
+        }
+      ]
+    },
+    {
+      "kind": "negative-control",
+      "module": "test_control_space",
+      "verdict": "fault detected",
+      "failed_cases": [
+        "test_fixed_stall_is_exact_and_data_independent",
+        "test_no_flag_side_effects",
+        "test_program_memory_write_read_roundtrip",
+        "test_written_code_executes_and_run_jumps",
+        "test_pm_crc_matches_binascii_crc_hqx"
+      ],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "mutant-test_control_space.xml",
+          "cases": [
+            "test_reset_values_and_identity",
+            "test_readback_and_pin_mode_logic",
+            "test_open_drain_pad_data_is_tied_low",
+            "test_reserved_indices_and_remaining_noops",
+            "test_fixed_stall_is_exact_and_data_independent",
+            "test_no_flag_side_effects",
+            "test_program_memory_write_read_roundtrip",
+            "test_written_code_executes_and_run_jumps",
+            "test_pm_crc_matches_binascii_crc_hqx",
+            "test_i2c_images_open_drain_preamble"
+          ],
+          "source": "fresh"
+        }
+      ]
+    },
+    {
+      "kind": "negative-control",
+      "module": "test_boot_rom",
+      "verdict": "fault detected",
+      "failed_cases": [
+        "test_warm_start_runs_a_verified_image",
+        "test_warm_start_runs_zero_padded_images"
+      ],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/mutant-test_boot_rom.xml",
+          "cases": [
+            "test_boot_image_chain_and_model",
+            "test_stub_straps_idle_on_unwritten_memory",
+            "test_mode_low_never_runs_unverified_memory",
+            "test_warm_start_runs_a_verified_image",
+            "test_warm_start_rejects_corrupted_images",
+            "test_warm_start_refuses_a_zero_signature",
+            "test_warm_start_runs_zero_padded_images"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "negative-control",
+      "module": "test_boot_spi",
+      "verdict": "fault detected",
+      "failed_cases": [
+        "test_good_flash_boots_a_program_that_starts_in_the_reset_state",
+        "test_protocol_programs_boot_from_flash_and_pass_reference_models"
+      ],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/mutant-test_boot_spi.xml",
+          "cases": [
+            "test_model_chain_and_prediction",
+            "test_good_flash_boots_a_program_that_starts_in_the_reset_state",
+            "test_protocol_programs_boot_from_flash_and_pass_reference_models",
+            "test_blank_or_absent_flash_never_runs",
+            "test_corrupt_flash_never_runs",
+            "test_zero_signature_is_refused"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "negative-control",
+      "module": "test_primitives",
+      "verdict": "fault detected",
+      "failed_cases": [
+        "test_crc_catalogue_check_values",
+        "test_crc_random_messages",
+        "test_fixed_latency_is_data_independent",
+        "test_no_flag_side_effects_and_unassigned"
+      ],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/mutant-test_primitives.xml",
+          "cases": [
+            "test_crc_catalogue_check_values",
+            "test_crc_random_messages",
+            "test_crc_bit_steps",
+            "test_lfsr_prbs",
+            "test_crc_registers_pointer_and_masking",
+            "test_line_usb_nrzi_stuff6",
+            "test_line_hdlc_stuff5",
+            "test_line_can_stuff5_equal",
+            "test_line_stuff_slot_ignores_rs_and_registers",
+            "test_fixed_latency_is_data_independent",
+            "test_no_flag_side_effects_and_unassigned"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "negative-control",
+      "module": "test_boot_uart",
+      "verdict": "fault detected",
+      "failed_cases": [
+        "test_nominal_load_runs_the_image",
+        "test_end_to_end_protocol_program_over_uart"
+      ],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "mutant-test_boot_uart-image-chain.xml",
+          "cases": [
+            "test_boot_image_chain_and_host_agreement"
+          ],
+          "source": "fresh"
+        },
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261230-182253-be9d350/mutant-test_boot_uart-results.xml",
+          "cases": [
+            "test_bad_images_never_run",
+            "test_end_to_end_protocol_program_over_uart",
+            "test_fallthroughs_into_the_uart_load",
+            "test_full_image_and_warm_start",
+            "test_garbage_before_the_magic_is_ignored",
+            "test_nominal_load_runs_the_image",
+            "test_row10_tolerance_edges"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "negative-control",
+      "module": "test_load_integrity",
+      "verdict": "fault detected",
+      "failed_cases": [
+        "test_readout_equals_crc_hqx_for_random_images",
+        "test_readout_is_the_running_crc_and_only_moves_on_a_commit",
+        "test_byte_select_is_ui_in_1_alone_and_needs_no_clock",
+        "test_truncated_load_mismatches",
+        "test_dropped_clock_edge_mismatches",
+        "test_doubled_clock_edge_mismatches",
+        "test_load_protocol_unchanged_by_the_readout",
+        "test_no_readout_outside_the_load_phase",
+        "test_readout_holds_at_saturation"
+      ],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/mutant-test_load_integrity.xml",
+          "cases": [
+            "test_readout_equals_crc_hqx_for_random_images",
+            "test_readout_is_the_running_crc_and_only_moves_on_a_commit",
+            "test_byte_select_is_ui_in_1_alone_and_needs_no_clock",
+            "test_truncated_load_mismatches",
+            "test_dropped_clock_edge_mismatches",
+            "test_doubled_clock_edge_mismatches",
+            "test_load_protocol_unchanged_by_the_readout",
+            "test_no_readout_outside_the_load_phase",
+            "test_readout_holds_at_saturation"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "negative-control-pad",
+      "fault": "uio_oe[3] stuck at 0",
+      "module": "test_firmware_spi",
+      "verdict": "fault detected",
+      "failed_cases": [
+        "test_all_four_modes_pass_independent_reference_model",
+        "test_zero_setup_programs_are_rejected_negative_control"
+      ],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "verification/records/firmware-gate-level/artifacts/20261231-170409-b93efb21e/mutant-pad-test_firmware_spi.xml",
+          "cases": [
+            "test_committed_images_are_fresh",
+            "test_all_four_modes_pass_independent_reference_model",
+            "test_reference_model_negative_controls_still_fail",
+            "test_zero_setup_programs_are_rejected_negative_control",
+            "test_mosi_timing_grade_on_model_waveforms"
+          ],
+          "source": "archived"
+        }
+      ]
+    },
+    {
+      "kind": "negative-control-pad",
+      "fault": "uio_oe[3] stuck at 0",
+      "module": "test_firmware_i2c",
+      "verdict": "fault detected",
+      "failed_cases": [
+        "test_i2c_both_grades_pass_independent_reference_model"
+      ],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "mutant-pad-test_firmware_i2c.xml",
+          "cases": [
+            "test_committed_images_are_fresh",
+            "test_i2c_both_grades_pass_independent_reference_model",
+            "test_uio_od_left_at_reset_cannot_drive_the_bus",
+            "test_reference_model_negative_control_still_fails"
+          ],
+          "source": "fresh"
+        }
+      ]
+    },
+    {
+      "kind": "negative-control-pad",
+      "fault": "uio_oe[3] stuck at 0",
+      "module": "test_firmware_i2c_sr",
+      "verdict": "fault detected",
+      "failed_cases": [
+        "test_sr_exact_programs_pass_model_with_negative_controls",
+        "test_sr_poll_programs_stretch"
+      ],
+      "as_required": true,
+      "sources": [
+        {
+          "file": "mutant-pad-test_firmware_i2c_sr.xml",
+          "cases": [
+            "test_sr_images_fresh",
+            "test_sr_exact_programs_pass_model_with_negative_controls",
+            "test_sr_poll_programs_stretch",
+            "test_sr_uio_od_left_at_reset_cannot_drive_the_bus",
+            "test_sr_model_nominal_repeated_start_passes"
+          ],
+          "source": "fresh"
+        }
+      ]
+    }
+  ],
+  "counts": {
+    "pass-fresh-cases": 20,
+    "pass-archived-cases": 59,
+    "pass-rows": 11,
+    "tests": 79,
+    "mutant-fresh-cases": 20,
+    "mutant-archived-cases": 59,
+    "mutant-rows": 11,
+    "fresh-controls": 4,
+    "negative-controls": 14,
+    "mutant-pad-fresh-cases": 9,
+    "mutant-pad-archived-cases": 5,
+    "mutant-pad-rows": 3
+  }
+}
