@@ -1,0 +1,195 @@
+{
+  "source_revision": "73f0acdcb559686488ce80649127d5136482e81b",
+  "signoff_provenance": {
+    "ci_run_id": "52359005000",
+    "signoff_git_commit": "222e0d44c6b5d17a8951aa64640e76b183037263",
+    "flow_name": "LibreLane",
+    "flow_version": "3.1.0rc1",
+    "pdk_name": "ihp-sg13cmos5l",
+    "pdk_commit": "e73adb4045731ddec21634146d536380057f6a26",
+    "die_tiles": "8x4",
+    "engine_count": 4,
+    "die_bbox_um": [
+      0.0,
+      0.0,
+      1724.16,
+      710.64
+    ],
+    "core_bbox_um": [
+      2.88,
+      3.78,
+      1721.28,
+      706.86
+    ],
+    "die_area_um2": 1225260.0,
+    "core_area_um2": 1208170.0,
+    "stdcell_instance_count": 20301,
+    "sequential_ff_count": 1346,
+    "macro_instance_count": 6,
+    "sram_macro_instance_count": 5,
+    "artwork_macro_instance_count": 1,
+    "macro_cell": "RM_IHPSG13_1P_1024x16_c2_bm_bist",
+    "artwork_macro_cell": "tt_2am_owl_emblem",
+    "fill_decap_instance_count": 37495,
+    "simulator": "Icarus Verilog 13.0 (4-state 0/1/X/Z, -g2012 -gspecify -ginterconnect)",
+    "sdc_alignment": {
+      "clock_period_ns": 20.0,
+      "clock_freq_mhz": 50.0,
+      "input_delay_ns": 4.0,
+      "output_delay_ns": 4.0,
+      "drive_offset_ns": 4.0,
+      "sample_offset_ns": 16.0,
+      "clock_uncertainty_ns": 0.25,
+      "early_timing_derate": 0.95,
+      "late_timing_derate": 1.05
+    },
+    "artifacts_sha256": {
+      "netlist_v": "9f4a893376fe0314e8ae120edadaa84bc1fcf20d1066c692dfaa75c680018a6f",
+      "spef_nom": "fbd3188af1b49efe1a3d7b52ba561b9321da4ed80a6d1961c0be57dbe9c61b34",
+      "metrics_csv": "f31d761a255919d2ebfde9e56098ff698337bb13cf11c69499f6cb494c0086bc",
+      "gds": "8a40f06b1e844f80c4403a25d16a09ca841524ab65132c42da289f10f6c873f4",
+      "sdc": "e9b9f8e45449a5f7697a1fd49fdcb8b5c4f133d46780dacee61e0d853241c536",
+      "foundry_drc_xml": "84ec0a744f9afef2bf094f6533bb5269616a5a4d41a45ebf55bb5cd7bf192218",
+      "stdcell_verilog_v": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735",
+      "udp_verilog_v": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055",
+      "sdf_raw": {
+        "nom_slow_1p08V_125C": "0dcd21f90eacb81f920657d352e0d0a2f32791b22134f245f8cc630766cc2c87",
+        "nom_typ_1p20V_25C": "9ab14b46c14ff372166f1b33660b17116b969254fbea7435dd01b605149818ed",
+        "nom_fast_1p32V_m40C": "2326d714b3e7d81b770d77aefd01c9de5e325dae4ddeb3171ff0978e00c11f5f"
+      },
+      "sdf_normalized": {
+        "nom_slow_1p08V_125C": "26914aedaf597f94a9591504a92bec4222bb68a6802053bf1c42c4e17656a036",
+        "nom_typ_1p20V_25C": "c7b5cc59669110c4fa8c65395a91c08062106429ff5061efa636e0cef7353eca",
+        "nom_fast_1p32V_m40C": "9047e9b8598fb1bd93964d23579a28f5add40a7b74febf0bad12933e5d21b78f"
+      }
+    },
+    "sdf_normalization": {
+      "nom_slow_1p08V_125C": {
+        "header_triplets_typ_filled": 3,
+        "zero_delay_interconnects_dropped": 10425,
+        "antenna_diode_interconnects_dropped": 15,
+        "antenna_diode_cell_blocks_dropped": 0,
+        "macro_cell_blocks_dropped": 5,
+        "renamed_instances_in_sdf": 242
+      },
+      "nom_typ_1p20V_25C": {
+        "header_triplets_typ_filled": 3,
+        "zero_delay_interconnects_dropped": 10159,
+        "antenna_diode_interconnects_dropped": 15,
+        "antenna_diode_cell_blocks_dropped": 0,
+        "macro_cell_blocks_dropped": 5,
+        "renamed_instances_in_sdf": 243
+      },
+      "nom_fast_1p32V_m40C": {
+        "header_triplets_typ_filled": 3,
+        "zero_delay_interconnects_dropped": 9867,
+        "antenna_diode_interconnects_dropped": 15,
+        "antenna_diode_cell_blocks_dropped": 0,
+        "macro_cell_blocks_dropped": 5,
+        "renamed_instances_in_sdf": 243
+      }
+    }
+  },
+  "firmware_image": {
+    "image": "dali_gear",
+    "hex_file": "firmware/build/dali_gear.hex",
+    "hex_sha256": "06452d0f9032835d4e03fa999b0d616ccac55ba8246ab67560882d0b4a8efcbc",
+    "stdcell_verilog_sha256": "485945f1b167daa68354548f46c95bdbff7d931516fc5b4edd47f2e2cd555735",
+    "udp_verilog_sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055",
+    "protocol_suite": "dali_tx",
+    "word_count": 250,
+    "run_cycles": 2350000,
+    "expected_pm_crc_hex": "0x2145",
+    "rtl_reference": {
+      "pass": true,
+      "sdf_annotated": false,
+      "load_pm_crc_observed_hex": "0x2145",
+      "x_or_z_errors_run_phase": 0,
+      "iss_lockstep_mismatches": 0,
+      "output_transitions": 17,
+      "min_clk_to_out_ns": 0.0,
+      "max_clk_to_out_ns": 0.0,
+      "setup_margin_to_16ns_sample_ns": 16.0,
+      "elapsed_s": 63.03,
+      "samples_digest_sha256": "cd4f00c398389a9817b1cfc06b877ea104ed1b49d7f5a1a2a7020c382ec32645",
+      "protocol_check": {
+        "decoder": "reference_models.dali_controller.grade_backward_edges",
+        "violations": 0,
+        "power_on_level_hex": "0xfe",
+        "backward_reply_hex": "0xa5",
+        "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5"
+      }
+    },
+    "corners": {
+      "nom_slow_1p08V_125C": {
+        "pass": true,
+        "sdf_annotated": true,
+        "sdf_corner": "nom_slow_1p08V_125C",
+        "sdf_triplet_flag": "-Tmax",
+        "load_pm_crc_observed_hex": "0x2145",
+        "x_or_z_errors_run_phase": 0,
+        "iss_lockstep_mismatches": 0,
+        "output_transitions": 29,
+        "min_clk_to_out_ns": 2.769,
+        "max_clk_to_out_ns": 6.873,
+        "setup_margin_to_16ns_sample_ns": 9.127,
+        "elapsed_s": 1107.74,
+        "samples_digest_sha256": "cd4f00c398389a9817b1cfc06b877ea104ed1b49d7f5a1a2a7020c382ec32645",
+        "protocol_check": {
+          "decoder": "reference_models.dali_controller.grade_backward_edges",
+          "violations": 0,
+          "power_on_level_hex": "0xfe",
+          "backward_reply_hex": "0xa5",
+          "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5"
+        },
+        "rtl_lockstep_mismatches": 0
+      },
+      "nom_typ_1p20V_25C": {
+        "pass": true,
+        "sdf_annotated": true,
+        "sdf_corner": "nom_typ_1p20V_25C",
+        "sdf_triplet_flag": "-Ttyp",
+        "load_pm_crc_observed_hex": "0x2145",
+        "x_or_z_errors_run_phase": 0,
+        "iss_lockstep_mismatches": 0,
+        "output_transitions": 29,
+        "min_clk_to_out_ns": 1.767,
+        "max_clk_to_out_ns": 4.312,
+        "setup_margin_to_16ns_sample_ns": 11.688,
+        "elapsed_s": 1097.65,
+        "samples_digest_sha256": "cd4f00c398389a9817b1cfc06b877ea104ed1b49d7f5a1a2a7020c382ec32645",
+        "protocol_check": {
+          "decoder": "reference_models.dali_controller.grade_backward_edges",
+          "violations": 0,
+          "power_on_level_hex": "0xfe",
+          "backward_reply_hex": "0xa5",
+          "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5"
+        },
+        "rtl_lockstep_mismatches": 0
+      },
+      "nom_fast_1p32V_m40C": {
+        "pass": true,
+        "sdf_annotated": true,
+        "sdf_corner": "nom_fast_1p32V_m40C",
+        "sdf_triplet_flag": "-Tmin",
+        "load_pm_crc_observed_hex": "0x2145",
+        "x_or_z_errors_run_phase": 0,
+        "iss_lockstep_mismatches": 0,
+        "output_transitions": 28,
+        "min_clk_to_out_ns": 1.177,
+        "max_clk_to_out_ns": 2.837,
+        "setup_margin_to_16ns_sample_ns": 13.163,
+        "elapsed_s": 1101.7,
+        "samples_digest_sha256": "cd4f00c398389a9817b1cfc06b877ea104ed1b49d7f5a1a2a7020c382ec32645",
+        "protocol_check": {
+          "decoder": "reference_models.dali_controller.grade_backward_edges",
+          "violations": 0,
+          "power_on_level_hex": "0xfe",
+          "backward_reply_hex": "0xa5",
+          "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5"
+        },
+        "rtl_lockstep_mismatches": 0
+      }
+    }
+  }
+}
