@@ -161,5 +161,6 @@ python3 scripts/test_fpga_turnkey_suites.py
 python3 scripts/test_fpga_twoboard_txn.py
 python3 scripts/check_run_log.py docs/data/run_log_sample.jsonl --max-bytes 65536
 python3 scripts/test_export_follow_demo_run_log.py
+python3 verification/hopping/test_hopping.py
 python3 scripts/check_run_log.py site/recorded/follow-sim.jsonl --publish --max-bytes 524288
 python3 scripts/check_ratification_gate.py --base-ref origin/main
