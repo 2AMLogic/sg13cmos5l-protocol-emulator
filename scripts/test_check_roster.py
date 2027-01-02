@@ -175,7 +175,7 @@ class CheckRosterTests(unittest.TestCase):
         # 4. The DALI control gear (#895) loops forever on Board B.
         dali = self.family_by_id(self.base_roster, "dali")
         self.assertEqual(dali["board_b"]["image"], "firmware/asm/dali_gear.asm")
-        self.assertEqual(dali["board_b"]["words"], 250)
+        self.assertEqual(dali["board_b"]["words"], 248)
         self.assertFalse(dali["board_b"]["current_behavior"]["halts"])
         self.assertTrue(dali["board_b"]["current_behavior"]["loops"])
 

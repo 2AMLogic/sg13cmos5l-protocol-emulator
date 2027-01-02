@@ -16,7 +16,7 @@ Verifies:
        `QUERY ACTUAL LEVEL` (`0x01A0`) within 7..22 Te with valid Manchester
        half-bits and two idle stop bits graded by `grade_backward_edges`.
   2. Mid-frame safe start & DR 0027 mid-frame stop pin release:
-     - Starting in the middle of an active forward frame drives nothing during
+     - Starting in the middle of an active 16-bit forward frame drives nothing during
        the truncated frame, preserves power-on level `0xFE`, recovers cleanly in
        the idle gap, and accepts the next level + query pair (`0x6C`).
      - Running on Engine 1 (`PIN_UIO_MASK = 0x03`) and stopped by Engine 0 via
@@ -31,10 +31,9 @@ Verifies:
          answers `0x01A0` with its power-on `0xFE != 0x54`, and `dali_master`
          publishes `0xFE` — proving a gear that ignores `0x0054` cannot pass.
   4. Negative controls (deliberately broken mutants rejected):
-     - Early backward reply (< 7 Te after forward EOF) rejected by both
-       `grade_backward_edges` and `dali_master.hex`.
+     - Early backward reply (< 7 Te after forward EOF) rejected by `grade_backward_edges`.
      - Ignored level command mutant rejected because replies stay at `0xFE`.
-     - Shortened backward TX half-bit mutant rejected by `grade_backward_edges`.
+     - Shortened TX half-bit and one-clock TX enable glitch rejected by `grade_backward_edges`.
 """
 
 from __future__ import annotations
@@ -45,7 +44,7 @@ import sys
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import First, ReadOnly, RisingEdge, Timer, ValueChange, with_timeout
+from cocotb.triggers import First, ReadOnly, ReadWrite, RisingEdge, Timer, ValueChange, with_timeout
 from cocotb.utils import get_sim_time
 
 from firmware_artifacts import parse_hex_image
@@ -75,9 +74,9 @@ MASTER_IMAGE = ROOT / "firmware" / "build" / "dali_master.hex"
 TX_BIT, RX_BIT = 0, 1
 PERIOD_NS = 20
 POWER_ON_LEVEL = 0xFE
-# Measured on the RTL: reply start after the end of the last forward data bit,
-# and the backward half-bit, both in core cycles (the single recorded figures).
-REPLY_DELAY_CYCLES = (312_572, 312_576)
+# A query ends low. From the IN that observes the stop rise through the
+# first TX low takes 312,865 clocks, plus 0..17 clocks of rise_poll phase.
+REPLY_DELAY_CYCLES = (312_865, 312_882)
 BACKWARD_HALF_BIT_CYCLES = (20_825, 20_836)
 
 
@@ -128,6 +127,26 @@ class ControllerModelDriver:
             name="dali-gear-board",
         ).start()
         self._apply_bus()
+        self.edges: list[tuple[int, int]] = []
+        self.monitor = cocotb.start_soon(self._monitor_tx())
+
+    def stop(self) -> None:
+        # As in UioPads.stop(), cocotb 2.1 cannot cancel a task in First.
+        self.monitor.kill()
+        self.pads.stop()
+
+    async def _monitor_tx(self) -> None:
+        # Watch the resolved TX throughout, including forward runs and idle
+        # gaps. A direction change alone can release a driven low for a clock.
+        previous = self.gear_tx()
+        while True:
+            await First(ValueChange(self.dut.uio_out), ValueChange(self.dut.uio_oe))
+            await ReadWrite()
+            current = self.gear_tx()
+            if previous != current:
+                self.edges.append((cycle(), current))
+                self._apply_bus()
+                previous = current
 
     def gear_tx(self) -> int:
         oe = int(self.dut.uio_oe.value)
@@ -143,51 +162,46 @@ class ControllerModelDriver:
         asserting the gear keeps TX released high throughout, and return the
         exact forward EOF cycle."""
         half = round(TE) if te_cycles is None else int(te_cycles)
-        runs = forward_waveform(word, half)
+        return await self.send_runs(forward_waveform(word, half))
+
+    async def send_runs(self, runs: list[tuple[int, int]]) -> int:
+        """Drive arbitrary runs, including invalid ones, and check intervening idle too."""
         await Timer(1, unit="ns")
-        start_c = cycle()
+        assert self.gear_tx() == 1
         for lvl, dur in runs:
-            assert self.gear_tx() == 1, "gear drove TX low during controller forward frame"
             self.ctrl_tx = lvl
             self._apply_bus()
             await delay(dur)
         self.ctrl_tx = 1
         self._apply_bus()
-        eof_c = cycle()
-        assert eof_c - start_c == 38 * half
-        return eof_c
+        assert not self.edges, f"gear drove TX before forward EOF: {self.edges}"
+        return cycle()
 
     async def capture_backward(self, forward_eof_cycle: int, window_te: int = 46) -> tuple[list[tuple[int, int]], int]:
-        """Observe gear TX across `window_te * round(TE)` cycles after `forward_eof_cycle`,
-        forwarding gear TX transitions back onto RX (non-inverting Click wired-AND)."""
-        end_target = forward_eof_cycle + window_te * round(TE)
-        edges: list[tuple[int, int]] = []
-        prev_tx = self.gear_tx()
-        while cycle() < end_target:
-            rem_cycles = end_target - cycle()
-            try:
-                await with_timeout(
-                    ValueChange(self.dut.uio_out),
-                    rem_cycles * PERIOD_NS,
-                    "ns",
-                )
-            except Exception:
-                break
-            await ReadOnly()
-            now_c = cycle()
-            cur_tx = self.gear_tx()
-            if cur_tx != prev_tx:
-                edges.append((now_c, cur_tx))
-                prev_tx = cur_tx
-            await Timer(1, unit="ns")
-            self._apply_bus()
-        if cycle() < end_target:
-            await delay(end_target - cycle())
+        """Return every effective TX transition through the end of this window."""
+        await delay(forward_eof_cycle + window_te * round(TE) - cycle())
+        edges, self.edges = self.edges, []
         return edges, cycle()
+
+    async def check_query(self, level: int, half: int = round(TE)) -> None:
+        eof = await self.send_forward(encode_command(0, QUERY_ACTUAL_LEVEL_OPCODE), half)
+        edges, end_c = await self.capture_backward(eof)
+        got = grade_backward_edges(edges, eof, end_c)
+        assert got == level, f"expected reply 0x{level:02x}, got 0x{got:02x}"
+        reply_delay = edges[0][0] - (eof - 4 * half)
+        half_bits = [
+            (b[0] - a[0]) / round((b[0] - a[0]) / TE) for a, b in zip(edges, edges[1:])
+        ]
+        self.dut._log.info(
+            "level 0x%02x (query Te=%d): reply delay %d cycles after end-of-data, half-bit %.1f..%.1f cycles",
+            level, half, reply_delay, min(half_bits), max(half_bits),
+        )
+        assert REPLY_DELAY_CYCLES[0] <= reply_delay <= REPLY_DELAY_CYCLES[1], reply_delay
+        lo, hi = BACKWARD_HALF_BIT_CYCLES
+        assert all(lo <= h <= hi for h in half_bits), half_bits
 
 
 async def boot_gear(dut, words: list[int]) -> ControllerModelDriver:
-    Clock(dut.clk, PERIOD_NS, unit="ns", impl="gpi").start()
     await load_program(dut, words)
     ctrl = ControllerModelDriver(dut)
     await with_timeout(ValueChange(dut.uio_oe), 20, "us")
@@ -202,7 +216,7 @@ async def boot_gear(dut, words: list[int]) -> ControllerModelDriver:
 @cocotb.test()
 async def test_model_controller_levels_and_tolerance_edges(dut):
     """Independent model controller sends queries, foreign-address / unknown
-    commands, MASK, corrupt frames, and 4 distinct direct arc levels across
+    commands, MASK, and 4 distinct direct arc levels across
     both ends of the forward timing tolerance, grading every reply."""
     words = parse_hex_image(IMAGE)
     program = asm.assemble_file(SOURCE)
@@ -211,6 +225,7 @@ async def test_model_controller_levels_and_tolerance_edges(dut):
     assert not cfg_has_reachable_halt(words), "dali_gear must run forever (0 reachable HALT)"
     assert POWER_ON_LEVEL != 0x54
 
+    Clock(dut.clk, PERIOD_NS, unit="ns", impl="gpi").start()
     ctrl = await boot_gear(dut, words)
     try:
         # Wait until power-on level is published on uo_out
@@ -218,9 +233,7 @@ async def test_model_controller_levels_and_tolerance_edges(dut):
         assert int(dut.uo_out.value) == POWER_ON_LEVEL
 
         # 1. Query before any level command -> must answer power-on level (0xFE != 0x54)
-        eof = await ctrl.send_forward(encode_command(0, QUERY_ACTUAL_LEVEL_OPCODE), round(TE))
-        edges, end_c = await ctrl.capture_backward(eof)
-        assert grade_backward_edges(edges, eof, end_c) == POWER_ON_LEVEL
+        await ctrl.check_query(POWER_ON_LEVEL)
 
         # 2. Commands for other short addresses or unimplemented opcodes -> silent, level unchanged
         for ignored_word in (
@@ -244,57 +257,48 @@ async def test_model_controller_levels_and_tolerance_edges(dut):
             await ctrl.send_forward(encode_direct_arc(0, level), cmd_te)
             await delay(round(8 * TE))
             assert int(dut.uo_out.value) == level
-            eof = await ctrl.send_forward(encode_command(0, QUERY_ACTUAL_LEVEL_OPCODE), qry_te)
-            edges, end_c = await ctrl.capture_backward(eof)
-            got = grade_backward_edges(edges, eof, end_c)
-            assert got == level, f"expected reply 0x{level:02x}, got 0x{got:02x}"
-            # The reply is timed by counted cycles from the last forward data
-            # bit, so end-of-data (EOF minus the 4 Te stop condition) is the
-            # reference point that does not move with the controller's rate.
-            data_end = eof - 4 * qry_te
-            reply_delay = edges[0][0] - data_end
-            half_bits = [
-                (b[0] - a[0]) / round((b[0] - a[0]) / TE) for a, b in zip(edges, edges[1:])
-            ]
-            dut._log.info(
-                "level 0x%02x (cmd Te=%d, query Te=%d): reply delay %d cycles after end-of-data,"
-                " half-bit %.1f..%.1f cycles",
-                level,
-                cmd_te,
-                qry_te,
-                reply_delay,
-                min(half_bits),
-                max(half_bits),
-            )
-            assert REPLY_DELAY_CYCLES[0] <= reply_delay <= REPLY_DELAY_CYCLES[1], reply_delay
-            lo, hi = BACKWARD_HALF_BIT_CYCLES
-            assert all(lo <= h <= hi for h in half_bits), half_bits
+            await ctrl.check_query(level, qry_te)
 
         # 4. Direct arc 0xFF (MASK) must leave actual level unchanged (0x81)
         await ctrl.send_forward(encode_direct_arc(0, DIRECT_ARC_MASK), round(TE))
         await delay(round(8 * TE))
-        eof = await ctrl.send_forward(encode_command(0, QUERY_ACTUAL_LEVEL_OPCODE), round(TE))
-        edges, end_c = await ctrl.capture_backward(eof)
-        assert grade_backward_edges(edges, eof, end_c) == 0x81
-
-        # 5. Corrupt forward pulse (short start low) is discarded and gear recovers cleanly
-        await Timer(1, unit="ns")
-        ctrl.ctrl_tx = 0
-        ctrl._apply_bus()
-        await delay(5_000)  # illegal 5,000-cycle low pulse (< 18,940 TE_MIN)
-        ctrl.ctrl_tx = 1
-        ctrl._apply_bus()
-        await delay(round(8 * TE))
-        assert int(dut.uo_out.value) == 0x81
-
-        eof = await ctrl.send_forward(encode_command(0, QUERY_ACTUAL_LEVEL_OPCODE), round(TE))
-        edges, end_c = await ctrl.capture_backward(eof)
-        assert grade_backward_edges(edges, eof, end_c) == 0x81
+        await ctrl.check_query(0x81)
 
         ctrl.pads.assert_no_contention()
         assert ctrl.pads.oe_seen == (1 << TX_BIT)
     finally:
-        ctrl.pads.stop()
+        ctrl.stop()
+
+
+@cocotb.test()
+async def test_malformed_forward_frames(dut):
+    """A complete bad command must leave both the output and the queried level intact."""
+    Clock(dut.clk, PERIOD_NS, unit="ns", impl="gpi").start()
+    ctrl = await boot_gear(dut, parse_hex_image(IMAGE))
+    try:
+        await delay(30)
+        for word in (encode_direct_arc(0, 0x54), encode_command(0, QUERY_ACTUAL_LEVEL_OPCODE)):
+            runs = forward_waveform(word)
+            # All remaining half-bits are valid, including both stop bits.
+            for width in (18_700, 23_300):
+                eof = await ctrl.send_runs([(0, width), *runs[1:]])
+                edges, _ = await ctrl.capture_backward(eof, window_te=26)
+                assert not edges, (word, width, edges)
+                assert int(dut.uo_out.value) == POWER_ON_LEVEL
+
+        for level, high in ((0x54, 75_600), (0x55, 94_500)):
+            # Violate the final high just before 4 Te_min (5 for a merged
+            # final one). Hold low long enough to be seen by the idle poll.
+            runs = forward_waveform(encode_direct_arc(0, level))
+            eof = await ctrl.send_runs([*runs[:-1], (1, high), (0, 5_000)])
+            edges, _ = await ctrl.capture_backward(eof, window_te=26)
+            assert not edges, (level, edges)
+            assert int(dut.uo_out.value) == POWER_ON_LEVEL
+
+        await ctrl.check_query(POWER_ON_LEVEL)
+        ctrl.pads.assert_no_contention()
+    finally:
+        ctrl.stop()
 
 
 @cocotb.test()
@@ -337,61 +341,33 @@ async def test_mid_frame_start_and_mid_frame_stop_pin_release(dut):
         "<eng0_dali_sup>",
     ).words
 
-    pads = UioPads(
-        dut,
-        pulls={TX_BIT: "up"},
-        tie={i: 0 for i in range(8) if i not in (TX_BIT, RX_BIT)},
-        name="dali-stop-board",
-    ).start()
+    steps = loadseq.generate_multibank_steps({0: sup_words, 1: gear_words})
+    for ui_in, uio_in, rst_n, ena in steps:
+        dut.ui_in.value = ui_in
+        dut.uio_in.value = uio_in
+        dut.rst_n.value = rst_n
+        dut.ena.value = ena
+        await RisingEdge(dut.clk)
 
+    ctrl = ControllerModelDriver(dut)
+    pads = ctrl.pads
     try:
-        steps = loadseq.generate_multibank_steps({0: sup_words, 1: gear_words})
-        for ui_in, _uio_in, rst_n, ena in steps:
-            dut.ui_in.value = ui_in
-            dut.rst_n.value = rst_n
-            dut.ena.value = ena
-            await RisingEdge(dut.clk)
-
-        pads.drive(RX_BIT, 1)
         await delay(20)
         assert int(dut.uio_oe.value) == 0x00, "stopped Engine 1 must not drive uio"
 
-        # Begin transmitting forward frame 0x0033 on RX, and start Engine 1 mid-frame after 10 half-bits!
-        runs = forward_waveform(encode_direct_arc(0, 0x33), round(TE))
-        elapsed = 0
-        started_eng1 = False
-        for lvl, dur in runs:
-            await Timer(1, unit="ns")
-            pads.drive(RX_BIT, lvl)
-            if not started_eng1 and elapsed >= 10 * round(TE):
-                dut.ui_in.value = 0x04  # Tell Engine 0 supervisor to start Engine 1 mid-frame!
-                started_eng1 = True
-            await delay(dur)
-            elapsed += dur
-            await ReadOnly()
-            # Even after Engine 1 starts mid-frame, it must keep TX idle high (never sink the bus)
-            if int(dut.uio_oe.value) & (1 << TX_BIT):
-                assert ((int(dut.uio_out.value) >> TX_BIT) & 1) == 1
-        await Timer(1, unit="ns")
-        pads.drive(RX_BIT, 1)
-
-        # Settle across idle gap: Engine 1 must recover and still hold power-on level 0xFE (NOT 0x33!)
+        # Start Engine 1 ten half-bits into an uninterrupted 16-bit frame.
+        sending = cocotb.start_soon(ctrl.send_forward(encode_direct_arc(0, 0x33)))
+        await delay(10 * round(TE))
+        dut.ui_in.value = 0x04
+        await sending
         await delay(round(10 * TE))
         assert int(dut.uo_out.value) == POWER_ON_LEVEL
-
-        # Now send valid direct arc 0x6C + QUERY ACTUAL LEVEL 0x01A0
-        ctrl = ControllerModelDriver.__new__(ControllerModelDriver)
-        ctrl.dut = dut
-        ctrl.ctrl_tx = 1
-        ctrl.pads = pads
 
         await ctrl.send_forward(encode_direct_arc(0, 0x6C), round(TE))
         await delay(round(8 * TE))
         assert int(dut.uo_out.value) == 0x6C
 
-        eof = await ctrl.send_forward(encode_command(0, QUERY_ACTUAL_LEVEL_OPCODE), round(TE))
-        edges, end_c = await ctrl.capture_backward(eof)
-        assert grade_backward_edges(edges, eof, end_c) == 0x6C
+        await ctrl.check_query(0x6C)
 
         # Trigger a second QUERY ACTUAL LEVEL and stop Engine 1 mid-backward-frame while TX is actively LOW!
         eof2 = await ctrl.send_forward(encode_command(0, QUERY_ACTUAL_LEVEL_OPCODE), round(TE))
@@ -420,13 +396,12 @@ async def test_mid_frame_start_and_mid_frame_stop_pin_release(dut):
         assert int(dut.uo_out.value) == 0x00, "DR 0027: stopped engine uo_out resets to 0x00"
         pads.assert_no_contention()
     finally:
-        pads.stop()
+        ctrl.stop()
 
 
 async def _run_against_master_machine(dut, gear_words: list[int], *, gear_start_delay_cycles: int = 0) -> int:
     """Run committed `dali_master.hex` on `isa.Machine` wired chip-to-chip
     (`RX = master_TX & gear_TX`) against `gear_words` on the RTL `dut`."""
-    Clock(dut.clk, PERIOD_NS, unit="ns", impl="gpi").start()
     master = isa.Machine(parse_hex_image(MASTER_IMAGE))
 
     # Pre-advance master if testing a gear that joined after master's one-time 0x0054 command
@@ -466,12 +441,13 @@ async def _run_against_master_machine(dut, gear_words: list[int], *, gear_start_
         pads.drive(RX_BIT, bus)
 
         published: list[int] = []
-        prev_master_uo = master.row.uo_out
-        max_cycles = 4_200_000 if gear_start_delay_cycles == 0 else 2_600_000
+        required = 1 if gear_start_delay_cycles else 2
+        max_cycles = 2_600_000 if gear_start_delay_cycles else 5_000_000
         sim_elapsed = 0
         while sim_elapsed < max_cycles:
             master.events.clear()
-            # Preview how many cycles master keeps m_tx and uo_out unchanged under current bus
+            master.c_src_log.clear()  # omit trace history from the preview copy
+            # Preview how many cycles the master keeps TX unchanged under the current bus
             probe = copy.deepcopy(master)
             const_in = (1 << TX_BIT) | (bus << RX_BIT)
             limit = min(25_000, max_cycles - sim_elapsed)
@@ -480,7 +456,7 @@ async def _run_against_master_machine(dut, gear_words: list[int], *, gear_start_
                 r = probe.step(0x00, const_in)
                 span += 1
                 next_m_tx = (r.uio_out & 1) if (r.uio_oe & 1) else 1
-                if next_m_tx != m_tx or r.uo_out != prev_master_uo:
+                if next_m_tx != m_tx:
                     break
 
             c0 = cycle()
@@ -489,10 +465,7 @@ async def _run_against_master_machine(dut, gear_words: list[int], *, gear_start_
             c1 = cycle()
             actual = max(0, c1 - c0)
             for _ in range(actual):
-                row = master.step(0x00, const_in)
-                if row.uo_out != prev_master_uo:
-                    published.append(row.uo_out)
-                    prev_master_uo = row.uo_out
+                master.step(0x00, const_in)
             sim_elapsed += actual
             m_tx = _master_tx(master)
             g_tx = _gear_tx()
@@ -503,10 +476,7 @@ async def _run_against_master_machine(dut, gear_words: list[int], *, gear_start_
                 pads.drive(RX_BIT, bus)
             elif actual == 0:
                 await RisingEdge(dut.clk)
-                row = master.step(0x00, (1 << TX_BIT) | (bus << RX_BIT))
-                if row.uo_out != prev_master_uo:
-                    published.append(row.uo_out)
-                    prev_master_uo = row.uo_out
+                master.step(0x00, (1 << TX_BIT) | (bus << RX_BIT))
                 sim_elapsed += 1
                 await ReadOnly()
                 m_tx = _master_tx(master)
@@ -515,13 +485,16 @@ async def _run_against_master_machine(dut, gear_words: list[int], *, gear_start_
                 bus = m_tx & g_tx
                 pads.drive(RX_BIT, bus)
 
-            if gear_start_delay_cycles > 0 and len(published) >= 1:
-                break
-            if gear_start_delay_cycles == 0 and published and sim_elapsed > 3_950_000:
+            # Consecutive replies publish the same byte. Count retired
+            # RESULT writes even when no output bit changes.
+            for event in master.events:
+                if event.mnemonic == "OUT" and event.info.get("port") == isa.PORT_UO_OUT:
+                    published.append(master.row.uo_out)
+            if len(published) >= required:
                 break
 
         pads.assert_no_contention()
-        assert published, "dali_master never accepted a backward frame from dali_gear"
+        assert len(published) == required and len(set(published)) == 1, published
         return published[-1]
     finally:
         pads.stop()
@@ -534,6 +507,7 @@ async def test_against_dali_master_firmware(dut):
     starting gear after `dali_master`'s one-time `0x0054` command answers `0xFE`."""
     gear_words = parse_hex_image(IMAGE)
 
+    Clock(dut.clk, PERIOD_NS, unit="ns", impl="gpi").start()
     # 1. Both chips start together: master sends 0x0054 then loops 0x01A0 -> master publishes 0x54
     got_sync = await _run_against_master_machine(dut, gear_words, gear_start_delay_cycles=0)
     assert got_sync == 0x54, f"expected master RESULT 0x54, got 0x{got_sync:02x}"
@@ -552,7 +526,9 @@ async def test_rejected_broken_mutants(dut):
       1. Early reply mutant (settling wait < 7 Te after forward EOF).
       2. Level-ignoring mutant (direct arc store skipped, stays at 0xFE).
       3. Shortened backward TX half-bit mutant (outside Manchester tolerance).
+      4. Release a driven low for one clock using only UIO_DIR.
     """
+    Clock(dut.clk, PERIOD_NS, unit="ns", impl="gpi").start()
     src = SOURCE.read_text(encoding="utf-8")
 
     # Mutant 1: Early reply (< 7 Te settling time after forward EOF)
@@ -575,7 +551,7 @@ async def test_rejected_broken_mutants(dut):
         else:
             raise AssertionError("NEGATIVE CONTROL FAILED: early-reply mutant passed grade_backward_edges")
     finally:
-        ctrl.pads.stop()
+        ctrl.stop()
 
     # Mutant 2: Ignores direct arc power command (address match corrupted)
     site_arc = "        OR    R2, R2           ; addr == 0x00 -> direct arc to short addr 0"
@@ -595,7 +571,7 @@ async def test_rejected_broken_mutants(dut):
         assert got != 0x54, "NEGATIVE CONTROL FAILED: level-ignoring mutant answered 0x54"
         dut._log.info("Level-ignoring mutant answered 0x%02x != 0x54 (rejected)", got)
     finally:
-        ctrl2.pads.stop()
+        ctrl2.stop()
 
     # Mutant 3: Shortened backward TX half-bit
     site_tx = "tx_a:   WAIT  255              ; backward TX first half"
@@ -617,4 +593,31 @@ async def test_rejected_broken_mutants(dut):
         else:
             raise AssertionError("NEGATIVE CONTROL FAILED: shortened TX half-bit passed")
     finally:
-        ctrl3.pads.stop()
+        ctrl3.stop()
+
+    # Mutant 4: the data latch stays low, but the pad briefly floats high.
+    site_low = "        OUT   UIO_OUT, R3\n        JMP   first_wait"
+    assert src.count(site_low) == 1
+    glitch_words = asm.assemble_text(
+        src.replace(site_low, """        OUT   UIO_OUT, R3
+        WCTL  UIO_DIR, R3
+        WCTL  UIO_DIR, R1
+        JMP   first_wait"""),
+        "<mutant_tx_enable_glitch>",
+    ).words
+    ctrl = await boot_gear(dut, glitch_words)
+    try:
+        await delay(30)
+        eof = await ctrl.send_forward(encode_command(0, QUERY_ACTUAL_LEVEL_OPCODE))
+        edges, end_c = await ctrl.capture_backward(eof)
+        start = edges[0][0]
+        assert edges[:3] == [(start, 0), (start + 1, 1), (start + 2, 0)], edges
+        try:
+            grade_backward_edges(edges, eof, end_c)
+        except ValueError as exc:
+            assert "interval 1 cycles outside timing tolerance" in str(exc), str(exc)
+            dut._log.info("TX enable glitch rejected: %s", exc)
+        else:
+            raise AssertionError("NEGATIVE CONTROL FAILED: one-clock TX enable glitch passed")
+    finally:
+        ctrl.stop()

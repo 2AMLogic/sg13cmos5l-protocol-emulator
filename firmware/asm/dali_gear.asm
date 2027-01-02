@@ -17,6 +17,8 @@
         LDI   R0, 0xFE
         WCTL  PM_DATA_LO, R0
         OUT   UO_OUT, R0
+; Arm on one high sample so a simultaneously booted dali_master is heard.
+; Assumes 16-bit forward traffic (a longer frame can have a valid suffix).
         IN    R3, UIO_IN
         SHF   R3, RIGHT
         AND   R3, R1
@@ -35,8 +37,10 @@ start_low:
         WCTL  PM_DATA_HI, R0
         WCTL  PM_DATA_LO, R0
         WCTL  PM_ADDR, R1      ; leading one shifts into bit 7 after 8 bits
-        LDI   R2, 74
-        WAIT  152
+; wait_start polls every 4 cycles. Last rejecting sample at +18,936
+; from detected fall (18,936..18,939 from the wire), before Te_min.
+        LDI   R2, 75
+        WAIT  179
 low_guard:
         WAIT  243
         IN    R3, UIO_IN
@@ -46,12 +50,12 @@ low_guard:
         SUB   R2, R1
         BNZ   low_guard
         RCTL  R3, PM_ADDR      ; nonzero on start bit, zero on final zero bit
-        LDI   R2, 181
+        LDI   R2, 237
         OR    R3, R3
         BZ    rise_poll
-        LDI   R2, 189
+        LDI   R2, 234
 rise_poll:
-        WAIT  17
+        WAIT  11               ; poll every 18 cycles up to Te_max
         IN    R3, UIO_IN
         SHF   R3, RIGHT
         AND   R3, R1
@@ -65,6 +69,9 @@ rose:   RCTL  R3, PM_ADDR
         LDI   R0, 1            ; start mid-bit rose: RX is high
 
 ; R0 bit 0 holds the level after the last edge; bit 1 marks a boundary edge.
+; Allow for edge polling (24 or 34 cycles) and the extra instructions
+; at a byte boundary. Reject short runs during the 74 x 255 guard,
+; then poll for a one-Te edge, guard again and poll for a two-Te edge.
 rx_run: LDI   R2, 74
 short_guard:
         WAIT  246
@@ -76,7 +83,7 @@ short_guard:
         BNZ   recover
         SUB   R2, R1
         BNZ   short_guard
-        LDI   R2, 180
+        LDI   R2, 179
 short_window:
         WAIT  15
         IN    R3, UIO_IN
@@ -93,7 +100,7 @@ short_window:
         BNZ   recover
         LDI   R2, 57
 long_guard:
-        WAIT  248
+        WAIT  249
         IN    R3, UIO_IN
         SHF   R3, RIGHT
         AND   R3, R1
@@ -101,7 +108,7 @@ long_guard:
         BNZ   recover
         SUB   R2, R1
         BNZ   long_guard
-        LDI   R2, 252
+        LDI   R2, 250
 long_window:
         WAIT  26
         IN    R3, UIO_IN
@@ -152,12 +159,13 @@ second_byte:
         WCTL  PM_ADDR, R3      ; final zero's stop rise routes to stop_high
         MOV   R3, R0
         AND   R3, R1
-        LDI   R2, 74
+        LDI   R2, 75
         BZ    final_low
 
-        LDI   R2, 75           ; final one's high half (< TE_MIN)
+; Final one merges into stop. Include another 75 x 252 high cycles
+; so the last high sample is at least 5 Te_min from the mid-bit rise.
 last_high:
-        WAIT  243
+        WAIT  245
         IN    R3, UIO_IN
         SHF   R3, RIGHT
         AND   R3, R1
@@ -166,12 +174,12 @@ last_high:
         BNZ   last_high
 
 stop_high:
-        LDI   R3, 2            ; 2 x 151 x 250 = 75,500 cycles (2 stop bits)
+        LDI   R3, 2            ; 2 x 151 x 251 = 75,802 cycles (>= 4 Te_min)
         WCTL  PM_ADDR, R3
 stop_block:
         LDI   R2, 151
 stop_poll:
-        WAIT  243
+        WAIT  244
         IN    R3, UIO_IN
         SHF   R3, RIGHT
         AND   R3, R1
@@ -302,6 +310,5 @@ idle_poll:
         JMP   wait_start
 
 final_low:
-        WAIT  255
-        WAIT  42
+        WAIT  116              ; account for mid-edge poll and byte handling
         JMP   low_guard

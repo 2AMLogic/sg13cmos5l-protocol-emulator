@@ -383,17 +383,20 @@ header of `flow/run-post-layout-sdf.sh`:
   ([20261212-022010](../../verification/records/post-layout-sdf-regression/records/20261212-022010-420f513.md), <!-- superseded-ok: evidence for the earlier 256-word layout -->
   #217 / #655 harness; twelve of twelve (corner, protocol) cells).
 
-  The silicon-assurance run has two tracks for SDF simulation
+  The cumulative S.5 audit (layout run `52359005000`) has two tracks for SDF simulation
   ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
   `scripts/run_silicon_assurance.py`, summary
   [`docs/data/silicon_assurance_summary.json`](../data/silicon_assurance_summary.json)).
 
-  - **Track 1** covers all 55 loadable images that fit one 256-word page, on the final layout.
-    53 single-engine images across 16 protocols (`159/159` corner runs) and the
-    10BASE-T pair inside one of 4 multi-engine workloads (`12/12`). All
-    ran in one pass. The other six committed images (the four classifier programs, the
-    UART replay and the SWD target) need several program pages or the shared buffer. They run
-    on the same netlist without cell delays, in their own benches. At the output strobe
+  - **Track 1** covers all 54 loadable images in the current S.5 matrix.
+    It combines multiple runs of 52 single-engine images across 16 protocols (`156/156` corner runs) and the
+    10BASE-T pair inside one of 4 multi-engine workloads (`12/12`).
+    The earlier 250-word DALI gear took the cumulative S.5 count to 228/228.
+    Those four results do not cover the revised 248-word program. Its
+    [S.6 RTL bench](../../verification/test_firmware_dali_gear.py) runs separately.
+    The gear has no routed S.6 result (layout run `52719069817`).
+    The other six images need several program pages or the shared buffer and have
+    their own zero-delay benches. At the output strobe
     (16 ns at 50 MHz, 12.666 ns at 60 MHz), every sampled driven output
     was known and matched the 4-state RTL reference. Each workload passed its
     reference-model checks. The single-engine images also matched the ISS.
@@ -403,8 +406,8 @@ header of `flow/run-post-layout-sdf.sh`:
     release offsets (`30/30`), the bench requires zero X errors, the first
     `0xA5` banner within one cycle of cycle 2329, and both `0x5A` and `0xA0`.
 
-  The two SDF suites use Icarus and share the frozen netlist, SDC and three
-  raw corner SDFs, as verified by SHA-256. The silicon-assurance normalizer
+  Both suites use Icarus. The S.5 audit pins its own netlist, SDC and three
+  raw corner SDFs by SHA-256. The silicon-assurance normalizer
   additionally drops 15 interconnects to antenna diodes per corner. Both
   suites use functional SRAM models with the clock-to-output delays from the
   SDF, and omit SDF timing checks. The
@@ -588,9 +591,10 @@ added four complementary verification layers:
 2. **6-Track Silicon Assurance ([`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md), `python3 scripts/run_silicon_assurance.py`)**:
    4-state (`0/1/X/Z`) 3-corner post-route SDF GLS across all 16 protocol
    families, all 4 multi-engine concurrent workloads, all 4 boot modes, and 10
-   asynchronous `rst_n` release offsets (`228/228` Track 1 runs PASS: `171`
-   SDF corner runs and `57` 4-state RTL reference runs, on the final layout; Track 2 `27/27`
-   boot-case and `30/30` offset corner runs PASS), plus `ngspice-47`
+   asynchronous `rst_n` release offsets. Cumulative S.5 results include
+   `224/224` Track 1 runs PASS: `168`
+   SDF corner runs and `56` 4-state RTL reference runs, plus Track 2 `27/27`
+   boot-case and `30/30` offset corner runs PASS, plus `ngspice-47`
    PSP103 transistor-level `sg13cmos5l_io` pad + Pmod pull-up transient audits
    (`docs/data/spice_pad_audit.json`).
 3. **Digital Twin HIL ([`docs/digital-twin-hil.md`](../digital-twin-hil.md), `python3 scripts/run_digital_twin_hil.py`)**:

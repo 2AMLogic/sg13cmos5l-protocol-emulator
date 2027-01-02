@@ -186,7 +186,7 @@ Companion receivers `ws2812_rx.asm` (`164` words), `i2s_rx.asm` (`250`
 words) and `midi_rx.asm` (`218` words), the I2C target
 `i2c_target.asm` (`183` words), the bus-row SPI device responders `spi_device_mode0.asm`–`spi_device_mode3.asm`
 (`60` words each), the Modbus RTU client `modbus_client.asm` (`215` words), the DALI
-control gear `dali_gear.asm` (`250` words), the bus-row
+control gear `dali_gear.asm` (`248` words), the bus-row
 UART pair `uart_peer.asm` (`92` words) and `uart_sender.asm` (`120` words), the
 bus-row CAN 2.0A pair `can_peer.asm` (`220` words) and `can_sender.asm` (`248`
 words), the two-engine 10BASE-T transmit pair `eth_10bt_p.asm` / `eth_10bt_n.asm`

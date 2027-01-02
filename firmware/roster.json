@@ -1446,7 +1446,7 @@
         "role": "control_gear",
         "image": "firmware/asm/dali_gear.asm",
         "alternate_images": [],
-        "words": 250,
+        "words": 248,
         "tracking_issue": null,
         "parent_tracking_issue": null,
         "engine": "engine_2 (loaded by engine_0 supervisor #866, owning DALI TX/RX uio bits in PIN_UIO_MASK)",
@@ -1474,13 +1474,13 @@
         ],
         "speed_cycles_per_bit": 41667,
         "speed_unit": "cycles_per_bit",
-        "speed_detail": "Manchester biphase receiver + responder across +/-10% rate tolerance (Te = 18,940..23,148 core cycles); backward 9-bit reply starts 312,572..312,576 cycles (~15.0 Te) after forward end-of-data (inside 7..22 Te after 4-Te stop condition) with 20,825..20,836-cycle half-bits.",
+        "speed_detail": "Polled Manchester receiver tested at 18,940 and 23,148 clocks per half-bit. The reply starts 312,865..312,882 clocks after the last data bit (7..22 Te after forward EOF) with 20,825..20,836-clock half-bits.",
         "nominal_rate_at_50mhz": "1,200 bit/s (at unconfirmed 50 MHz clock)",
         "current_behavior": {
           "halts": false,
           "loops": true,
           "payload": "echo_or_responder",
-          "summary": "Initializes actual arc power level to 0xFE (!= 0x54), recovers cleanly from mid-frame starts (>= 4.5 Te idle high), stores Direct Arc Power Control levels for short address 0 (ignoring 0xFF MASK), and answers QUERY ACTUAL LEVEL (0x01A0) within 7..22 Te forever."
+          "summary": "Initializes actual arc power level to 0xFE (!= 0x54), arms at startup on one high sample (assumes 16-bit forward traffic), stores Direct Arc Power Control levels for short address 0 (ignoring 0xFF MASK), and answers QUERY ACTUAL LEVEL (0x01A0) within 7..22 Te forever."
         },
         "changes_needed_for_demo": "Ready functionally as committed; remap uio bits only if #865 moves DALI off uio[0..1]."
       }

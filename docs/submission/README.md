@@ -107,8 +107,10 @@ The readiness states below refer to the S.6 package.
 | D7 | Required external parts | Parts list in [`docs/info.md`](../info.md), aligned with Tiny Tapeout Pmod pinouts ([DR 0010](../../spec/decision-records/0010-protocol-pin-roles.md)) and electrically audited in `ngspice` | [`docs/info.md`](../info.md) documents external I²C/1-Wire/PS/2 pull-ups, QSPI flash Pmod, USB-LS `27 Ω`/`1.5 kΩ` network, CAN/RS-485/DALI transceivers, and pin assignments on `uio[0..7]` / `uo_out[0..7]` / `ui_in[0..7]`, enforced by `scripts/check_protocol_pin_roles.py` and audited in [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md). | **Ready** (2026-12-12, Release `S.3`). DRs 0008 and 0010 ratified under DR 0028. |
 
 The dated updates below preserve the earlier design history. Use the
-candidate results above for the 1,024-word design. On its final layout,
-`228/228` Track 1 runs passed (`171` post-route SDF corner runs and `57` 4-state RTL runs); see the [silicon assurance audit](../silicon-assurance-audit.md).
+candidate results above for S.6 (run `52719069817`). The [silicon assurance audit](../silicon-assurance-audit.md)
+reports cumulative results for the earlier S.5 layout (run `52359005000`).
+`224/224` Track 1 runs passed (`168` post-route SDF corner runs and `56` 4-state RTL runs).
+The revised DALI gear has separate S.6 RTL coverage.
 
 ### D6 dated update, 2026-12-29 (issue #875)
 
@@ -282,13 +284,13 @@ for Partial.
   benches on the routed netlist with SDF delays at all three corners: UART TX
   (6 rates), UART RX (3 rates), SPI and I2C repeated START, twelve of twelve
   `(corner, protocol)` cells; [`verification.md`](verification.md) section 5
-  states that bench set and its limits. The silicon-assurance run
+  states that bench set and its limits. The cumulative S.5 audit
   (`scripts/run_silicon_assurance.py`;
   [`docs/silicon-assurance-audit.md`](../silicon-assurance-audit.md),
   [`silicon_assurance_summary.json`](../data/silicon_assurance_summary.json))
-  runs 53 single-engine firmware images with PS/2, WS2812, I²S RX and JTAG among
-  them, in 4-state SDF gate-level simulation at the same three corners on the
-  same netlist, SDFs and SDC (`159/159` corner runs), and the 4 multi-engine
+  covers 52 single-engine firmware images with PS/2, WS2812, I²S RX and JTAG among
+  them, in 4-state SDF gate-level simulation on the S.5 netlist
+  (`156/156` corner runs), and the 4 multi-engine
   workloads including the 10BASE-T pair (`12/12`), the 4 boot paths (`4/4` at each corner) and 10
   reset-release offsets (`30/30`). The boot programs, PS/2 and WS2812 have no
   bench in the cocotb records, and the random regression has no SDF run in
