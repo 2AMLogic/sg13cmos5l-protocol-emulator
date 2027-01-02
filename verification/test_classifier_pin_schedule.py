@@ -21,19 +21,22 @@ test checks:
      timestamp into two updates, or lets a missing wire read low is rejected
      by the same checker.
 
-Standard library only.
+The schedule checks use only the standard library. With cocotb installed,
+also exercise the two-step flash driver's pin writes without a simulator.
 
     python3 verification/test_classifier_pin_schedule.py
 """
 
 from __future__ import annotations
 
+import asyncio
+import importlib.util
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import AsyncMock, Mock, call, patch
 
 VERIFICATION_DIR = Path(__file__).resolve().parent
-REPO_ROOT = VERIFICATION_DIR.parent
 if str(VERIFICATION_DIR) not in sys.path:
     sys.path.insert(0, str(VERIFICATION_DIR))
 
@@ -163,6 +166,26 @@ class FixtureScheduleTests(unittest.TestCase):
                 schedule = pin_schedule.merge_waveform_uio_events(wf)
                 check_schedule(self, wf, schedule, name)
                 self.assertEqual(schedule, level_schedule(wf))
+
+
+@unittest.skipUnless(importlib.util.find_spec("cocotb"), "RTL bench imports require cocotb")
+class TwoStepStreamTests(unittest.TestCase):
+    def test_flash_driver_groups_simultaneous_edges_and_pulls_up_missing_wires(self):
+        # The two-step bench is outside the per-PR RTL suite. Exercise its
+        # real import and drive_stream, replacing only the clock and pads.
+        import test_firmware_classify_two_step as bench
+
+        wf = wf_of(wire(0, ((0, 1), (10, 0))), wire(1, ((0, 0),)))
+        rig = Mock()
+        timer = AsyncMock()
+        with patch.object(bench, "get_sim_time", return_value=500), patch.object(bench, "Timer", timer):
+            asyncio.run(bench.drive_stream(rig, wf, base_ps=0))
+
+        timer.assert_awaited_once_with(9_500, unit="ps")
+        self.assertEqual(rig.pads.drive.call_args_list, [
+            call(4, 1), call(5, 0), call(6, 1), call(7, 1),
+            call(4, 0), call(5, 0), call(6, 1), call(7, 1),
+        ])
 
 
 class GeneratedWaveformTests(unittest.TestCase):

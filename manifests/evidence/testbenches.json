@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 847/847 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 855/855 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 847,
-    "passed_count": 847,
+    "check_count": 855,
+    "passed_count": 855,
     "checks": [
       {
         "check": "present",
@@ -535,7 +535,7 @@
         "role": "testbench",
         "path": "scripts/rtl-bench-inventory.txt",
         "passed": true,
-        "content_hash": "sha256:611ce928c3087d4e0de35cffda9ff143f6778b2479e60789a200f9e5bc29e646"
+        "content_hash": "sha256:13713e17b23e0f690904fc35ea3c7b34ddb10cb07e8867af29d5460de81b7899"
       },
       {
         "check": "present",
@@ -556,14 +556,14 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:d9cb3aac720d5d648c145f09b6b89d00bd6e28c6a0dfce77153ca4a131598c6a"
+        "content_hash": "sha256:4e029ec155bd93964b8399300ede05845d7d1421e39ec4da90544382937c56a4"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "scripts/run_spice_pad_audit.py",
         "passed": true,
-        "content_hash": "sha256:f88278651ec1cc8f7a3d7dc73de340defb292b3304a7e6cafc6ab0bbdbb1490a"
+        "content_hash": "sha256:a2b22f5d66c3cb56c4e09af9da67678e6b9805b6d48733c52881e475da2e8792"
       },
       {
         "check": "present",
@@ -605,7 +605,7 @@
         "role": "testbench",
         "path": "scripts/test_digital_twin_hil.py",
         "passed": true,
-        "content_hash": "sha256:544e9adcd1ce9b194e557759889cb62b832292e7688c7ac6ec614610b311c6c2"
+        "content_hash": "sha256:d85bb227546f3e809a36b2770c910d1df03809bcf40bce03f149fc9ea2f552ef"
       },
       {
         "check": "present",
@@ -661,14 +661,14 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:1d7005e3711acc5a89132246daa44134e5fdd062af5b9d75828e6e16d708a589"
+        "content_hash": "sha256:76a2358d7e323e86c3a139a71e64f944882a94d7b61e82b6034a858065c284cd"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "scripts/test_spice_pad_audit.py",
         "passed": true,
-        "content_hash": "sha256:4e3cc17547c1a27c32da9057a79e20f67b6e02dedd88b41bacb4cf13b4d8aea3"
+        "content_hash": "sha256:9b20b10f5a0352d5a2f39a215e4692233d1caaef19b8aa3aed1f24a15504f31e"
       },
       {
         "check": "present",
@@ -1207,7 +1207,7 @@
         "role": "testbench",
         "path": "verification/i2c_ack_schedule_mutants.py",
         "passed": true,
-        "content_hash": "sha256:4c08458ccfa73d37904b2fa68663847287622800d91a88b18f2564ae81d2f112"
+        "content_hash": "sha256:d4bd3c2fe62093f5eef0961805a199d1e46f2973319df68e15195f3f114c6802"
       },
       {
         "check": "present",
@@ -1431,7 +1431,7 @@
         "role": "testbench",
         "path": "verification/remint_records.py",
         "passed": true,
-        "content_hash": "sha256:27860508bcd34c61dcbf41282231d461da84396645fe624e18db4efc15592626"
+        "content_hash": "sha256:bb586c2119508db8d36e2d5f96ed1dcf633b6284255350baaffa73d0f8f31ac0"
       },
       {
         "check": "present",
@@ -1579,6 +1579,13 @@
         "path": "verification/request-firmware-classify-rules.json",
         "passed": true,
         "content_hash": "sha256:a03b3697ac164d1ace6564a2c78c5f7efee119145850b9435a6b33965bed4c05"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-classify-two-step.json",
+        "passed": true,
+        "content_hash": "sha256:715b3c95b51af3354501fd596a3e65caf073ced37dfa02214cd96e36266e9f23"
       },
       {
         "check": "present",
@@ -1859,6 +1866,13 @@
         "path": "verification/request-firmware-ws2812.json",
         "passed": true,
         "content_hash": "sha256:59b1804449311bc1237cc54360ca73abfdaff9f9b63d831d4154bf036fe20e32"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-i2c-fast-write-timing.json",
+        "passed": true,
+        "content_hash": "sha256:6bb67bb45bbc9e28851286988b379b67e122db1f194143d0f537c015063ba6d4"
       },
       {
         "check": "present",
@@ -2180,7 +2194,7 @@
         "role": "testbench",
         "path": "verification/test_classifier_pin_schedule.py",
         "passed": true,
-        "content_hash": "sha256:4b2382780acf44759eb51a8a64ff376141b9ba2857f2132db2e339e50335d41c"
+        "content_hash": "sha256:c5192f4ea0c5b77e6b851b0773b914aecdcc0e6f5d78ef60a8167d7a1c141f90"
       },
       {
         "check": "present",
@@ -2311,6 +2325,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_classify_two_step.py",
+        "passed": true,
+        "content_hash": "sha256:fc5387492a4d2736292ae174ac41de7d6772c84c28a148d2c853ee3e8b9e67d3"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_dali.py",
         "passed": true,
         "content_hash": "sha256:826aa4a6f0a8472bf5de01c23fcd659987c33685131605fb72984e932fa9bc38"
@@ -2362,7 +2383,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_i2c.py",
         "passed": true,
-        "content_hash": "sha256:c13990f72f3d62c71f50d833eeaba45987c3b1c68b7309149b5eea36c295afe1"
+        "content_hash": "sha256:93b74870343e7152290881a147a2595aefba6ab1b920239e057057d828dac939"
       },
       {
         "check": "present",
@@ -2376,7 +2397,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_i2c_rise_time.py",
         "passed": true,
-        "content_hash": "sha256:8184f0cb3d68fa59b47339ba64cfdfe69e69730b485814de918a93eda4fc1b51"
+        "content_hash": "sha256:10801a41c22e13e40174f23dad8171f376a4178d59cdd74a4b89d4bea2a801ea"
       },
       {
         "check": "present",
@@ -2601,6 +2622,13 @@
         "path": "verification/test_formal_529_gates.py",
         "passed": true,
         "content_hash": "sha256:f83340326229966e7d83fda5c70968ee79fc02eb7fe1263b29ddff47715afb45"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_i2c_fast_write_timing.py",
+        "passed": true,
+        "content_hash": "sha256:06edf7df747d579ed2a724d4fb101fbf4502e0d060523c0aaddfcd2a013b8c20"
       },
       {
         "check": "present",
@@ -4548,6 +4576,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-classify-two-step.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-dali.json",
         "declared": 0,
         "passed": true
@@ -4822,6 +4857,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/request-firmware-ws2812.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-i2c-fast-write-timing.json",
         "declared": 0,
         "passed": true
       },
@@ -5276,6 +5318,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_classify_two_step.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_dali.py",
         "declared": 0,
         "passed": true
@@ -5564,6 +5613,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_formal_529_gates.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_i2c_fast_write_timing.py",
         "declared": 0,
         "passed": true
       },
@@ -5955,9 +6011,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); the four-hour ceiling covers the longer classifier and NEC receiver suites on a shared machine. It is a limit on the local run, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.19.dev207+gfda47551b0b9",
-    "klt_git_commit": "fda47551b0b98cd11754976b880c0f85fa30833e",
-    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@fda47551b0b98cd11754976b880c0f85fa30833e",
+    "klt_version": "0.10.18",
+    "klt_git_commit": "1878a840167d2727683d3b3834e67fe2f7e2b288",
+    "klt_reinstall_spec": "klayout-tools==0.10.18",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -5966,7 +6022,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:f36ad340707b9c8d96840e2c6cadb477860b32384307815acdd551009d09a9d7"
+      "content_hash": "sha256:325de006476c18e96cbe7317400a9a8933114d1137d33b8eafddf670c4e3be48"
     }
   }
 }

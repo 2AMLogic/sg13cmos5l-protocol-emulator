@@ -1,0 +1,56 @@
+[
+ {
+  "answer": "jtag",
+  "family": "clocked",
+  "label": "jtag",
+  "load_cycles": 52490,
+  "step_one_cycles": 430698,
+  "step_two_cycles": 447995,
+  "trace": "roster-v4-jtag-gen-00045"
+ },
+ {
+  "answer": "usb_ls",
+  "family": "bit-stuffed",
+  "label": "usb_ls",
+  "load_cycles": 52487,
+  "step_one_cycles": 2573,
+  "step_two_cycles": 199706,
+  "trace": "roster-v4-usb_ls-gen-00047"
+ },
+ {
+  "answer": "ws2812",
+  "family": "single-wire-pulses",
+  "label": "ws2812",
+  "load_cycles": 52489,
+  "step_one_cycles": 1964,
+  "step_two_cycles": 200154,
+  "trace": "roster-v4-ws2812-gen-00043"
+ },
+ {
+  "answer": "unknown",
+  "family": null,
+  "label": "unknown",
+  "load_cycles": null,
+  "step_one_cycles": 2354,
+  "step_two_cycles": null,
+  "trace": "roster-v4-eth_10bt-gen-00021"
+ },
+ {
+  "answer": "uart",
+  "family": "uart-like",
+  "label": "uart",
+  "load_cycles": 52487,
+  "step_one_cycles": 11396,
+  "step_two_cycles": 211395,
+  "trace": "roster-v4-uart-gen-00041"
+ },
+ {
+  "answer": "dali",
+  "family": "manchester",
+  "label": "dali",
+  "load_cycles": 52487,
+  "step_one_cycles": 617361,
+  "step_two_cycles": 936980,
+  "trace": "roster-v4-dali-gen-00004"
+ }
+]

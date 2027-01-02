@@ -30,19 +30,19 @@ OUT_DIR = ROOT / "firmware" / "asm"
 #: instruction once via `PairBuilder.wait(site)`.
 WAITS = {
     'start_hold': (56, 196),  # START hold, OUT to the address-byte LDI
-    'data_low': (67, 255),    # ordinary bit clock, SCL low phase
+    'data_low': (77, 255),    # ordinary bit clock, SCL low phase
     'data_high': (46, 233),   # ordinary bit clock, SCL high phase
     'last_high': (52, 239),   # 8th bit's high phase (ACK prep follows)
     'ack_pre': (28, 119),     # ACK high: SCL rise to the IN sample point
-    'ack1_post': (14, 110),   # address ACK: sample to the BNZ
+    'ack1_post': (14, 110),  # address ACK: sample to the BNZ
     'ack2_post': (21, 117),   # data ACK: sample to the LDI
-    'stop_low': (65, 253),    # pre-STOP SCL low (both STOP paths)
+    'stop_low': (75, 253),    # pre-STOP SCL low (both STOP paths)
     'stop_setup': (57, 202),  # STOP setup: SCL rise to the SDA rise
     'idle': (255, 255),       # post-STOP bus idle (mode-invariant length)
 }
 
 #: Repeated `.endcyclesec` phase annotations: (fast, std).
-T_LOW = ('                   ; t_LOW = 70',
+T_LOW = ('                   ; t_LOW = 80',
          '                   ; t_LOW = 258')
 T_HIGH = ('                   ; t_HIGH = 55',
           '                   ; t_HIGH = 242')
@@ -54,7 +54,7 @@ T_SU_STO = ('                   ; t_SU;STO = 60',
 #: stream lives below, not here.
 SLOTS = {
     'title': (
-        '; i2c_fast.asm -- bit-banged I2C controller, Fast-mode 400 kHz phase budget\n'
+        '; i2c_fast.asm -- bit-banged I2C controller, Fast-mode phase budget\n'
         '; (issue #73, part of #23).',
         '; i2c_std.asm -- bit-banged I2C controller, Standard-mode 100 kHz period\n'
         '; (issue #73, part of #23; 500-cycle clock per issue #125).',
@@ -63,8 +63,9 @@ SLOTS = {
         '; cycle-budget sketch -> I2C (controller, Fast-mode 400 kHz)": SCL period\n'
         "; 125 cycles at the target 50 MHz core clock. DR 0001's sketch allocates\n"
         '; low = 65 (the UM10204 Table 10 Fast-mode t_LOW minimum, 1.3 us, with zero\n'
-        '; margin) / high = 60; this program runs low = 70 / high = 55 (issue #272,\n'
-        '; see "Cycle accounting"). t_HIGH\'s minimum is 30 cycles. Standard-mode\n'
+        '; margin) / high = 60; this program runs low = 80 / high = 55 (issue #1132,\n'
+        '; see "Cycle accounting"), a 135-cycle clock of about 370 kHz. 400 kHz is a\n'
+        "; maximum, not a required rate. t_HIGH's minimum is 30 cycles. Standard-mode\n"
         '; is the sibling program `i2c_std.asm` -- same instruction stream, larger\n'
         '; phase literals.',
         '; cycle-budget sketch -> I2C" on the Standard-mode side, paced to the\n'
@@ -84,7 +85,7 @@ SLOTS = {
         '; stream, smaller phase literals.',
     ),
     'data_clock_table': (
-        ';   data-clock low phase   OUT(fall) + WAIT 67 (=68) + OR        = 70\n'
+        ';   data-clock low phase   OUT(fall) + WAIT 77 (=78) + OR        = 80\n'
         ';   data-clock high phase  OUT(rise) + SHF + WAIT 46 (=47)\n'
         ';                          + MOV + 4x SHF + AND                  = 55\n'
         ";   last bit's high phase  OUT(rise) + WAIT 52 (=53) + MOV       = 55",
@@ -94,7 +95,7 @@ SLOTS = {
         ";   last bit's high phase  OUT(rise) + WAIT 239 (=240) + MOV    = 242",
     ),
     'ack_low_table': (
-        ';   ACK low phase          OUT(fall) + WAIT 67 (=68) + LDI       = 70',
+        ';   ACK low phase          OUT(fall) + WAIT 77 (=78) + LDI       = 80',
         ';   ACK low phase          OUT(fall) + WAIT 255 (=256) + LDI    = 258',
     ),
     'addr_ack_table': (
@@ -118,12 +119,14 @@ SLOTS = {
         ';   STOP setup             OUT(SCL rise) + WAIT 57 (=58) + LDI   = 60\n'
         ';                            (UM10204 t_SU;STO minimum: 30 cycles)\n'
         ';\n'
-        '; Issue #272: the split was 65 low / 60 high, which put t_LOW exactly on\n'
-        '; the 1.3 us floor (65 cycles @ 50 MHz) with zero margin. It is now\n'
-        '; 70 low / 55 high, same 125-cycle period: t_LOW 1.40 us (+7.7 %, 5\n'
-        '; cycles of margin), t_HIGH 1.10 us (25 cycles over the 30-cycle floor).\n'
-        '; The ACK sample stays at high offset 30 (inside the 55-cycle ninth high,\n'
-        '; 25 cycles before the fall).',
+        '; Issue #1132: each 135-cycle clock allocates 80 cycles low and 55 high,\n'
+        '; so f_SCL is at most 370.4 kHz at 20 ns/core cycle. The modeled 0.3 VDD\n'
+        '; low is 1600 ns minus bus fall time. The 0.7 VDD high is 1100 ns minus the\n'
+        '; delay from release to 0.7 VDD. On an RC pull-up that delay is 1.20 RC, or\n'
+        '; 1.42 times the 30-70 % rise time, because the line first needs 0.36 RC to\n'
+        '; reach 0.3 VDD. Both phases meet the Table 11 floors with 300 ns on either\n'
+        '; edge, including the low before STOP. Both ACK samples remain at high\n'
+        '; offset 30.',
         ';                          (NACK, branch taken)                 = 242\n'
         ';                            (IN at high offset 121 on both paths)\n'
         ';   data ACK high          OUT(rise) + WAIT 119 (=120) + IN + AND\n'
@@ -360,7 +363,7 @@ def program(b):
 .cyclesec i2c_abit1_low
         OUT   UIO_OUT, R3     ; SCL falls; SDA rises (bit 1 = 1) in low""")
     b.wait('data_low',
-           notes=('              ; 68 cycles', ''))
+           notes=('              ; 78 cycles', ''))
     b.raw("        OR    R3, R2          ; raise SCL, SDA unchanged")
     b.note('.endcyclesec', notes=T_LOW)
     b.raw("""\
@@ -398,7 +401,7 @@ def program(b):
 .cyclesec i2c_ack1_low
         OUT   UIO_OUT, R3     ; SCL falls; SDA released for the peripheral""")
     b.wait('data_low',
-           notes=('              ; 68 cycles, no sample: the peripheral may', ''),
+           notes=('              ; 78 cycles, no sample: the peripheral may', ''),
            before=('', ACK1_NO_SAMPLE_STD),
            after=(ANSWER_ANYWHERE, ''))
     b.raw("        LDI   R3, 0x0C        ; SCL high, SDA released")
@@ -463,7 +466,7 @@ def program(b):
 .cyclesec i2c_ack2_low
         OUT   UIO_OUT, R3     ; SCL falls; SDA released for the peripheral""")
     b.wait('data_low',
-           notes=('              ; 68 cycles, no sample (as i2c_ack1_low)', ''),
+           notes=('              ; 78 cycles, no sample (as i2c_ack1_low)', ''),
            before=('', '                               ; 256 cycles, no sample (as i2c_ack1_low)'))
     b.raw("        LDI   R3, 0x0C        ; SCL high, SDA released")
     b.note('.endcyclesec', notes=T_LOW)
@@ -490,10 +493,10 @@ def program(b):
         LDI   R3, 0x00        ; SDA low during the low period
         OUT   UIO_OUT, R3     ; SDA falls (while SCL low)""")
     b.wait('stop_low',
-           notes=('              ; 66 cycles: pads this low period', ''))
+           notes=('              ; 76 cycles: pads this low period', ''))
     b.raw("        LDI   R3, 0x04        ; SCL high, SDA low")
     b.note('.endcyclesec',
-           notes=('                   ; 70: the full pre-STOP low period, SCL',
+           notes=('                   ; 80: the full pre-STOP low period, SCL',
                   '                   ; 258: the full pre-STOP low period, SCL'))
     b.raw("                               ; fall to (exclusive) the SCL rise")
     b.raw(".cyclesec i2c_stop_data\n"
@@ -525,7 +528,7 @@ stop_from_addr:
     b.wait('stop_low')
     b.raw("        LDI   R3, 0x04")
     b.note('.endcyclesec',
-           notes=('                   ; 70 (same shape as i2c_stop_data_low)',
+           notes=('                   ; 80 (same shape as i2c_stop_data_low)',
                   '                   ; 258: the full pre-STOP low period, SCL\n'
                   '                               ; fall to (exclusive) the SCL rise'))
     b.raw(".cyclesec i2c_stop_addr\n"
