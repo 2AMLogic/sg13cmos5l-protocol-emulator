@@ -44,6 +44,10 @@ With `--rerun`, for every stale record that names request file(s):
    review it, and edit the Claim if the claim moved, before committing. A
    failing request mints nothing.
 
+For tracked outputs, pins on the predecessor's own artifacts follow the
+published files, even if the predecessor stored them. If any such file is
+missing, the tool lists the paths and refuses that mint (#1158).
+
 `--only EXPERIMENT` restricts to one experiment; `--klt CMD` picks the klt
 executable (default `klt`; use `uvx --from klayout-tools==X.Y.Z klt`
 quoting as needed).
@@ -66,6 +70,7 @@ EXPERIMENT`) do not commit their raw outputs (#344): the envelope and XML are
 staged in the git-ignored `verification/.artifact-scratch/`, stored with
 `klt artifact put` (see `verification/artifact_store.py`), and the new record
 carries only the summary table, with the manifest under `manifests/artifacts/`.
+The tool warns about any pins it retains on the predecessor's local files.
 This fails closed: with no broker the run stops before any simulation and
 mints nothing.
 
@@ -625,17 +630,18 @@ def render_record(old_text: str, old_meta: dict, new_id: str, revision: str,
             f"(same request file(s)); no claim text was edited by the tool."
         ),
     }
+    # The writer's object table belongs to the old run, even when the new
+    # run publishes in git. Only a stored rerun appends a fresh table.
+    old_manifest = f"{cr.ARTIFACT_MANIFEST_DIR}/{old_meta.get('experiment')}-{old_id}.manifest.json"
+    old_text = re.sub(
+        r"(?m)^(?:Stored objects \(manifest `(?P<manifest>[^`\n]+)`[^\n]*\n\n)?"
+        r"\| name \| size \| sha256 \|\n\|---\|---\|---\|\n"
+        r"(?:\| `[^\n]+` \| [0-9]+ \| `[0-9a-f]{64}` \|(?:\n|$))+",
+        lambda m: "" if stored or m["manifest"] == old_manifest else m[0], old_text)
     if stored:
         # The old Links block can point at an unrelated manifest or at
         # tracked outputs. Neither describes the stored run.
         replacements["Links"] = f"- **Links**: [Run manifest](../../../../{stored})."
-        # Drop only the writer's previous object table, preserving other
-        # prose. The new table is appended by mint after publication.
-        old_text = re.sub(
-            r"(?m)^(?:Stored objects \(manifest [^\n]+\n\n)?"
-            r"\| name \| size \| sha256 \|\n\|---\|---\|---\|\n"
-            r"(?:\| `[^\n]+` \| [0-9]+ \| `[0-9a-f]{64}` \|(?:\n|$))+",
-            "", old_text)
         link_note = ""
     elif len(old_ids) == 1:
         link_note = (f"  - Re-mint of `records/{old_id}.md` (superseded, untouched); "
@@ -648,6 +654,35 @@ def render_record(old_text: str, old_meta: dict, new_id: str, revision: str,
         supersedes=old_ids[0] if len(old_ids) == 1 else old_ids,
         revision=revision, klt_version=versions or "unreported", replacements=replacements,
         link_notes=[link_note] if link_note else [], retarget_ids=old_ids)
+
+
+def _retarget_artifact_inputs(record: Path, inputs: list[dict], new_id: str,
+                              published: set[str] | None) -> None:
+    """Move only the immediate predecessor's own pins before the renderer
+    hashes the published files. `published` is the set of relative filenames,
+    or None for a stored run with no tracked artifact directory."""
+    record = record.relative_to(REPO_ROOT)
+    old_dir = record.parent.parent / "artifacts" / record.stem
+    missing = []
+    for item in inputs:
+        path = Path(item["path"])
+        if not path.is_relative_to(old_dir):
+            continue
+        name = path.relative_to(old_dir)
+        if published is None or name.as_posix() not in published:
+            missing.append(item["path"])
+        else:
+            item["path"] = (old_dir.with_name(new_id) / name).as_posix()
+            # The successor published this output in git. Let _rewrite_record
+            # hash its new bytes instead of retaining the predecessor's pin.
+            item.pop("artifact_manifest", None)
+    if not missing:
+        return
+    message = f"{record}: rerun does not publish pinned artifacts in git: {', '.join(missing)}"
+    if published is None:
+        print(f"WARNING: {message}. Review the retained predecessor pins for this stored run.")
+    else:
+        raise ValueError(f"{message}. No record minted. Re-mint by hand.")
 
 
 def mint(entry: dict, envelopes: dict[str, dict], xmls: dict[str, str | None],
@@ -669,31 +704,34 @@ def mint(entry: dict, envelopes: dict[str, dict], xmls: dict[str, str | None],
             raise ValueError("cannot mint host-transaction evidence without run observations")
         before, _, after = table_parts(old_text)
         old_text = before + transaction_rows + after
+    # Check the exact output names before creating a partial artifact directory.
+    names: dict[str, list[str]] = {}
+    multi = len(envelopes) > 1
+    for req, env in envelopes.items():
+        suffix = "-" + Path(req).stem.removeprefix("request-") if multi else ""
+        names[req] = [f"klt-functional-verification{suffix}.json"]
+        if xmls.get(req) is not None:
+            names[req].append(f"results_{env.get('engine', 'sim')}{suffix}.xml")
+    old_meta = cr._extract_meta_block(old_text, path)
+    inputs = old_meta["provenance"]["inputs"]
+    published = None if store_bytes else {name for files in names.values() for name in files}
+    _retarget_artifact_inputs(path, inputs, new_id, published)
     if store_bytes:
         import artifact_store
         art_dir = artifact_store.scratch_dir(new_id)
     else:
         art_dir.mkdir(parents=True)
-    names: dict[str, list[str]] = {}
-    multi = len(envelopes) > 1
     for req, env in envelopes.items():
-        suffix = "-" + Path(req).stem.removeprefix("request-") if multi else ""
-        files = []
+        files = names[req]
         # The report is blanked before anything digesting it exists: the
         # envelope below, then the artifact-store manifest (#789).
         xml_text = xmls.get(req)
         report = _sanitize_xml(blank_hostname(xml_text)) if xml_text is not None else None
-        env_name = f"klt-functional-verification{suffix}.json"
-        (art_dir / env_name).write_text(
+        (art_dir / files[0]).write_text(
             _sanitize(json.dumps(_published_envelope(env, report), indent=2)) + "\n",
             encoding="utf-8")
-        files.append(env_name)
         if report is not None:
-            x_name = f"results_{env.get('engine', 'sim')}{suffix}.xml"
-            (art_dir / x_name).write_bytes(report.encode("utf-8"))
-            files.append(x_name)
-        names[req] = files
-    old_meta = cr._extract_meta_block(old_text, path)
+            (art_dir / files[1]).write_bytes(report.encode("utf-8"))
     summary = manifest_rel = None
     if store_bytes:
         manifest, entries = artifact_store.store(
@@ -703,7 +741,6 @@ def mint(entry: dict, envelopes: dict[str, dict], xmls: dict[str, str | None],
         # A stored run pins its own manifest. A predecessor can still
         # point at a much older run, so match the experiment, not old_id.
         prefix = f"manifests/artifacts/{entry['experiment']}-"
-        inputs = old_meta["provenance"]["inputs"]
         inputs[:] = [i for i in inputs if not (
             i["path"].startswith(prefix) and i["path"].endswith(".manifest.json")
             and cr.RECORD_ID_RE.fullmatch(i["path"][len(prefix):].removesuffix(".manifest.json"))

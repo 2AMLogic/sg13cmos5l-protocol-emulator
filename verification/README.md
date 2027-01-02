@@ -1153,8 +1153,17 @@ Old records are never touched. The new prose is copied from the old record
 with Record ID, Design provenance, Result, Run configuration, klt provenance,
 Timestamp and Supersedes rewritten. For local artifacts the Links block's
 `artifacts/<old-id>/` references point to `artifacts/<new-id>/` (#588).
+Provenance inputs under the predecessor's own artifact directory follow
+the same files and hash the published bytes. If the predecessor stored an
+output that the rerun publishes in Git, the new pin uses the tracked file
+and the old run's object table stays with that run. Pins on other records
+keep their paths. If the rerun cannot reproduce a pinned file such as a bench
+summary, it lists the missing paths and leaves that record for a manual
+re-mint without writing a successor or its artifacts.
 For stored runs the new manifest replaces the previous run's manifest
-pin, link and object table. **Design provenance** uses the same revision as
+pin, link and object table. The tool warns about any pins it retains on
+the predecessor's local files so you can review them before committing.
+**Design provenance** uses the same revision as
 the new record's `git_revision`. **Run configuration** is generated from this
 run -- the request(s) re-run, the toolchain the envelopes report and the CPU
 count -- and never inherited, since the predecessor's may describe the worker
@@ -1343,10 +1352,10 @@ in its body, the manifest path and each object's name, size and sha256
 results are the **Run configuration** and **Result** fields, as always. A
 later record of another experiment (an ERC run on the same layout) cites the
 stored GDS through the owning run's manifest. When a tracked input changes,
-`remint_records.py` refreshes tracked hashes and keeps each stored input's
-path, manifest and digest intact. Drafting the successor with `--collapse
-signoff-baseline` needs no local copy of the stored report. Grading the
-evidence for the new record still requires the broker.
+`remint_records.py` refreshes tracked hashes and keeps the path, manifest
+and digest of stored inputs from other runs intact. Drafting the successor
+with `--collapse signoff-baseline` needs no local copy of the stored report.
+Grading the evidence for the new record still requires the broker.
 
 **Four checks, and what each one proves.**
 

@@ -743,6 +743,20 @@ def case_stale_sibling_baseline(repo: Path) -> None:
     _commit_record(repo, NEW_ID, inputs=_update_rtl(repo), supersedes=LEAF_1)
 
 
+def case_merged_baseline(repo: Path, *, change_report: bool = False) -> None:
+    """The merged input differs from both siblings. One new record supersedes both."""
+    case_stale_sibling_baseline(repo)
+    inputs = _update_rtl(repo, "// merged\n")
+    report = _artifact_dir(repo, "demo", LATER) / "signoff-report.json"
+    content = '{"t1_met_count": 6}\n'
+    report.write_text(content, encoding="utf-8")
+    inputs.append((report.relative_to(repo).as_posix(), _sha256_text(content)))
+    _commit_record(repo, LATER, inputs=inputs, supersedes=[LEAF_2, NEW_ID],
+                   links=f"[report](../artifacts/{LATER}/signoff-report.json)")
+    if change_report:
+        report.write_text('{"t1_met_count": 5}\n', encoding="utf-8")
+
+
 def case_gitlink_record(repo: Path) -> None:
     """A tracked mode-160000 entry matching the record pathspec used to
     crash with FileNotFoundError / IsADirectoryError (#187)."""
@@ -1180,6 +1194,19 @@ CASES = [
         case_stale_sibling_baseline,
         1,
         f"demo/records/{LEAF_2}.md: provenance hash for `rtl/dut.v` is stale",
+    ),
+    (
+        "one merged baseline supersedes both stale siblings",
+        case_merged_baseline,
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "the merged baseline still checks its own report for freshness",
+        lambda repo: case_merged_baseline(repo, change_report=True),
+        1,
+        f"demo/records/{LATER}.md: provenance hash for "
+        f"`verification/records/demo/artifacts/{LATER}/signoff-report.json` is stale",
     ),
     (
         "a stale layout/toolchain.json hash is exempt from freshness",

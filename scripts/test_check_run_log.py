@@ -16,6 +16,7 @@ import unittest
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
@@ -362,6 +363,46 @@ class CheckRunLogTests(unittest.TestCase):
         res_budget = check_run_log.check_log(trimmed_budget, publish=True)
         self.assertTrue(res_budget.ok, msg=res_budget.errors)
         self.assertEqual(res_budget.windows, full_res.windows)
+
+    def test_trimming_returns_independent_records(self) -> None:
+        records = _build_known_answer_fixture()
+        original = copy.deepcopy(records)
+        trimmed = run_log.trim_run_log(records, max_edges_per_window=1)
+        self.assertEqual(records, original)
+        self.assertTrue(trimmed[0]["trimmed"])
+        self.assertTrue(any(r["type"] == "dropped_edge_span" for r in trimmed))
+
+        # A second pass keeps the header, standalone spans, anchors and non-edge events.
+        retrimmed = run_log.trim_run_log(trimmed)
+        self.assertEqual(retrimmed, trimmed)
+        for record in retrimmed:
+            record["edited"] = True
+        self.assertFalse(any("edited" in record for record in trimmed))
+
+    def test_trimming_exact_utf8_budget(self) -> None:
+        records = _build_known_answer_fixture()
+        records[0]["notes"] = "Δt in µs"
+        expected = run_log.trim_run_log(records, max_edges_per_window=1)
+        size = len(run_log.format_jsonl(expected).encode("utf-8"))
+        self.assertEqual(run_log.trim_run_log(records, max_edges_per_window=1, max_bytes=size), expected)
+        with self.assertRaises(run_log.RunLogFormatError) as err:
+            run_log.trim_run_log(records, max_edges_per_window=1, max_bytes=size - 1)
+        self.assertEqual(
+            str(err.exception),
+            f"non-droppable events and anchor edges require {size} B, exceeding max_bytes={size - 1}",
+        )
+
+    def test_trimming_measures_once_per_budgeted_attempt(self) -> None:
+        records = _build_known_answer_fixture()
+        with patch.object(run_log, "format_jsonl", wraps=run_log.format_jsonl) as serialize:
+            run_log.trim_run_log(records)
+            self.assertEqual(serialize.call_count, 0)
+            run_log.trim_run_log(records, max_bytes=run_log.DEFAULT_BROWSER_MAX_BYTES)
+            self.assertEqual(serialize.call_count, 1)
+            serialize.reset_mock()
+            with self.assertRaises(run_log.RunLogFormatError):
+                run_log.trim_run_log(records, max_edges_per_window=4, max_bytes=0)
+            self.assertEqual(serialize.call_count, 3)  # caps 4, 2, 1
 
     def test_builder_sorts_by_timestamp_alone_keeping_insertion_order_on_ties(self) -> None:
         b = run_log.RunLogBuilder(
