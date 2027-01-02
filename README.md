@@ -76,7 +76,7 @@ Simulation tests finite frames and concrete pin traces.
 | Lean 4 theorems (operational model + Layer 9 firmware proofs, zero `sorry`, zero custom axioms) | `167` |
 | Unbounded RTL checks (`Yosys` + `Z3` SMT, plus `ABC pdr` SVA assertions) | `50` SMT + `27` PDR |
 | Equivalence against the committed 8×4 routed gate-level netlist (`6` SRAMs) | `69 of 69` port bundles (`582` bits) |
-| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 56` `.cycles.txt` reports, incl. boot ROM) |
+| Instruction timing table matched across Lean, assembler, ISS and RTL | all `65,536` words (`+ 57` `.cycles.txt` reports, incl. boot ROM) |
 | Planted hardware, firmware-proof, table and gate-level bugs caught | `28 of 28` |
 
 With `lean`, `yosys`, `yosys-abc` and `z3` on `$PATH` (no local PDK needed —
@@ -185,7 +185,8 @@ extracted delays at three corners.
 Companion receivers `ws2812_rx.asm` (`164` words), `i2s_rx.asm` (`250`
 words) and `midi_rx.asm` (`218` words), the I2C target
 `i2c_target.asm` (`183` words), the bus-row SPI device responders `spi_device_mode0.asm`–`spi_device_mode3.asm`
-(`60` words each), the Modbus RTU client `modbus_client.asm` (`215` words), the bus-row
+(`60` words each), the Modbus RTU client `modbus_client.asm` (`215` words), the DALI
+control gear `dali_gear.asm` (`248` words), the bus-row
 UART pair `uart_peer.asm` (`92` words) and `uart_sender.asm` (`120` words), the
 bus-row CAN 2.0A pair `can_peer.asm` (`220` words) and `can_sender.asm` (`248`
 words), the two-engine 10BASE-T transmit pair `eth_10bt_p.asm` / `eth_10bt_n.asm`
@@ -197,7 +198,7 @@ classifiers `classify_rules.asm` (rules-based, `236` words) and
 `classify_learned.asm` (learned, `243` words) and the 16-opcode coverage image
 `demo_roundtrip.asm` (`27` words), the edge recorder `edge_capture.asm` (`12` words) and five
 programs of up to 1,024 words (the SWD target, the UART replay and the three classifier
-programs) bring the committed suite to `60` images (full per-image table in
+programs) bring the committed suite to `61` images (full per-image table in
 [`docs/info.md`](docs/info.md); machine-readable rate and framing specs in
 [`firmware/protocol_catalog.json`](firmware/protocol_catalog.json)).
 

@@ -1,0 +1,39 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '<home>/.local/share/uv/python/cpython-3.12.11-macos-aarch64-none/lib/libpython3.12.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '<scratch>/klt15/lib/python3.12/site-packages/cocotb/simulator.cpython-312-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.12.10 interpreter at <scratch>/klt15/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <scratch>/klt15/lib/python3.12/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_dali_gear.test_model_controller_levels_and_tolerance_edges (1/4)
+                                                            Independent model controller sends queries, foreign-address / unknown
+169565681.00ns INFO     ..tt_um_2amlogic_protocol_emulator level 0x1b (cmd Te=18940, query Te=23148): reply delay 312572 cycles after end-of-data, half-bit 20832.0..20834.0 cycles
+224052261.00ns INFO     ..tt_um_2amlogic_protocol_emulator level 0xa7 (cmd Te=23148, query Te=18940): reply delay 312575 cycles after end-of-data, half-bit 20832.0..20836.0 cycles
+275340761.00ns INFO     ..tt_um_2amlogic_protocol_emulator level 0x00 (cmd Te=18940, query Te=18940): reply delay 312576 cycles after end-of-data, half-bit 20825.0..20833.5 cycles
+333025421.00ns INFO     ..tt_um_2amlogic_protocol_emulator level 0x81 (cmd Te=23148, query Te=23148): reply delay 312573 cycles after end-of-data, half-bit 20832.0..20836.0 cycles
+425624061.00ns WARNING  py.warnings                        <tree>/verification/uio_pads.py:375: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          task.kill()
+425624061.00ns INFO     cocotb.regression                  test_firmware_dali_gear.test_model_controller_levels_and_tolerance_edges passed
+425624061.00ns INFO     cocotb.regression                  running test_firmware_dali_gear.test_mid_frame_start_and_mid_frame_stop_pin_release (2/4)
+                                                            Run `dali_gear.hex` on Engine 1 (`PIN_UIO_MASK = 0x03`) under an Engine 0
+520394261.00ns INFO     cocotb.regression                  test_firmware_dali_gear.test_mid_frame_start_and_mid_frame_stop_pin_release passed
+520394261.00ns INFO     cocotb.regression                  running test_firmware_dali_gear.test_against_dali_master_firmware (3/4)
+                                                            Chip-to-chip conversation against unmodified `firmware/build/dali_master.hex`:
+649500506.00ns INFO     cocotb.regression                  test_firmware_dali_gear.test_against_dali_master_firmware passed
+649500506.00ns INFO     cocotb.regression                  running test_firmware_dali_gear.test_rejected_broken_mutants (4/4)
+                                                            Deliberately broken versions of `dali_gear.asm` must be rejected:
+684580907.00ns INFO     ..tt_um_2amlogic_protocol_emulator Early-reply mutant rejected as expected: backward start delay 31736 cycles after forward EOF outside [145834, 458333] (7..22 Te)
+738828047.00ns INFO     ..tt_um_2amlogic_protocol_emulator Level-ignoring mutant answered 0xfe != 0x54 (rejected)
+773908447.00ns INFO     ..tt_um_2amlogic_protocol_emulator Shortened backward TX half-bit mutant rejected: Manchester interval 13232 cycles outside timing tolerance
+773908447.00ns INFO     cocotb.regression                  test_firmware_dali_gear.test_rejected_broken_mutants passed
+773908447.00ns INFO     cocotb.regression                  *************************************************************************************************************************************
+                                                        ** TEST                                                                         STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        *************************************************************************************************************************************
+                                                        ** test_firmware_dali_gear.test_model_controller_levels_and_tolerance_edges      PASS   425624061.00         533.79     797364.06  **
+                                                        ** test_firmware_dali_gear.test_mid_frame_start_and_mid_frame_stop_pin_release   PASS    94770200.00         181.20     523025.39  **
+                                                        ** test_firmware_dali_gear.test_against_dali_master_firmware                     PASS   129106245.00         269.29     479427.74  **
+                                                        ** test_firmware_dali_gear.test_rejected_broken_mutants                          PASS   124407941.00         132.27     940549.34  **
+                                                        *************************************************************************************************************************************
+                                                        ** TESTS=4 PASS=4 FAIL=0 SKIP=0                                                         773908447.00        1116.55     693124.65  **
+                                                        *************************************************************************************************************************************

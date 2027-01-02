@@ -128,6 +128,10 @@ firmware/
                          (issue #903, epic #888; firmware on the frozen DR 0017 ISA)
     dali_master.asm      DALI control device on uio[0] (TX) and uio[1] (RX), direct arc power
                          and QUERY ACTUAL LEVEL for short address zero
+    dali_gear.asm        DALI control gear (responder) on uio[0] (TX) and uio[1] (RX), short
+                         address zero: power-on actual level 0xFE (!= 0x54), accepts Direct
+                         Arc Power Control (0x00LL, 0xFF MASK ignored) and answers QUERY ACTUAL
+                         LEVEL (0x01A0) within 7..22 Te, loops forever (issue #895)
     dmx512_tx.asm        DMX512 (USITT DMX512-A) universe transmitter on
                          uo_out[0] through an external RS-485 transceiver:
                          BREAK, mark-after-break, 0x00 start code, 512
@@ -2182,6 +2186,61 @@ sinks it through U1/M1. RX high reports idle and RX low reports an asserted
 bus. The pad bench models these digital levels. Hardware and analogue
 timing have not been measured. [DALI Click manual, sections 5–6](https://download.mikroe.com/documents/add-on-boards/click/dali/dali-click-manual-v100.pdf)
 
+### `dali_gear.asm` — DALI control gear, short address zero (issue #895)
+
+[`firmware/asm/dali_gear.asm`](asm/dali_gear.asm) (**248 words**, `0` `HALT`
+words, report [`firmware/build/dali_gear.cycles.txt`](build/dali_gear.cycles.txt))
+implements the IEC 62386-102 **control-gear** (responder) side on the same
+DR 0010 `dali` pins (`DALI_TX = uio[0]` push-pull output, idle high = bus
+released; `DALI_RX = uio[1]` input; `UIO_DIR = 0x01`, `UIO_OD = 0x00`;
+`uo_out[7:0]` mirrors the stored `ACTUAL LEVEL` for bench observation).
+
+- **Power-on and infinite loop**: initializes `ACTUAL LEVEL = 0xFE` (`254`,
+  distinct from `dali_master.asm`'s `0x54` arc command so a stale power-on
+  reply cannot masquerade as a live round trip), holds `DALI_TX = 1` whenever
+  idle and loops forever. One high RX sample arms the receiver at startup
+  so it can hear a simultaneously booted `dali_master`. An initial low or a
+  framing error sends it through about 94,000 cycles of high polling before
+  it rearms. This demo assumes **16-bit forward traffic**. If started partway
+  through a longer frame, it can mistake a suffix for a complete command.
+  When stopped at any moment via DR 0027's `ENG_CTRL`, the
+  engine shim clears `uio_oe` to `0x00`, releasing the bus cleanly.
+- **Forward frames.** The receiver checks the start bit, 16 MSB-first
+  Manchester bits and the high stop interval before acting. The target is
+  18,940 to 23,148 cycles per half-bit. It polls for the start every four
+  clocks and for data edges every 18, 24 or 34 clocks. Polling and byte
+  handling leave some uncertainty near the timing limits. Short glitches
+  between samples can escape detection. It samples high for at least
+  `ceil(4 * TE_MIN)` cycles (75,758), or `ceil(5 * TE_MIN)` (94,697) from the
+  last mid-bit rise when a final one merges with the stop. A detected
+  violation discards the command. Other short addresses elicit no reply.
+  - **Direct Arc Power Control to short address 0 (`0x00LL`)**: stores `LL` as
+    `ACTUAL LEVEL` (and publishes it on `uo_out`) without sending a backward
+    frame; ignores `0xFF` (`MASK`) per IEC 62386-102 §9.5.
+  - **`QUERY ACTUAL LEVEL` to short address 0 (`0x01A0`)**: waits inside the
+    IEC 62386-102 `7..22 Te` backward-frame settling window (`312,865..312,882`
+    cycles ≈ `15.0 Te` after forward end-of-data, i.e. after the last forward
+    data bit before the `4 Te` stop condition). The stop rise poll adds
+    0 to 17 clocks to the fixed 312,865-clock path. The gear transmits an 8-bit Manchester
+    backward frame (start `1`, 8 MSB-first bits of `ACTUAL LEVEL`, 4 Te
+    idle-high stop bits) at `20,825..20,836` cycles per half-bit.
+
+Bench: `verification/test_firmware_dali_gear.py`
+(`verification/request-firmware-dali-gear.json`), graded first against
+the controller model in
+`verification/reference_models/dali_controller.py` across four distinct arc levels
+(`0x1B`, `0xA7`, `0x00`, `0x81`), `0xFF` `MASK`, other-address silence, and
+both `ceil(TE_MIN)` / `floor(TE_MAX)` tolerance edges, then in a two-chip
+conversation against unmodified `firmware/build/dali_master.hex`, plus
+mid-frame startup and stop (`uio_oe == 0x00`), complete frames with bad
+start and stop intervals, and four negative controls including a one-clock
+TX enable glitch.
+
+```bash
+python3 verification/test_dali_controller_model.py
+klt functional-verification verification/request-firmware-dali-gear.json --format json
+```
+
 ## Low-speed USB endpoint zero
 
 The serial-loaded four-bank device responds on D+ at `uio[0]` and D− at `uio[1]`.
@@ -2529,7 +2588,7 @@ All 16 shipped families fit #887's budget of at most
 | 9 | PS/2 | `conversation` | 2 / 2 | `ps2_host.asm` (loops, varying) | `ps2_device.asm` (loops, device) | #903 (#894) |
 | 10 | SPI modes 0–3 | `conversation` | 3 / 1 | `spi_mode{0..3}.asm` (halts, fixed) | `null` (device) | #893 |
 | 11 | 1-Wire | `conversation` (`changing_read_reply`) | 1 / 1 | `onewire_master.asm` (halts, fixed) | `onewire_device.asm` (loops, DS18B20) | #904 (#894) |
-| 12 | DALI | `conversation` | 1 / 1 | `dali_master.asm` (loops queries, fixed `0x54` once) | `null` (control gear) | #895 |
+| 12 | DALI | `conversation` | 1 / 1 | `dali_master.asm` (loops queries, fixed `0x54` once) | `dali_gear.asm` (loops, 248/256 words) | #887 |
 | 13 | SWD | `conversation` (`changing_read_reply`) | 2 / 1 | `swd_probe.asm` (halts, fixed, 256/256 words) | `null` (target) | #895 |
 | 14 | NEC infrared | `one-way` | 1 / 0 | `nec_ir.asm` (loops, 38 kHz carrier) | `nec_ir_rx.asm` (loops, demodulated) | #887 |
 | 15 | JTAG | `excluded` (conditional) | 3 / 1 | `jtag_probe.asm` (halts, fixed) | `null` | #859 |

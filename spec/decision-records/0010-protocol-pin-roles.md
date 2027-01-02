@@ -2006,6 +2006,14 @@ inventory is a hard failure.
       ]
     },
     {
+      "file": "firmware/asm/dali_gear.asm",
+      "profile": "dali",
+      "patterns": [
+        "asm_ports",
+        "dali_levels"
+      ]
+    },
+    {
       "file": "firmware/asm/ps2_device.asm",
       "profile": "ps2",
       "patterns": [
@@ -2077,6 +2085,13 @@ inventory is a hard failure.
     },
     {
       "file": "verification/test_firmware_dali.py",
+      "profile": "bench_dali",
+      "patterns": [
+        "bench_dali"
+      ]
+    },
+    {
+      "file": "verification/test_firmware_dali_gear.py",
       "profile": "bench_dali",
       "patterns": [
         "bench_dali"
@@ -3185,3 +3200,14 @@ pins. Its drive/release `UIO_DIR` values are 0x03/0x00. `UIO_OD` resets
 to zero. The model pulls D− up and D+ down when both drivers release.
 E0 publishes configuration 0 or 1 on `uo_out[0]`. The serial loader's
 `uo_out` CRC readback precedes this run phase.
+
+## Update of 2027-01-01 — DALI control gear (#895)
+
+*Post-DR 0028 inventory addition; the ratified `Status:` line above is
+unchanged and no ratified pin assignment moves.*
+
+`firmware/asm/dali_gear.asm` and `verification/test_firmware_dali_gear.py`
+reuse the ratified `dali` and `dali_result` phases under the existing `dali`
+and `bench_dali` profiles: `TX` push-pull on `uio[0]` (`UIO_DIR = 0x01`), `RX`
+input on `uio[1]`, and the stored level on `uo_out[7:0]`. Stopping the gear's
+engine returns `uio_oe` to `0x00`, so it never holds the shared bus low.
