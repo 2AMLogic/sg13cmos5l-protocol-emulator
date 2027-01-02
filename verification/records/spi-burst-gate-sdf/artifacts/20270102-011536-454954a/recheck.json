@@ -1,0 +1,56 @@
+{
+  "git_revision": "454954a9e8fe29d161767f38802f0feef65f0093",
+  "compared_with_main": "1137e9179",
+  "script_sha256_main": "sha256:4e029ec155bd93964b8399300ede05845d7d1421e39ec4da90544382937c56a4",
+  "script_sha256_this_revision": "sha256:ac4e2f5aeaaaad4c9205e44c2157073aeb4dfdbf5ad689046a3c54f7a1e2a6a8",
+  "change_scope": "Adds the dali_gear stimulus and grader, updates image counts in the help text and corrects two I2C sentences in the report. prepare_sim_netlist and normalize_sdf_text were run from both script versions; all outputs are identical.",
+  "s6_sim_netlist_sha256": "sha256:8542c3ddfbefd2215972bd103ee2c865a39f274ae204d717a406f1e3ad016262",
+  "s6_physical_only_cells_pruned": 37011,
+  "s6_instance_renames": 700,
+  "s6_normalized_sdf_by_corner": {
+    "nom_typ_1p20V_25C": {
+      "normalized_sha256": "sha256:7616bc36937b6719ee90b9fcb7d55791e4e59c3b0ba7fc9401fa7c9ef42f4c25",
+      "header_triplets_typ_filled": 3,
+      "zero_delay_interconnects_dropped": 11896,
+      "antenna_diode_interconnects_dropped": 40,
+      "antenna_diode_cell_blocks_dropped": 0,
+      "macro_cell_blocks_dropped": 6,
+      "renamed_instances_in_sdf": 287
+    },
+    "nom_slow_1p08V_125C": {
+      "normalized_sha256": "sha256:cc62e71920277ebed653a91e1ebe3ae8f79208af613cedf22dc9f44d040cc983",
+      "header_triplets_typ_filled": 3,
+      "zero_delay_interconnects_dropped": 12295,
+      "antenna_diode_interconnects_dropped": 40,
+      "antenna_diode_cell_blocks_dropped": 0,
+      "macro_cell_blocks_dropped": 6,
+      "renamed_instances_in_sdf": 287
+    },
+    "nom_fast_1p32V_m40C": {
+      "normalized_sha256": "sha256:5524c64ddb8f9cb75e80c8ecfb13eb2461099e552f494ec3de584d8f0af0b3a5",
+      "header_triplets_typ_filled": 3,
+      "zero_delay_interconnects_dropped": 11450,
+      "antenna_diode_interconnects_dropped": 40,
+      "antenna_diode_cell_blocks_dropped": 0,
+      "macro_cell_blocks_dropped": 6,
+      "renamed_instances_in_sdf": 286
+    }
+  },
+  "offline_regrades": {
+    "usb_ls_full_comparison_check": [
+      "Full command SHA-256 ac2ea2e6a64c07f38a6b005a657c875433a669e4bea7939d72dc3b9dc12b6665",
+      "slow Icarus 30/30 120100020000000809120100000100000001 CVC complete 0 repeats [] stop 2",
+      "typ Icarus 30/30 120100020000000809120100000100000001 CVC complete 0 repeats [] stop 2",
+      "fast Icarus 30/30 120100020000000809120100000100000001 CVC complete 11 repeats [6, 8] stop 21",
+      "Disagreement reproduced. Routed EP0 remains unresolved."
+    ],
+    "usb_ls_routed_enumeration_cvc_check": [
+      "slow closed replies 0 incorrect repeats [] abort 2",
+      "typ closed replies 0 incorrect repeats [] abort 2",
+      "fast closed replies 11 incorrect repeats [6, 8] abort 21"
+    ],
+    "spi_burst_gate_sdf_check": [
+      "OK: all 4 S.6 spi_burst envelopes, XML digests, and pin-timing tables verified"
+    ]
+  }
+}

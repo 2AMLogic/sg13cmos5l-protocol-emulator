@@ -107,7 +107,7 @@
     "track5_sta_timing": "Setup WS +0.096 ns slow / +6.333 ns typ / +8.389 ns fast (fmax 60.35..148.82 MHz); Hold WS +0.6340 ns slow / +0.3060 ns typ / +0.1153 ns fast (0 violations)",
     "track6_physical_signoff": "12.29 mV worst VPWR IR drop (1.02% of 1.20 V), 9.27 mV avg across 227 Metal4 strap columns; 0 LVS, 0 antenna, 0 KLayout SG13CMOS5L DRC violations",
     "wall_clock_elapsed_s": 6941.39,
-    "track1_all_firmware_image_corner_runs": "156/156 PASS"
+    "track1_audited_firmware_image_corner_runs": "156/156 PASS"
   },
   "tracks": {
     "track1_post_pnr_sdf_protocols": {
@@ -132,6 +132,7 @@
         "classifier_replay",
         "classify_learned",
         "classify_rules",
+        "dali_gear",
         "dali_master",
         "demo_roundtrip",
         "dmx512_rx",
@@ -7555,6 +7556,9 @@
             }
           }
         ]
+      },
+      "pending_coverage_images": {
+        "dali_gear": "#895"
       }
     },
     "track2_boot_straps_and_reset_offsets": {
