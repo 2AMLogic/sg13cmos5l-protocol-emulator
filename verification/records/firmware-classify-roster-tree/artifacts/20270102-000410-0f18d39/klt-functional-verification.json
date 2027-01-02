@@ -24,7 +24,7 @@
     "tools": [],
     "cocotb_version": "2.0.1",
     "results_xml": {
-      "path": "/tmp/issue1122/runs/roster_tree/results_verilator.xml",
+      "path": "<repo>/verification/records/firmware-classify-roster-tree/artifacts/20270102-000410-0f18d39/results_verilator.xml",
       "scope": "external",
       "sha256": "sha256:cbf34d068fdb23c0d0e16154bfaf88e81b1744540c63e7d27f9e0c661bca36ef"
     },
