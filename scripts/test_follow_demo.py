@@ -12,6 +12,8 @@ FPGA = ROOT / "fpga" / "icepi_zero"
 sys.path.insert(0, str(FPGA))
 import follow_demo as F  # noqa: E402
 import run_icepi_zero as runner  # noqa: E402
+import live_capture as live  # noqa: E402
+import check_run_log  # noqa: E402
 
 
 def record(t, flags, status):
@@ -27,6 +29,29 @@ def reply(records):
 
 
 class LinkTest(unittest.TestCase):
+    def test_live_commands_and_marker_over_uart(self):
+        a, b = runner._run_twoboard_iverilog_script([
+            "A a5", "A 06", "A 03", "a 3", "A a5", "A 09", "a 8",
+            "A a5", "A 05", "A 78", "a 4",
+            *(f"A {byte:02x}" for byte in F.C.encode_read_trace()), "X",
+            "B a5", "B 06", "B 03", "b 3", "B a5", "B 08", "b 8",
+        ])
+        self.assertEqual(a.take(3), b"\x5a\x86\x03")
+        clock = a.take(8)
+        self.assertEqual(clock[:2], b"\x5a\x89")
+        self.assertEqual(a.take(4), b"\x5a\x85\x78\x01")
+        marker, = F.log_records(a.take(10))
+        self.assertEqual(marker[3:], b"\x80\xff")
+        self.assertGreater(int.from_bytes(marker[:3], "big"), int.from_bytes(clock[2:6], "big"))
+        self.assertEqual(b.take(3), b"\x5a\x86\x03")
+        heartbeat = b.take(8)
+        self.assertEqual(heartbeat[:2], b"\xb5\x00")
+        # With B held in reset the heartbeat must report it as stopped.
+        with self.assertRaisesRegex(RuntimeError, "stopped"):
+            live.Reports().receive(heartbeat)
+        a.assert_done()
+        b.assert_done()
+
     def test_set_link_returns_applied_flags_over_uart(self):
         # Include reserved high bits: the reply reports only implemented flags.
         lines = []
@@ -114,6 +139,80 @@ class AnalysisTest(unittest.TestCase):
         raw[6] ^= 1
         with self.assertRaises(RuntimeError):
             F.decode_log(bytes(raw))
+
+
+class LiveTest(unittest.TestCase):
+    @staticmethod
+    def packet(seq, tick, flags):
+        data = bytes([0xb5, seq]) + (tick & 0xffffffff).to_bytes(4, "big") + bytes([flags])
+        checksum = 0
+        for b in data:
+            checksum ^= b
+        return data + bytes([checksum])
+
+    def test_missing_corrupt_and_overflowing_reports_stop_the_run(self):
+        frame = self.packet(0, 123, 0x20)
+        for broken in (frame, self.packet(2, 456, 6), self.packet(1, 456, 0x46), self.packet(1, 456, 6)[:-1] + b"\x00"):
+            reports = live.Reports()
+            reports.receive(frame)
+            self.assertFalse(reports.events)
+            with self.assertRaises(RuntimeError):
+                reports.receive(broken)
+
+    def test_cross_clock_load_and_first_edge_across_wrap(self):
+        capture = live.Capture(live.make_log(True, 901, "abc1234", "2027-01-01T00:00:00Z"))
+        capture.start(0, "spi")
+        capture.now, capture.midpoint, capture.bracket = 0x1000010, 5_000_000, 600_000
+        reports = self.packet(0, -10, 6) + self.packet(1, 5, 0x16) + self.packet(2, 52000, 0x0e)
+        capture.b.receive(reports[:9])
+        capture.b.receive(reports[9:])
+        capture.read([bytes.fromhex("fffff0 80 ff"), bytes.fromhex("000008 40 7f")])
+        capture.read([bytes.fromhex("000020 06 7f"), bytes.fromhex("00cb40 0e 7f")])
+        records = capture.log.build_records()
+        checked = check_run_log.check_log(records)
+        self.assertTrue(checked.ok, checked.errors)
+        self.assertEqual(checked.windows[0].first_edge_t_ns, 24 * 20)
+        self.assertEqual(checked.windows[0].acceptance_ns, 24 * 20)
+        self.assertIsNone(checked.windows[0].conversation_ns)
+        edge = next(row for row in records if row["type"] == "wire_edge")
+        self.assertEqual(edge["edge_unix_ms"], 4.99984)
+        self.assertEqual(edge["sync_rtt_ms"], 0.6)
+        loads = [row for row in records if row["type"] == "engine_load"]
+        self.assertEqual([(r["phase"], r["board"], r["engine"]) for r in loads],
+                         [("start", "b", 2), ("end", "b", 2)])
+        self.assertEqual(loads[0]["t_ns"], (48 + 15) * 20)
+
+    def test_no_load_for_one_way_and_no_verdict_at_a_later_marker(self):
+        capture = live.Capture(live.make_log(True, 901, "abc1234", "2027-01-01T00:00:00Z"))
+        capture.start(0, "ws2812")
+        capture.now, capture.midpoint, capture.bracket = 100, 5_000_000, 600_000
+        capture.b.receive(self.packet(0, 123, 3))
+        capture.read([bytes.fromhex("000010 80 ff"), bytes.fromhex("000013 40 bf"), bytes.fromhex("000020 03 bf")])
+        events = capture.log.drain_events()
+        self.assertEqual([r["type"] for r in events],
+                         ["protocol_switch", "marker_pulse", "wire_edge", "status_accepted"])
+        self.assertTrue(events[-1]["no_image"])
+        capture.start(1, "spi")
+        capture.b.receive(self.packet(1, 456, 0))
+        with self.assertRaisesRegex(live.ReportError, "between"):
+            capture.read([bytes.fromhex("000050 80 ff")])
+        self.assertEqual(capture.log.drain_events(), [])
+
+    def test_snapshot_between_acceptance_and_flash_select(self):
+        capture = live.Capture(live.make_log(True, 901, "abc1234", "2027-01-01T00:00:00Z"))
+        capture.start(0, "spi")
+        capture.now, capture.midpoint, capture.bracket = 20, 5_000_000, 600_000
+        with self.assertRaisesRegex(RuntimeError, "missing A marker"):
+            capture.read([])
+        capture.b.receive(self.packet(0, 500, 6) + self.packet(1, 518, 0x16))
+        capture.read([bytes.fromhex("000010 80 ff"), bytes.fromhex("00001a 40 7f"), bytes.fromhex("000020 06 7f")])
+        first = capture.drain()
+        self.assertEqual(first[-1]["type"], "status_accepted")
+        capture.now = 500
+        capture.read([bytes.fromhex("000024 06 ff")])
+        second = capture.drain()
+        self.assertEqual([(e["type"], e["t_ns"]) for e in second],
+                         [("wire_edge", 20 * 20), ("engine_load", 34 * 20)])
 
 
 class TwoBoardTest(unittest.TestCase):
