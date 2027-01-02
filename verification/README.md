@@ -48,6 +48,57 @@ Both harnesses check the same behavior against the same
 itself be a two-flows disagreement worth noticing, not just redundant
 coverage.
 
+## Two-chip roster hopping (#902)
+
+The [pre-run plan](hopping/PLAN.md) describes the independent-clock
+Verilator bench for the FPGA demo firmware. Board A reloads over the
+serial pins. Board B boots once per seed and hears only the four lanes.
+The [evidence record](records/fpga-follow-demo/records/20270102-054929-77e36d2.md)
+links the per-seed logs, admission table and ordered-pair heat map.
+
+From the repository root, regenerate both summaries in memory and
+compare them to the published files, including a fresh export of every
+raw probe and the site checker's publish validation.
+
+```sh
+python3 verification/hopping/report.py verification/records/fpga-follow-demo/artifacts/20270102-054929-77e36d2 --replay
+```
+
+The reporter extracts the run's `git_commit` into a temporary directory and
+checks its pins there, using that revision's firmware, roster and scripts.
+Later changes on `main` do not affect the result. This needs a clone with
+full history. The report keeps the four senders' result-pulse counts
+separate from Modbus RTU timeouts decoded from the untrimmed probes.
+
+Add `--out NEW_DIRECTORY` to save the regenerated tables and SVG elsewhere.
+Each new measurement repeats the fixed 14-family plan. `run.py` checks
+the roster's family IDs and the images against the cited evidence.
+It does not discover new peers for existing families. For example, DALI
+now has control gear but lacked it at the run revision and stays excluded.
+Review eligibility and update the plan before changing the roster.
+
+Use Python 3.12, Verilator 5 and a C++ toolchain for a new measurement.
+Use a fresh directory each time. The first command compares two short
+runs and checks that a broken peer fails. The campaign is separate from
+the per-PR cocotb suite. Its stdlib tests run under `npm run lint`.
+
+```sh
+python3 verification/hopping/run.py
+python3 verification/hopping/run.py verification/.artifact-scratch/full-roster --jobs 12
+python3 verification/hopping/report.py verification/.artifact-scratch/full-roster --out verification/.artifact-scratch/full-roster
+```
+
+Each `SEED.jsonl` uses site v1. Switch records add the previous protocol,
+intervening controls, end time, classifier write count and first mailbox
+observation `[absolute_ns, raw_byte]` or null. The sibling `SEED.trace.gz`
+is the untrimmed observer stream. Each row holds delta ns, tag and value.
+S is the marker and slot kind or family, E ends the run, M is a write to
+Engine 0's mailbox, B is the status byte, T the Engine 2 enable and A the
+sender's result pulse. W packs the outgoing A lanes in bits 0–3, B lanes
+in 4–7 and B's W2 output enable in bit 8. Pins start released high.
+The trace includes writes before the first edge even when the matrix
+excludes them.
+
 ## Contents
 
 - `test_protocol_emulator.py` — this program's own cocotb testbench for

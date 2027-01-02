@@ -1,0 +1,885 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1420 2520">
+<title>Time from first stimulus by directed pair, 95th percentile in ms</title>
+<style>text{font:14px sans-serif;fill:#142e3e} .heading{font:bold 24px sans-serif}</style>
+<rect width="100%" height="100%" fill="#fff"/>
+<g transform="translate(0 0)">
+<text x="12" y="34" class="heading">Rejection · p95 ms</text>
+<rect x="638" y="17" width="24" height="18" fill="#d3f0e9"/><text x="668" y="32">≤1</text>
+<rect x="766" y="17" width="24" height="18" fill="#8dd9c9"/><text x="796" y="32">≤2</text>
+<rect x="894" y="17" width="24" height="18" fill="#ffc873"/><text x="924" y="32">≤5</text>
+<rect x="1022" y="17" width="24" height="18" fill="#ff9669"/><text x="1052" y="32">≤10</text>
+<rect x="1150" y="17" width="24" height="18" fill="#ed7062"/><text x="1180" y="32">>10</text>
+<rect x="1278" y="17" width="24" height="18" fill="#e5ebef"/><text x="1308" y="32">missing</text>
+<text x="12" y="75">From ↓ / To →</text>
+<text x="12" y="108">uart</text>
+<text x="169" y="75" text-anchor="middle">uart</text>
+<text x="261" y="75" text-anchor="middle">can_2a</text>
+<g><title>uart → can_2a, n=6, median=3837584.0, p95=5745511, max=5745511 ns, missing=0</title><rect x="216" y="85" width="90" height="36" fill="#ff9669"/><text x="261" y="108" text-anchor="middle">5.75</text></g>
+<text x="353" y="75" text-anchor="middle">i2c</text>
+<g><title>uart → i2c, n=6, median=319987.0, p95=400337, max=400337 ns, missing=0</title><rect x="308" y="85" width="90" height="36" fill="#d3f0e9"/><text x="353" y="108" text-anchor="middle">0.40</text></g>
+<text x="445" y="75" text-anchor="middle">spi</text>
+<g><title>uart → spi, n=6, median=224275.5, p95=284674, max=284674 ns, missing=0</title><rect x="400" y="85" width="90" height="36" fill="#d3f0e9"/><text x="445" y="108" text-anchor="middle">0.28</text></g>
+<text x="537" y="75" text-anchor="middle">midi</text>
+<g><title>uart → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="85" width="90" height="36" fill="#e5ebef"/><text x="537" y="108" text-anchor="middle">–</text></g>
+<text x="629" y="75" text-anchor="middle">dmx512</text>
+<g><title>uart → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="85" width="90" height="36" fill="#e5ebef"/><text x="629" y="108" text-anchor="middle">–</text></g>
+<text x="721" y="75" text-anchor="middle">ws2812</text>
+<g><title>uart → ws2812, n=6, median=502215.5, p95=530013, max=530013 ns, missing=0</title><rect x="676" y="85" width="90" height="36" fill="#d3f0e9"/><text x="721" y="108" text-anchor="middle">0.53</text></g>
+<text x="813" y="75" text-anchor="middle">i2s</text>
+<g><title>uart → i2s, n=6, median=134638.5, p95=154440, max=154440 ns, missing=0</title><rect x="768" y="85" width="90" height="36" fill="#d3f0e9"/><text x="813" y="108" text-anchor="middle">0.15</text></g>
+<text x="905" y="75" text-anchor="middle">modbus_rtu</text>
+<g><title>uart → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="85" width="90" height="36" fill="#e5ebef"/><text x="905" y="108" text-anchor="middle">–</text></g>
+<text x="997" y="75" text-anchor="middle">ps2</text>
+<g><title>uart → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="85" width="90" height="36" fill="#e5ebef"/><text x="997" y="108" text-anchor="middle">–</text></g>
+<text x="1089" y="75" text-anchor="middle">onewire</text>
+<g><title>uart → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="85" width="90" height="36" fill="#e5ebef"/><text x="1089" y="108" text-anchor="middle">–</text></g>
+<text x="1181" y="75" text-anchor="middle">swd</text>
+<g><title>uart → swd, n=6, median=1246109.0, p95=1492345, max=1492345 ns, missing=0</title><rect x="1136" y="85" width="90" height="36" fill="#8dd9c9"/><text x="1181" y="108" text-anchor="middle">1.49</text></g>
+<text x="1273" y="75" text-anchor="middle">nec_ir</text>
+<g><title>uart → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="85" width="90" height="36" fill="#e5ebef"/><text x="1273" y="108" text-anchor="middle">–</text></g>
+<text x="1365" y="75" text-anchor="middle">usb_ls</text>
+<g><title>uart → usb_ls, n=4, median=2257375.0, p95=3465795, max=3465795 ns, missing=2</title><rect x="1320" y="85" width="90" height="36" fill="#ffc873"/><text x="1365" y="108" text-anchor="middle">3.47</text></g>
+<text x="12" y="146">can_2a</text>
+<g><title>can_2a → uart, n=6, median=4350863.5, p95=5183392, max=5183392 ns, missing=0</title><rect x="124" y="123" width="90" height="36" fill="#ff9669"/><text x="169" y="146" text-anchor="middle">5.18</text></g>
+<g><title>can_2a → i2c, n=6, median=272544.5, p95=322114, max=322114 ns, missing=0</title><rect x="308" y="123" width="90" height="36" fill="#d3f0e9"/><text x="353" y="146" text-anchor="middle">0.32</text></g>
+<g><title>can_2a → spi, n=6, median=255825.0, p95=294036, max=294036 ns, missing=0</title><rect x="400" y="123" width="90" height="36" fill="#d3f0e9"/><text x="445" y="146" text-anchor="middle">0.29</text></g>
+<g><title>can_2a → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="123" width="90" height="36" fill="#e5ebef"/><text x="537" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → dmx512, n=6, median=4773869.5, p95=4773904, max=4773904 ns, missing=0</title><rect x="584" y="123" width="90" height="36" fill="#ffc873"/><text x="629" y="146" text-anchor="middle">4.77</text></g>
+<g><title>can_2a → ws2812, n=6, median=437192.5, p95=505766, max=505766 ns, missing=0</title><rect x="676" y="123" width="90" height="36" fill="#d3f0e9"/><text x="721" y="146" text-anchor="middle">0.51</text></g>
+<g><title>can_2a → i2s, n=6, median=117995.0, p95=151859, max=151859 ns, missing=0</title><rect x="768" y="123" width="90" height="36" fill="#d3f0e9"/><text x="813" y="146" text-anchor="middle">0.15</text></g>
+<g><title>can_2a → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="123" width="90" height="36" fill="#e5ebef"/><text x="905" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="123" width="90" height="36" fill="#e5ebef"/><text x="997" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="123" width="90" height="36" fill="#e5ebef"/><text x="1089" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → swd, n=6, median=1485844.5, p95=2458495, max=2458495 ns, missing=0</title><rect x="1136" y="123" width="90" height="36" fill="#ffc873"/><text x="1181" y="146" text-anchor="middle">2.46</text></g>
+<g><title>can_2a → nec_ir, n=6, median=32163912.0, p95=32164037, max=32164037 ns, missing=0</title><rect x="1228" y="123" width="90" height="36" fill="#ed7062"/><text x="1273" y="146" text-anchor="middle">32.16</text></g>
+<g><title>can_2a → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="123" width="90" height="36" fill="#e5ebef"/><text x="1365" y="146" text-anchor="middle">–</text></g>
+<text x="12" y="184">i2c</text>
+<g><title>i2c → uart, n=6, median=5881726.5, p95=6744999, max=6744999 ns, missing=0</title><rect x="124" y="161" width="90" height="36" fill="#ff9669"/><text x="169" y="184" text-anchor="middle">6.74</text></g>
+<g><title>i2c → can_2a, n=6, median=4641740.0, p95=7623282, max=7623282 ns, missing=0</title><rect x="216" y="161" width="90" height="36" fill="#ff9669"/><text x="261" y="184" text-anchor="middle">7.62</text></g>
+<g><title>i2c → spi, n=6, median=222467.5, p95=3151815, max=3151815 ns, missing=0</title><rect x="400" y="161" width="90" height="36" fill="#ffc873"/><text x="445" y="184" text-anchor="middle">3.15</text></g>
+<g><title>i2c → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="161" width="90" height="36" fill="#e5ebef"/><text x="537" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → dmx512, n=6, median=5867961.0, p95=5868141, max=5868141 ns, missing=0</title><rect x="584" y="161" width="90" height="36" fill="#ff9669"/><text x="629" y="184" text-anchor="middle">5.87</text></g>
+<g><title>i2c → ws2812, n=6, median=894075.0, p95=928774, max=928774 ns, missing=0</title><rect x="676" y="161" width="90" height="36" fill="#d3f0e9"/><text x="721" y="184" text-anchor="middle">0.93</text></g>
+<g><title>i2c → i2s, n=6, median=109362.0, p95=111024, max=111024 ns, missing=0</title><rect x="768" y="161" width="90" height="36" fill="#d3f0e9"/><text x="813" y="184" text-anchor="middle">0.11</text></g>
+<g><title>i2c → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="161" width="90" height="36" fill="#e5ebef"/><text x="905" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="161" width="90" height="36" fill="#e5ebef"/><text x="997" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="161" width="90" height="36" fill="#e5ebef"/><text x="1089" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="161" width="90" height="36" fill="#e5ebef"/><text x="1181" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → nec_ir, n=6, median=32163929.5, p95=45655871, max=45655871 ns, missing=0</title><rect x="1228" y="161" width="90" height="36" fill="#ed7062"/><text x="1273" y="184" text-anchor="middle">45.66</text></g>
+<g><title>i2c → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="161" width="90" height="36" fill="#e5ebef"/><text x="1365" y="184" text-anchor="middle">–</text></g>
+<text x="12" y="222">spi</text>
+<g><title>spi → uart, n=6, median=4244164.0, p95=5131659, max=5131659 ns, missing=0</title><rect x="124" y="199" width="90" height="36" fill="#ff9669"/><text x="169" y="222" text-anchor="middle">5.13</text></g>
+<g><title>spi → can_2a, n=6, median=5084241.5, p95=8956127, max=8956127 ns, missing=0</title><rect x="216" y="199" width="90" height="36" fill="#ff9669"/><text x="261" y="222" text-anchor="middle">8.96</text></g>
+<g><title>spi → i2c, n=6, median=364535.0, p95=413003, max=413003 ns, missing=0</title><rect x="308" y="199" width="90" height="36" fill="#d3f0e9"/><text x="353" y="222" text-anchor="middle">0.41</text></g>
+<g><title>spi → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="199" width="90" height="36" fill="#e5ebef"/><text x="537" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → dmx512, n=6, median=4774024.0, p95=5867910, max=5867910 ns, missing=0</title><rect x="584" y="199" width="90" height="36" fill="#ff9669"/><text x="629" y="222" text-anchor="middle">5.87</text></g>
+<g><title>spi → ws2812, n=6, median=437155.5, p95=893471, max=893471 ns, missing=0</title><rect x="676" y="199" width="90" height="36" fill="#d3f0e9"/><text x="721" y="222" text-anchor="middle">0.89</text></g>
+<g><title>spi → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="199" width="90" height="36" fill="#e5ebef"/><text x="813" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="199" width="90" height="36" fill="#e5ebef"/><text x="905" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="199" width="90" height="36" fill="#e5ebef"/><text x="997" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="199" width="90" height="36" fill="#e5ebef"/><text x="1089" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → swd, n=6, median=1735468.5, p95=2465028, max=2465028 ns, missing=0</title><rect x="1136" y="199" width="90" height="36" fill="#ffc873"/><text x="1181" y="222" text-anchor="middle">2.47</text></g>
+<g><title>spi → nec_ir, n=6, median=32163872.5, p95=32164023, max=32164023 ns, missing=0</title><rect x="1228" y="199" width="90" height="36" fill="#ed7062"/><text x="1273" y="222" text-anchor="middle">32.16</text></g>
+<g><title>spi → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="199" width="90" height="36" fill="#e5ebef"/><text x="1365" y="222" text-anchor="middle">–</text></g>
+<text x="12" y="260">midi</text>
+<g><title>midi → uart, n=4, median=1932396.0, p95=3541437, max=3541437 ns, missing=2</title><rect x="124" y="237" width="90" height="36" fill="#ffc873"/><text x="169" y="260" text-anchor="middle">3.54</text></g>
+<g><title>midi → can_2a, n=4, median=3986475.0, p95=5041526, max=5041526 ns, missing=2</title><rect x="216" y="237" width="90" height="36" fill="#ff9669"/><text x="261" y="260" text-anchor="middle">5.04</text></g>
+<g><title>midi → i2c, n=5, median=402793, p95=412748, max=412748 ns, missing=1</title><rect x="308" y="237" width="90" height="36" fill="#d3f0e9"/><text x="353" y="260" text-anchor="middle">0.41</text></g>
+<g><title>midi → spi, n=5, median=284656, p95=284720, max=284720 ns, missing=1</title><rect x="400" y="237" width="90" height="36" fill="#d3f0e9"/><text x="445" y="260" text-anchor="middle">0.28</text></g>
+<g><title>midi → dmx512, n=4, median=2512763.5, p95=2512810, max=2512810 ns, missing=2</title><rect x="584" y="237" width="90" height="36" fill="#ffc873"/><text x="629" y="260" text-anchor="middle">2.51</text></g>
+<g><title>midi → ws2812, n=6, median=406999.0, p95=527381, max=527381 ns, missing=0</title><rect x="676" y="237" width="90" height="36" fill="#d3f0e9"/><text x="721" y="260" text-anchor="middle">0.53</text></g>
+<g><title>midi → i2s, n=4, median=151545.0, p95=157607, max=157607 ns, missing=2</title><rect x="768" y="237" width="90" height="36" fill="#d3f0e9"/><text x="813" y="260" text-anchor="middle">0.16</text></g>
+<g><title>midi → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="237" width="90" height="36" fill="#e5ebef"/><text x="905" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="237" width="90" height="36" fill="#e5ebef"/><text x="997" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="237" width="90" height="36" fill="#e5ebef"/><text x="1089" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → swd, n=5, median=1492489, p95=1978602, max=1978602 ns, missing=1</title><rect x="1136" y="237" width="90" height="36" fill="#8dd9c9"/><text x="1181" y="260" text-anchor="middle">1.98</text></g>
+<g><title>midi → nec_ir, n=3, median=25417951, p95=25418039, max=25418039 ns, missing=3</title><rect x="1228" y="237" width="90" height="36" fill="#ed7062"/><text x="1273" y="260" text-anchor="middle">25.42</text></g>
+<g><title>midi → usb_ls, n=4, median=1770743.5, p95=3942588, max=3942588 ns, missing=2</title><rect x="1320" y="237" width="90" height="36" fill="#ffc873"/><text x="1365" y="260" text-anchor="middle">3.94</text></g>
+<text x="12" y="298">dmx512</text>
+<g><title>dmx512 → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="275" width="90" height="36" fill="#e5ebef"/><text x="169" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → can_2a, n=6, median=3292901.5, p95=5315208, max=5315208 ns, missing=0</title><rect x="216" y="275" width="90" height="36" fill="#ff9669"/><text x="261" y="298" text-anchor="middle">5.32</text></g>
+<g><title>dmx512 → i2c, n=6, median=263519.5, p95=317272, max=317272 ns, missing=0</title><rect x="308" y="275" width="90" height="36" fill="#d3f0e9"/><text x="353" y="298" text-anchor="middle">0.32</text></g>
+<g><title>dmx512 → spi, n=6, median=265458.0, p95=268688, max=268688 ns, missing=0</title><rect x="400" y="275" width="90" height="36" fill="#d3f0e9"/><text x="445" y="298" text-anchor="middle">0.27</text></g>
+<g><title>dmx512 → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="275" width="90" height="36" fill="#e5ebef"/><text x="537" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → ws2812, n=6, median=407481.0, p95=498457, max=498457 ns, missing=0</title><rect x="676" y="275" width="90" height="36" fill="#d3f0e9"/><text x="721" y="298" text-anchor="middle">0.50</text></g>
+<g><title>dmx512 → i2s, n=6, median=121981.0, p95=124996, max=124996 ns, missing=0</title><rect x="768" y="275" width="90" height="36" fill="#d3f0e9"/><text x="813" y="298" text-anchor="middle">0.12</text></g>
+<g><title>dmx512 → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="275" width="90" height="36" fill="#e5ebef"/><text x="905" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="275" width="90" height="36" fill="#e5ebef"/><text x="997" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="275" width="90" height="36" fill="#e5ebef"/><text x="1089" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → swd, n=6, median=1975696.0, p95=1978774, max=1978774 ns, missing=0</title><rect x="1136" y="275" width="90" height="36" fill="#8dd9c9"/><text x="1181" y="298" text-anchor="middle">1.98</text></g>
+<g><title>dmx512 → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="275" width="90" height="36" fill="#e5ebef"/><text x="1273" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → usb_ls, n=5, median=2499896, p95=2983299, max=2983299 ns, missing=1</title><rect x="1320" y="275" width="90" height="36" fill="#ffc873"/><text x="1365" y="298" text-anchor="middle">2.98</text></g>
+<text x="12" y="336">ws2812</text>
+<g><title>ws2812 → uart, n=6, median=3936526.5, p95=5188989, max=5188989 ns, missing=0</title><rect x="124" y="313" width="90" height="36" fill="#ff9669"/><text x="169" y="336" text-anchor="middle">5.19</text></g>
+<g><title>ws2812 → can_2a, n=6, median=5579092.5, p95=10043102, max=10043102 ns, missing=0</title><rect x="216" y="313" width="90" height="36" fill="#ed7062"/><text x="261" y="336" text-anchor="middle">10.04</text></g>
+<g><title>ws2812 → i2c, n=6, median=277631.0, p95=359202, max=359202 ns, missing=0</title><rect x="308" y="313" width="90" height="36" fill="#d3f0e9"/><text x="353" y="336" text-anchor="middle">0.36</text></g>
+<g><title>ws2812 → spi, n=6, median=185992.0, p95=220787, max=220787 ns, missing=0</title><rect x="400" y="313" width="90" height="36" fill="#d3f0e9"/><text x="445" y="336" text-anchor="middle">0.22</text></g>
+<g><title>ws2812 → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="313" width="90" height="36" fill="#e5ebef"/><text x="537" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → dmx512, n=6, median=4773979.0, p95=4774061, max=4774061 ns, missing=0</title><rect x="584" y="313" width="90" height="36" fill="#ffc873"/><text x="629" y="336" text-anchor="middle">4.77</text></g>
+<g><title>ws2812 → i2s, n=6, median=108583.0, p95=117534, max=117534 ns, missing=0</title><rect x="768" y="313" width="90" height="36" fill="#d3f0e9"/><text x="813" y="336" text-anchor="middle">0.12</text></g>
+<g><title>ws2812 → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="313" width="90" height="36" fill="#e5ebef"/><text x="905" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="313" width="90" height="36" fill="#e5ebef"/><text x="997" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="313" width="90" height="36" fill="#e5ebef"/><text x="1089" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → swd, n=6, median=1486028.5, p95=1978814, max=1978814 ns, missing=0</title><rect x="1136" y="313" width="90" height="36" fill="#8dd9c9"/><text x="1181" y="336" text-anchor="middle">1.98</text></g>
+<g><title>ws2812 → nec_ir, n=6, median=32164033.5, p95=32164067, max=32164067 ns, missing=0</title><rect x="1228" y="313" width="90" height="36" fill="#ed7062"/><text x="1273" y="336" text-anchor="middle">32.16</text></g>
+<g><title>ws2812 → usb_ls, n=6, median=521060.0, p95=551546, max=551546 ns, missing=0</title><rect x="1320" y="313" width="90" height="36" fill="#d3f0e9"/><text x="1365" y="336" text-anchor="middle">0.55</text></g>
+<text x="12" y="374">i2s</text>
+<g><title>i2s → uart, n=6, median=4671900.0, p95=5961786, max=5961786 ns, missing=0</title><rect x="124" y="351" width="90" height="36" fill="#ff9669"/><text x="169" y="374" text-anchor="middle">5.96</text></g>
+<g><title>i2s → can_2a, n=6, median=3718365.0, p95=4779472, max=4779472 ns, missing=0</title><rect x="216" y="351" width="90" height="36" fill="#ffc873"/><text x="261" y="374" text-anchor="middle">4.78</text></g>
+<g><title>i2s → i2c, n=6, median=593853.0, p95=622784, max=622784 ns, missing=0</title><rect x="308" y="351" width="90" height="36" fill="#d3f0e9"/><text x="353" y="374" text-anchor="middle">0.62</text></g>
+<g><title>i2s → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="351" width="90" height="36" fill="#e5ebef"/><text x="445" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="351" width="90" height="36" fill="#e5ebef"/><text x="537" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → dmx512, n=6, median=5867938.0, p95=5868137, max=5868137 ns, missing=0</title><rect x="584" y="351" width="90" height="36" fill="#ff9669"/><text x="629" y="374" text-anchor="middle">5.87</text></g>
+<g><title>i2s → ws2812, n=6, median=438469.5, p95=528619, max=528619 ns, missing=0</title><rect x="676" y="351" width="90" height="36" fill="#d3f0e9"/><text x="721" y="374" text-anchor="middle">0.53</text></g>
+<g><title>i2s → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="351" width="90" height="36" fill="#e5ebef"/><text x="905" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="351" width="90" height="36" fill="#e5ebef"/><text x="997" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="351" width="90" height="36" fill="#e5ebef"/><text x="1089" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → swd, n=6, median=1492839.5, p95=1978572, max=1978572 ns, missing=0</title><rect x="1136" y="351" width="90" height="36" fill="#8dd9c9"/><text x="1181" y="374" text-anchor="middle">1.98</text></g>
+<g><title>i2s → nec_ir, n=6, median=32164002.0, p95=32164039, max=32164039 ns, missing=0</title><rect x="1228" y="351" width="90" height="36" fill="#ed7062"/><text x="1273" y="374" text-anchor="middle">32.16</text></g>
+<g><title>i2s → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="351" width="90" height="36" fill="#e5ebef"/><text x="1365" y="374" text-anchor="middle">–</text></g>
+<text x="12" y="412">modbus_rtu</text>
+<g><title>modbus_rtu → uart, n=5, median=5154082, p95=5961494, max=5961494 ns, missing=1</title><rect x="124" y="389" width="90" height="36" fill="#ff9669"/><text x="169" y="412" text-anchor="middle">5.96</text></g>
+<g><title>modbus_rtu → can_2a, n=5, median=4611783, p95=5876519, max=5876519 ns, missing=1</title><rect x="216" y="389" width="90" height="36" fill="#ff9669"/><text x="261" y="412" text-anchor="middle">5.88</text></g>
+<g><title>modbus_rtu → i2c, n=5, median=322688, p95=402821, max=402821 ns, missing=1</title><rect x="308" y="389" width="90" height="36" fill="#d3f0e9"/><text x="353" y="412" text-anchor="middle">0.40</text></g>
+<g><title>modbus_rtu → spi, n=6, median=268605.5, p95=274986, max=274986 ns, missing=0</title><rect x="400" y="389" width="90" height="36" fill="#d3f0e9"/><text x="445" y="412" text-anchor="middle">0.27</text></g>
+<g><title>modbus_rtu → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="389" width="90" height="36" fill="#e5ebef"/><text x="537" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → dmx512, n=3, median=4773979, p95=4774007, max=4774007 ns, missing=3</title><rect x="584" y="389" width="90" height="36" fill="#ffc873"/><text x="629" y="412" text-anchor="middle">4.77</text></g>
+<g><title>modbus_rtu → ws2812, n=6, median=407523.0, p95=558726, max=558726 ns, missing=0</title><rect x="676" y="389" width="90" height="36" fill="#d3f0e9"/><text x="721" y="412" text-anchor="middle">0.56</text></g>
+<g><title>modbus_rtu → i2s, n=5, median=115924, p95=118723, max=118723 ns, missing=1</title><rect x="768" y="389" width="90" height="36" fill="#d3f0e9"/><text x="813" y="412" text-anchor="middle">0.12</text></g>
+<g><title>modbus_rtu → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="389" width="90" height="36" fill="#e5ebef"/><text x="997" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="389" width="90" height="36" fill="#e5ebef"/><text x="1089" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → swd, n=3, median=1978532, p95=1978780, max=1978780 ns, missing=3</title><rect x="1136" y="389" width="90" height="36" fill="#8dd9c9"/><text x="1181" y="412" text-anchor="middle">1.98</text></g>
+<g><title>modbus_rtu → nec_ir, n=5, median=32163934, p95=32164048, max=32164048 ns, missing=1</title><rect x="1228" y="389" width="90" height="36" fill="#ed7062"/><text x="1273" y="412" text-anchor="middle">32.16</text></g>
+<g><title>modbus_rtu → usb_ls, n=2, median=1023430.0, p95=1525797, max=1525797 ns, missing=4</title><rect x="1320" y="389" width="90" height="36" fill="#8dd9c9"/><text x="1365" y="412" text-anchor="middle">1.53</text></g>
+<text x="12" y="450">ps2</text>
+<g><title>ps2 → uart, n=4, median=3962622.5, p95=5942178, max=5942178 ns, missing=2</title><rect x="124" y="427" width="90" height="36" fill="#ff9669"/><text x="169" y="450" text-anchor="middle">5.94</text></g>
+<g><title>ps2 → can_2a, n=6, median=3299826.0, p95=7582800, max=7582800 ns, missing=0</title><rect x="216" y="427" width="90" height="36" fill="#ff9669"/><text x="261" y="450" text-anchor="middle">7.58</text></g>
+<g><title>ps2 → i2c, n=2, median=407855.5, p95=407870, max=407870 ns, missing=4</title><rect x="308" y="427" width="90" height="36" fill="#d3f0e9"/><text x="353" y="450" text-anchor="middle">0.41</text></g>
+<g><title>ps2 → spi, n=6, median=284630.0, p95=3177738, max=3177738 ns, missing=0</title><rect x="400" y="427" width="90" height="36" fill="#ffc873"/><text x="445" y="450" text-anchor="middle">3.18</text></g>
+<g><title>ps2 → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="427" width="90" height="36" fill="#e5ebef"/><text x="537" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → dmx512, n=6, median=4774000.0, p95=5868012, max=5868012 ns, missing=0</title><rect x="584" y="427" width="90" height="36" fill="#ff9669"/><text x="629" y="450" text-anchor="middle">5.87</text></g>
+<g><title>ps2 → ws2812, n=5, median=441484, p95=892155, max=892155 ns, missing=1</title><rect x="676" y="427" width="90" height="36" fill="#d3f0e9"/><text x="721" y="450" text-anchor="middle">0.89</text></g>
+<g><title>ps2 → i2s, n=6, median=148154.0, p95=153072, max=153072 ns, missing=0</title><rect x="768" y="427" width="90" height="36" fill="#d3f0e9"/><text x="813" y="450" text-anchor="middle">0.15</text></g>
+<g><title>ps2 → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="427" width="90" height="36" fill="#e5ebef"/><text x="905" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="427" width="90" height="36" fill="#e5ebef"/><text x="1089" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → swd, n=5, median=1486050, p95=1979566, max=1979566 ns, missing=1</title><rect x="1136" y="427" width="90" height="36" fill="#8dd9c9"/><text x="1181" y="450" text-anchor="middle">1.98</text></g>
+<g><title>ps2 → nec_ir, n=4, median=32163864.5, p95=32164049, max=32164049 ns, missing=2</title><rect x="1228" y="427" width="90" height="36" fill="#ed7062"/><text x="1273" y="450" text-anchor="middle">32.16</text></g>
+<g><title>ps2 → usb_ls, n=1, median=2016415, p95=2016415, max=2016415 ns, missing=5</title><rect x="1320" y="427" width="90" height="36" fill="#ffc873"/><text x="1365" y="450" text-anchor="middle">2.02</text></g>
+<text x="12" y="488">onewire</text>
+<g><title>onewire → uart, n=4, median=5183696.5, p95=5995155, max=5995155 ns, missing=2</title><rect x="124" y="465" width="90" height="36" fill="#ff9669"/><text x="169" y="488" text-anchor="middle">6.00</text></g>
+<g><title>onewire → can_2a, n=6, median=4426070.5, p95=7582783, max=7582783 ns, missing=0</title><rect x="216" y="465" width="90" height="36" fill="#ff9669"/><text x="261" y="488" text-anchor="middle">7.58</text></g>
+<g><title>onewire → i2c, n=5, median=322698, p95=328026, max=328026 ns, missing=1</title><rect x="308" y="465" width="90" height="36" fill="#d3f0e9"/><text x="353" y="488" text-anchor="middle">0.33</text></g>
+<g><title>onewire → spi, n=2, median=224264.0, p95=224282, max=224282 ns, missing=4</title><rect x="400" y="465" width="90" height="36" fill="#d3f0e9"/><text x="445" y="488" text-anchor="middle">0.22</text></g>
+<g><title>onewire → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="465" width="90" height="36" fill="#e5ebef"/><text x="537" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → dmx512, n=2, median=5320971.0, p95=5867933, max=5867933 ns, missing=4</title><rect x="584" y="465" width="90" height="36" fill="#ff9669"/><text x="629" y="488" text-anchor="middle">5.87</text></g>
+<g><title>onewire → ws2812, n=6, median=442796.0, p95=1110165, max=1110165 ns, missing=0</title><rect x="676" y="465" width="90" height="36" fill="#8dd9c9"/><text x="721" y="488" text-anchor="middle">1.11</text></g>
+<g><title>onewire → i2s, n=6, median=112407.5, p95=115135, max=115135 ns, missing=0</title><rect x="768" y="465" width="90" height="36" fill="#d3f0e9"/><text x="813" y="488" text-anchor="middle">0.12</text></g>
+<g><title>onewire → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="465" width="90" height="36" fill="#e5ebef"/><text x="905" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="465" width="90" height="36" fill="#e5ebef"/><text x="997" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → swd, n=3, median=1006125, p95=1492345, max=1492345 ns, missing=3</title><rect x="1136" y="465" width="90" height="36" fill="#8dd9c9"/><text x="1181" y="488" text-anchor="middle">1.49</text></g>
+<g><title>onewire → nec_ir, n=3, median=32163997, p95=32164042, max=32164042 ns, missing=3</title><rect x="1228" y="465" width="90" height="36" fill="#ed7062"/><text x="1273" y="488" text-anchor="middle">32.16</text></g>
+<g><title>onewire → usb_ls, n=2, median=314296.5, p95=519110, max=519110 ns, missing=4</title><rect x="1320" y="465" width="90" height="36" fill="#d3f0e9"/><text x="1365" y="488" text-anchor="middle">0.52</text></g>
+<text x="12" y="526">swd</text>
+<g><title>swd → uart, n=6, median=4782880.0, p95=5935056, max=5935056 ns, missing=0</title><rect x="124" y="503" width="90" height="36" fill="#ff9669"/><text x="169" y="526" text-anchor="middle">5.94</text></g>
+<g><title>swd → can_2a, n=5, median=3925420, p95=5290495, max=5290495 ns, missing=1</title><rect x="216" y="503" width="90" height="36" fill="#ff9669"/><text x="261" y="526" text-anchor="middle">5.29</text></g>
+<g><title>swd → i2c, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="308" y="503" width="90" height="36" fill="#e5ebef"/><text x="353" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → spi, n=6, median=309852.5, p95=882216, max=882216 ns, missing=0</title><rect x="400" y="503" width="90" height="36" fill="#d3f0e9"/><text x="445" y="526" text-anchor="middle">0.88</text></g>
+<g><title>swd → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="503" width="90" height="36" fill="#e5ebef"/><text x="537" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → dmx512, n=6, median=5867952.0, p95=5868136, max=5868136 ns, missing=0</title><rect x="584" y="503" width="90" height="36" fill="#ff9669"/><text x="629" y="526" text-anchor="middle">5.87</text></g>
+<g><title>swd → ws2812, n=4, median=500924.0, p95=928774, max=928774 ns, missing=2</title><rect x="676" y="503" width="90" height="36" fill="#d3f0e9"/><text x="721" y="526" text-anchor="middle">0.93</text></g>
+<g><title>swd → i2s, n=6, median=113267.5, p95=700121, max=700121 ns, missing=0</title><rect x="768" y="503" width="90" height="36" fill="#d3f0e9"/><text x="813" y="526" text-anchor="middle">0.70</text></g>
+<g><title>swd → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="503" width="90" height="36" fill="#e5ebef"/><text x="905" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="503" width="90" height="36" fill="#e5ebef"/><text x="997" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="503" width="90" height="36" fill="#e5ebef"/><text x="1089" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → nec_ir, n=5, median=32163878, p95=32164019, max=32164019 ns, missing=1</title><rect x="1228" y="503" width="90" height="36" fill="#ed7062"/><text x="1273" y="526" text-anchor="middle">32.16</text></g>
+<g><title>swd → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="503" width="90" height="36" fill="#e5ebef"/><text x="1365" y="526" text-anchor="middle">–</text></g>
+<text x="12" y="564">nec_ir</text>
+<g><title>nec_ir → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="541" width="90" height="36" fill="#e5ebef"/><text x="169" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → can_2a, n=6, median=5197664.5, p95=6811641, max=6811641 ns, missing=0</title><rect x="216" y="541" width="90" height="36" fill="#ff9669"/><text x="261" y="564" text-anchor="middle">6.81</text></g>
+<g><title>nec_ir → i2c, n=6, median=322368.0, p95=328057, max=328057 ns, missing=0</title><rect x="308" y="541" width="90" height="36" fill="#d3f0e9"/><text x="353" y="564" text-anchor="middle">0.33</text></g>
+<g><title>nec_ir → spi, n=6, median=222511.0, p95=224220, max=224220 ns, missing=0</title><rect x="400" y="541" width="90" height="36" fill="#d3f0e9"/><text x="445" y="564" text-anchor="middle">0.22</text></g>
+<g><title>nec_ir → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="541" width="90" height="36" fill="#e5ebef"/><text x="537" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="541" width="90" height="36" fill="#e5ebef"/><text x="629" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → ws2812, n=6, median=439689.5, p95=500825, max=500825 ns, missing=0</title><rect x="676" y="541" width="90" height="36" fill="#d3f0e9"/><text x="721" y="564" text-anchor="middle">0.50</text></g>
+<g><title>nec_ir → i2s, n=6, median=114060.5, p95=115745, max=115745 ns, missing=0</title><rect x="768" y="541" width="90" height="36" fill="#d3f0e9"/><text x="813" y="564" text-anchor="middle">0.12</text></g>
+<g><title>nec_ir → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="541" width="90" height="36" fill="#e5ebef"/><text x="905" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="541" width="90" height="36" fill="#e5ebef"/><text x="997" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="541" width="90" height="36" fill="#e5ebef"/><text x="1089" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → swd, n=4, median=1489291.0, p95=1493257, max=1493257 ns, missing=2</title><rect x="1136" y="541" width="90" height="36" fill="#8dd9c9"/><text x="1181" y="564" text-anchor="middle">1.49</text></g>
+<g><title>nec_ir → usb_ls, n=6, median=2496190.5, p95=4433306, max=4433306 ns, missing=0</title><rect x="1320" y="541" width="90" height="36" fill="#ffc873"/><text x="1365" y="564" text-anchor="middle">4.43</text></g>
+<text x="12" y="602">usb_ls</text>
+<g><title>usb_ls → uart, n=6, median=5478980.5, p95=7548579, max=7548579 ns, missing=0</title><rect x="124" y="579" width="90" height="36" fill="#ff9669"/><text x="169" y="602" text-anchor="middle">7.55</text></g>
+<g><title>usb_ls → can_2a, n=6, median=2618007.5, p95=3056240, max=3056240 ns, missing=0</title><rect x="216" y="579" width="90" height="36" fill="#ffc873"/><text x="261" y="602" text-anchor="middle">3.06</text></g>
+<g><title>usb_ls → i2c, n=1, median=384817, p95=384817, max=384817 ns, missing=5</title><rect x="308" y="579" width="90" height="36" fill="#d3f0e9"/><text x="353" y="602" text-anchor="middle">0.38</text></g>
+<g><title>usb_ls → spi, n=3, median=217876, p95=220889, max=220889 ns, missing=3</title><rect x="400" y="579" width="90" height="36" fill="#d3f0e9"/><text x="445" y="602" text-anchor="middle">0.22</text></g>
+<g><title>usb_ls → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="579" width="90" height="36" fill="#e5ebef"/><text x="537" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → dmx512, n=6, median=5867910.0, p95=5867964, max=5867964 ns, missing=0</title><rect x="584" y="579" width="90" height="36" fill="#ff9669"/><text x="629" y="602" text-anchor="middle">5.87</text></g>
+<g><title>usb_ls → ws2812, n=6, median=483867.0, p95=893394, max=893394 ns, missing=0</title><rect x="676" y="579" width="90" height="36" fill="#d3f0e9"/><text x="721" y="602" text-anchor="middle">0.89</text></g>
+<g><title>usb_ls → i2s, n=6, median=111724.0, p95=146996, max=146996 ns, missing=0</title><rect x="768" y="579" width="90" height="36" fill="#d3f0e9"/><text x="813" y="602" text-anchor="middle">0.15</text></g>
+<g><title>usb_ls → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="579" width="90" height="36" fill="#e5ebef"/><text x="905" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="579" width="90" height="36" fill="#e5ebef"/><text x="997" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="579" width="90" height="36" fill="#e5ebef"/><text x="1089" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → swd, n=4, median=1979033.5, p95=2458512, max=2458512 ns, missing=2</title><rect x="1136" y="579" width="90" height="36" fill="#ffc873"/><text x="1181" y="602" text-anchor="middle">2.46</text></g>
+<g><title>usb_ls → nec_ir, n=6, median=32163945.0, p95=32164037, max=32164037 ns, missing=0</title><rect x="1228" y="579" width="90" height="36" fill="#ed7062"/><text x="1273" y="602" text-anchor="middle">32.16</text></g>
+</g>
+<g transform="translate(0 630)">
+<text x="12" y="34" class="heading">Acceptance · p95 ms</text>
+<rect x="638" y="17" width="24" height="18" fill="#d3f0e9"/><text x="668" y="32">≤1</text>
+<rect x="766" y="17" width="24" height="18" fill="#8dd9c9"/><text x="796" y="32">≤2</text>
+<rect x="894" y="17" width="24" height="18" fill="#ffc873"/><text x="924" y="32">≤5</text>
+<rect x="1022" y="17" width="24" height="18" fill="#ff9669"/><text x="1052" y="32">≤10</text>
+<rect x="1150" y="17" width="24" height="18" fill="#ed7062"/><text x="1180" y="32">>10</text>
+<rect x="1278" y="17" width="24" height="18" fill="#e5ebef"/><text x="1308" y="32">missing</text>
+<text x="12" y="75">From ↓ / To →</text>
+<text x="12" y="108">uart</text>
+<text x="169" y="75" text-anchor="middle">uart</text>
+<text x="261" y="75" text-anchor="middle">can_2a</text>
+<g><title>uart → can_2a, n=6, median=11307782.0, p95=14751211, max=14751211 ns, missing=0</title><rect x="216" y="85" width="90" height="36" fill="#ed7062"/><text x="261" y="108" text-anchor="middle">14.75</text></g>
+<text x="353" y="75" text-anchor="middle">i2c</text>
+<g><title>uart → i2c, n=6, median=748557.5, p95=838658, max=838658 ns, missing=0</title><rect x="308" y="85" width="90" height="36" fill="#d3f0e9"/><text x="353" y="108" text-anchor="middle">0.84</text></g>
+<text x="445" y="75" text-anchor="middle">spi</text>
+<g><title>uart → spi, n=6, median=526038.5, p95=586332, max=586332 ns, missing=0</title><rect x="400" y="85" width="90" height="36" fill="#d3f0e9"/><text x="445" y="108" text-anchor="middle">0.59</text></g>
+<text x="537" y="75" text-anchor="middle">midi</text>
+<g><title>uart → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="85" width="90" height="36" fill="#e5ebef"/><text x="537" y="108" text-anchor="middle">–</text></g>
+<text x="629" y="75" text-anchor="middle">dmx512</text>
+<g><title>uart → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="85" width="90" height="36" fill="#e5ebef"/><text x="629" y="108" text-anchor="middle">–</text></g>
+<text x="721" y="75" text-anchor="middle">ws2812</text>
+<g><title>uart → ws2812, n=6, median=952546.5, p95=1050741, max=1050741 ns, missing=0</title><rect x="676" y="85" width="90" height="36" fill="#8dd9c9"/><text x="721" y="108" text-anchor="middle">1.05</text></g>
+<text x="813" y="75" text-anchor="middle">i2s</text>
+<g><title>uart → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="85" width="90" height="36" fill="#e5ebef"/><text x="813" y="108" text-anchor="middle">–</text></g>
+<text x="905" y="75" text-anchor="middle">modbus_rtu</text>
+<g><title>uart → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="85" width="90" height="36" fill="#e5ebef"/><text x="905" y="108" text-anchor="middle">–</text></g>
+<text x="997" y="75" text-anchor="middle">ps2</text>
+<g><title>uart → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="85" width="90" height="36" fill="#e5ebef"/><text x="997" y="108" text-anchor="middle">–</text></g>
+<text x="1089" y="75" text-anchor="middle">onewire</text>
+<g><title>uart → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="85" width="90" height="36" fill="#e5ebef"/><text x="1089" y="108" text-anchor="middle">–</text></g>
+<text x="1181" y="75" text-anchor="middle">swd</text>
+<g><title>uart → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="85" width="90" height="36" fill="#e5ebef"/><text x="1181" y="108" text-anchor="middle">–</text></g>
+<text x="1273" y="75" text-anchor="middle">nec_ir</text>
+<g><title>uart → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="85" width="90" height="36" fill="#e5ebef"/><text x="1273" y="108" text-anchor="middle">–</text></g>
+<text x="1365" y="75" text-anchor="middle">usb_ls</text>
+<g><title>uart → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="85" width="90" height="36" fill="#e5ebef"/><text x="1365" y="108" text-anchor="middle">–</text></g>
+<text x="12" y="146">can_2a</text>
+<g><title>can_2a → uart, n=6, median=10030250.0, p95=10812482, max=10812482 ns, missing=0</title><rect x="124" y="123" width="90" height="36" fill="#ed7062"/><text x="169" y="146" text-anchor="middle">10.81</text></g>
+<g><title>can_2a → i2c, n=6, median=720295.5, p95=761874, max=761874 ns, missing=0</title><rect x="308" y="123" width="90" height="36" fill="#d3f0e9"/><text x="353" y="146" text-anchor="middle">0.76</text></g>
+<g><title>can_2a → spi, n=6, median=560919.5, p95=599051, max=599051 ns, missing=0</title><rect x="400" y="123" width="90" height="36" fill="#d3f0e9"/><text x="445" y="146" text-anchor="middle">0.60</text></g>
+<g><title>can_2a → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="123" width="90" height="36" fill="#e5ebef"/><text x="537" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="123" width="90" height="36" fill="#e5ebef"/><text x="629" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → ws2812, n=6, median=559829.5, p95=1017993, max=1017993 ns, missing=0</title><rect x="676" y="123" width="90" height="36" fill="#8dd9c9"/><text x="721" y="146" text-anchor="middle">1.02</text></g>
+<g><title>can_2a → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="123" width="90" height="36" fill="#e5ebef"/><text x="813" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="123" width="90" height="36" fill="#e5ebef"/><text x="905" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="123" width="90" height="36" fill="#e5ebef"/><text x="997" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="123" width="90" height="36" fill="#e5ebef"/><text x="1089" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="123" width="90" height="36" fill="#e5ebef"/><text x="1181" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="123" width="90" height="36" fill="#e5ebef"/><text x="1273" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="123" width="90" height="36" fill="#e5ebef"/><text x="1365" y="146" text-anchor="middle">–</text></g>
+<text x="12" y="184">i2c</text>
+<g><title>i2c → uart, n=6, median=12045421.0, p95=13224653, max=13224653 ns, missing=0</title><rect x="124" y="161" width="90" height="36" fill="#ed7062"/><text x="169" y="184" text-anchor="middle">13.22</text></g>
+<g><title>i2c → can_2a, n=6, median=10812278.5, p95=16894312, max=16894312 ns, missing=0</title><rect x="216" y="161" width="90" height="36" fill="#ed7062"/><text x="261" y="184" text-anchor="middle">16.89</text></g>
+<g><title>i2c → spi, n=6, median=526046.5, p95=3454113, max=3454113 ns, missing=0</title><rect x="400" y="161" width="90" height="36" fill="#ffc873"/><text x="445" y="184" text-anchor="middle">3.45</text></g>
+<g><title>i2c → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="161" width="90" height="36" fill="#e5ebef"/><text x="537" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="161" width="90" height="36" fill="#e5ebef"/><text x="629" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → ws2812, n=6, median=1053337.5, p95=1479986, max=1479986 ns, missing=0</title><rect x="676" y="161" width="90" height="36" fill="#8dd9c9"/><text x="721" y="184" text-anchor="middle">1.48</text></g>
+<g><title>i2c → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="161" width="90" height="36" fill="#e5ebef"/><text x="813" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="161" width="90" height="36" fill="#e5ebef"/><text x="905" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="161" width="90" height="36" fill="#e5ebef"/><text x="997" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="161" width="90" height="36" fill="#e5ebef"/><text x="1089" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="161" width="90" height="36" fill="#e5ebef"/><text x="1181" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="161" width="90" height="36" fill="#e5ebef"/><text x="1273" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="161" width="90" height="36" fill="#e5ebef"/><text x="1365" y="184" text-anchor="middle">–</text></g>
+<text x="12" y="222">spi</text>
+<g><title>spi → uart, n=6, median=9620622.5, p95=10831433, max=10831433 ns, missing=0</title><rect x="124" y="199" width="90" height="36" fill="#ed7062"/><text x="169" y="222" text-anchor="middle">10.83</text></g>
+<g><title>spi → can_2a, n=6, median=10881265.0, p95=15422813, max=15422813 ns, missing=0</title><rect x="216" y="199" width="90" height="36" fill="#ed7062"/><text x="261" y="222" text-anchor="middle">15.42</text></g>
+<g><title>spi → i2c, n=6, median=784375.0, p95=859796, max=859796 ns, missing=0</title><rect x="308" y="199" width="90" height="36" fill="#d3f0e9"/><text x="353" y="222" text-anchor="middle">0.86</text></g>
+<g><title>spi → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="199" width="90" height="36" fill="#e5ebef"/><text x="537" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="199" width="90" height="36" fill="#e5ebef"/><text x="629" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → ws2812, n=6, median=728513.5, p95=1050734, max=1050734 ns, missing=0</title><rect x="676" y="199" width="90" height="36" fill="#8dd9c9"/><text x="721" y="222" text-anchor="middle">1.05</text></g>
+<g><title>spi → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="199" width="90" height="36" fill="#e5ebef"/><text x="813" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="199" width="90" height="36" fill="#e5ebef"/><text x="905" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="199" width="90" height="36" fill="#e5ebef"/><text x="997" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="199" width="90" height="36" fill="#e5ebef"/><text x="1089" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="199" width="90" height="36" fill="#e5ebef"/><text x="1181" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="199" width="90" height="36" fill="#e5ebef"/><text x="1273" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="199" width="90" height="36" fill="#e5ebef"/><text x="1365" y="222" text-anchor="middle">–</text></g>
+<text x="12" y="260">midi</text>
+<g><title>midi → uart, n=5, median=7581813, p95=14065483, max=14065483 ns, missing=1</title><rect x="124" y="237" width="90" height="36" fill="#ed7062"/><text x="169" y="260" text-anchor="middle">14.07</text></g>
+<g><title>midi → can_2a, n=4, median=8341675.5, p95=10047775, max=10047775 ns, missing=2</title><rect x="216" y="237" width="90" height="36" fill="#ed7062"/><text x="261" y="260" text-anchor="middle">10.05</text></g>
+<g><title>midi → i2c, n=5, median=843911, p95=859860, max=859860 ns, missing=1</title><rect x="308" y="237" width="90" height="36" fill="#d3f0e9"/><text x="353" y="260" text-anchor="middle">0.86</text></g>
+<g><title>midi → spi, n=5, median=586394, p95=586458, max=586458 ns, missing=1</title><rect x="400" y="237" width="90" height="36" fill="#d3f0e9"/><text x="445" y="260" text-anchor="middle">0.59</text></g>
+<g><title>midi → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="237" width="90" height="36" fill="#e5ebef"/><text x="629" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → ws2812, n=6, median=546509.5, p95=1019368, max=1019368 ns, missing=0</title><rect x="676" y="237" width="90" height="36" fill="#8dd9c9"/><text x="721" y="260" text-anchor="middle">1.02</text></g>
+<g><title>midi → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="237" width="90" height="36" fill="#e5ebef"/><text x="813" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="237" width="90" height="36" fill="#e5ebef"/><text x="905" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="237" width="90" height="36" fill="#e5ebef"/><text x="997" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="237" width="90" height="36" fill="#e5ebef"/><text x="1089" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="237" width="90" height="36" fill="#e5ebef"/><text x="1181" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="237" width="90" height="36" fill="#e5ebef"/><text x="1273" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="237" width="90" height="36" fill="#e5ebef"/><text x="1365" y="260" text-anchor="middle">–</text></g>
+<text x="12" y="298">dmx512</text>
+<g><title>dmx512 → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="275" width="90" height="36" fill="#e5ebef"/><text x="169" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → can_2a, n=6, median=8833255.0, p95=13643488, max=13643488 ns, missing=0</title><rect x="216" y="275" width="90" height="36" fill="#ed7062"/><text x="261" y="298" text-anchor="middle">13.64</text></g>
+<g><title>dmx512 → i2c, n=6, median=696345.0, p95=748560, max=748560 ns, missing=0</title><rect x="308" y="275" width="90" height="36" fill="#d3f0e9"/><text x="353" y="298" text-anchor="middle">0.75</text></g>
+<g><title>dmx512 → spi, n=6, median=570378.5, p95=570506, max=570506 ns, missing=0</title><rect x="400" y="275" width="90" height="36" fill="#d3f0e9"/><text x="445" y="298" text-anchor="middle">0.57</text></g>
+<g><title>dmx512 → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="275" width="90" height="36" fill="#e5ebef"/><text x="537" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → ws2812, n=6, median=532511.5, p95=1052263, max=1052263 ns, missing=0</title><rect x="676" y="275" width="90" height="36" fill="#8dd9c9"/><text x="721" y="298" text-anchor="middle">1.05</text></g>
+<g><title>dmx512 → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="275" width="90" height="36" fill="#e5ebef"/><text x="813" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="275" width="90" height="36" fill="#e5ebef"/><text x="905" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="275" width="90" height="36" fill="#e5ebef"/><text x="997" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="275" width="90" height="36" fill="#e5ebef"/><text x="1089" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="275" width="90" height="36" fill="#e5ebef"/><text x="1181" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="275" width="90" height="36" fill="#e5ebef"/><text x="1273" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="275" width="90" height="36" fill="#e5ebef"/><text x="1365" y="298" text-anchor="middle">–</text></g>
+<text x="12" y="336">ws2812</text>
+<g><title>ws2812 → uart, n=6, median=10018994.5, p95=12422315, max=12422315 ns, missing=0</title><rect x="124" y="313" width="90" height="36" fill="#ed7062"/><text x="169" y="336" text-anchor="middle">12.42</text></g>
+<g><title>ws2812 → can_2a, n=6, median=10803910.0, p95=17363834, max=17363834 ns, missing=0</title><rect x="216" y="313" width="90" height="36" fill="#ed7062"/><text x="261" y="336" text-anchor="middle">17.36</text></g>
+<g><title>ws2812 → i2c, n=6, median=712161.5, p95=781859, max=781859 ns, missing=0</title><rect x="308" y="313" width="90" height="36" fill="#d3f0e9"/><text x="353" y="336" text-anchor="middle">0.78</text></g>
+<g><title>ws2812 → spi, n=6, median=491007.0, p95=525962, max=525962 ns, missing=0</title><rect x="400" y="313" width="90" height="36" fill="#d3f0e9"/><text x="445" y="336" text-anchor="middle">0.53</text></g>
+<g><title>ws2812 → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="313" width="90" height="36" fill="#e5ebef"/><text x="537" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="313" width="90" height="36" fill="#e5ebef"/><text x="629" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="313" width="90" height="36" fill="#e5ebef"/><text x="813" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="313" width="90" height="36" fill="#e5ebef"/><text x="905" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="313" width="90" height="36" fill="#e5ebef"/><text x="997" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="313" width="90" height="36" fill="#e5ebef"/><text x="1089" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="313" width="90" height="36" fill="#e5ebef"/><text x="1181" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="313" width="90" height="36" fill="#e5ebef"/><text x="1273" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="313" width="90" height="36" fill="#e5ebef"/><text x="1365" y="336" text-anchor="middle">–</text></g>
+<text x="12" y="374">i2s</text>
+<g><title>i2s → uart, n=6, median=10022945.5, p95=16485831, max=16485831 ns, missing=0</title><rect x="124" y="351" width="90" height="36" fill="#ed7062"/><text x="169" y="374" text-anchor="middle">16.49</text></g>
+<g><title>i2s → can_2a, n=6, median=9962545.5, p95=11815170, max=11815170 ns, missing=0</title><rect x="216" y="351" width="90" height="36" fill="#ed7062"/><text x="261" y="374" text-anchor="middle">11.82</text></g>
+<g><title>i2s → i2c, n=6, median=1015671.5, p95=1039927, max=1039927 ns, missing=0</title><rect x="308" y="351" width="90" height="36" fill="#8dd9c9"/><text x="353" y="374" text-anchor="middle">1.04</text></g>
+<g><title>i2s → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="351" width="90" height="36" fill="#e5ebef"/><text x="445" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="351" width="90" height="36" fill="#e5ebef"/><text x="537" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="351" width="90" height="36" fill="#e5ebef"/><text x="629" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → ws2812, n=6, median=893194.5, p95=958709, max=958709 ns, missing=0</title><rect x="676" y="351" width="90" height="36" fill="#d3f0e9"/><text x="721" y="374" text-anchor="middle">0.96</text></g>
+<g><title>i2s → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="351" width="90" height="36" fill="#e5ebef"/><text x="905" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="351" width="90" height="36" fill="#e5ebef"/><text x="997" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="351" width="90" height="36" fill="#e5ebef"/><text x="1089" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="351" width="90" height="36" fill="#e5ebef"/><text x="1181" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="351" width="90" height="36" fill="#e5ebef"/><text x="1273" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="351" width="90" height="36" fill="#e5ebef"/><text x="1365" y="374" text-anchor="middle">–</text></g>
+<text x="12" y="412">modbus_rtu</text>
+<g><title>modbus_rtu → uart, n=5, median=10830746, p95=10838727, max=10838727 ns, missing=1</title><rect x="124" y="389" width="90" height="36" fill="#ed7062"/><text x="169" y="412" text-anchor="middle">10.84</text></g>
+<g><title>modbus_rtu → can_2a, n=5, median=11270716, p95=14666899, max=14666899 ns, missing=1</title><rect x="216" y="389" width="90" height="36" fill="#ed7062"/><text x="261" y="412" text-anchor="middle">14.67</text></g>
+<g><title>modbus_rtu → i2c, n=5, median=764106, p95=843940, max=843940 ns, missing=1</title><rect x="308" y="389" width="90" height="36" fill="#d3f0e9"/><text x="353" y="412" text-anchor="middle">0.84</text></g>
+<g><title>modbus_rtu → spi, n=6, median=570463.5, p95=580081, max=580081 ns, missing=0</title><rect x="400" y="389" width="90" height="36" fill="#d3f0e9"/><text x="445" y="412" text-anchor="middle">0.58</text></g>
+<g><title>modbus_rtu → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="389" width="90" height="36" fill="#e5ebef"/><text x="537" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="389" width="90" height="36" fill="#e5ebef"/><text x="629" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → ws2812, n=6, median=532151.0, p95=1046638, max=1046638 ns, missing=0</title><rect x="676" y="389" width="90" height="36" fill="#8dd9c9"/><text x="721" y="412" text-anchor="middle">1.05</text></g>
+<g><title>modbus_rtu → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="389" width="90" height="36" fill="#e5ebef"/><text x="813" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="389" width="90" height="36" fill="#e5ebef"/><text x="997" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="389" width="90" height="36" fill="#e5ebef"/><text x="1089" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="389" width="90" height="36" fill="#e5ebef"/><text x="1181" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="389" width="90" height="36" fill="#e5ebef"/><text x="1273" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="389" width="90" height="36" fill="#e5ebef"/><text x="1365" y="412" text-anchor="middle">–</text></g>
+<text x="12" y="450">ps2</text>
+<g><title>ps2 → uart, n=5, median=9210737, p95=11631083, max=11631083 ns, missing=1</title><rect x="124" y="427" width="90" height="36" fill="#ed7062"/><text x="169" y="450" text-anchor="middle">11.63</text></g>
+<g><title>ps2 → can_2a, n=6, median=9966688.5, p95=14114166, max=14114166 ns, missing=0</title><rect x="216" y="427" width="90" height="36" fill="#ed7062"/><text x="261" y="450" text-anchor="middle">14.11</text></g>
+<g><title>ps2 → i2c, n=2, median=843659.0, p95=849119, max=849119 ns, missing=4</title><rect x="308" y="427" width="90" height="36" fill="#d3f0e9"/><text x="353" y="450" text-anchor="middle">0.85</text></g>
+<g><title>ps2 → spi, n=6, median=586491.5, p95=3482753, max=3482753 ns, missing=0</title><rect x="400" y="427" width="90" height="36" fill="#ffc873"/><text x="445" y="450" text-anchor="middle">3.48</text></g>
+<g><title>ps2 → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="427" width="90" height="36" fill="#e5ebef"/><text x="537" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="427" width="90" height="36" fill="#e5ebef"/><text x="629" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → ws2812, n=6, median=727861.0, p95=1046639, max=1046639 ns, missing=0</title><rect x="676" y="427" width="90" height="36" fill="#8dd9c9"/><text x="721" y="450" text-anchor="middle">1.05</text></g>
+<g><title>ps2 → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="427" width="90" height="36" fill="#e5ebef"/><text x="813" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="427" width="90" height="36" fill="#e5ebef"/><text x="905" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="427" width="90" height="36" fill="#e5ebef"/><text x="1089" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="427" width="90" height="36" fill="#e5ebef"/><text x="1181" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="427" width="90" height="36" fill="#e5ebef"/><text x="1273" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="427" width="90" height="36" fill="#e5ebef"/><text x="1365" y="450" text-anchor="middle">–</text></g>
+<text x="12" y="488">onewire</text>
+<g><title>onewire → uart, n=5, median=9216680, p95=14069452, max=14069452 ns, missing=1</title><rect x="124" y="465" width="90" height="36" fill="#ed7062"/><text x="169" y="488" text-anchor="middle">14.07</text></g>
+<g><title>onewire → can_2a, n=6, median=13372037.0, p95=15983785, max=15983785 ns, missing=0</title><rect x="216" y="465" width="90" height="36" fill="#ed7062"/><text x="261" y="488" text-anchor="middle">15.98</text></g>
+<g><title>onewire → i2c, n=5, median=754306, p95=768905, max=768905 ns, missing=1</title><rect x="308" y="465" width="90" height="36" fill="#d3f0e9"/><text x="353" y="488" text-anchor="middle">0.77</text></g>
+<g><title>onewire → spi, n=3, median=525904, p95=526020, max=526020 ns, missing=3</title><rect x="400" y="465" width="90" height="36" fill="#d3f0e9"/><text x="445" y="488" text-anchor="middle">0.53</text></g>
+<g><title>onewire → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="465" width="90" height="36" fill="#e5ebef"/><text x="537" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="465" width="90" height="36" fill="#e5ebef"/><text x="629" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → ws2812, n=6, median=893325.0, p95=1598077, max=1598077 ns, missing=0</title><rect x="676" y="465" width="90" height="36" fill="#8dd9c9"/><text x="721" y="488" text-anchor="middle">1.60</text></g>
+<g><title>onewire → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="465" width="90" height="36" fill="#e5ebef"/><text x="813" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="465" width="90" height="36" fill="#e5ebef"/><text x="905" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="465" width="90" height="36" fill="#e5ebef"/><text x="997" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="465" width="90" height="36" fill="#e5ebef"/><text x="1181" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="465" width="90" height="36" fill="#e5ebef"/><text x="1273" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="465" width="90" height="36" fill="#e5ebef"/><text x="1365" y="488" text-anchor="middle">–</text></g>
+<text x="12" y="526">swd</text>
+<g><title>swd → uart, n=6, median=11641580.0, p95=13255398, max=13255398 ns, missing=0</title><rect x="124" y="503" width="90" height="36" fill="#ed7062"/><text x="169" y="526" text-anchor="middle">13.26</text></g>
+<g><title>swd → can_2a, n=6, median=6683928.5, p95=10945414, max=10945414 ns, missing=0</title><rect x="216" y="503" width="90" height="36" fill="#ed7062"/><text x="261" y="526" text-anchor="middle">10.95</text></g>
+<g><title>swd → i2c, n=1, median=106085, p95=106085, max=106085 ns, missing=5</title><rect x="308" y="503" width="90" height="36" fill="#d3f0e9"/><text x="353" y="526" text-anchor="middle">0.11</text></g>
+<g><title>swd → spi, n=6, median=613349.0, p95=1187231, max=1187231 ns, missing=0</title><rect x="400" y="503" width="90" height="36" fill="#8dd9c9"/><text x="445" y="526" text-anchor="middle">1.19</text></g>
+<g><title>swd → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="503" width="90" height="36" fill="#e5ebef"/><text x="537" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="503" width="90" height="36" fill="#e5ebef"/><text x="629" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → ws2812, n=6, median=743783.0, p95=1054528, max=1054528 ns, missing=0</title><rect x="676" y="503" width="90" height="36" fill="#8dd9c9"/><text x="721" y="526" text-anchor="middle">1.05</text></g>
+<g><title>swd → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="503" width="90" height="36" fill="#e5ebef"/><text x="813" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="503" width="90" height="36" fill="#e5ebef"/><text x="905" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="503" width="90" height="36" fill="#e5ebef"/><text x="997" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="503" width="90" height="36" fill="#e5ebef"/><text x="1089" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="503" width="90" height="36" fill="#e5ebef"/><text x="1273" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="503" width="90" height="36" fill="#e5ebef"/><text x="1365" y="526" text-anchor="middle">–</text></g>
+<text x="12" y="564">nec_ir</text>
+<g><title>nec_ir → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="541" width="90" height="36" fill="#e5ebef"/><text x="169" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → can_2a, n=6, median=11178112.5, p95=17398823, max=17398823 ns, missing=0</title><rect x="216" y="541" width="90" height="36" fill="#ed7062"/><text x="261" y="564" text-anchor="middle">17.40</text></g>
+<g><title>nec_ir → i2c, n=6, median=762887.5, p95=768936, max=768936 ns, missing=0</title><rect x="308" y="541" width="90" height="36" fill="#d3f0e9"/><text x="353" y="564" text-anchor="middle">0.77</text></g>
+<g><title>nec_ir → spi, n=6, median=525993.0, p95=526053, max=526053 ns, missing=0</title><rect x="400" y="541" width="90" height="36" fill="#d3f0e9"/><text x="445" y="564" text-anchor="middle">0.53</text></g>
+<g><title>nec_ir → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="541" width="90" height="36" fill="#e5ebef"/><text x="537" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="541" width="90" height="36" fill="#e5ebef"/><text x="629" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → ws2812, n=6, median=908981.5, p95=1021897, max=1021897 ns, missing=0</title><rect x="676" y="541" width="90" height="36" fill="#8dd9c9"/><text x="721" y="564" text-anchor="middle">1.02</text></g>
+<g><title>nec_ir → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="541" width="90" height="36" fill="#e5ebef"/><text x="813" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="541" width="90" height="36" fill="#e5ebef"/><text x="905" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="541" width="90" height="36" fill="#e5ebef"/><text x="997" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="541" width="90" height="36" fill="#e5ebef"/><text x="1089" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="541" width="90" height="36" fill="#e5ebef"/><text x="1181" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="541" width="90" height="36" fill="#e5ebef"/><text x="1365" y="564" text-anchor="middle">–</text></g>
+<text x="12" y="602">usb_ls</text>
+<g><title>usb_ls → uart, n=6, median=12417053.5, p95=14065855, max=14065855 ns, missing=0</title><rect x="124" y="579" width="90" height="36" fill="#ed7062"/><text x="169" y="602" text-anchor="middle">14.07</text></g>
+<g><title>usb_ls → can_2a, n=6, median=5725798.0, p95=8597209, max=8597209 ns, missing=0</title><rect x="216" y="579" width="90" height="36" fill="#ff9669"/><text x="261" y="602" text-anchor="middle">8.60</text></g>
+<g><title>usb_ls → i2c, n=2, median=659256.0, p95=822818, max=822818 ns, missing=4</title><rect x="308" y="579" width="90" height="36" fill="#d3f0e9"/><text x="353" y="602" text-anchor="middle">0.82</text></g>
+<g><title>usb_ls → spi, n=3, median=522731, p95=525984, max=525984 ns, missing=3</title><rect x="400" y="579" width="90" height="36" fill="#d3f0e9"/><text x="445" y="602" text-anchor="middle">0.53</text></g>
+<g><title>usb_ls → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="579" width="90" height="36" fill="#e5ebef"/><text x="537" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="579" width="90" height="36" fill="#e5ebef"/><text x="629" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → ws2812, n=6, median=759391.5, p95=1052255, max=1052255 ns, missing=0</title><rect x="676" y="579" width="90" height="36" fill="#8dd9c9"/><text x="721" y="602" text-anchor="middle">1.05</text></g>
+<g><title>usb_ls → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="579" width="90" height="36" fill="#e5ebef"/><text x="813" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="579" width="90" height="36" fill="#e5ebef"/><text x="905" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="579" width="90" height="36" fill="#e5ebef"/><text x="997" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="579" width="90" height="36" fill="#e5ebef"/><text x="1089" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="579" width="90" height="36" fill="#e5ebef"/><text x="1181" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="579" width="90" height="36" fill="#e5ebef"/><text x="1273" y="602" text-anchor="middle">–</text></g>
+</g>
+<g transform="translate(0 1260)">
+<text x="12" y="34" class="heading">Conversation · p95 ms</text>
+<rect x="638" y="17" width="24" height="18" fill="#d3f0e9"/><text x="668" y="32">≤1</text>
+<rect x="766" y="17" width="24" height="18" fill="#8dd9c9"/><text x="796" y="32">≤2</text>
+<rect x="894" y="17" width="24" height="18" fill="#ffc873"/><text x="924" y="32">≤5</text>
+<rect x="1022" y="17" width="24" height="18" fill="#ff9669"/><text x="1052" y="32">≤10</text>
+<rect x="1150" y="17" width="24" height="18" fill="#ed7062"/><text x="1180" y="32">>10</text>
+<rect x="1278" y="17" width="24" height="18" fill="#e5ebef"/><text x="1308" y="32">missing</text>
+<text x="12" y="75">From ↓ / To →</text>
+<text x="12" y="108">uart</text>
+<text x="169" y="75" text-anchor="middle">uart</text>
+<text x="261" y="75" text-anchor="middle">can_2a</text>
+<g><title>uart → can_2a, n=6, median=13604520.0, p95=17191300, max=17191300 ns, missing=0</title><rect x="216" y="85" width="90" height="36" fill="#ed7062"/><text x="261" y="108" text-anchor="middle">17.19</text></g>
+<text x="353" y="75" text-anchor="middle">i2c</text>
+<g><title>uart → i2c, n=6, median=2306220.0, p95=2306220, max=2306220 ns, missing=0</title><rect x="308" y="85" width="90" height="36" fill="#ffc873"/><text x="353" y="108" text-anchor="middle">2.31</text></g>
+<text x="445" y="75" text-anchor="middle">spi</text>
+<g><title>uart → spi, n=6, median=1745440.0, p95=1805760, max=1805760 ns, missing=0</title><rect x="400" y="85" width="90" height="36" fill="#8dd9c9"/><text x="445" y="108" text-anchor="middle">1.81</text></g>
+<text x="537" y="75" text-anchor="middle">midi</text>
+<g><title>uart → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="85" width="90" height="36" fill="#e5ebef"/><text x="537" y="108" text-anchor="middle">–</text></g>
+<text x="629" y="75" text-anchor="middle">dmx512</text>
+<g><title>uart → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="85" width="90" height="36" fill="#e5ebef"/><text x="629" y="108" text-anchor="middle">–</text></g>
+<text x="721" y="75" text-anchor="middle">ws2812</text>
+<g><title>uart → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="85" width="90" height="36" fill="#e5ebef"/><text x="721" y="108" text-anchor="middle">–</text></g>
+<text x="813" y="75" text-anchor="middle">i2s</text>
+<g><title>uart → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="85" width="90" height="36" fill="#e5ebef"/><text x="813" y="108" text-anchor="middle">–</text></g>
+<text x="905" y="75" text-anchor="middle">modbus_rtu</text>
+<g><title>uart → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="85" width="90" height="36" fill="#e5ebef"/><text x="905" y="108" text-anchor="middle">–</text></g>
+<text x="997" y="75" text-anchor="middle">ps2</text>
+<g><title>uart → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="85" width="90" height="36" fill="#e5ebef"/><text x="997" y="108" text-anchor="middle">–</text></g>
+<text x="1089" y="75" text-anchor="middle">onewire</text>
+<g><title>uart → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="85" width="90" height="36" fill="#e5ebef"/><text x="1089" y="108" text-anchor="middle">–</text></g>
+<text x="1181" y="75" text-anchor="middle">swd</text>
+<g><title>uart → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="85" width="90" height="36" fill="#e5ebef"/><text x="1181" y="108" text-anchor="middle">–</text></g>
+<text x="1273" y="75" text-anchor="middle">nec_ir</text>
+<g><title>uart → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="85" width="90" height="36" fill="#e5ebef"/><text x="1273" y="108" text-anchor="middle">–</text></g>
+<text x="1365" y="75" text-anchor="middle">usb_ls</text>
+<g><title>uart → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="85" width="90" height="36" fill="#e5ebef"/><text x="1365" y="108" text-anchor="middle">–</text></g>
+<text x="12" y="146">can_2a</text>
+<g><title>can_2a → uart, n=6, median=12622220.0, p95=13429000, max=13429000 ns, missing=0</title><rect x="124" y="123" width="90" height="36" fill="#ed7062"/><text x="169" y="146" text-anchor="middle">13.43</text></g>
+<g><title>can_2a → i2c, n=6, median=2243000.0, p95=2306220, max=2306220 ns, missing=0</title><rect x="308" y="123" width="90" height="36" fill="#ffc873"/><text x="353" y="146" text-anchor="middle">2.31</text></g>
+<g><title>can_2a → spi, n=6, median=1775640.0, p95=1805940, max=1805940 ns, missing=0</title><rect x="400" y="123" width="90" height="36" fill="#8dd9c9"/><text x="445" y="146" text-anchor="middle">1.81</text></g>
+<g><title>can_2a → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="123" width="90" height="36" fill="#e5ebef"/><text x="537" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="123" width="90" height="36" fill="#e5ebef"/><text x="629" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="123" width="90" height="36" fill="#e5ebef"/><text x="721" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="123" width="90" height="36" fill="#e5ebef"/><text x="813" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="123" width="90" height="36" fill="#e5ebef"/><text x="905" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="123" width="90" height="36" fill="#e5ebef"/><text x="997" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="123" width="90" height="36" fill="#e5ebef"/><text x="1089" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="123" width="90" height="36" fill="#e5ebef"/><text x="1181" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="123" width="90" height="36" fill="#e5ebef"/><text x="1273" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="123" width="90" height="36" fill="#e5ebef"/><text x="1365" y="146" text-anchor="middle">–</text></g>
+<text x="12" y="184">i2c</text>
+<g><title>i2c → uart, n=6, median=14639170.0, p95=15849340, max=15849340 ns, missing=0</title><rect x="124" y="161" width="90" height="36" fill="#ed7062"/><text x="169" y="184" text-anchor="middle">15.85</text></g>
+<g><title>i2c → can_2a, n=6, median=13073600.0, p95=19389720, max=19389720 ns, missing=0</title><rect x="216" y="161" width="90" height="36" fill="#ed7062"/><text x="261" y="184" text-anchor="middle">19.39</text></g>
+<g><title>i2c → spi, n=6, median=1745460.0, p95=4645120, max=4645120 ns, missing=0</title><rect x="400" y="161" width="90" height="36" fill="#ffc873"/><text x="445" y="184" text-anchor="middle">4.65</text></g>
+<g><title>i2c → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="161" width="90" height="36" fill="#e5ebef"/><text x="537" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="161" width="90" height="36" fill="#e5ebef"/><text x="629" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="161" width="90" height="36" fill="#e5ebef"/><text x="721" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="161" width="90" height="36" fill="#e5ebef"/><text x="813" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="161" width="90" height="36" fill="#e5ebef"/><text x="905" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="161" width="90" height="36" fill="#e5ebef"/><text x="997" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="161" width="90" height="36" fill="#e5ebef"/><text x="1089" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="161" width="90" height="36" fill="#e5ebef"/><text x="1181" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="161" width="90" height="36" fill="#e5ebef"/><text x="1273" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="161" width="90" height="36" fill="#e5ebef"/><text x="1365" y="184" text-anchor="middle">–</text></g>
+<text x="12" y="222">spi</text>
+<g><title>spi → uart, n=6, median=12218830.0, p95=13429000, max=13429000 ns, missing=0</title><rect x="124" y="199" width="90" height="36" fill="#ed7062"/><text x="169" y="222" text-anchor="middle">13.43</text></g>
+<g><title>spi → can_2a, n=6, median=13344960.0, p95=17497240, max=17497240 ns, missing=0</title><rect x="216" y="199" width="90" height="36" fill="#ed7062"/><text x="261" y="222" text-anchor="middle">17.50</text></g>
+<g><title>spi → i2c, n=6, median=2306220.0, p95=2432660, max=2432660 ns, missing=0</title><rect x="308" y="199" width="90" height="36" fill="#ffc873"/><text x="353" y="222" text-anchor="middle">2.43</text></g>
+<g><title>spi → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="199" width="90" height="36" fill="#e5ebef"/><text x="537" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="199" width="90" height="36" fill="#e5ebef"/><text x="629" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="199" width="90" height="36" fill="#e5ebef"/><text x="721" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="199" width="90" height="36" fill="#e5ebef"/><text x="813" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="199" width="90" height="36" fill="#e5ebef"/><text x="905" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="199" width="90" height="36" fill="#e5ebef"/><text x="997" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="199" width="90" height="36" fill="#e5ebef"/><text x="1089" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="199" width="90" height="36" fill="#e5ebef"/><text x="1181" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="199" width="90" height="36" fill="#e5ebef"/><text x="1273" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="199" width="90" height="36" fill="#e5ebef"/><text x="1365" y="222" text-anchor="middle">–</text></g>
+<text x="12" y="260">midi</text>
+<g><title>midi → uart, n=6, median=9798490.0, p95=16656120, max=16656120 ns, missing=0</title><rect x="124" y="237" width="90" height="36" fill="#ed7062"/><text x="169" y="260" text-anchor="middle">16.66</text></g>
+<g><title>midi → can_2a, n=6, median=8965520.0, p95=12128800, max=12128800 ns, missing=0</title><rect x="216" y="237" width="90" height="36" fill="#ed7062"/><text x="261" y="260" text-anchor="middle">12.13</text></g>
+<g><title>midi → i2c, n=6, median=2306220.0, p95=2432660, max=2432660 ns, missing=0</title><rect x="308" y="237" width="90" height="36" fill="#ffc873"/><text x="353" y="260" text-anchor="middle">2.43</text></g>
+<g><title>midi → spi, n=6, median=1805790.0, p95=1805840, max=1805840 ns, missing=0</title><rect x="400" y="237" width="90" height="36" fill="#8dd9c9"/><text x="445" y="260" text-anchor="middle">1.81</text></g>
+<g><title>midi → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="237" width="90" height="36" fill="#e5ebef"/><text x="629" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="237" width="90" height="36" fill="#e5ebef"/><text x="721" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="237" width="90" height="36" fill="#e5ebef"/><text x="813" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="237" width="90" height="36" fill="#e5ebef"/><text x="905" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="237" width="90" height="36" fill="#e5ebef"/><text x="997" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="237" width="90" height="36" fill="#e5ebef"/><text x="1089" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="237" width="90" height="36" fill="#e5ebef"/><text x="1181" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="237" width="90" height="36" fill="#e5ebef"/><text x="1273" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="237" width="90" height="36" fill="#e5ebef"/><text x="1365" y="260" text-anchor="middle">–</text></g>
+<text x="12" y="298">dmx512</text>
+<g><title>dmx512 → uart, n=6, median=1327300.0, p95=1327300, max=1327300 ns, missing=0</title><rect x="124" y="275" width="90" height="36" fill="#8dd9c9"/><text x="169" y="298" text-anchor="middle">1.33</text></g>
+<g><title>dmx512 → can_2a, n=6, median=11269120.0, p95=16155880, max=16155880 ns, missing=0</title><rect x="216" y="275" width="90" height="36" fill="#ed7062"/><text x="261" y="298" text-anchor="middle">16.16</text></g>
+<g><title>dmx512 → i2c, n=6, median=2179780.0, p95=2306220, max=2306220 ns, missing=0</title><rect x="308" y="275" width="90" height="36" fill="#ffc873"/><text x="353" y="298" text-anchor="middle">2.31</text></g>
+<g><title>dmx512 → spi, n=6, median=1745430.0, p95=1745520, max=1745520 ns, missing=0</title><rect x="400" y="275" width="90" height="36" fill="#8dd9c9"/><text x="445" y="298" text-anchor="middle">1.75</text></g>
+<g><title>dmx512 → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="275" width="90" height="36" fill="#e5ebef"/><text x="537" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="275" width="90" height="36" fill="#e5ebef"/><text x="721" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="275" width="90" height="36" fill="#e5ebef"/><text x="813" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="275" width="90" height="36" fill="#e5ebef"/><text x="905" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="275" width="90" height="36" fill="#e5ebef"/><text x="997" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="275" width="90" height="36" fill="#e5ebef"/><text x="1089" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="275" width="90" height="36" fill="#e5ebef"/><text x="1181" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="275" width="90" height="36" fill="#e5ebef"/><text x="1273" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="275" width="90" height="36" fill="#e5ebef"/><text x="1365" y="298" text-anchor="middle">–</text></g>
+<text x="12" y="336">ws2812</text>
+<g><title>ws2812 → uart, n=6, median=12622220.0, p95=15042560, max=15042560 ns, missing=0</title><rect x="124" y="313" width="90" height="36" fill="#ed7062"/><text x="169" y="336" text-anchor="middle">15.04</text></g>
+<g><title>ws2812 → can_2a, n=6, median=12873840.0, p95=19852840, max=19852840 ns, missing=0</title><rect x="216" y="313" width="90" height="36" fill="#ed7062"/><text x="261" y="336" text-anchor="middle">19.85</text></g>
+<g><title>ws2812 → i2c, n=6, median=2243000.0, p95=2306220, max=2306220 ns, missing=0</title><rect x="308" y="313" width="90" height="36" fill="#ffc873"/><text x="353" y="336" text-anchor="middle">2.31</text></g>
+<g><title>ws2812 → spi, n=6, median=1685060.0, p95=1745420, max=1745420 ns, missing=0</title><rect x="400" y="313" width="90" height="36" fill="#8dd9c9"/><text x="445" y="336" text-anchor="middle">1.75</text></g>
+<g><title>ws2812 → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="313" width="90" height="36" fill="#e5ebef"/><text x="537" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="313" width="90" height="36" fill="#e5ebef"/><text x="629" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="313" width="90" height="36" fill="#e5ebef"/><text x="813" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="313" width="90" height="36" fill="#e5ebef"/><text x="905" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="313" width="90" height="36" fill="#e5ebef"/><text x="997" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="313" width="90" height="36" fill="#e5ebef"/><text x="1089" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="313" width="90" height="36" fill="#e5ebef"/><text x="1181" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="313" width="90" height="36" fill="#e5ebef"/><text x="1273" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="313" width="90" height="36" fill="#e5ebef"/><text x="1365" y="336" text-anchor="middle">–</text></g>
+<text x="12" y="374">i2s</text>
+<g><title>i2s → uart, n=6, median=12622220.0, p95=19076460, max=19076460 ns, missing=0</title><rect x="124" y="351" width="90" height="36" fill="#ed7062"/><text x="169" y="374" text-anchor="middle">19.08</text></g>
+<g><title>i2s → can_2a, n=6, median=12414920.0, p95=14247400, max=14247400 ns, missing=0</title><rect x="216" y="351" width="90" height="36" fill="#ed7062"/><text x="261" y="374" text-anchor="middle">14.25</text></g>
+<g><title>i2s → i2c, n=6, median=2559100.0, p95=2559100, max=2559100 ns, missing=0</title><rect x="308" y="351" width="90" height="36" fill="#ffc873"/><text x="353" y="374" text-anchor="middle">2.56</text></g>
+<g><title>i2s → spi, n=6, median=416440.0, p95=476680, max=476680 ns, missing=0</title><rect x="400" y="351" width="90" height="36" fill="#d3f0e9"/><text x="445" y="374" text-anchor="middle">0.48</text></g>
+<g><title>i2s → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="351" width="90" height="36" fill="#e5ebef"/><text x="537" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="351" width="90" height="36" fill="#e5ebef"/><text x="629" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="351" width="90" height="36" fill="#e5ebef"/><text x="721" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="351" width="90" height="36" fill="#e5ebef"/><text x="905" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="351" width="90" height="36" fill="#e5ebef"/><text x="997" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="351" width="90" height="36" fill="#e5ebef"/><text x="1089" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="351" width="90" height="36" fill="#e5ebef"/><text x="1181" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="351" width="90" height="36" fill="#e5ebef"/><text x="1273" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="351" width="90" height="36" fill="#e5ebef"/><text x="1365" y="374" text-anchor="middle">–</text></g>
+<text x="12" y="412">modbus_rtu</text>
+<g><title>modbus_rtu → uart, n=6, median=13429000.0, p95=13429000, max=13429000 ns, missing=0</title><rect x="124" y="389" width="90" height="36" fill="#ed7062"/><text x="169" y="412" text-anchor="middle">13.43</text></g>
+<g><title>modbus_rtu → can_2a, n=6, median=12732830.0, p95=17099120, max=17099120 ns, missing=0</title><rect x="216" y="389" width="90" height="36" fill="#ed7062"/><text x="261" y="412" text-anchor="middle">17.10</text></g>
+<g><title>modbus_rtu → i2c, n=6, median=2306220.0, p95=2306220, max=2306220 ns, missing=0</title><rect x="308" y="389" width="90" height="36" fill="#ffc873"/><text x="353" y="412" text-anchor="middle">2.31</text></g>
+<g><title>modbus_rtu → spi, n=6, median=1745440.0, p95=1745500, max=1745500 ns, missing=0</title><rect x="400" y="389" width="90" height="36" fill="#8dd9c9"/><text x="445" y="412" text-anchor="middle">1.75</text></g>
+<g><title>modbus_rtu → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="389" width="90" height="36" fill="#e5ebef"/><text x="537" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="389" width="90" height="36" fill="#e5ebef"/><text x="629" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="389" width="90" height="36" fill="#e5ebef"/><text x="721" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="389" width="90" height="36" fill="#e5ebef"/><text x="813" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="389" width="90" height="36" fill="#e5ebef"/><text x="997" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="389" width="90" height="36" fill="#e5ebef"/><text x="1089" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="389" width="90" height="36" fill="#e5ebef"/><text x="1181" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="389" width="90" height="36" fill="#e5ebef"/><text x="1273" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="389" width="90" height="36" fill="#e5ebef"/><text x="1365" y="412" text-anchor="middle">–</text></g>
+<text x="12" y="450">ps2</text>
+<g><title>ps2 → uart, n=6, median=10201880.0, p95=14235780, max=14235780 ns, missing=0</title><rect x="124" y="427" width="90" height="36" fill="#ed7062"/><text x="169" y="450" text-anchor="middle">14.24</text></g>
+<g><title>ps2 → can_2a, n=6, median=12203360.0, p95=16603000, max=16603000 ns, missing=0</title><rect x="216" y="427" width="90" height="36" fill="#ed7062"/><text x="261" y="450" text-anchor="middle">16.60</text></g>
+<g><title>ps2 → i2c, n=6, median=472840.0, p95=2306220, max=2306220 ns, missing=0</title><rect x="308" y="427" width="90" height="36" fill="#ffc873"/><text x="353" y="450" text-anchor="middle">2.31</text></g>
+<g><title>ps2 → spi, n=6, median=1805820.0, p95=4705380, max=4705380 ns, missing=0</title><rect x="400" y="427" width="90" height="36" fill="#ffc873"/><text x="445" y="450" text-anchor="middle">4.71</text></g>
+<g><title>ps2 → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="427" width="90" height="36" fill="#e5ebef"/><text x="537" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="427" width="90" height="36" fill="#e5ebef"/><text x="629" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="427" width="90" height="36" fill="#e5ebef"/><text x="721" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="427" width="90" height="36" fill="#e5ebef"/><text x="813" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="427" width="90" height="36" fill="#e5ebef"/><text x="905" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="427" width="90" height="36" fill="#e5ebef"/><text x="1089" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="427" width="90" height="36" fill="#e5ebef"/><text x="1181" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="427" width="90" height="36" fill="#e5ebef"/><text x="1273" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="427" width="90" height="36" fill="#e5ebef"/><text x="1365" y="450" text-anchor="middle">–</text></g>
+<text x="12" y="488">onewire</text>
+<g><title>onewire → uart, n=6, median=11412050.0, p95=16656120, max=16656120 ns, missing=0</title><rect x="124" y="465" width="90" height="36" fill="#ed7062"/><text x="169" y="488" text-anchor="middle">16.66</text></g>
+<g><title>onewire → can_2a, n=6, median=15624760.0, p95=18463480, max=18463480 ns, missing=0</title><rect x="216" y="465" width="90" height="36" fill="#ed7062"/><text x="261" y="488" text-anchor="middle">18.46</text></g>
+<g><title>onewire → i2c, n=6, median=2306220.0, p95=2306220, max=2306220 ns, missing=0</title><rect x="308" y="465" width="90" height="36" fill="#ffc873"/><text x="353" y="488" text-anchor="middle">2.31</text></g>
+<g><title>onewire → spi, n=6, median=809100.0, p95=1745480, max=1745480 ns, missing=0</title><rect x="400" y="465" width="90" height="36" fill="#8dd9c9"/><text x="445" y="488" text-anchor="middle">1.75</text></g>
+<g><title>onewire → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="465" width="90" height="36" fill="#e5ebef"/><text x="537" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="465" width="90" height="36" fill="#e5ebef"/><text x="629" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="465" width="90" height="36" fill="#e5ebef"/><text x="721" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="465" width="90" height="36" fill="#e5ebef"/><text x="813" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="465" width="90" height="36" fill="#e5ebef"/><text x="905" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="465" width="90" height="36" fill="#e5ebef"/><text x="997" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="465" width="90" height="36" fill="#e5ebef"/><text x="1181" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="465" width="90" height="36" fill="#e5ebef"/><text x="1273" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="465" width="90" height="36" fill="#e5ebef"/><text x="1365" y="488" text-anchor="middle">–</text></g>
+<text x="12" y="526">swd</text>
+<g><title>swd → uart, n=6, median=14235780.0, p95=15849340, max=15849340 ns, missing=0</title><rect x="124" y="503" width="90" height="36" fill="#ed7062"/><text x="169" y="526" text-anchor="middle">15.85</text></g>
+<g><title>swd → can_2a, n=6, median=8741960.0, p95=13368760, max=13368760 ns, missing=0</title><rect x="216" y="503" width="90" height="36" fill="#ed7062"/><text x="261" y="526" text-anchor="middle">13.37</text></g>
+<g><title>swd → i2c, n=6, median=409620.0, p95=1674020, max=1674020 ns, missing=0</title><rect x="308" y="503" width="90" height="36" fill="#8dd9c9"/><text x="353" y="526" text-anchor="middle">1.67</text></g>
+<g><title>swd → spi, n=6, median=1805910.0, p95=2409940, max=2409940 ns, missing=0</title><rect x="400" y="503" width="90" height="36" fill="#ffc873"/><text x="445" y="526" text-anchor="middle">2.41</text></g>
+<g><title>swd → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="503" width="90" height="36" fill="#e5ebef"/><text x="537" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="503" width="90" height="36" fill="#e5ebef"/><text x="629" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="503" width="90" height="36" fill="#e5ebef"/><text x="721" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="503" width="90" height="36" fill="#e5ebef"/><text x="813" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="503" width="90" height="36" fill="#e5ebef"/><text x="905" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="503" width="90" height="36" fill="#e5ebef"/><text x="997" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="503" width="90" height="36" fill="#e5ebef"/><text x="1089" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="503" width="90" height="36" fill="#e5ebef"/><text x="1273" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="503" width="90" height="36" fill="#e5ebef"/><text x="1365" y="526" text-anchor="middle">–</text></g>
+<text x="12" y="564">nec_ir</text>
+<g><title>nec_ir → uart, n=6, median=520520.0, p95=520520, max=520520 ns, missing=0</title><rect x="124" y="541" width="90" height="36" fill="#d3f0e9"/><text x="169" y="564" text-anchor="middle">0.52</text></g>
+<g><title>nec_ir → can_2a, n=6, median=13447210.0, p95=19895840, max=19895840 ns, missing=0</title><rect x="216" y="541" width="90" height="36" fill="#ed7062"/><text x="261" y="564" text-anchor="middle">19.90</text></g>
+<g><title>nec_ir → i2c, n=6, median=2306220.0, p95=2306220, max=2306220 ns, missing=0</title><rect x="308" y="541" width="90" height="36" fill="#ffc873"/><text x="353" y="564" text-anchor="middle">2.31</text></g>
+<g><title>nec_ir → spi, n=6, median=1745440.0, p95=1745520, max=1745520 ns, missing=0</title><rect x="400" y="541" width="90" height="36" fill="#8dd9c9"/><text x="445" y="564" text-anchor="middle">1.75</text></g>
+<g><title>nec_ir → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="541" width="90" height="36" fill="#e5ebef"/><text x="537" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="541" width="90" height="36" fill="#e5ebef"/><text x="629" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="541" width="90" height="36" fill="#e5ebef"/><text x="721" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="541" width="90" height="36" fill="#e5ebef"/><text x="813" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="541" width="90" height="36" fill="#e5ebef"/><text x="905" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="541" width="90" height="36" fill="#e5ebef"/><text x="997" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="541" width="90" height="36" fill="#e5ebef"/><text x="1089" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="541" width="90" height="36" fill="#e5ebef"/><text x="1181" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="541" width="90" height="36" fill="#e5ebef"/><text x="1365" y="564" text-anchor="middle">–</text></g>
+<text x="12" y="602">usb_ls</text>
+<g><title>usb_ls → uart, n=6, median=14639170.0, p95=16656120, max=16656120 ns, missing=0</title><rect x="124" y="579" width="90" height="36" fill="#ed7062"/><text x="169" y="602" text-anchor="middle">16.66</text></g>
+<g><title>usb_ls → can_2a, n=6, median=7791720.0, p95=11077560, max=11077560 ns, missing=0</title><rect x="216" y="579" width="90" height="36" fill="#ed7062"/><text x="261" y="602" text-anchor="middle">11.08</text></g>
+<g><title>usb_ls → i2c, n=6, median=409620.0, p95=2306220, max=2306220 ns, missing=0</title><rect x="308" y="579" width="90" height="36" fill="#ffc873"/><text x="353" y="602" text-anchor="middle">2.31</text></g>
+<g><title>usb_ls → spi, n=6, median=929890.0, p95=1745440, max=1745440 ns, missing=0</title><rect x="400" y="579" width="90" height="36" fill="#8dd9c9"/><text x="445" y="602" text-anchor="middle">1.75</text></g>
+<g><title>usb_ls → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="579" width="90" height="36" fill="#e5ebef"/><text x="537" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="579" width="90" height="36" fill="#e5ebef"/><text x="629" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="579" width="90" height="36" fill="#e5ebef"/><text x="721" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="579" width="90" height="36" fill="#e5ebef"/><text x="813" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="579" width="90" height="36" fill="#e5ebef"/><text x="905" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="579" width="90" height="36" fill="#e5ebef"/><text x="997" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="579" width="90" height="36" fill="#e5ebef"/><text x="1089" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="579" width="90" height="36" fill="#e5ebef"/><text x="1181" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="579" width="90" height="36" fill="#e5ebef"/><text x="1273" y="602" text-anchor="middle">–</text></g>
+</g>
+<g transform="translate(0 1890)">
+<text x="12" y="34" class="heading">One-way decode · p95 ms</text>
+<rect x="638" y="17" width="24" height="18" fill="#d3f0e9"/><text x="668" y="32">≤1</text>
+<rect x="766" y="17" width="24" height="18" fill="#8dd9c9"/><text x="796" y="32">≤2</text>
+<rect x="894" y="17" width="24" height="18" fill="#ffc873"/><text x="924" y="32">≤5</text>
+<rect x="1022" y="17" width="24" height="18" fill="#ff9669"/><text x="1052" y="32">≤10</text>
+<rect x="1150" y="17" width="24" height="18" fill="#ed7062"/><text x="1180" y="32">>10</text>
+<rect x="1278" y="17" width="24" height="18" fill="#e5ebef"/><text x="1308" y="32">missing</text>
+<text x="12" y="75">From ↓ / To →</text>
+<text x="12" y="108">uart</text>
+<text x="169" y="75" text-anchor="middle">uart</text>
+<text x="261" y="75" text-anchor="middle">can_2a</text>
+<g><title>uart → can_2a, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="216" y="85" width="90" height="36" fill="#e5ebef"/><text x="261" y="108" text-anchor="middle">–</text></g>
+<text x="353" y="75" text-anchor="middle">i2c</text>
+<g><title>uart → i2c, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="308" y="85" width="90" height="36" fill="#e5ebef"/><text x="353" y="108" text-anchor="middle">–</text></g>
+<text x="445" y="75" text-anchor="middle">spi</text>
+<g><title>uart → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="85" width="90" height="36" fill="#e5ebef"/><text x="445" y="108" text-anchor="middle">–</text></g>
+<text x="537" y="75" text-anchor="middle">midi</text>
+<g><title>uart → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="85" width="90" height="36" fill="#e5ebef"/><text x="537" y="108" text-anchor="middle">–</text></g>
+<text x="629" y="75" text-anchor="middle">dmx512</text>
+<g><title>uart → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="85" width="90" height="36" fill="#e5ebef"/><text x="629" y="108" text-anchor="middle">–</text></g>
+<text x="721" y="75" text-anchor="middle">ws2812</text>
+<g><title>uart → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="85" width="90" height="36" fill="#e5ebef"/><text x="721" y="108" text-anchor="middle">–</text></g>
+<text x="813" y="75" text-anchor="middle">i2s</text>
+<g><title>uart → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="85" width="90" height="36" fill="#e5ebef"/><text x="813" y="108" text-anchor="middle">–</text></g>
+<text x="905" y="75" text-anchor="middle">modbus_rtu</text>
+<g><title>uart → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="85" width="90" height="36" fill="#e5ebef"/><text x="905" y="108" text-anchor="middle">–</text></g>
+<text x="997" y="75" text-anchor="middle">ps2</text>
+<g><title>uart → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="85" width="90" height="36" fill="#e5ebef"/><text x="997" y="108" text-anchor="middle">–</text></g>
+<text x="1089" y="75" text-anchor="middle">onewire</text>
+<g><title>uart → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="85" width="90" height="36" fill="#e5ebef"/><text x="1089" y="108" text-anchor="middle">–</text></g>
+<text x="1181" y="75" text-anchor="middle">swd</text>
+<g><title>uart → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="85" width="90" height="36" fill="#e5ebef"/><text x="1181" y="108" text-anchor="middle">–</text></g>
+<text x="1273" y="75" text-anchor="middle">nec_ir</text>
+<g><title>uart → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="85" width="90" height="36" fill="#e5ebef"/><text x="1273" y="108" text-anchor="middle">–</text></g>
+<text x="1365" y="75" text-anchor="middle">usb_ls</text>
+<g><title>uart → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="85" width="90" height="36" fill="#e5ebef"/><text x="1365" y="108" text-anchor="middle">–</text></g>
+<text x="12" y="146">can_2a</text>
+<g><title>can_2a → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="123" width="90" height="36" fill="#e5ebef"/><text x="169" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → i2c, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="308" y="123" width="90" height="36" fill="#e5ebef"/><text x="353" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="123" width="90" height="36" fill="#e5ebef"/><text x="445" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="123" width="90" height="36" fill="#e5ebef"/><text x="537" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="123" width="90" height="36" fill="#e5ebef"/><text x="629" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="123" width="90" height="36" fill="#e5ebef"/><text x="721" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="123" width="90" height="36" fill="#e5ebef"/><text x="813" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="123" width="90" height="36" fill="#e5ebef"/><text x="905" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="123" width="90" height="36" fill="#e5ebef"/><text x="997" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="123" width="90" height="36" fill="#e5ebef"/><text x="1089" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="123" width="90" height="36" fill="#e5ebef"/><text x="1181" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="123" width="90" height="36" fill="#e5ebef"/><text x="1273" y="146" text-anchor="middle">–</text></g>
+<g><title>can_2a → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="123" width="90" height="36" fill="#e5ebef"/><text x="1365" y="146" text-anchor="middle">–</text></g>
+<text x="12" y="184">i2c</text>
+<g><title>i2c → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="161" width="90" height="36" fill="#e5ebef"/><text x="169" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → can_2a, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="216" y="161" width="90" height="36" fill="#e5ebef"/><text x="261" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="161" width="90" height="36" fill="#e5ebef"/><text x="445" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="161" width="90" height="36" fill="#e5ebef"/><text x="537" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="161" width="90" height="36" fill="#e5ebef"/><text x="629" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="161" width="90" height="36" fill="#e5ebef"/><text x="721" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="161" width="90" height="36" fill="#e5ebef"/><text x="813" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="161" width="90" height="36" fill="#e5ebef"/><text x="905" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="161" width="90" height="36" fill="#e5ebef"/><text x="997" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="161" width="90" height="36" fill="#e5ebef"/><text x="1089" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="161" width="90" height="36" fill="#e5ebef"/><text x="1181" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="161" width="90" height="36" fill="#e5ebef"/><text x="1273" y="184" text-anchor="middle">–</text></g>
+<g><title>i2c → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="161" width="90" height="36" fill="#e5ebef"/><text x="1365" y="184" text-anchor="middle">–</text></g>
+<text x="12" y="222">spi</text>
+<g><title>spi → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="199" width="90" height="36" fill="#e5ebef"/><text x="169" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → can_2a, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="216" y="199" width="90" height="36" fill="#e5ebef"/><text x="261" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → i2c, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="308" y="199" width="90" height="36" fill="#e5ebef"/><text x="353" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="199" width="90" height="36" fill="#e5ebef"/><text x="537" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="199" width="90" height="36" fill="#e5ebef"/><text x="629" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="199" width="90" height="36" fill="#e5ebef"/><text x="721" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="199" width="90" height="36" fill="#e5ebef"/><text x="813" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="199" width="90" height="36" fill="#e5ebef"/><text x="905" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="199" width="90" height="36" fill="#e5ebef"/><text x="997" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="199" width="90" height="36" fill="#e5ebef"/><text x="1089" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="199" width="90" height="36" fill="#e5ebef"/><text x="1181" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="199" width="90" height="36" fill="#e5ebef"/><text x="1273" y="222" text-anchor="middle">–</text></g>
+<g><title>spi → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="199" width="90" height="36" fill="#e5ebef"/><text x="1365" y="222" text-anchor="middle">–</text></g>
+<text x="12" y="260">midi</text>
+<g><title>midi → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="237" width="90" height="36" fill="#e5ebef"/><text x="169" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → can_2a, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="216" y="237" width="90" height="36" fill="#e5ebef"/><text x="261" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → i2c, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="308" y="237" width="90" height="36" fill="#e5ebef"/><text x="353" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="237" width="90" height="36" fill="#e5ebef"/><text x="445" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="237" width="90" height="36" fill="#e5ebef"/><text x="629" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="237" width="90" height="36" fill="#e5ebef"/><text x="721" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="237" width="90" height="36" fill="#e5ebef"/><text x="813" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="237" width="90" height="36" fill="#e5ebef"/><text x="905" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="237" width="90" height="36" fill="#e5ebef"/><text x="997" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="237" width="90" height="36" fill="#e5ebef"/><text x="1089" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="237" width="90" height="36" fill="#e5ebef"/><text x="1181" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="237" width="90" height="36" fill="#e5ebef"/><text x="1273" y="260" text-anchor="middle">–</text></g>
+<g><title>midi → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="237" width="90" height="36" fill="#e5ebef"/><text x="1365" y="260" text-anchor="middle">–</text></g>
+<text x="12" y="298">dmx512</text>
+<g><title>dmx512 → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="275" width="90" height="36" fill="#e5ebef"/><text x="169" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → can_2a, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="216" y="275" width="90" height="36" fill="#e5ebef"/><text x="261" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → i2c, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="308" y="275" width="90" height="36" fill="#e5ebef"/><text x="353" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="275" width="90" height="36" fill="#e5ebef"/><text x="445" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="275" width="90" height="36" fill="#e5ebef"/><text x="537" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="275" width="90" height="36" fill="#e5ebef"/><text x="721" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="275" width="90" height="36" fill="#e5ebef"/><text x="813" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="275" width="90" height="36" fill="#e5ebef"/><text x="905" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="275" width="90" height="36" fill="#e5ebef"/><text x="997" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="275" width="90" height="36" fill="#e5ebef"/><text x="1089" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="275" width="90" height="36" fill="#e5ebef"/><text x="1181" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="275" width="90" height="36" fill="#e5ebef"/><text x="1273" y="298" text-anchor="middle">–</text></g>
+<g><title>dmx512 → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="275" width="90" height="36" fill="#e5ebef"/><text x="1365" y="298" text-anchor="middle">–</text></g>
+<text x="12" y="336">ws2812</text>
+<g><title>ws2812 → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="313" width="90" height="36" fill="#e5ebef"/><text x="169" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → can_2a, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="216" y="313" width="90" height="36" fill="#e5ebef"/><text x="261" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → i2c, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="308" y="313" width="90" height="36" fill="#e5ebef"/><text x="353" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="313" width="90" height="36" fill="#e5ebef"/><text x="445" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="313" width="90" height="36" fill="#e5ebef"/><text x="537" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="313" width="90" height="36" fill="#e5ebef"/><text x="629" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="313" width="90" height="36" fill="#e5ebef"/><text x="813" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="313" width="90" height="36" fill="#e5ebef"/><text x="905" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="313" width="90" height="36" fill="#e5ebef"/><text x="997" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="313" width="90" height="36" fill="#e5ebef"/><text x="1089" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="313" width="90" height="36" fill="#e5ebef"/><text x="1181" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="313" width="90" height="36" fill="#e5ebef"/><text x="1273" y="336" text-anchor="middle">–</text></g>
+<g><title>ws2812 → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="313" width="90" height="36" fill="#e5ebef"/><text x="1365" y="336" text-anchor="middle">–</text></g>
+<text x="12" y="374">i2s</text>
+<g><title>i2s → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="351" width="90" height="36" fill="#e5ebef"/><text x="169" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → can_2a, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="216" y="351" width="90" height="36" fill="#e5ebef"/><text x="261" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → i2c, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="308" y="351" width="90" height="36" fill="#e5ebef"/><text x="353" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="351" width="90" height="36" fill="#e5ebef"/><text x="445" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="351" width="90" height="36" fill="#e5ebef"/><text x="537" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="351" width="90" height="36" fill="#e5ebef"/><text x="629" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="351" width="90" height="36" fill="#e5ebef"/><text x="721" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="351" width="90" height="36" fill="#e5ebef"/><text x="905" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="351" width="90" height="36" fill="#e5ebef"/><text x="997" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="351" width="90" height="36" fill="#e5ebef"/><text x="1089" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="351" width="90" height="36" fill="#e5ebef"/><text x="1181" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="351" width="90" height="36" fill="#e5ebef"/><text x="1273" y="374" text-anchor="middle">–</text></g>
+<g><title>i2s → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="351" width="90" height="36" fill="#e5ebef"/><text x="1365" y="374" text-anchor="middle">–</text></g>
+<text x="12" y="412">modbus_rtu</text>
+<g><title>modbus_rtu → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="389" width="90" height="36" fill="#e5ebef"/><text x="169" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → can_2a, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="216" y="389" width="90" height="36" fill="#e5ebef"/><text x="261" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → i2c, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="308" y="389" width="90" height="36" fill="#e5ebef"/><text x="353" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="389" width="90" height="36" fill="#e5ebef"/><text x="445" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="389" width="90" height="36" fill="#e5ebef"/><text x="537" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="389" width="90" height="36" fill="#e5ebef"/><text x="629" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="389" width="90" height="36" fill="#e5ebef"/><text x="721" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="389" width="90" height="36" fill="#e5ebef"/><text x="813" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="389" width="90" height="36" fill="#e5ebef"/><text x="997" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="389" width="90" height="36" fill="#e5ebef"/><text x="1089" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="389" width="90" height="36" fill="#e5ebef"/><text x="1181" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="389" width="90" height="36" fill="#e5ebef"/><text x="1273" y="412" text-anchor="middle">–</text></g>
+<g><title>modbus_rtu → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="389" width="90" height="36" fill="#e5ebef"/><text x="1365" y="412" text-anchor="middle">–</text></g>
+<text x="12" y="450">ps2</text>
+<g><title>ps2 → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="427" width="90" height="36" fill="#e5ebef"/><text x="169" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → can_2a, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="216" y="427" width="90" height="36" fill="#e5ebef"/><text x="261" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → i2c, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="308" y="427" width="90" height="36" fill="#e5ebef"/><text x="353" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="427" width="90" height="36" fill="#e5ebef"/><text x="445" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="427" width="90" height="36" fill="#e5ebef"/><text x="537" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="427" width="90" height="36" fill="#e5ebef"/><text x="629" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="427" width="90" height="36" fill="#e5ebef"/><text x="721" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="427" width="90" height="36" fill="#e5ebef"/><text x="813" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="427" width="90" height="36" fill="#e5ebef"/><text x="905" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="427" width="90" height="36" fill="#e5ebef"/><text x="1089" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="427" width="90" height="36" fill="#e5ebef"/><text x="1181" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="427" width="90" height="36" fill="#e5ebef"/><text x="1273" y="450" text-anchor="middle">–</text></g>
+<g><title>ps2 → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="427" width="90" height="36" fill="#e5ebef"/><text x="1365" y="450" text-anchor="middle">–</text></g>
+<text x="12" y="488">onewire</text>
+<g><title>onewire → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="465" width="90" height="36" fill="#e5ebef"/><text x="169" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → can_2a, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="216" y="465" width="90" height="36" fill="#e5ebef"/><text x="261" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → i2c, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="308" y="465" width="90" height="36" fill="#e5ebef"/><text x="353" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="465" width="90" height="36" fill="#e5ebef"/><text x="445" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="465" width="90" height="36" fill="#e5ebef"/><text x="537" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="465" width="90" height="36" fill="#e5ebef"/><text x="629" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="465" width="90" height="36" fill="#e5ebef"/><text x="721" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="465" width="90" height="36" fill="#e5ebef"/><text x="813" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="465" width="90" height="36" fill="#e5ebef"/><text x="905" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="465" width="90" height="36" fill="#e5ebef"/><text x="997" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="465" width="90" height="36" fill="#e5ebef"/><text x="1181" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="465" width="90" height="36" fill="#e5ebef"/><text x="1273" y="488" text-anchor="middle">–</text></g>
+<g><title>onewire → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="465" width="90" height="36" fill="#e5ebef"/><text x="1365" y="488" text-anchor="middle">–</text></g>
+<text x="12" y="526">swd</text>
+<g><title>swd → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="503" width="90" height="36" fill="#e5ebef"/><text x="169" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → can_2a, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="216" y="503" width="90" height="36" fill="#e5ebef"/><text x="261" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → i2c, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="308" y="503" width="90" height="36" fill="#e5ebef"/><text x="353" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="503" width="90" height="36" fill="#e5ebef"/><text x="445" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="503" width="90" height="36" fill="#e5ebef"/><text x="537" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="503" width="90" height="36" fill="#e5ebef"/><text x="629" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="503" width="90" height="36" fill="#e5ebef"/><text x="721" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="503" width="90" height="36" fill="#e5ebef"/><text x="813" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="503" width="90" height="36" fill="#e5ebef"/><text x="905" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="503" width="90" height="36" fill="#e5ebef"/><text x="997" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="503" width="90" height="36" fill="#e5ebef"/><text x="1089" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="503" width="90" height="36" fill="#e5ebef"/><text x="1273" y="526" text-anchor="middle">–</text></g>
+<g><title>swd → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="503" width="90" height="36" fill="#e5ebef"/><text x="1365" y="526" text-anchor="middle">–</text></g>
+<text x="12" y="564">nec_ir</text>
+<g><title>nec_ir → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="541" width="90" height="36" fill="#e5ebef"/><text x="169" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → can_2a, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="216" y="541" width="90" height="36" fill="#e5ebef"/><text x="261" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → i2c, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="308" y="541" width="90" height="36" fill="#e5ebef"/><text x="353" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="541" width="90" height="36" fill="#e5ebef"/><text x="445" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="541" width="90" height="36" fill="#e5ebef"/><text x="537" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="541" width="90" height="36" fill="#e5ebef"/><text x="629" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="541" width="90" height="36" fill="#e5ebef"/><text x="721" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="541" width="90" height="36" fill="#e5ebef"/><text x="813" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="541" width="90" height="36" fill="#e5ebef"/><text x="905" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="541" width="90" height="36" fill="#e5ebef"/><text x="997" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="541" width="90" height="36" fill="#e5ebef"/><text x="1089" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="541" width="90" height="36" fill="#e5ebef"/><text x="1181" y="564" text-anchor="middle">–</text></g>
+<g><title>nec_ir → usb_ls, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1320" y="541" width="90" height="36" fill="#e5ebef"/><text x="1365" y="564" text-anchor="middle">–</text></g>
+<text x="12" y="602">usb_ls</text>
+<g><title>usb_ls → uart, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="124" y="579" width="90" height="36" fill="#e5ebef"/><text x="169" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → can_2a, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="216" y="579" width="90" height="36" fill="#e5ebef"/><text x="261" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → i2c, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="308" y="579" width="90" height="36" fill="#e5ebef"/><text x="353" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → spi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="400" y="579" width="90" height="36" fill="#e5ebef"/><text x="445" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → midi, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="492" y="579" width="90" height="36" fill="#e5ebef"/><text x="537" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → dmx512, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="584" y="579" width="90" height="36" fill="#e5ebef"/><text x="629" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → ws2812, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="676" y="579" width="90" height="36" fill="#e5ebef"/><text x="721" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → i2s, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="768" y="579" width="90" height="36" fill="#e5ebef"/><text x="813" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → modbus_rtu, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="860" y="579" width="90" height="36" fill="#e5ebef"/><text x="905" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → ps2, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="952" y="579" width="90" height="36" fill="#e5ebef"/><text x="997" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → onewire, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1044" y="579" width="90" height="36" fill="#e5ebef"/><text x="1089" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → swd, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1136" y="579" width="90" height="36" fill="#e5ebef"/><text x="1181" y="602" text-anchor="middle">–</text></g>
+<g><title>usb_ls → nec_ir, n=0, median=None, p95=None, max=None ns, missing=6</title><rect x="1228" y="579" width="90" height="36" fill="#e5ebef"/><text x="1273" y="602" text-anchor="middle">–</text></g>
+</g>
+</svg>

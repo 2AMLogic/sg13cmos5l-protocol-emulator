@@ -1,0 +1,1 @@
+Pilot seed 902, 4420336 A cycles, 10.649 s and 10.286 s, identical traces, 415094 cycles/s. Mutant UART wrong replies 41, timed out.
