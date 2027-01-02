@@ -1,0 +1,229 @@
+{
+  "traces": 1000,
+  "published_rows": "verification/records/firmware-classify-rules/artifacts/20261230-004900-f5b1dc8/rtl-results.jsonl",
+  "published_rows_sha256": "sha256:2be76c01409f5f1f61a7992125d843c3096355a2e0a98fad3dcca52557c9dc8b",
+  "observed_rows_in_roster_order_sha256": "sha256:2be76c01409f5f1f61a7992125d843c3096355a2e0a98fad3dcca52557c9dc8b",
+  "shards": {
+    "rules-0of16": {
+      "rows": 63,
+      "rows_sha256": "sha256:1ef75d5a3244d4c08e9775cd890d586462ce9422d146f243e493d1779b51b7b4",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 86709810.0,
+          "real_time_s": 579.475
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-1of16": {
+      "rows": 63,
+      "rows_sha256": "sha256:1d41c20f1736cc9b649da09a3350ae003d3962ca9a0356b919800ef19ff3786f",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 99491370.0,
+          "real_time_s": 715.149
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-2of16": {
+      "rows": 63,
+      "rows_sha256": "sha256:c0c90ec271a18511f40c2f0df010abebb390d7d94248b2dc068dd727c3803cad",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 73911930.0,
+          "real_time_s": 481.79
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-3of16": {
+      "rows": 63,
+      "rows_sha256": "sha256:28cf160795a0b86630683238b9b1be9d8b8d9a70ebbafcfbd0a0036d1c95e94b",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 108442590.0,
+          "real_time_s": 753.904
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-4of16": {
+      "rows": 63,
+      "rows_sha256": "sha256:a2e917688dd433cf6bff0c9ff2dc99f894cae8b46304eb9127445d9f9d2c7eee",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 90523110.0,
+          "real_time_s": 649.113
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-5of16": {
+      "rows": 63,
+      "rows_sha256": "sha256:8cf2d611c35a86e108f292f370ccf57154863c0ddb69862f4d4b2e0871ee4272",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 83488710.0,
+          "real_time_s": 596.129
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-6of16": {
+      "rows": 63,
+      "rows_sha256": "sha256:f553330af587b1b821e61ae9d8ea35c91173a38cc433235d9aea4937f6225bb3",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 94487910.0,
+          "real_time_s": 658.983
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-7of16": {
+      "rows": 63,
+      "rows_sha256": "sha256:df33295a2f7ffbea0a359eb08fbec47757cfd49301ff3bd11998cfa04290aab0",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 91942710.0,
+          "real_time_s": 668.048
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-8of16": {
+      "rows": 62,
+      "rows_sha256": "sha256:8dfd67af6e38668e53028805fa375661e730c7272343998489cc7ce53318893f",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 85258450.0,
+          "real_time_s": 604.452
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-9of16": {
+      "rows": 62,
+      "rows_sha256": "sha256:189db7b9805783553ccb69ba3750901bc7f89d652dbd4a55474aa7a85c6c2097",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 90014830.0,
+          "real_time_s": 653.316
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-10of16": {
+      "rows": 62,
+      "rows_sha256": "sha256:c92948b9954aab5d91a517b481cbe97a5d2d203899e72b4777b38c821d6fe6a3",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 95948290.0,
+          "real_time_s": 682.797
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-11of16": {
+      "rows": 62,
+      "rows_sha256": "sha256:0e04f2bd68f0ea667bd7ce45387ae3735343dacde432b8355862f7c504775ea2",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 78311650.0,
+          "real_time_s": 542.353
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-12of16": {
+      "rows": 62,
+      "rows_sha256": "sha256:ab2e66f499a90e5e4fb4a9c113e93fa56676f3c6bfd3d07e8664acb82eaeb332",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 82236310.0,
+          "real_time_s": 555.2
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-13of16": {
+      "rows": 62,
+      "rows_sha256": "sha256:92ba32eb9c88fa2c674730f85a3beae04f60cf7c982d87cb4d140416f183892a",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 84373150.0,
+          "real_time_s": 553.609
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-14of16": {
+      "rows": 62,
+      "rows_sha256": "sha256:2847e60e5ed8218a2fcff3f35908e89927f8a56a84acd56243009b90a306dad5",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 82621210.0,
+          "real_time_s": 539.277
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-15of16": {
+      "rows": 62,
+      "rows_sha256": "sha256:71d072a6ad2e63c9f38524aa5aedb51598de4437124e9768155339232678f384",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 95885710.0,
+          "real_time_s": 607.962
+        }
+      ],
+      "engine": "icarus"
+    },
+    "rules-702of1000": {
+      "rows": 1,
+      "rows_sha256": "sha256:80f5165213ec217ece38ce8526fbea02b251f1ccfc6a11cbefa0819d1142f582",
+      "tests": [
+        {
+          "name": "test_roster_set_1000_equivalence_and_negative_controls",
+          "status": "passed",
+          "sim_time_ns": 247790.0,
+          "real_time_s": 1.822
+        }
+      ],
+      "engine": "icarus"
+    }
+  }
+}
