@@ -8,7 +8,7 @@ responses are scripted per case and which logs every `klt signoff` argv, so
 a test can count grading passes; the repo's own latest committed
 signoff-baseline record supplies the --check target (the fixture ignores
 it). Also checks the committed testbench attestation's release provenance
-and its binding in the selected baseline.
+and the selected baseline's characterization and testbench evidence.
 Standard library only.
 """
 
@@ -121,11 +121,11 @@ class AttestationProvenanceTests(unittest.TestCase):
     def setUp(self):
         manifest_path = REPO_ROOT / "manifests/sg13cmos5l-protocol-emulator.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        self.evidence = manifest["evidence"]["9"]
-        envelope_path = REPO_ROOT / self.evidence["file"]
+        self.evidence = manifest["evidence"]
+        envelope_path = REPO_ROOT / self.evidence["9"]["file"]
         self.envelope = json.loads(envelope_path.read_text(encoding="utf-8"))
 
-    def test_latest_baseline_cites_current_testbench_attestation(self):
+    def _latest_t1_item(self, item_id):
         # Use the wrapper's selected report. After a merge it may belong
         # to a different branch or be shared with an earlier record.
         result = run_wrapper({"status": "match", "fresh": FRESH_REPORT}, check_rc=0)
@@ -133,13 +133,21 @@ class AttestationProvenanceTests(unittest.TestCase):
         check, = result.signoff_calls
         report_path = REPO_ROOT / check[check.index("--check") + 1]
         report = json.loads(report_path.read_text(encoding="utf-8"))
-        item = next(row for row in report["items"] if row["tier"] == "T1" and row["id"] == 9)
+        return next(row for row in report["items"] if row["tier"] == "T1" and row["id"] == item_id)
 
+    def test_latest_baseline_cites_current_characterization(self):
+        item = self._latest_t1_item(8)
+        # An unmet item still cites the report it graded in its failure detail.
+        cited = item["citation"] or item["detail"]["cited_evidence"]
+        self.assertEqual(cited["content_hash"], self.evidence["8"]["content_hash"])
+
+    def test_latest_baseline_cites_current_testbench_attestation(self):
+        item = self._latest_t1_item(9)
         binding = item["citation"]["artifact_binding"]
         for field in ("check_count", "passed_count"):
             with self.subTest(field=field):
                 self.assertEqual(binding["attestation"][field], self.envelope["attestation"][field])
-        self.assertEqual(binding["content_hash"], self.evidence["content_hash"])
+        self.assertEqual(binding["content_hash"], self.evidence["9"]["content_hash"])
 
     def test_testbench_attestation_can_be_regenerated_from_a_release(self):
         provenance = self.envelope["provenance"]
