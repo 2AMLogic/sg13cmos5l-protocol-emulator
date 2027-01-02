@@ -509,14 +509,14 @@ header of `flow/run-post-layout-sdf.sh`:
   packets at all three SDF corners. The four-engine low-speed USB receiver
   passed all 12 [S.6 RTL cases](../../verification/records/firmware-usb-ls-rx/records/20261230-215252-dde9668.md)
   and all 20 host-model tests. On the
-  [routed S.6 netlist](../../verification/records/firmware-usb-ls-rx/records/20270102-011535-454954a.md)
+  [routed S.6 netlist](../../verification/records/firmware-usb-ls-rx/records/20270102-051539-903b231.md)
   it passed all 12 gate tests and the timing runs at three SDF corners.
   A separate four-engine demo answers a modelled host on endpoint 0, from
   reset through enumeration
   ([DR 0040](../../spec/decision-records/0040-low-speed-usb-endpoint-zero.md)).
-  It passed in [RTL and zero-delay gates](../../verification/records/firmware-usb-ls-device/records/20270102-011534-454954a.md)
-  and, in Icarus with SDF delays, a [shorter transfer replay at three corners](../../verification/records/usb-ls-device-routed-enumeration/records/20270102-011538-454954a.md).
-  With [the same full command stream](../../verification/records/usb-ls-device-full-comparison/records/20270102-011537-454954a.md),
+  It passed in [RTL and zero-delay gates](../../verification/records/firmware-usb-ls-device/records/20270102-051538-903b231.md)
+  and, in Icarus with SDF delays, a [shorter transfer replay at three corners](../../verification/records/usb-ls-device-routed-enumeration/records/20270102-051544-903b231.md).
+  With [the same full command stream](../../verification/records/usb-ls-device-full-comparison/records/20270102-051543-903b231.md),
   Icarus returned all 30 replies and the complete 18-byte device descriptor
   at each corner. A second simulator, CVC, failed at all three. The reason is
   [in the simulator](../../verification/records/usb-ls-device-cvc-port/records/20261231-051802-b6a8ed2.md): it
