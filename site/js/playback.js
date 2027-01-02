@@ -1,5 +1,11 @@
 export const DEFAULT_NS_PER_SECOND = 20000;
-export const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
+export const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16, 64, 256];
+const WATCHABLE_SECONDS = 60;
+
+// The slowest speed from x1 up that plays the whole log within a minute.
+export function startSpeed(duration) {
+  return SPEEDS.find((speed) => speed >= 1 && duration <= DEFAULT_NS_PER_SECOND * speed * WATCHABLE_SECONDS) ?? SPEEDS.at(-1);
+}
 
 export function createPlayback({ duration, nsPerSecond = DEFAULT_NS_PER_SECOND, onChange = () => {} }) {
   let time = 0;

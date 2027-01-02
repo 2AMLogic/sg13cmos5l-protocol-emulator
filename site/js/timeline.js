@@ -320,8 +320,7 @@ export function seenUpTo(episode, t) {
 export function viewAt(timeline, t) {
   const episode = episodeAt(timeline, t);
   const aLoad = loadAt(timeline, "A", t);
-  const aSenderEngine = aLoad ? (aLoad.loading ? null : aLoad.engine)
-    : (timeline.log.startsInReset ? null : LOAD_ENGINE);
+  const aSenderEngine = aLoad && !aLoad.loading ? aLoad.engine : null;   // unknown unless the log names it
   return {
     t,
     episode,
