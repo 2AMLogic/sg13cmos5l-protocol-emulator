@@ -29,9 +29,11 @@ With `--rerun`, for every stale record that names request file(s):
    `hostname` blanked before any digest of it is taken, and the envelope's
    `results_xml` digest recomputed over the published bytes, #789),
    with `supersedes` = the stale record's ID, `git_revision` = HEAD, and every
-   input hash recomputed from the tree. The old record is never edited or
-   deleted. The new record's prose is the old record's, with the
-   `# Record` heading, Record ID, Design provenance, Result, Run configuration, klt provenance,
+   tracked input hash recomputed from the tree. Store-held inputs retain
+   their manifest and digest, which check 9 validates for every record.
+   The old record is never edited or deleted. The new record's prose is the
+   old record's, with the `# Record` heading, Record ID, Design provenance,
+   Result, Run configuration, klt provenance,
    Timestamp / author and Supersedes rewritten (klt's version and commit come
    from the new envelopes; Run configuration is generated from this run's
    toolchain and CPU count, never inherited from the predecessor, which may
@@ -43,8 +45,8 @@ With `--rerun`, for every stale record that names request file(s):
    failing request mints nothing.
 
 For tracked outputs, pins on the predecessor's own artifacts follow the
-published files. If any such file is missing, the tool lists the paths and
-refuses that mint (#1158).
+published files, even if the predecessor stored them. If any such file is
+missing, the tool lists the paths and refuses that mint (#1158).
 
 `--only EXPERIMENT` restricts to one experiment; `--klt CMD` picks the klt
 executable (default `klt`; use `uvx --from klayout-tools==X.Y.Z klt`
@@ -201,7 +203,7 @@ def stale_report(records: list[tuple[Path, dict]]) -> list[dict]:
             continue
         stale, requests = [], []
         for item in inputs:
-            if cr.input_error(path, item):
+            if cr.input_error(path, item) or cr.is_stored_input(item):
                 continue
             rel = item["path"]
             if REQUEST_RE.match(rel):
@@ -465,7 +467,7 @@ def _rewrite_record(old_text: str, old_meta: dict, *, new_id: str, supersedes,
     """The record-rewriting pipeline both renderers share. Clones `old_meta`
     as the successor's -- `record_id`, `supersedes` exactly as passed
     (scalar or list), `git_revision`, an optional `klt_version`, and every
-    input hash recomputed from the tree -- then rewrites the prose block by
+    tracked input hash recomputed from the tree -- then rewrites the prose block by
     block: a field in `replacements` is replaced, keeping its trailing blank
     lines; the Links block's own lines have the `artifacts/<id>/` references
     of `retarget_ids` pointed at the successor's directory, and `link_notes`
@@ -482,7 +484,10 @@ def _rewrite_record(old_text: str, old_meta: dict, *, new_id: str, supersedes,
         meta["provenance"]["klt_version"] = klt_version
     _follow_request_sources(meta["provenance"]["inputs"])
     for item in meta["provenance"]["inputs"]:
-        item["content_hash"] = sha256_of(REPO_ROOT / item["path"])
+        # A stored input is pinned by its append-only manifest (check 9).
+        # Its tree path can be absent or contain an untracked local copy.
+        if not cr.is_stored_input(item):
+            item["content_hash"] = sha256_of(REPO_ROOT / item["path"])
     if blocks is None:
         blocks = _split_blocks(_prose_body(old_text))
     out = []
@@ -625,17 +630,18 @@ def render_record(old_text: str, old_meta: dict, new_id: str, revision: str,
             f"(same request file(s)); no claim text was edited by the tool."
         ),
     }
+    # The writer's object table belongs to the old run, even when the new
+    # run publishes in git. Only a stored rerun appends a fresh table.
+    old_manifest = f"{cr.ARTIFACT_MANIFEST_DIR}/{old_meta.get('experiment')}-{old_id}.manifest.json"
+    old_text = re.sub(
+        r"(?m)^(?:Stored objects \(manifest `(?P<manifest>[^`\n]+)`[^\n]*\n\n)?"
+        r"\| name \| size \| sha256 \|\n\|---\|---\|---\|\n"
+        r"(?:\| `[^\n]+` \| [0-9]+ \| `[0-9a-f]{64}` \|(?:\n|$))+",
+        lambda m: "" if stored or m["manifest"] == old_manifest else m[0], old_text)
     if stored:
         # The old Links block can point at an unrelated manifest or at
         # tracked outputs. Neither describes the stored run.
         replacements["Links"] = f"- **Links**: [Run manifest](../../../../{stored})."
-        # Drop only the writer's previous object table, preserving other
-        # prose. The new table is appended by mint after publication.
-        old_text = re.sub(
-            r"(?m)^(?:Stored objects \(manifest [^\n]+\n\n)?"
-            r"\| name \| size \| sha256 \|\n\|---\|---\|---\|\n"
-            r"(?:\| `[^\n]+` \| [0-9]+ \| `[0-9a-f]{64}` \|(?:\n|$))+",
-            "", old_text)
         link_note = ""
     elif len(old_ids) == 1:
         link_note = (f"  - Re-mint of `records/{old_id}.md` (superseded, untouched); "
@@ -667,6 +673,9 @@ def _retarget_artifact_inputs(record: Path, inputs: list[dict], new_id: str,
             missing.append(item["path"])
         else:
             item["path"] = (old_dir.with_name(new_id) / name).as_posix()
+            # The successor published this output in git. Let _rewrite_record
+            # hash its new bytes instead of retaining the predecessor's pin.
+            item.pop("artifact_manifest", None)
     if not missing:
         return
     message = f"{record}: rerun does not publish pinned artifacts in git: {', '.join(missing)}"

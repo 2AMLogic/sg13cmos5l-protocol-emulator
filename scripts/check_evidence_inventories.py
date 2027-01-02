@@ -31,7 +31,12 @@ Checks:
 3. Every `manifests/evidence/*.json` is a passing `generic` envelope with an
    integer `t1_item` in {1, 2, 8, 9, 10} (item 8 may also be `fail`), whose `provenance.input` names a file (or, for a file-set envelope such as klt 0.9.0's item 1, a list of them under `paths`)
    that re-hashes to its `content_hash`, and the manifest cites that envelope
-   for that item with the same pin.
+   for that item with the same pin. An envelope whose input is an
+   `artifact:` URI (issue #1140: the routed GDS of item 2 held in the
+   artifact store) has no file to re-hash here; the URI must be named by a
+   manifest under `manifests/artifacts/` whose entry stores exactly that
+   `content_hash`. That is a reference check, offline -- the bytes are
+   verified where the store is reachable.
 4. The manifest cites items 1, 2, 8, 9 and 10 only through such envelopes (no
    native envelope, which would carry no information about the item).
 5. Every per-file pin inside an envelope's `attestation.checks` (each entry
@@ -73,6 +78,7 @@ DEFAULT_ROOT = Path(__file__).resolve().parent.parent
 EVIDENCE_DIR = "manifests/evidence"
 MANIFEST = "manifests/sg13cmos5l-protocol-emulator.json"
 RECORDS_DIR = "verification/records"
+ARTIFACT_MANIFEST_DIR = "manifests/artifacts"
 BOUND_ITEMS = {1, 2, 8, 9, 10}
 # Item 8 is the generated characterization report; its envelope honestly says
 # `fail` while any spec row fails, so it may be `pass` or `fail`.
@@ -205,6 +211,43 @@ def envelope_input_set(root: Path, env_path: Path, inp) -> list[tuple[Path, str]
     return pairs
 
 
+def stored_input_uri(inp) -> str | None:
+    """The `artifact:` URI an envelope names as its single input, or None."""
+    if not isinstance(inp, dict) or "paths" in inp:
+        return None
+    path = inp.get("path")
+    if isinstance(path, dict):
+        path = path.get("path")
+    return path if isinstance(path, str) and path.startswith("artifact:") else None
+
+
+def check_stored_input(root: Path, rel: str, uri: str, want) -> list[str]:
+    """A store-held input (issue #1140): `uri` must be named by a committed
+    store manifest whose entry records the envelope's `content_hash`."""
+    import check_artifact_manifests as cam  # sibling script; stdlib only
+
+    owners = []
+    for manifest in sorted((root / ARTIFACT_MANIFEST_DIR).glob("*.manifest.json")):
+        try:
+            _, entries = cam.manifest_errors(manifest.read_text(encoding="utf-8"))
+        except OSError:
+            continue
+        owners += [(manifest.relative_to(root).as_posix(), e) for e in entries if e["uri"] == uri]
+    if not owners:
+        return [
+            f"{rel}: provenance.input names `{uri}`, which no manifest under "
+            f"{ARTIFACT_MANIFEST_DIR}/ names -- a store-held input is cited through "
+            f"its committed manifest"
+        ]
+    return [
+        f"{rel}: the envelope records {want} for `{uri}`, but `{manifest}` stores "
+        f"sha256:{entry['sha256']} under it -- refresh the envelope, the manifest pin "
+        f"and the signoff record together"
+        for manifest, entry in owners
+        if want != f"sha256:{entry['sha256']}"
+    ]
+
+
 def check_attestation_pins(root: Path, rel: str, item: int, env: dict) -> list[str]:
     """Check 5: every per-file pin in an envelope's `attestation.checks` still
     holds (issue #507).
@@ -267,9 +310,12 @@ def check_envelopes(root: Path, manifest: dict) -> tuple[list[str], set[int]]:
             errors.append(f"{rel}: t1_item must be one of {sorted(BOUND_ITEMS)}, got {item!r}")
             continue
         inp = (env.get("provenance") or {}).get("input") or {}
-        pairs = envelope_input_set(root, env_path, inp)
         want = inp.get("content_hash")
-        if pairs is None or any(not target.is_file() for target, _ in pairs):
+        uri = stored_input_uri(inp)
+        pairs = [] if uri is not None else envelope_input_set(root, env_path, inp)
+        if uri is not None:
+            errors += check_stored_input(root, rel, uri, want)
+        elif pairs is None or any(not target.is_file() for target, _ in pairs):
             errors.append(
                 f"{rel}: provenance.input does not name a file (or file set) in the tree"
             )

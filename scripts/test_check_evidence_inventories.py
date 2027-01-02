@@ -229,8 +229,40 @@ def set_envelope_empty_paths(root: Path) -> None:
     p.write_text(json.dumps(env))
 
 
+GDS_BYTES = b"routed layout stream\n"
+
+
+def add_stored_layout(root: Path, *, cited: bytes = GDS_BYTES, with_manifest: bool = True) -> None:
+    """Item 2 bound to a routed GDS held in the artifact store (issue #1140):
+    the envelope names the object by its `artifact:` URI, and only the store
+    manifest is in the tree. `cited` is what the envelope and the block
+    manifest pin; the store holds GDS_BYTES."""
+    digest = sha(GDS_BYTES)
+    uri = f"artifact:evidence/owner__repo/{digest[:2]}/{digest}"
+    pin = "sha256:" + sha(cited)
+    env = {"schema_version": 1, "kind": "generic", "status": "pass", "t1_item": 2,
+           "provenance": {"input": {"content_hash": pin, "path": {"path": uri, "scope": "repo"}}}}
+    write(root, "manifests/evidence/layout-gds.json", json.dumps(env))
+    manifest = json.loads((root / MANIFEST).read_text())
+    manifest["evidence"]["2"] = {"file": "manifests/evidence/layout-gds.json", "content_hash": pin}
+    write(root, MANIFEST, json.dumps(manifest))
+    if with_manifest:
+        name = "verification/records/layout/artifacts/20270102-000000-abc1234/layout.gds"
+        write(root, "manifests/artifacts/layout-20270102-000000-abc1234.manifest.json", json.dumps({
+            "schema_version": 1, "entries": [{
+                "sha256": digest, "size": len(GDS_BYTES), "kind": "evidence", "name": name,
+                "media_type": "application/octet-stream", "producer": {"tool": "klt", "version": "0.0.0-selftest", "loom.repo": "owner/repo", "commit": None},
+                "uri": uri}]}))
+
+
 CASES = [
     ("clean tree passes", lambda r: None, 0, "PASS"),
+    ("layout envelope bound to a store-held GDS passes (issue #1140)", add_stored_layout, 0, "PASS"),
+    ("store-held GDS that no manifest names fails (issue #1140)",
+     lambda r: add_stored_layout(r, with_manifest=False), 1, "which no manifest under manifests/artifacts/ names"),
+    ("store-held GDS one byte away from the cited one fails (issue #1140)",
+     lambda r: add_stored_layout(r, cited=b"Routed layout stream\n"), 1,
+     f"stores sha256:{sha(GDS_BYTES)} under it"),
     ("listed file edited", lambda r: write(r, "rtl/core.v", "module core2; endmodule\n"), 1, "`rtl/core.v` changed"),
     ("source edit not cured by re-binding the envelope alone", edit_and_rebind, 1, "`rtl/core.v` changed"),
     ("listed file removed", lambda r: (r / "README.md").unlink(), 1, "`README.md` is not a file"),

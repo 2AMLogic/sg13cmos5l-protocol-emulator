@@ -26,12 +26,13 @@ from contextvars import ContextVar
 from pathlib import Path
 from unittest.mock import patch
 
+import check_records as cr
 import test_check_records as T
 
 REQ = "verification/request-demo.json"
 OLD_ID = "20260101-000000-abc1234"
 NEW_RTL = T.DUMMY_RTL + "// changed\n"
-SCRIPTS = ("check_records.py", "_repo_utils.py", "remint_records.py", "results_report.py")
+SCRIPTS = ("check_records.py", "_repo_utils.py", "artifact_manifest.py", "remint_records.py", "results_report.py")
 # A run-host name no real machine has, assembled at run time so this file
 # never carries the attribute `scripts/check_evidence_hostnames.py` fails on.
 HOST_NAME = "dispatch-" + "box-7"
@@ -50,7 +51,7 @@ STUB_STORE = STUB_PASS.replace(
   M="$4"; shift 6
   printf '{"schema_version":1,"entries":[' > "$M"; sep=""
   for f in "$@"; do
-    printf '%s{"sha256":"%064d","size":3,"kind":"evidence","name":"%s","uri":"artifact:evidence/x/00/%064d"}' "$sep" 7 "$f" 7 >> "$M"; sep=","
+    printf '%s{"sha256":"%064d","size":3,"kind":"evidence","producer":{"tool":"klt","version":"0","loom.repo":"owner/repo","commit":null},"name":"%s","uri":"artifact:evidence/x/00/%064d"}' "$sep" 7 "$f" 7 >> "$M"; sep=","
   done
   printf ']}' >> "$M"; exit 0
 fi
@@ -336,7 +337,7 @@ def cached_report_cases(failures: list) -> None:
 
 
 def build_collapsible(tmp: Path, leaves: int = 2, claim_vary: bool = False,
-                      with_request: bool = False) -> Path:
+                      with_request: bool = False, stored_drc: bool = False) -> Path:
     """Experiment `signoff-baseline` with N interchangeable live leaves
     (identical inputs, claim and result), optionally hashing a request
     file, optionally one leaf asserting a different claim."""
@@ -345,6 +346,14 @@ def build_collapsible(tmp: Path, leaves: int = 2, claim_vary: bool = False,
     if with_request:
         (repo / REQ).write_text('{"schema": "demo"}\n', encoding="utf-8")
         inputs.append((REQ, T._sha256_text('{"schema": "demo"}\n')))
+    if stored_drc:
+        entry = T._store_entry("klt-drc.json", *T.STORE_OBJECTS["klt-drc.json"])
+        T._write_store_manifest(repo, [entry])
+        stored = (entry["name"], "sha256:" + entry["sha256"], T.STORE_MANIFEST)
+        inputs.append(stored)
+        # The layout run that owns the manifest; no tracked input, never stale.
+        T._write_record(repo, T.STORE_ID, inputs=[stored], links="stored run",
+                        prose_extra=T._store_summary([entry]))
     records_dir(repo, "signoff-baseline").mkdir(parents=True)
     for i in range(leaves):
         rid = f"20260101-{i:06d}-abc1234"
@@ -387,6 +396,32 @@ def collapse_cases(failures: list) -> None:
         code, out = tool(repo, "--collapse", "signoff-baseline", "--rerun")
         check("--collapse and --rerun are mutually exclusive",
               code == 2 and "mutually exclusive" in out, out, failures)
+
+    with fixture_repo(build_collapsible, stored_drc=True) as repo:
+        drc = f"{T.STORE_DIR}/klt-drc.json"
+        r = lint(repo)
+        check("the baseline cites a valid store-held DRC report absent from the checkout",
+              r.returncode == 0 and not (repo / drc).exists(), r.stdout, failures)
+        stale(repo)
+        code, out = tool(repo, "--collapse", "signoff-baseline")
+        new = [rid for rid in records(repo, "signoff-baseline") if rid not in LEAF_IDS]
+        check("--collapse refreshes tracked inputs without fetching the DRC report",
+              code == 0 and len(new) == 1 and not (repo / drc).exists(), out, failures)
+        if new:
+            draft = T.record_path(repo, "signoff-baseline", new[0])
+            text = draft.read_text(encoding="utf-8")
+            previous = T.record_path(repo, "signoff-baseline", LEAF_IDS[0])
+            old = cr._extract_meta_block(previous.read_text(encoding="utf-8"), previous)
+            inputs = cr._extract_meta_block(text, draft)["provenance"]["inputs"]
+            check("the successor keeps the stored input's path, hash and manifest",
+                  inputs == [{"path": "rtl/dut.v", "content_hash": T._sha256_text(NEW_RTL)},
+                             old["provenance"]["inputs"][1]],
+                  text, failures)
+            draft.write_text(text.replace("(fill in)", "fixture re-run"), encoding="utf-8")
+            T._commit(repo, "fill the successor citing stored evidence")
+            r = lint(repo)
+            check("filled collapse mint with a store-held input passes the real linter",
+                  r.returncode == 0, r.stdout, failures)
 
     with fixture_repo(build_collapsible, make_stale=True) as repo:
         olds = {rid: T.record_path(repo, "signoff-baseline", rid).read_text(encoding="utf-8")
@@ -759,6 +794,38 @@ def results_xml_cases(failures: list) -> None:
 def rerun_links_cases(failures: list) -> None:
     """A `--rerun` mint retargets the copied Links block (#588) and matching
     provenance inputs (#1158) to the successor's own published artifacts."""
+    with fixture_repo(build) as repo:
+        # The predecessor stored its envelope. The rerun publishes it in git.
+        import artifact_store
+        envelope = "klt-functional-verification.json"
+        entry = T._store_entry(envelope, b"{}", "application/json")
+        T._write_store_manifest(repo, [entry])
+        T._commit_record(
+            repo, T.STORE_ID, supersedes=OLD_ID,
+            inputs=[("rtl/dut.v", T._sha256_text(T.DUMMY_RTL)),
+                    (REQ, T._sha256_text((repo / REQ).read_text(encoding="utf-8"))),
+                    (entry["name"], "sha256:" + entry["sha256"], T.STORE_MANIFEST)],
+            links=f"[klt result](../artifacts/{T.STORE_ID}/{envelope})",
+            prose_extra="\n" + artifact_store.summary_markdown(Path(T.STORE_MANIFEST), [entry]))
+        stale(repo)
+        code, out = tool(repo, "--rerun", "--klt", "./klt-stub")
+        new = [rid for rid in records(repo) if rid not in (OLD_ID, T.STORE_ID)]
+        check("--rerun can publish a previously stored envelope in git",
+              code == 0 and len(new) == 1, out, failures)
+        if new:
+            record = T.record_path(repo, "demo", new[0])
+            text = record.read_text(encoding="utf-8")
+            pins = cr._extract_meta_block(text, record)["provenance"]["inputs"]
+            path = f"verification/records/demo/artifacts/{new[0]}/{envelope}"
+            digest = "sha256:" + hashlib.sha256((repo / path).read_bytes()).hexdigest()
+            check("the new envelope replaces the predecessor's stored pin and summary",
+                  {"path": path, "content_hash": digest} in pins and T.STORE_MANIFEST not in text,
+                  text, failures)
+            T._commit(repo, "track the rerun envelope")
+            r = lint(repo)
+            check("a tracked rerun of a stored envelope passes the real linter",
+                  r.returncode == 0, r.stdout + r.stderr, failures)
+
     with fixture_repo(build) as repo:
         links = (f"[klt result](../artifacts/{OLD_ID}/klt-functional-verification.json), "
                  f"[test cases](../artifacts/{OLD_ID}/results_icarus.xml)")

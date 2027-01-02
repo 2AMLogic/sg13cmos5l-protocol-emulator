@@ -78,13 +78,16 @@ def make_record(
     omit_provenance_key: str | None = None,
     links: str | None = None,
     prose_extra: str = "",
+    provenance_patch: dict | None = None,
 ) -> str:
     """Render a record that satisfies the convention in
     `verification/README.md`, optionally omitting one required prose field
     so a negative case can be built from it. `links` overrides the default
     **Links** value and `prose_extra` appends extra prose (e.g. indented
     sub-bullets) after the field bullets, for the artifact-link cases
-    (#545)."""
+    (#545). An `inputs` triple `(path, content_hash, manifest)` is a
+    store-held input naming its artifact-store manifest, and
+    `provenance_patch` overrides provenance keys (#1140)."""
     meta = {
         "record_id": record_id,
         "experiment": experiment,
@@ -95,11 +98,13 @@ def make_record(
             "pdk": {"name": "n/a", "version": "n/a"},
             "deck": {"content_hash": "n/a"},
             "inputs": [
-                {"path": path, "content_hash": content_hash}
-                for path, content_hash in inputs
+                {"path": entry[0], "content_hash": entry[1],
+                 **({"artifact_manifest": entry[2]} if len(entry) > 2 else {})}
+                for entry in inputs
             ],
         },
     }
+    meta["provenance"].update(provenance_patch or {})
     if omit_provenance_key is not None:
         meta["provenance"].pop(omit_provenance_key)
     if isinstance(supersedes, list):
@@ -144,6 +149,7 @@ def build_fixture_repo(tmp: Path) -> Path:
     (repo / "rtl" / "dut.v").write_text(DUMMY_RTL, encoding="utf-8")
     shutil.copyfile(LINTER, repo / "verification" / "check_records.py")
     shutil.copyfile(REPO_UTILS, repo / "verification" / "_repo_utils.py")
+    shutil.copyfile(SCRIPT_DIR / "artifact_manifest.py", repo / "verification" / "artifact_manifest.py")
 
     record = make_record(
         "20260101-000000-abc1234",
@@ -1272,6 +1278,320 @@ CASES = [
     ),
 ]
 
+# --- store-held inputs (#1140) ---------------------------------------------
+# The next layout record keeps its GDS and DRC report in the artifact store.
+# Nothing here has a broker or the bytes: these are the offline reference and
+# schema checks hosted CI runs. The tracked-file cases above are the other
+# storage mode and stay as they were.
+
+STORE_ID = "20260106-000000-abc1234"
+STORE_DIR = f"verification/records/demo/artifacts/{STORE_ID}"
+STORE_MANIFEST = f"manifests/artifacts/demo-{STORE_ID}.manifest.json"
+STORE_OBJECTS = {
+    "layout.gds": (b"\x00\x06\x00\x02routed layout stream\n", "application/octet-stream"),
+    "klt-drc.json": (b'{"status": "violations", "total": 2}\n', "application/json"),
+}
+
+
+def _store_entry(name: str, data: bytes, media_type: str | None) -> dict:
+    sha = hashlib.sha256(data).hexdigest()
+    entry = {
+        "sha256": sha,
+        "size": len(data),
+        "kind": "evidence",
+        "producer": {"tool": "klt", "version": "0.0.0-selftest",
+                     "loom.repo": "owner/repo", "commit": "0" * 40},
+        "uri": f"artifact:evidence/owner__repo/{sha[:2]}/{sha}",
+        "name": f"{STORE_DIR}/{name}",
+    }
+    if media_type is not None:
+        entry["media_type"] = media_type
+    return entry
+
+
+def _write_store_manifest(repo: Path, entries: list[dict], rel: str = STORE_MANIFEST) -> None:
+    path = repo / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps({"schema_version": 1, "entries": entries}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def _store_summary(entries: list[dict], manifest: str = STORE_MANIFEST) -> str:
+    rows = "".join(
+        f"  | `{e['name'].rsplit('/', 1)[-1]}` | {e['size']} | `{e['sha256']}` |\n"
+        for e in entries
+    )
+    return (
+        f"\nStored objects (manifest `{manifest}`; bytes are not in git):\n\n"
+        f"  | name | size | sha256 |\n  |---|---|---|\n{rows}"
+    )
+
+
+def _stored_case(
+    *,
+    entries_of=lambda entries: entries,
+    hashes_of=lambda hashes: hashes,
+    manifest: str = STORE_MANIFEST,
+    cited_manifest: str | None = None,
+    commit_bytes: bool = False,
+    track_manifest: bool = True,
+    summary_of=lambda text: text,
+    links: str | None = None,
+    second_record: bool = False,
+    **record_kwargs,
+):
+    """A mutation that mints STORE_ID's record with both outputs held in the
+    store: a manifest naming each object by its intended tree path, and a
+    record citing them through it. The keyword hooks each break one thing."""
+    def mutate(repo: Path) -> None:
+        entries = [_store_entry(n, data, mt) for n, (data, mt) in STORE_OBJECTS.items()]
+        hashes = hashes_of({e["name"]: "sha256:" + e["sha256"] for e in entries})
+        written = entries_of([dict(e) for e in entries])
+        _write_store_manifest(repo, written, manifest)
+        if commit_bytes:
+            for name, (data, _) in STORE_OBJECTS.items():
+                target = repo / STORE_DIR / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+        cite = cited_manifest or manifest
+        inputs = [("rtl/dut.v", _sha256_text(DUMMY_RTL))] + [
+            (name, digest, cite) for name, digest in hashes.items()
+        ]
+        _write_record(
+            repo, STORE_ID, inputs=inputs,
+            links=links if links is not None else (
+                f"[DRC](../artifacts/{STORE_ID}/klt-drc.json), "
+                f"[layout](../artifacts/{STORE_ID}/layout.gds), "
+                f"[run](../artifacts/{STORE_ID}/)"),
+            prose_extra=summary_of(_store_summary(entries, cite)),
+            **record_kwargs,
+        )
+        if second_record:
+            # A later check of the same layout (the ERC shape): it cites the
+            # stored stream through the owning run's manifest and owns nothing.
+            gds = f"{STORE_DIR}/layout.gds"
+            _write_record(repo, "20260107-000000-abc1234", experiment="erc",
+                          inputs=[(gds, hashes[gds], cite)])
+        _git(repo, "add", "-A")
+        if not track_manifest:
+            _git(repo, "rm", "--quiet", "--cached", manifest)
+        _git(repo, "commit", "--quiet", "-m", "fixture: store-held layout record")
+    return mutate
+
+
+def _legacy_manifest_only(repo: Path) -> None:
+    _write_store_manifest(repo, [
+        {**_store_entry(n, data, mt), "name": f"verification/.artifact-scratch/{STORE_ID}/{n}"}
+        for n, (data, mt) in STORE_OBJECTS.items()], STORE_MANIFEST)
+    _commit_record(repo)
+
+
+def case_store_manifest_without_its_record(repo: Path) -> None:
+    """Both entries are committed; the layout run's own record is not."""
+    _stored_case()(repo)
+    _git(repo, "rm", "--quiet", f"verification/records/demo/records/{STORE_ID}.md")
+    _git(repo, "commit", "--quiet", "-m", "fixture: drop the owning record")
+
+
+def _one_byte_changed(hashes: dict) -> dict:
+    """The record cites bytes one byte away from what the store holds."""
+    data = STORE_OBJECTS["klt-drc.json"][0]
+    changed = bytes([data[0] ^ 1]) + data[1:]
+    name = f"{STORE_DIR}/klt-drc.json"
+    return {**hashes, name: "sha256:" + hashlib.sha256(changed).hexdigest()}
+
+
+def _edit_entry(index: int, **changes):
+    def edit(entries: list[dict]) -> list[dict]:
+        for key, value in changes.items():
+            if value is None:
+                entries[index].pop(key, None)
+            else:
+                entries[index][key] = value
+        return entries
+    return edit
+
+
+def case_tracked_one_byte_change_fails(repo: Path) -> None:
+    """The tracked storage mode's comparison, one byte away: the record
+    cites a tracked artifact whose bytes then differ by a single byte."""
+    art = _artifact_dir(repo, "demo", NEW_ID)
+    data = STORE_OBJECTS["klt-drc.json"][0]
+    (art / "klt-drc.json").write_bytes(bytes([data[0] ^ 1]) + data[1:])
+    _commit_record(repo, inputs=[
+        (f"verification/records/demo/artifacts/{NEW_ID}/klt-drc.json",
+         "sha256:" + hashlib.sha256(data).hexdigest())])
+
+
+def _commit_store_manifest_at_base(repo: Path) -> None:
+    _stored_case()(repo)
+    _git(repo, "update-ref", BASE_REF, "HEAD")
+
+
+def case_prior_manifest_edited(repo: Path) -> None:
+    """A manifest already on the base is re-stamped (the `klt artifact put
+    --manifest` merge shape): prior manifests stay exactly as committed."""
+    _commit_store_manifest_at_base(repo)
+    doc = json.loads((repo / STORE_MANIFEST).read_text(encoding="utf-8"))
+    doc["entries"][0]["producer"]["commit"] = "1" * 40
+    (repo / STORE_MANIFEST).write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    _commit(repo, "fixture: re-stamp a committed manifest")
+
+
+def case_prior_manifest_deleted(repo: Path) -> None:
+    _commit_store_manifest_at_base(repo)
+    _git(repo, "rm", "--quiet", STORE_MANIFEST)
+    _git(repo, "commit", "--quiet", "-m", "fixture: delete a committed manifest")
+
+
+STORED_CASES = [
+    (
+        "a record with both outputs in the store and absent from git passes",
+        _stored_case(second_record=True),
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "stored mode: a one-byte change to the cited bytes fails the comparison",
+        _stored_case(hashes_of=_one_byte_changed),
+        1,
+        "are not the bytes this record cites",
+    ),
+    (
+        "tracked mode: a one-byte change to the cited bytes still fails",
+        case_tracked_one_byte_change_fails,
+        1,
+        "klt-drc.json` is stale",
+    ),
+    (
+        "stored bytes committed beside their manifest fail",
+        _stored_case(commit_bytes=True),
+        1,
+        "is also tracked by git",
+    ),
+    (
+        "a stored input the manifest does not name fails",
+        _stored_case(entries_of=lambda entries: entries[1:]),
+        1,
+        "has 0 entries named by that tree path",
+    ),
+    (
+        "a stored entry without a media type fails",
+        _stored_case(entries_of=_edit_entry(0, media_type=None)),
+        1,
+        "`media_type` is missing",
+    ),
+    (
+        "a stored entry without a size fails",
+        _stored_case(entries_of=_edit_entry(1, size=None)),
+        1,
+        "`size` must be a positive integer",
+    ),
+    (
+        "a stored entry without a producer fails, as klt refuses its manifest",
+        _stored_case(entries_of=_edit_entry(0, producer=None)),
+        1,
+        "`producer` must be an object",
+    ),
+    (
+        "one malformed entry makes the whole manifest unusable",
+        _stored_case(entries_of=lambda entries: [*entries, {**entries[0], "name": "x", "producer": {"tool": "klt"}}]),
+        1,
+        "`producer` must carry exactly",
+    ),
+    (
+        "a stored entry that is not kind `evidence` fails",
+        _stored_case(entries_of=_edit_entry(0, kind="scratch")),
+        1,
+        "`kind` must be `evidence`",
+    ),
+    (
+        "a stored entry with a storage location instead of an artifact URI fails",
+        _stored_case(entries_of=_edit_entry(0, uri="https://example.invalid/layout.gds")),
+        1,
+        "`uri` must be a string starting with `artifact:`",
+    ),
+    (
+        "a stored artifact must be named by its own run's manifest",
+        _stored_case(manifest="manifests/artifacts/demo-20260101-000000-abc1234.manifest.json"),
+        1,
+        f"is named by the run's own manifest `{STORE_MANIFEST}`",
+    ),
+    (
+        "a manifest that is on disk but not committed cannot back a record",
+        _stored_case(track_manifest=False),
+        1,
+        f"manifest `{STORE_MANIFEST}` is not a tracked file",
+    ),
+    (
+        "a malformed artifact_manifest reference fails",
+        _stored_case(cited_manifest="s3://bucket/demo.manifest.json"),
+        1,
+        "has artifact_manifest 's3://bucket/demo.manifest.json'",
+    ),
+    (
+        "the owning record must summarise each stored object",
+        _stored_case(summary_of=lambda text: "\nStored objects: see the manifest.\n"),
+        1,
+        "summary of store-held",
+    ),
+    (
+        "keeping the links but omitting the DRC input and summary row fails",
+        _stored_case(hashes_of=lambda hashes: {p: h for p, h in hashes.items() if p.endswith(".gds")},
+                     summary_of=lambda text: text.rsplit("  |", 1)[0]),
+        1,
+        f"must list `{STORE_DIR}/klt-drc.json`",
+    ),
+    (
+        "a summary alone cannot replace all the owner's stored inputs",
+        _stored_case(hashes_of=lambda hashes: {}, links="[RTL](../../../../rtl/dut.v)"),
+        1,
+        f"must list `{STORE_DIR}/layout.gds`",
+    ),
+    (
+        "a run with stored tree-path artifacts needs its tracked record",
+        case_store_manifest_without_its_record,
+        1,
+        f"stores artifacts of a run whose record `verification/records/demo/records/{STORE_ID}.md`",
+    ),
+    (
+        "legacy staging names need no owning record",
+        _legacy_manifest_only,
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "legacy staging names do not impose tree-path input and summary requirements",
+        _stored_case(entries_of=lambda entries: [
+            {**e, "name": f"verification/.artifact-scratch/{STORE_ID}/{Path(e['name']).name}"}
+            for e in entries
+        ], hashes_of=lambda hashes: {}, summary_of=lambda text: "", links="legacy run"),
+        0,
+        "PASS: all records valid",
+    ),
+    (
+        "the owning record must name the PDK version",
+        _stored_case(provenance_patch={"pdk": None}),
+        1,
+        "must give the PDK `name` and `version`",
+    ),
+    (
+        "the owning record must name the tool version",
+        _stored_case(provenance_patch={"klt_version": None}),
+        1,
+        "must give the tool version",
+    ),
+    (
+        "a link to an artifact neither tracked nor stored fails",
+        _stored_case(links=f"[LVS](../artifacts/{STORE_ID}/klt-lvs.json)"),
+        1,
+        f"artifact link `(../artifacts/{STORE_ID}/klt-lvs.json)` does not resolve",
+    ),
+]
+CASES += STORED_CASES
+
 # The merge queue diffs against its explicit SHA. Pull requests and pushes
 # use the merge base with origin/main. Exercise both CLI modes on both paths.
 
@@ -1367,6 +1687,27 @@ STRICT_DIFF_CASES = [
         _base_sha_of_fixture,
         1,
         "append-only violation",
+    ),
+    (
+        "adding a store manifest with its record is a pure addition",
+        _stored_case(),
+        None,
+        0,
+        "no append-only violations",
+    ),
+    (
+        "a prior store manifest that is re-stamped fails (append-only)",
+        case_prior_manifest_edited,
+        None,
+        1,
+        f"append-only violation: `M` on {STORE_MANIFEST}",
+    ),
+    (
+        "a prior store manifest that is deleted fails (append-only)",
+        case_prior_manifest_deleted,
+        _base_sha_of_fixture,
+        1,
+        f"append-only violation: `D` on {STORE_MANIFEST}",
     ),
 ]
 

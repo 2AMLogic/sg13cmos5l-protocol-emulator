@@ -146,6 +146,16 @@ recorded rather than silently resolved.
   stackup names use the LEF spelling for exactly this comparison). Same
   environment requirements as the die-area runner (`PDK_ROOT`, `KLT_BIN`,
   docker-wrapped `openroad`).
+- `drc-librelane-gds.json`, `extract-librelane-gds.json`,
+  `lvs-librelane-gds-*.json` and the `klt erc` run on the same GDS read the
+  layout of record by its tree path under
+  `verification/records/librelane-gds-signoff-check/artifacts/<record-id>/`.
+  When that layout is held in the artifact store (issue #1140), fetch it
+  first: `python3 verification/artifact_store.py --restore-request
+  flow/<request>.json` for a request, `--restore <tree path>` for the GDS
+  `klt erc` takes on its command line. Each uses `klt artifact get`, writes a
+  file only when its sha256 and size verify, and exits nonzero otherwise. It
+  is a no-op while the files are tracked, so it is safe to run every time.
 - `run-post-layout-sdf.sh` — the T1 item-7 post-route SDF regression
   runner (issue #26): downloads the `gds` workflow's `tt_submission` +
   `GDS_logs` artifacts (or takes `--from <dir>`), freezes the final

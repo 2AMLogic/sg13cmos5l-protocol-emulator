@@ -1096,6 +1096,11 @@ Each record is a markdown file, `records/<record-id>.md`, with two parts:
        (exactly 64 lowercase hex digits; never empty or null). A `path` is a
        non-empty, repo-relative POSIX path with no `..` component, and for a
        live record it names a git-tracked regular file in the repo.
+       An input whose bytes are held in the artifact store instead carries
+       a third key, `artifact_manifest` (#1140): `path` is then the tree
+       path the bytes would have had, which is not tracked, and the named
+       `manifests/artifacts/*.manifest.json` holds the entry of that name.
+       See "Store-held inputs" below.
 
 2. Human-readable prose bullets, each a **required field**:
 
@@ -1127,7 +1132,9 @@ Each record is a markdown file, `records/<record-id>.md`, with two parts:
      absent from the tree — or present only untracked — asserts numbers
      nothing in the tree substantiates; a shared artifact under a sibling
      record id's directory and a whole-run-directory link are legitimate
-     and resolve exactly as written.
+     and resolve exactly as written. A link to a store-held artifact is
+     written the same way, as the tree path, and resolves through the
+     run's manifest (#1140).
    - **Timestamp / author** — ISO-8601 UTC timestamp and who (human or
      agent) minted the record.
    - **Supersedes** — `none`, the prior `<record-id>` this corrects, or the
@@ -1147,8 +1154,10 @@ with Record ID, Design provenance, Result, Run configuration, klt provenance,
 Timestamp and Supersedes rewritten. For local artifacts the Links block's
 `artifacts/<old-id>/` references point to `artifacts/<new-id>/` (#588).
 Provenance inputs under the predecessor's own artifact directory follow
-the same files and hash the published bytes. Pins on other records keep
-their paths. If the rerun cannot reproduce a pinned file such as a bench
+the same files and hash the published bytes. If the predecessor stored an
+output that the rerun publishes in Git, the new pin uses the tracked file
+and the old run's object table stays with that run. Pins on other records
+keep their paths. If the rerun cannot reproduce a pinned file such as a bench
 summary, it lists the missing paths and leaves that record for a manual
 re-mint without writing a successor or its artifacts.
 For stored runs the new manifest replaces the previous run's manifest
@@ -1294,12 +1303,134 @@ it. Records already on the base branch stay in place.
 See [DR 0022](../spec/decision-records/0022-evidence-artifact-store.md) and
 [`manifests/artifacts/README.md`](../manifests/artifacts/README.md).
 
+### Store-held inputs: a layout run whose GDS and DRC report are not in git (#1140)
+
+The fleet rule effective 2027-01-01 sends a generated file larger than 5 MB
+as produced to the artifact store. Compressing it, splitting it or putting it
+in Git LFS is not storing it. The next routed GDS (24 MB today) and its `klt
+drc` report (94 MB) therefore go to the store, and the record that cites them
+has to lint, grade and replay without either file in the checkout. Records
+and artifacts committed before this stay as they are; DR 0022 still governs
+every stored run, the smaller ones included.
+
+**Naming.** A stored artifact of a recorded run is named by the tree path its
+bytes would have had, `verification/records/<experiment>/artifacts/<record-id>/<file>`.
+Records, links and the recipes under `flow/` spell an artifact the same way
+in both storage modes, and each run has its own manifest,
+`manifests/artifacts/<experiment>-<record-id>.manifest.json`. Store with
+
+```bash
+python3 verification/artifact_store.py --tree-paths EXPERIMENT RECORD-ID FILE [FILE ...]
+```
+
+which gives every entry a `media_type` and keeps the manifest only after the
+live custody check below has passed. The manifest is built in the
+git-ignored staging area and appears under `manifests/artifacts/` only then,
+in one step, so a failed or interrupted run leaves none and can be repeated.
+
+**In the record.** Each stored input is listed with its manifest:
+
+```json
+{"path": "verification/records/<experiment>/artifacts/<record-id>/klt-drc.json",
+ "content_hash": "sha256:<64 hex>",
+ "artifact_manifest": "manifests/artifacts/<experiment>-<record-id>.manifest.json"}
+```
+
+`check_records.py` checks live and superseded records alike. The artifact
+path must be untracked. The run's own manifest must be a tracked regular
+file directly under `manifests/artifacts/` with exactly one entry of that
+name. All entries must satisfy the shared rules in
+`verification/artifact_manifest.py` because klt rejects the whole manifest
+if one entry is invalid. The cited entry must have `sha256` (equal to
+`content_hash`), `size`, `media_type`, kind `evidence` and an `artifact:`
+URI ending in the digest. The owning record must list every tree-path
+entry of its run's manifest in `provenance.inputs`, and a manifest with
+tree-path entries fails when that record is not tracked. It must
+also give a full 40-hex `git_revision`, a tool version
+(`provenance.klt_version`), a PDK name and version (`provenance.pdk`) and,
+in its body, the manifest path and each object's name, size and sha256
+(`artifact_store.py` prints that table). Producing commands and check
+results are the **Run configuration** and **Result** fields, as always. A
+later record of another experiment (an ERC run on the same layout) cites the
+stored GDS through the owning run's manifest. When a tracked input changes,
+`remint_records.py` refreshes tracked hashes and keeps the path, manifest
+and digest of stored inputs from other runs intact. Drafting the successor
+with `--collapse signoff-baseline` needs no local copy of the stored report.
+Grading the evidence for the new record still requires the broker.
+
+**Four checks, and what each one proves.**
+
+| Check | Needs | Proves |
+|---|---|---|
+| `check_records.py`, `scripts/check_artifact_manifests.py` (`npm run lint`, hosted CI) | git only | the references and the schema hold, no stored bytes are also committed, and no record, artifact or manifest already on `main` was changed |
+| `python3 scripts/check_artifact_manifests.py --regenerated TREE_PATH=FILE` | git only | compares the size and SHA-256 against the blob at `HEAD` or the stored entry, including for in-place regeneration |
+| `python3 verification/artifact_store.py --verify-custody MANIFEST [--expect NAME=sha256:HEX]` | the broker | **custody**: the store holds each exact entry and digest. One missing, mismatched or unavailable object fails the manifest, and so does a committed manifest changed in the working tree or the index |
+| `scripts/signoff-report.sh --check-latest` | the broker for the stored items | the recorded verdicts reproduce from the fetched, verified bytes; a changed verdict, a report bound to another layout or an unavailable report fails. With no broker (hosted CI) it grades and compares the record's `signoff-report.offline.json` instead, where the stored items are `artifact_unavailable`, never met; see `manifests/README.md`, 2027-01-01 |
+
+Custody is only the third row. A schema check, `klt artifact verify
+--local`, a summary table, a regenerated hash and a public download say
+nothing about what the store holds. In every mode a one-byte difference
+fails: a tracked input re-hashes to another digest, a stored input's
+manifest entry no longer equals the record's `content_hash`, regenerated
+bytes differ from either, and the store's own bytes fail the live verify.
+
+**Reading stored bytes.** A check that needs a stored file fetches it with
+`klt artifact get`, which writes a file only when its sha256 and size match
+the manifest entry, and stops when the fetch or the hash fails:
+
+```bash
+python3 verification/artifact_store.py --restore-request flow/drc-librelane-gds.json
+python3 verification/artifact_store.py --restore TREE_PATH [TREE_PATH ...] [--restore-to DIR]
+```
+
+`--restore-request` restores every recorded-run artifact a `klt drc`, `klt
+extract` or `klt lvs` request reads (not its `output`), so the recipe is run
+unchanged afterwards; `--restore` is the same for named paths (the GDS that
+`klt erc` takes on its command line). Both leave a tracked file alone, so
+they are a no-op for the layout of record today. Request paths are expanded
+as klt expands them (`$VAR`, `~`), and an unset variable in a layout or netlist
+path is an error. `./PATH` and an absolute path name the same artifact as
+`PATH`. A routed GDS must be
+tracked or verified against its stored entry. Only the extracted `.spice`
+file in an LVS request's `layout.netlist` may come directly from the
+preceding local step without a stored or tracked copy. A symlink at the tree path
+of a store-held artifact is refused, whatever it points to. A restored file
+sits untracked at its tree path; committing it is rejected as duplicate bytes.
+Staging it is refused too, before any check reads it: a recorded run keeps its
+storage mode, and its committed manifest must be unchanged in the working tree
+and the index. A run whose manifest is not in `HEAD` yet can still be prepared.
+
+Run the silicon assurance audit as `python3 scripts/run_verified_assurance.py
+[audit arguments]`. Track 6 reads the live layout record's `klt-drc.json` at
+its tree path and checks only that the report names the audited GDS. The
+launcher first checks the report's own bytes: unchanged from git when it is
+tracked, the exact sha256 and size of the stored entry when it is not
+(fetching it if it is absent). It is separate from
+`scripts/run_silicon_assurance.py` because live gate-level records hash that
+file as an input. An audit started directly cannot be published on altered
+bytes either: `scripts/check_artifact_manifests.py` compares the report digest
+in `docs/data/silicon_assurance_summary.json` with the report of record.
+
+**The first stored layout.** Nothing is in the store under this convention
+yet: the layout of record is still tracked, and preparing the checks
+uploaded nothing. The change that first stores a layout also (issue #1140)
+publishes its GDS as a GitHub release asset (the asset may be compressed),
+states the matching **uncompressed** SHA-256, links `README.md` directly to
+that asset (a README edit, so item 10 is re-attested with it) and uses the
+asset, or a `--restore`d copy, for any preview that read the layout from
+the tree (`scripts/render_die.py` takes the GDS path as its argument). It
+mints the signoff-baseline record with both reports, as `manifests/README.md`
+(2027-01-01) describes.
+
 ## Append-only rule
 
 `records/*.md` and `artifacts/**` are never edited or deleted after
 creation. A re-run or correction always mints a new record with a new
 `<record-id>`; a correction references the record it supersedes via the
-**Supersedes** field rather than overwriting it in place.
+**Supersedes** field rather than overwriting it in place. The same holds for
+every `manifests/artifacts/*.manifest.json` (#1140): a stored run's bytes are
+named only by its manifest, so a manifest is never edited, re-stamped or
+deleted once committed, and a new run writes a new one.
 
 ## Enforcement
 
@@ -1379,9 +1510,16 @@ on:
   clean. Destinations outside that tree (other paths, external URLs,
   fragments) and paths appearing only as inline code are not citations and
   are not audited; live and superseded records are both checked;
-- **append-only violations**: any file under `verification/records/`
-  modified, renamed, or deleted relative to the merge base with
-  `origin/main`.
+- a store-held input (`artifact_manifest`, #1140) whose path is also
+  tracked, whose manifest is untracked or malformed, that the manifest does
+  not name exactly once, whose entry lacks a digest, size, media type,
+  `evidence` kind or `artifact:` URI, whose entry's sha256 is not the
+  record's `content_hash`, or that is named by another run's manifest; and
+  an owning record whose summary lacks the design revision, tool version,
+  PDK version, manifest path or an object's name, size or sha256;
+- **append-only violations**: any file under `verification/records/`, or
+  any `manifests/artifacts/*.manifest.json`, modified, renamed, or deleted
+  relative to the merge base with `origin/main`.
 
 `verification/test_check_records.py` (also run by `npm run lint`) holds one
 executable negative case per bullet above. Run it directly with

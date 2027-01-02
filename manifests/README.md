@@ -888,6 +888,78 @@ capture, PVT corner sweeps, or Monte Carlo.
   7–10 plus refreshing the netlist/SDF/random-regression/signoff-baseline
   records follows the unified 8x4 GDS run.
 
+- **2027-01-01 (issue #1140): grading evidence that is held in the artifact
+  store.** Append-only; nothing above changes, and the manifest still cites
+  tracked files only, so today's invocation and report are unchanged. From
+  the first layout whose routed GDS or `klt drc` report is over the fleet's
+  5 MB limit, those bytes are in the store and the manifest cites them by
+  `artifact:` URI, in the two forms `klt signoff` reads: item 3's `file` is
+  the stored report's URI (its pin is still the GDS hash), and item 2's
+  envelope names the GDS as `provenance.input.path` =
+  `{"path": "artifact:<key>", "scope": "repo"}`. `scripts/signoff-report.sh`
+  then adds one `--artifact-manifest` per committed store manifest naming a
+  cited URI, and a record carries two reports:
+  - `signoff-report.json`, the report of record, graded through the broker
+    from the fetched, hash-verified bytes. `--check-latest` on a worker with
+    `$KLT_ARTIFACT_BROKER` replays it: a changed verdict, a pin to another
+    layout (`content_hash_pin: stale`) or an object the store cannot serve
+    (`artifact_unavailable`) fails the check. Both replay modes reject a
+    report of record with any `artifact_unavailable` item or a missing or
+    mismatched pin for a cited `artifact:` file. For the stored GDS, item 2's
+    graded `artifact_binding` must quote the URI from the layout envelope
+    and the same digest as the citation. Item 3 must cite a `drc` result
+    for that same GDS, including when klt puts the citation under
+    `detail.cited_evidence`. Both modes compare the layout pins in items
+    2 and 3 independently of the DRC report object's digest. A DRC verdict of
+    `unmet` / `check_failed` with its pin verified remains a valid grade.
+    That check covers a tracked DRC report too, in both reports: item 3 must
+    have graded the file the manifest cites, against the pinned layout, with
+    the pin verified. Its verdict must follow from the quoted check: `met`
+    needs `clean` or applied `foundry_cell_exceptions` equal to the ones the
+    manifest asks for (cell, cell hash, rule counts, bare-cell report and
+    `instances`, repeats included), a `violations` report is otherwise `check_failed`, and a cited
+    report is never `no_evidence`.
+    Each stored citation's row must also be `graded_by_build`, have a status
+    and reason that form a verdict, and say that klt verified the pin and the
+    input. The ban on `artifact_unavailable` holds even when the manifest
+    cites nothing by URI.
+  - `signoff-report.offline.json`, the same grading with no broker
+    (`scripts/signoff-report.sh --no-broker --out FILE`), in which each
+    store-held item is `unmet` / `artifact_unavailable`. Hosted CI has no
+    broker, so `--check-latest` there grades and compares this one. It is
+    not a skip: every item is graded, a record without the offline report
+    fails, only an item citing stored evidence may be unavailable and only
+    because no broker is configured (`broker_unconfigured`; a manifest klt
+    refuses is an error), the two reports must agree on every item that is
+    not store-held (for an unmet one, also on the file, layout hash, check
+    status and pin state klt quotes, since its `citation` is null),
+    and each URI the manifest cites must carry the pin the report of record
+    graded it against (the offline grading cannot read that pin).
+
+  klt evaluates such an exception from its `layout` path on disk, not from
+  the object it fetched. Beside stored evidence the exception must therefore
+  name `layout`, and that path's digest of record must be item 3's pin. With
+  a broker, the wrapper fetches or verifies the file before klt grades
+  (`verification/artifact_store.py --restore-exceptions`).
+
+  Use `scripts/signoff-report.sh --out FILE` with the broker configured to
+  write the report of record. The wrapper stops before writing if a fetch
+  fails. To write the offline companion, pass `--no-broker` explicitly.
+  Hosted CI selects the offline report automatically for `--check-latest`.
+
+  Mint both on a worker with store access, after `python3
+  verification/artifact_store.py --verify-custody MANIFEST` has reported
+  `ok` for each entry; the record convention is in `verification/README.md`,
+  "Store-held inputs". Measured against the live broker with klt `0.10.15`
+  on objects already in the store (read-only; nothing was uploaded): both
+  citation forms grade from the fetched bytes (`input_verified: true` for
+  the envelope form) and replay as `match` in both modes; a pin to another
+  layout, an unreachable broker, a store manifest with a changed digest, a
+  record with no offline report, an offline report that disagrees with the
+  report of record, and a re-pinned manifest with no broker each exit 1. A
+  changed verdict could not be staged without writing to the store; it is
+  covered by `scripts/test_signoff_report.py` with a scripted grader.
+
 - **Every citation pins a `content_hash`**, and what it is the hash of
   depends on the cited envelope (clarified 2026-10-10, issue #168; the
   manifests on `main` have always followed this, the sentence here did
