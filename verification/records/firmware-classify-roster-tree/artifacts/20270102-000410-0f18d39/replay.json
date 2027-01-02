@@ -1,0 +1,6 @@
+{
+  "traces": 1000,
+  "shards": {},
+  "rows": "rtl-results.jsonl",
+  "note": "unsharded replay in one run; rows are this run's CLASSIFY_ROSTER_RESULTS_JSONL; per-test outcome is in the klt envelope (issue #1122)"
+}

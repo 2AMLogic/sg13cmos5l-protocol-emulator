@@ -1,0 +1,7 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_artifacts_test_split_1400_equivalence_and_negative_controls" classname="test_firmware_classify_rules" file="&lt;repo&gt;/verification/test_firmware_classify_rules.py" lineno="339" time="2955.7758514881134" sim_time_ns="1581946710.5" ratio_time="535205.2354387948" />
+    <testcase name="test_cold_spi_flash_boot_with_supervisor_and_classify_rules" classname="test_firmware_classify_rules" file="&lt;repo&gt;/verification/test_firmware_classify_rules.py" lineno="471" time="8.028286933898926" sim_time_ns="2258559.4990000725" ratio_time="281325.2089263838" />
+  </testsuite>
+</testsuites>

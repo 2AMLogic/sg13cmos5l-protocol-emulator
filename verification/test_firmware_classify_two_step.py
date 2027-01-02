@@ -47,7 +47,7 @@ for p in (str(VERIFICATION_DIR), str(REPO_ROOT / "firmware" / "tools")):
 
 import asm  # noqa: E402
 import mkflash  # noqa: E402
-from classifier import answers, roster, roster_tree, traces, two_step  # noqa: E402
+from classifier import answers, pin_schedule, roster, roster_tree, traces, two_step  # noqa: E402
 from firmware_artifacts import parse_hex_image  # noqa: E402
 # helpers only: no test function is imported
 from test_firmware_classify_rules import (  # noqa: E402
@@ -56,7 +56,6 @@ from test_firmware_classify_rules import (  # noqa: E402
     ENGINE0_TRIGGER_SHIM,
     load_banked_programs,
     mbox_commit_watcher,
-    merge_waveform_uio_events,
     passive_bus_watchdog,
     replay_waveform_on_rtl,
     start_clock,
@@ -115,7 +114,7 @@ def flash_cases(trace_set, trees) -> list:
 
 
 async def drive_stream(rig, waveform, base_ps: int) -> None:
-    init, events = merge_waveform_uio_events(waveform)
+    _, events = pin_schedule.merge_waveform_uio_events(waveform)
     for t_ns, value in events:
         target = base_ps + t_ns * 1000
         now = round(float(get_sim_time("ps")))

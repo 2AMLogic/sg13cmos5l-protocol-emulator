@@ -1,0 +1,10 @@
+{"answer": null, "commit_ns": null, "events": [], "trace_id": "roster-v4-uart-gen-00000"}
+{"answer": "i2c", "commit_ns": 73660, "events": [], "trace_id": "roster-v4-i2c-gen-00000"}
+{"answer": "uart", "commit_ns": 312060, "events": [], "trace_id": "roster-v4-dmx512-gen-00000"}
+{"answer": "spi", "commit_ns": 34560, "events": [], "trace_id": "roster-v4-i2s-gen-00000"}
+{"answer": "i2c", "commit_ns": 1987440, "events": [], "trace_id": "roster-v4-ps2-gen-00000"}
+{"answer": "unknown", "commit_ns": 2232780, "events": [], "trace_id": "roster-v4-onewire-gen-00000"}
+{"answer": null, "commit_ns": null, "events": [], "trace_id": "roster-v4-swd-gen-00000"}
+{"answer": "spi", "commit_ns": 39380, "events": [], "trace_id": "roster-v4-jtag-gen-00000"}
+{"answer": "unknown", "commit_ns": 6190440, "events": [], "trace_id": "roster-v4-noise-gen-00000"}
+{"answer": "unknown", "commit_ns": 2217420, "events": [], "trace_id": "roster-v4-stuck-gen-00020"}

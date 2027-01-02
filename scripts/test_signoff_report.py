@@ -153,6 +153,20 @@ class AttestationProvenanceTests(unittest.TestCase):
             with self.subTest(field=f"{name}.content_hash"):
                 self.assertEqual(source["content_hash"], self.evidence["9"]["content_hash"])
 
+    def test_testbench_attestation_covers_merged_inventory(self):
+        # Two branches can have equal totals while checking different files.
+        inventory = json.loads((REPO_ROOT / self.envelope["source"]).read_text(encoding="utf-8"))
+        attestation = self.envelope["attestation"]
+        checks = attestation["checks"]
+        for kind, field in (("present", "path"), ("dependency_binding", "testbench")):
+            with self.subTest(check=kind):
+                self.assertCountEqual(
+                    [row[field] for row in checks if row["check"] == kind],
+                    inventory["testbenches"],
+                )
+        self.assertEqual(attestation["check_count"], len(checks))
+        self.assertEqual(attestation["passed_count"], sum(row["passed"] for row in checks))
+
     def test_testbench_attestation_can_be_regenerated_from_a_release(self):
         provenance = self.envelope["provenance"]
         version = provenance["klt_version"]
