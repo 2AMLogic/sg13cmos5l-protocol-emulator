@@ -116,8 +116,8 @@ def decode_status(rsp):
     return dict(good=int.from_bytes(rsp[2:5], "big"), bad=int.from_bytes(rsp[5:7], "big"), link_errors=rsp[7])
 
 
-def decode_log(raw):
-    """[(time ns, flags, peer status)] from a READ_TRACE reply."""
+def log_records(raw):
+    """Check a READ_TRACE reply before interpreting either event layout."""
     if raw[:2] != b"\x5a\xb0":
         raise RuntimeError(f"bad log header {raw[:4].hex()}")
     n = int.from_bytes(raw[2:4], "big")
@@ -126,9 +126,13 @@ def decode_log(raw):
         x ^= b
     if len(raw) != 5 + 5 * n or x != raw[-1]:
         raise RuntimeError("log reply damaged")
+    return [raw[4 + 5 * i:9 + 5 * i] for i in range(n)]
+
+
+def decode_log(raw):
+    """[(time ns, flags, peer status)] from a READ_TRACE reply."""
     ev, wrap, last = [], 0, None
-    for i in range(n):
-        r = raw[4 + 5 * i:9 + 5 * i]
+    for r in log_records(raw):
         t = int.from_bytes(r[:4], "big")
         if last is not None and t < last:
             wrap += 1 << 32
@@ -258,8 +262,10 @@ def check_reply(cmd, rsp, n):
 class Link:
     """Host-bridge transactions on a real port."""
 
-    def __init__(self, port):
-        self.ser = runner.open_serial_port(port=port, baud=runner.DEFAULT_BAUD, timeout=3.0).__enter__()
+    def __init__(self, port, *, serial=None):
+        if serial is None:
+            serial = runner.open_serial_port(port=port, baud=runner.DEFAULT_BAUD, timeout=3.0).__enter__()
+        self.ser = serial
         self.ser.reset_input_buffer()
         self.retries = 0
         self.features = 0
@@ -308,24 +314,30 @@ class Link:
                     raise
                 self.resync()
 
-    def read_log(self):
-        self.ser.write(C.encode_read_trace(0, 2048))
+    def read_log(self, start=0):
+        self.ser.write(C.encode_read_trace(start, 2048))
         head = self.ser.read(4)
         if len(head) != 4:
             raise RuntimeError("no log reply")
         return head + self.ser.read(5 * int.from_bytes(head[2:4], "big") + 1)
 
 
-def setup_b(port):
-    link = Link(port)
+def load_b(link):
     for cmd, n in b_setup():
         rsp = link.xfer(cmd, n)
         if cmd[1] == runner.CMD_STAGE_FLASH:
-            C.decode_stage_flash(rsp)
+            staged, crc = C.decode_stage_flash(rsp)
             size = int.from_bytes(cmd[4:6], "big")
-            if int.from_bytes(rsp[4:6], "big") != runner.compute_bytes_crc16(cmd[6:6 + size]):
+            if staged != size or crc != runner.compute_bytes_crc16(cmd[6:6 + size]):
                 raise RuntimeError("Board B flash image damaged on the way")
+        if cmd[1] == runner.CMD_EXEC:
+            C.check_exec_started(rsp, board="B", expected_crc=None)
     time.sleep(0.05)
+
+
+def setup_b(port):
+    link = Link(port)
+    load_b(link)
     pins = C.decode_read_pins(link.xfer(C.encode_read_pins(), 8))
     print(json.dumps(dict(board_b="running", pins=pins)))
 

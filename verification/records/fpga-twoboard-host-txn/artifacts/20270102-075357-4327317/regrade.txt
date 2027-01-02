@@ -1,0 +1,12 @@
+[OK] i2c_write_read_2b                req='i2c address=0x50 write=5A read=2' -> status=0x00 (OK) data=['0xa5', '0xa5']
+[OK] i2c_multibyte_overwrite_3b       req='i2c address=0x50 write=12346C read=3' -> status=0x00 (OK) data=['0x93', '0x93', '0x93']
+[OK] i2c_clock_stretch_513cyc         req='i2c address=0x50 write=A5 read=1' -> status=0x00 (OK) data=['0x5a']
+[OK] i2c_unmapped_addr_nack           req='i2c address=0x51 write=5A read=1' -> status=0x01 (no acknowledge on the address)
+[OK] swd_write_addr04_cafebabe        [swd_lanelink_probe @ 156250 Hz] req='swd write address=0x20000004 value=0xCAFEBABE' -> status=0x00 (OK)
+[OK] swd_read_addr04_cafebabe         [swd_lanelink_probe @ 156250 Hz] req='swd read address=0x20000004' -> status=0x00 (OK) word=0xcafebabe
+[OK] swd_write_addr08_12345678        [swd_lanelink_probe @ 156250 Hz] req='swd write address=0x20000008 value=0x12345678' -> status=0x00 (OK)
+[OK] swd_overwrite_addr04_0ddb00da    [swd_lanelink_probe @ 156250 Hz] req='swd write address=0x20000004 value=0x0DDB00DA' -> status=0x00 (OK)
+[OK] swd_read_addr04_0ddb00da         [swd_lanelink_probe @ 156250 Hz] req='swd read address=0x20000004' -> status=0x00 (OK) word=0x0ddb00da
+[OK] swd_verify_addr08_intact         [swd_lanelink_probe @ 156250 Hz] req='swd read address=0x20000008' -> status=0x00 (OK) word=0x12345678
+[OK] swd_wait_aperture_addr0400       [swd_lanelink_probe @ 156250 Hz] req='swd read address=0x20000400' -> status=0x10 (the target answered WAIT)
+[OK] swd_fault_unmapped_30000000      [swd_lanelink_probe @ 156250 Hz] req='swd read address=0x30000000' -> status=0x11 (the target answered FAULT)

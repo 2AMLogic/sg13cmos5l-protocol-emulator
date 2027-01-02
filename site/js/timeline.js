@@ -62,6 +62,7 @@ function makeEpisode(index, from, to, markerEvent, start, end, events) {
     tLoadStart: null,
     tLoadEnd: null,
     tReply: null,
+    tLanesEnd: markerEvent?.lanesEnd ?? null,
     times: { rejection: null, acceptance: null, conversation: null },
     roundTrips: { ok: 0, failed: 0 },
     events,
@@ -109,7 +110,7 @@ function makeEpisode(index, from, to, markerEvent, start, end, events) {
   return episode;
 }
 
-export function buildStates(episodes, events, startsInReset = false) {
+export function buildStates(episodes, events, startsInReset = false, listening = false) {
   const transitions = episodes
     .filter((episode) => episode.tFirstEdge !== null)
     .map((episode) => ({
@@ -126,7 +127,7 @@ export function buildStates(episodes, events, startsInReset = false) {
   }
   transitions.sort((a, b) => a.t - b.t);
   let booting = startsInReset;
-  let state = booting ? "reset" : "talking";
+  let state = booting ? "reset" : listening ? "listening" : "talking";
   const steps = [{ t: booting ? 0 : (events[0]?.t ?? 0), state }];
   const set = (t, next) => {
     if (next !== state) {
@@ -239,7 +240,7 @@ export function buildTimeline(log, { durationNs = 0, live = false } = {}) {
     episodes.push(makeEpisode(i, from, to, marker, episodeStart, episodeEnd, slice));
     sliceStart = sliceEnd;
   }
-  const states = buildStates(episodes, events, log.startsInReset);
+  const states = buildStates(episodes, events, log.startsInReset, log.header?.bench);
   const lanes = {};
   for (const dir of DIRS) {
     lanes[dir] = [];
@@ -289,6 +290,8 @@ export function measureAt(episode, measure, t) {
   if (final !== null) {
     return t < first + final ? { status: "counting", value: t - first } : { status: "frozen", value: final };
   }
+  // The lanes were not sampled long enough to show a reply, so its absence says nothing.
+  if (measure === "conversation" && episode.tLanesEnd != null && t >= episode.tLanesEnd) return { status: "uncaptured", value: null };
   if (episode.tEnd === null || t < episode.tEnd) return { status: "counting", value: t - first };
   return { status: "missed", value: null };
 }

@@ -1,0 +1,7 @@
+7601.jsonl.gz: 2000 logs, 12978 events identical
+7602.jsonl.gz: 2000 logs, 12987 events identical
+7603.jsonl.gz: 2000 logs, 13087 events identical
+sweep.jsonl.gz: 2610 logs, 284707 events identical
+framed.jsonl.gz: 4560 logs, 18240 events identical
+gapless.jsonl.gz: 1600 logs, 4800 events identical
+raw-ws2812.jsonl.gz: 2200 logs, 6600 events identical

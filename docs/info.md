@@ -720,13 +720,13 @@ at the typical corner with default switching activity at 60 MHz.
 ## S.6 board measurements
 
 On Icepi Zero boards at 50 MHz, [16 internal traces and eight external
-captures](../verification/records/fpga-16-protocol-saleae/records/20261231-161727-b93efb21e.md)
+captures](../verification/records/fpga-16-protocol-saleae/records/20270102-075357-4327317.md)
 passed their checks. For NEC infrared the internal buffer held 30 data bits.
 The Saleae captured all 32.
-Two boards also passed [four I²C and eight SWD cases](../verification/records/fpga-twoboard-host-txn/records/20270101-225947-869bd81.md).
+Two boards also passed [four I²C and eight SWD cases](../verification/records/fpga-twoboard-host-txn/records/20270102-084307-5d91e64.md).
 Both endpoints used this design.
 
-For the [recorder test](../verification/records/fpga-s6-recorders/records/20261230-182504-eaca8b6.md)
+For the [recorder test](../verification/records/fpga-s6-recorders/records/20270102-075357-4327317.md)
 each board drove two open-drain pins and read the events back from the
 two buffers. The differences between the timestamps were +8, −16 and
 0 clocks on every run. All 40 trials matched. Both controls loaded with

@@ -1,5 +1,6 @@
 import { SOURCE_LABELS, loadRunLog, localLogUrl } from "./runlog.js";
 import { followSource } from "./run-source.js";
+import { benchJump, benchPanel, followBench } from "./live.js";
 import { MEASURES, buildTimeline, formatDuration, loadText, nextSwitch, viewAt } from "./timeline.js";
 import { SPEEDS, createPlayback, startSpeed } from "./playback.js";
 import { createScene } from "./scene.js";
@@ -20,6 +21,7 @@ const MEASURE_STATUS = {
   counting: "counting",
   frozen: "frozen at this switch",
   missed: "not reached in this episode",
+  uncaptured: "not captured",
 };
 const PROVENANCE = {
   wire: "on the wire",
@@ -54,7 +56,8 @@ function fillSelect(select, entries) {
   }
 }
 
-const sourceLocation = (source) => source.logUrl ?? (source.live ? "running" : "run complete");
+const sourceLocation = (source) => source.logUrl ?? (source.log.events.at(-1)?.kind === "board_disconnect"
+  ? "run interrupted" : source.live ? "running" : "run complete");
 
 function mountViewer(source) {
   const { log } = source;
@@ -106,8 +109,10 @@ function mountViewer(source) {
     fallback.hidden = false;
     fallback.textContent = "This browser cannot draw the 3D scene (WebGL is not available). The times and the event list still play.";
     const still = $("#still");
-    still.src = still.dataset.src;
-    still.hidden = false;
+    if (!log.header.bench) {
+      still.src = still.dataset.src;
+      still.hidden = false;
+    }
     $("#labels").hidden = true;      // nothing to pin them to; the picture has its own
   }
 
@@ -132,6 +137,7 @@ function mountViewer(source) {
         : `dropped ${view.episode.to ? view.episode.from : view.bProgram} · identifying again`,
       loading: loadText(view.bLoad, view.bProgram),
     }[view.bState];
+    if (timeline.log.header.bench && view.bState === "listening") elements.bLine.textContent = "identifying protocol";
     for (const measure of MEASURES) {
       const { status, value } = view.times[measure];
       const entry = elements.times[measure];
@@ -149,7 +155,8 @@ function mountViewer(source) {
     } else {
       const lead = episode.tFirstEdge !== null ? formatDuration(episode.tFirstEdge - episode.marker) : "no new edge";
       elements.switchTitle.textContent = `Switch ${episode.index} of ${timeline.episodes.length - 1}: ${episode.from.toUpperCase()} → ${episode.to.toUpperCase()} at ${formatDuration(episode.marker)}`;
-      elements.switchDetail.textContent = `First new edge ${lead} after A's marker. Round trips in the log so far: ${view.seen.ok} correct, ${view.seen.failed} failed. Wrong names so far: ${view.seen.wrongNames.length ? view.seen.wrongNames.join(", ") : "none"}.`;
+      const results = timeline.log.header.bench ? "Decoded sample" : "Round trips in the log so far";
+      elements.switchDetail.textContent = `First new edge ${lead} after A's marker. ${results}: ${view.seen.ok} correct, ${view.seen.failed} failed. Wrong names so far: ${view.seen.wrongNames.length ? view.seen.wrongNames.join(", ") : "none"}.`;
     }
     const key = `${view.bState}:${view.scores.map((entry) => `${entry.protocol}=${entry.score}`).join(",")}`;
     if (key !== lastKey) {
@@ -188,6 +195,7 @@ function mountViewer(source) {
       return li;
     }));
     elements.clock.textContent = `${(time / 1e6).toFixed(3)} ms`;
+    benchPanel(timeline, view);
     if (!scrubbing) scrub.value = String(Math.round((time / Math.max(1, timeline.duration)) * 1000));
     scene?.update(view, clock(), dt());
   };
@@ -206,6 +214,10 @@ function mountViewer(source) {
   };
   const frame = () => {
     playback.tick(performance.now());
+    if (playback.playing && timeline.log.header.bench && !scrubbing) {
+      const jump = benchJump(timeline.events, playback.time);
+      if (jump !== null) playback.seek(jump);
+    }
     if (!playback.playing) scene?.update(view, clock(), dt());
     if (scene && elements.guided.getAttribute("aria-pressed") !== String(scene.guided)) showGuided();
     if (scene) {
@@ -245,6 +257,7 @@ function mountViewer(source) {
     showGuided();
   });
   document.addEventListener("keydown", (event) => {
+    if (elements.play.disabled) return;
     if (event.target.tagName === "SELECT" || event.target.tagName === "INPUT" || event.target.tagName === "TEXTAREA") return;
     if (event.code === "Space") { event.preventDefault(); playback.toggle(); setPlaying(); }
     if (event.code.startsWith("Arrow") || event.key.toLowerCase() === "n") following = false;
@@ -284,16 +297,19 @@ function mountViewer(source) {
 }
 
 async function boot() {
-  const logUrl = new URLSearchParams(location.search).get("log") ?? DEFAULT_LOG;
+  const params = new URLSearchParams(location.search);
+  const logUrl = params.get("log") ?? DEFAULT_LOG;
   const readRecording = async () => ({ log: await loadRunLog(localLogUrl(logUrl, location.href)), logUrl });
   let updateViewer;
-  await followSource(readRecording, (source) => {
+  const show = (source) => {
     if (updateViewer) updateViewer(source);
     else {
       $("#fallback").hidden = true;
       updateViewer = mountViewer(source);
     }
-  });
+  };
+  if (params.has("live")) followBench(show, params.get("live"));
+  else await followSource(readRecording, show);
 }
 
 boot().catch((error) => {

@@ -371,6 +371,20 @@ module tb_icepi_zero_twoboard;
   integer lane_check_mask;
   reg [7:0] op_char, rx_b, cnt_hi_b;
 
+  // After B's final setup byte, keep receiving its autonomous USB reports
+  // concurrently with the scripted transactions on A.
+  reg listen_b = 0;
+  reg [7:0] report_byte;
+  integer report_bytes = 0;
+  initial begin
+    wait (listen_b);
+    forever begin
+      recv_uart_b(report_byte);
+      $fdisplay(fd_b, "%02x", report_byte);
+      report_bytes = report_bytes + 1;
+    end
+  end
+
   initial begin
     for (fi = 0; fi < 16384; fi = fi + 1) begin
       u_ext_flash_a.flash_ram[fi] = 8'hFF;
@@ -461,8 +475,15 @@ module tb_icepi_zero_twoboard;
           code = $fscanf(fd_in, "%h", arg_val);
           send_uart_a(arg_val[7:0]);
         end else if (op_char == "B") begin
+          if (listen_b) $fatal(1, "host transmission to B after setup");
           code = $fscanf(fd_in, "%h", arg_val);
           send_uart_b(arg_val[7:0]);
+        end else if (op_char == "P") begin
+          listen_b = 1;
+        end else if (op_char == "J") begin
+          // Position of the last complete B frame at this script boundary.
+          $fdisplay(fd_a, "%02x", report_bytes[15:8]);
+          $fdisplay(fd_a, "%02x", {report_bytes[7:3], 3'b000});
         end else if (op_char == "a") begin
           code = $fscanf(fd_in, "%d", arg_val);
           for (idx = 0; idx < arg_val; idx = idx + 1) begin

@@ -214,6 +214,16 @@ body[data-state="loading"] .state-chip { color: var(--metal4); border-color: var
 
 #times { list-style: none; margin: 0; padding: 0; }
 
+#bench-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin: 8px 0; }
+#bench-pair b { font: bold 16px var(--mono); text-transform: uppercase; }
+#bench-a { color: var(--metal1); }
+#bench-b { color: var(--metal4); }
+body[data-state="disconnected"] .state-chip { color: var(--reject); border-color: var(--reject); }
+#bench-error { color: var(--reject); overflow-wrap: anywhere; }
+#bench-card p { margin: 6px 0 0; font-size: 13px; color: var(--ink-soft); }
+#bench-delay { display: block; font-variant-numeric: tabular-nums; }
+body.bench-live :is(#sim-card, #recognition, #recordings) { display: none; }
+
 #times li {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -235,6 +245,7 @@ body[data-state="loading"] .state-chip { color: var(--metal4); border-color: var
 #times li[data-status="missed"] small { color: var(--reject); }
 #times li[data-status="waiting"] output,
 #times li[data-status="missed"] output,
+#times li[data-status="uncaptured"] output,
 #times li[data-status="none"] output { color: var(--gaty); font-size: 16px; }
 
 #switch-detail { margin: 0; font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }

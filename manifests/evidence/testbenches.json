@@ -472,7 +472,7 @@
         "role": "testbench",
         "path": "fpga/icepi_zero/follow_demo.py",
         "passed": true,
-        "content_hash": "sha256:d4e4a2f501cdcfe97490c72f73235990c7a2b17a6ed88c856f021f0ff9e4e277"
+        "content_hash": "sha256:d64b877d311939555cf9294c08e75ce64401ce52d3aecca2479adf1c907aafd4"
       },
       {
         "check": "present",
@@ -626,7 +626,7 @@
         "role": "testbench",
         "path": "scripts/test_follow_demo.py",
         "passed": true,
-        "content_hash": "sha256:ebf7cc965245d5451fd30608e8b4772d2f3a26f3bdb1947b4a77e9a7d2c383e3"
+        "content_hash": "sha256:bf9273f0ec8af6ed16b090b06de84dfbee16a9a2cdb63433e81b32b906680741"
       },
       {
         "check": "present",

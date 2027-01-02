@@ -10,7 +10,7 @@ published, nothing here links to one.
 S.6 named 6,000 of 6,000 switches across UART, CAN, I²C, SPI and WS2812. The
 longest wait was 20.46 ms. There were 329 link errors and 231 failed reply
 checks in 13,216,889 attempts in the second halves of the intervals
-([board logs and results](../../verification/records/fpga-follow-demo/records/20270101-225947-869bd81.md)).
+([board logs and results](../../verification/records/fpga-follow-demo/records/20270102-084307-5d91e64.md)).
 Keep the build ID (`58905641…`) on screen. The switching test ran on the final
 S.6 image with the corrected link receiver (`lane_link.v`).
 These three runs used the corrected CAN programs and 0.75 to 1.25 seconds per
