@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseRunLog } from "../js/runlog.js";
 import { createPlayback } from "../js/playback.js";
+import { benchJump } from "../js/live.js";
 import {
   MEASURES,
   STATES,
@@ -27,6 +28,15 @@ function timelineOf(events, extra = {}) {
 }
 
 const sample = buildTimeline(parseRunLog(SAMPLE));
+
+test("bench playback skips only long unsampled gaps and preserves the next event", () => {
+  const events = [{ t: 0 }, { t: 4e6 }, { t: 60e9 }, { t: 60e9 + 100 }];
+  assert.equal(benchJump(events, 3e6), null);
+  assert.equal(benchJump(events, 5e6), null);
+  assert.equal(benchJump(events, 6e6), 60e9 - 20000);
+  assert.equal(benchJump(events, 60e9 - 20000), null);
+  assert.equal(benchJump(events, 60e9 + 100), null);
+});
 
 test("the sample log yields one episode per switch plus the opening conversation", () => {
   assert.equal(sample.episodes.length, 4);

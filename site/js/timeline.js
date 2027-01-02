@@ -109,7 +109,7 @@ function makeEpisode(index, from, to, markerEvent, start, end, events) {
   return episode;
 }
 
-export function buildStates(episodes, events, startsInReset = false) {
+export function buildStates(episodes, events, startsInReset = false, listening = false) {
   const transitions = episodes
     .filter((episode) => episode.tFirstEdge !== null)
     .map((episode) => ({
@@ -126,7 +126,7 @@ export function buildStates(episodes, events, startsInReset = false) {
   }
   transitions.sort((a, b) => a.t - b.t);
   let booting = startsInReset;
-  let state = booting ? "reset" : "talking";
+  let state = booting ? "reset" : listening ? "listening" : "talking";
   const steps = [{ t: booting ? 0 : (events[0]?.t ?? 0), state }];
   const set = (t, next) => {
     if (next !== state) {
@@ -239,7 +239,7 @@ export function buildTimeline(log, { durationNs = 0, live = false } = {}) {
     episodes.push(makeEpisode(i, from, to, marker, episodeStart, episodeEnd, slice));
     sliceStart = sliceEnd;
   }
-  const states = buildStates(episodes, events, log.startsInReset);
+  const states = buildStates(episodes, events, log.startsInReset, log.header?.bench);
   const lanes = {};
   for (const dir of DIRS) {
     lanes[dir] = [];

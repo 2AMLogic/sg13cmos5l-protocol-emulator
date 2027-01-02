@@ -498,6 +498,72 @@ the link's status nibble. After `--setup-b`, no host command reaches Board B.
 - UART runs at 38,400 baud. At 115,200 the classifier seldom names it.
 - WS2812 is one way, so it has no conversation time.
 
+### Live bench
+
+Use one laptop, both USB cables and the same Stage B jumpers as the follow demo.
+Build and load the current wrapper on both boards. Reset both wrappers with SW0
+before each session. The local program does the complete setup, including B's flash
+image, using the same commands and CRC checks as `follow_demo.py`. Run from the
+repository root with a fresh output filename.
+
+```sh
+# Rehearsal. Icarus runs the two boards once, including both USB UARTs.
+python3 fpga/icepi_zero/live_sim.py pair.json
+python3 fpga/icepi_zero/live_demo.py --sim pair.json --out rehearsal.jsonl
+
+# Bench. Check which device is A before starting. This loads both boards.
+python3 fpga/icepi_zero/live_demo.py --port-a /dev/ttyUSB0 --port-b /dev/ttyUSB1 \
+    --seed 901 --slot-s 60 --count 20 --out bench.jsonl
+```
+
+Open the printed loopback URL (`http://127.0.0.1:8080/?live` by default) to start.
+Keep the tab visible. The program serves the local `site/` directory and streams
+batches of v1 JSON Lines over server-sent events. Each batch is flushed to disk
+before display. The browser can leave without stopping the recording. After the
+last slot, open `?log=run.jsonl` to replay or press Ctrl-C to exit. B ignores
+USB commands until its next reset. No network connection is needed.
+
+The rehearsal replays the simulated pair's UART replies, checks every command,
+paces reads at 1 Mbaud and pauses between slots for viewing. The same reader
+processes hardware and simulated bytes. To test playback and losing either board with
+Python Playwright and Chromium installed, run
+`python3 site/tests/check_live.py pair.json`. Verify a saved run with
+`python3 scripts/check_run_log.py rehearsal.jsonl --publish`.
+
+**What reaches the screen**
+
+- A's `A5 09` command selects live logging and returns its 32-bit clock, flags
+  and XOR check byte. `READ_TRACE` now returns 24-bit ticks, the existing flags
+  and peer status byte, then A's outgoing and incoming lane nibbles. Half-wrap
+  samples keep time unambiguous across long slots. To fit the UART, A samples
+  changes through the first good reply or 1,024 records per slot, whichever
+  comes first. The remaining RAM holds status and result changes. The host
+  trims each batch to 96 edges with `dropped_edge_span` records. Both the header
+  and panel flag the omitted traffic. A's running totals come from `LOG_STATUS`.
+  A replay includes the first correct reply only when the decoder recovered
+  the actual request and reply bytes from the trace.
+- B's last setup command `A5 08` starts autonomous eight-byte reports
+  (`B5 sequence tick[31:0] flags XOR`, big endian). Flags give the follower's
+  status nibble, flash select, heartbeat, queue overflow and stopped state
+  from low to high. A 10.5 ms heartbeat covers quiet periods. The reader
+  checks sequence and checksum and matches B's status changes to the same
+  nibble received by A. A missing stream or damaged batch ends the run with
+  a `board_disconnect` and its reason. No polling or recovery writes go to B.
+- A's clock timestamps the switch, first outgoing edge, incoming B status
+  and verified reply. Thus rejection and acceptance include the return link
+  delay. B's status going to zero is rejection, a new name is acceptance,
+  and bit 3 means the responder image passed its CRC. For Engine 2 the start
+  is B's flash select after acceptance, measured as a short delta on B's
+  own clock and added to the matching acceptance on A's timeline.
+- The wire-to-screen estimate starts at A's first outgoing transition. The
+  host maps A's clock to laptop time at the midpoint of the clock query and
+  shows the full request/reply interval as the clock bracket. The browser
+  samples its clock on the next animation frame after a chance to paint the
+  updated scene. USB asymmetry, browser scheduling and display scanout limit
+  precision. A simulated number uses the recorded edge's age at the query
+  plus the local UART replay and rendering time. **Use the logic analyser
+  capture for published times.**
+
 ### How far off can the sender's timing be? (`timing_sweep.py`)
 
 Board A plays the same senders with the bit time multiplied by 0.25 to 3; nothing

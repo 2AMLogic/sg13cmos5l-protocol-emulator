@@ -329,7 +329,12 @@ function validateUnified(records) {
       }
       if (info.dir !== null) {
         const stimulus = info.direction === "a_to_b" || (info.direction === "shared" && rec.driver !== "b");
-        events.push({ t: rec.t_ns, kind: "edge", dir: info.dir, lane: info.index, level: rec.level, stimulus, by });
+        const edge = { t: rec.t_ns, kind: "edge", dir: info.dir, lane: info.index, level: rec.level, stimulus, by };
+        if (header.bench === true && stimulus && Number.isFinite(rec.edge_unix_ms) && Number.isFinite(rec.sync_rtt_ms)) {
+          edge.edgeUnixMs = rec.edge_unix_ms;
+          edge.syncRttMs = rec.sync_rtt_ms;
+        }
+        events.push(edge);
       }
     } else if (rec.type === "dropped_edge_span") {
       if (!isInt(rec.end_t_ns) || rec.end_t_ns < rec.t_ns) {
@@ -366,7 +371,9 @@ function validateUnified(records) {
         throw new LogError(`line ${lineNo} (status_accepted): protocol must be a non-empty string`);
       }
       bProtocol = rec.protocol;
-      events.push({ t: rec.t_ns, kind: "accepted", protocol: rec.protocol, by });
+      const accepted = { t: rec.t_ns, kind: "accepted", protocol: rec.protocol, by };
+      if (rec.no_image === true) accepted.noImage = true;
+      events.push(accepted);
     } else if (rec.type === "engine_load") {
       if (!isInt(rec.engine) || rec.engine < 0 || rec.engine > 3) {
         throw new LogError(`line ${lineNo} (engine_load): engine must be 0..3`);
@@ -500,6 +507,7 @@ function validateUnified(records) {
       date: header.date_utc,
       time_unit: header.time_unit,
       trimmed: Boolean(header.trimmed),
+      bench: header.bench === true,
     },
     source,
     lanes: { a_to_b: Math.max(4, aCount), b_to_a: Math.max(4, bCount) },

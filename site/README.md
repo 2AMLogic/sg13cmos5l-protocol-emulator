@@ -23,6 +23,21 @@ Nothing is fetched from another host: three.js r185 is vendored under `vendor/th
 licence, and every other path is relative (`site/tests/assets.test.mjs` checks this, and
 `site/tests/check_network_local.py` records the browser's own net log against a local server).
 
+## Live bench
+
+Use [the two-board instructions](../fpga/icepi_zero/README.md#live-bench) to rehearse or run
+the same scene offline. The local server prints a `?live` URL. Opening it starts acquisition.
+The bench panel shows what A sends, B's state, the counters read from A and the estimated
+delay to the display. A broken stream stops the run and leaves the last observations on screen.
+No recording loads in the background.
+
+The server writes a v1 JSON Lines file. Replay it locally at `?log=run.jsonl`, or put the
+file under `site/recorded/` and open `?log=recorded/<filename>` on the static site.
+The replay retains the source, sampling notice and any disconnect. During playback it
+jumps over gaps longer than 100 ms between logged events, preserving the timestamps
+and the full scrub range. The live USB counters and the delay to that browser are
+specific to the bench session.
+
 ## Files
 
 | Path | Role |
