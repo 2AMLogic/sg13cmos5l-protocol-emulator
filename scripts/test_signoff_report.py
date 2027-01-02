@@ -142,12 +142,30 @@ class AttestationProvenanceTests(unittest.TestCase):
         self.assertEqual(cited["content_hash"], self.evidence["8"]["content_hash"])
 
     def test_latest_baseline_cites_current_testbench_attestation(self):
-        item = self._latest_t1_item(9)
-        binding = item["citation"]["artifact_binding"]
+        citation = self._latest_t1_item(9)["citation"]
+        binding = citation["artifact_binding"]
         for field in ("check_count", "passed_count"):
             with self.subTest(field=field):
                 self.assertEqual(binding["attestation"][field], self.envelope["attestation"][field])
-        self.assertEqual(binding["content_hash"], self.evidence["9"]["content_hash"])
+        with self.subTest(field="summary"):
+            self.assertEqual(binding["summary"], self.envelope["summary"])
+        for name, source in (("citation", citation), ("artifact_binding", binding)):
+            with self.subTest(field=f"{name}.content_hash"):
+                self.assertEqual(source["content_hash"], self.evidence["9"]["content_hash"])
+
+    def test_testbench_attestation_covers_merged_inventory(self):
+        # Two branches can have equal totals while checking different files.
+        inventory = json.loads((REPO_ROOT / self.envelope["source"]).read_text(encoding="utf-8"))
+        attestation = self.envelope["attestation"]
+        checks = attestation["checks"]
+        for kind, field in (("present", "path"), ("dependency_binding", "testbench")):
+            with self.subTest(check=kind):
+                self.assertCountEqual(
+                    [row[field] for row in checks if row["check"] == kind],
+                    inventory["testbenches"],
+                )
+        self.assertEqual(attestation["check_count"], len(checks))
+        self.assertEqual(attestation["passed_count"], sum(row["passed"] for row in checks))
 
     def test_testbench_attestation_can_be_regenerated_from_a_release(self):
         provenance = self.envelope["provenance"]

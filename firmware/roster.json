@@ -1498,16 +1498,16 @@
       "success_criterion": {
         "kind": "changing_read_reply",
         "meets_value_dependent_reply": false,
-        "summary": "Board B (#895 SWD target) completes the line-reset + 0xE79E switch + 5-transaction MEM-AP sequence against our probe with OK ACKs, valid even parity, and a 32-bit RDBUFF word that changes between reads; does NOT yet meet #874's 'reply depends on the value just sent' criterion.",
-        "initiator_limitation": "swd_probe.asm uses all 256/256 words (116 code, 140 bit table), writes fixed SELECT=0x00000000 and TAR=0x20000004, issues no AP DRW write, and halts after one pass, while #895 scopes the target to return a word that changes between reads. Meeting 'depends on the value sent' requires a new compact looping probe image (e.g. computing parity/bits in code rather than 1-word-per-bit table storage) that writes a varying AP DRW or TAR value and verifies it in RDBUFF."
+        "summary": "Board B (swd_target) connects, answers with OK ACKs and valid even parity, and returns a 32-bit RDBUFF word that changes between reads. Shown in simulation and on two FPGA boards with the slowed swd_lanelink_probe, which writes a word and reads it back. The roster's own Board A image, swd_probe.asm, sends fixed values and is too fast for this target, so this entry does NOT yet meet #874's 'reply depends on the value just sent' criterion.",
+        "initiator_limitation": "swd_probe.asm uses all 256/256 words (116 code, 140 bit table), writes fixed SELECT=0x00000000 and TAR=0x20000004, issues no AP DRW write, and halts after one pass. Its 4..9-cycle SWCLK gets no answer from swd_target, which needs 150. swd_lanelink_probe (built per request by fpga/icepi_zero/run_fpga_twoboard_txn.py) writes a varying DRW word and checks it in RDBUFF, but it also halts after one request and is not a committed looping image."
       },
       "implementation_order_rank": 13,
-      "order_rationale": "Hardest two-way responder in epic #888 (#895): swd_probe.asm clocks line-reset pulses at 4 cycles (1 high / 3 low), request/write bits at 9 cycles (7 high / 2 low), and response read slots at 5..8 cycles (1 high / 4..7 low) while occupying 256/256 words.",
+      "order_rationale": "Hardest two-way responder in epic #888 (#895): the target needs four program pages (1,009 words) and at least 75 cycles per SWCLK half-period, while swd_probe.asm clocks line-reset pulses at 4 cycles, request/write bits at 9 cycles and response read slots at 5..8 cycles.",
       "lanes_a_to_b": 2,
       "lanes_b_to_a": 1,
       "fits_4x4_lanes": true,
       "shared_wire_mode": "tri-state-push-pull",
-      "lane_wrapper_note": "2 lanes A -> B (SWCLK push-pull on uio[2], A's SWDIO drive on uio[3]) and 1 lane B -> A (B's SWDIO drive on uio[3]). SWDIO is push-pull while driven and tri-stated at turnaround (UIO_DIR bit 3 cleared) with an ADIv5 pull-up to 1. #887's wrapper must read uio_oe[3] on both boards to tell released (uio_oe[3]=0) from driven (uio_oe[3]=1, passing uio_out[3]) so B's driven 0/1 reaches A during target phases, an undriven bus pulls up to 1, and unsynchronised dual-drive never shorts physical pads.",
+      "lane_wrapper_note": "2 lanes A -> B (SWCLK push-pull, A's SWDIO drive) and 1 lane B -> A (B's SWDIO drive). SWDIO is push-pull while driven and tri-stated at turnaround (its UIO_DIR bit cleared) with an ADIv5 pull-up to 1. #887's wrapper must read SWDIO's uio_oe bit on both boards (uio[3] on swd_probe, uio[6] on swd_target) to tell released (0) from driven (1, passing uio_out) so B's driven 0/1 reaches A during target phases, an undriven bus pulls up to 1, and unsynchronised dual-drive never shorts physical pads.",
       "carrier_bridge_note": null,
       "board_a": {
         "role": "debug_probe",
@@ -1542,7 +1542,7 @@
         ],
         "speed_cycles_per_bit": 9,
         "speed_unit": "cycles_per_swclk_bit",
-        "speed_detail": "Line reset 4 cycles/SWCLK (1 high, 3 low); switch/request/write-data 9 cycles/SWCLK (7 high, 2 low); response sample slots 5..8 cycles/SWCLK (1 high, 4..7 low). If #895 target cannot follow 4..9-cycle SWCLK in software, a slower algorithmic probe variant is required for two-chip hopping.",
+        "speed_detail": "Line reset 4 cycles/SWCLK (1 high, 3 low); switch/request/write-data 9 cycles/SWCLK (7 high, 2 low); response sample slots 5..8 cycles/SWCLK (1 high, 4..7 low). swd_target cannot follow this: it needs at least 150 cycles/SWCLK (#895).",
         "nominal_rate_at_50mhz": "5.56 MHz request/write SWCLK, 6.25-10.0 MHz read SWCLK (at unconfirmed 50 MHz clock)",
         "current_behavior": {
           "halts": true,
@@ -1550,29 +1550,36 @@
           "payload": "fixed",
           "summary": "Runs one 356-SWCLK sequence (line reset, 0xE79E switch, line reset, DPIDR read, SELECT=0 write, TAR=0x20000004 write, posted DRW read, RDBUFF read, 8 trailing idles) and executes HALT."
         },
-        "changes_needed_for_demo": "For continuous demo hops, either supervisor/host periodically restarts the probe or a slower algorithmic looping probe replaces the 140-word bit table (also required if upgrading from changing-read reply to value-dependent write+readback)."
+        "changes_needed_for_demo": "Replace with a looping probe paced at 150 or more cycles per SWCLK. swd_lanelink_probe (320 cycles per SWCLK, one request per load) already works with swd_target; the supervisor or host must reload it for each request."
       },
       "board_b": {
         "role": "debug_target",
-        "image": null,
+        "image": "firmware/build/swd_target.hex",
         "alternate_images": [],
-        "words": null,
-        "tracking_issue": 895,
+        "page_images": [
+          "firmware/asm/swd_target/conn.asm",
+          "firmware/asm/swd_target/dp_ap.asm",
+          "firmware/asm/swd_target/wire_io.asm",
+          "firmware/asm/swd_target/commit.asm"
+        ],
+        "words": 1009,
+        "tracking_issue": null,
         "parent_tracking_issue": null,
-        "engine": "engine_2 (loaded by engine_0 supervisor #866, owning SWCLK/SWDIO uio bits in PIN_UIO_MASK)",
+        "engine": "engine_0 alone, or engine_1 started by an engine_0 supervisor that sets PIN_UIO_MASK = 0xC0 and BUF_CFG = 0x11 (both tested)",
         "engine_constraints": [
-          "Must keep SWDIO released (UIO_DIR bit clear) except during target ACK and read-data phases after valid line reset + 0xE79E + request parity, and release immediately when stopped (#895)."
+          "Needs all four program pages of its engine (1,009 of 1,024 words) and the one shared 2 KB buffer (DR 0037), so no other engine can use the buffer at the same time.",
+          "Drives SWDIO only for the ACK and read data after a valid connection and request. Stopping its engine through ENG_CTRL releases SWDIO."
         ],
         "pins": [
           {
             "signal": "SWCLK",
-            "pin": "uio[2]",
+            "pin": "uio[7]",
             "direction": "in",
             "electrical": "input"
           },
           {
             "signal": "SWDIO",
-            "pin": "uio[3]",
+            "pin": "uio[6]",
             "direction": "inout",
             "electrical": "tri_state_push_pull"
           }
@@ -1581,12 +1588,17 @@
         "lanes": [
           "B_SWD_SWDIO"
         ],
-        "speed_cycles_per_bit": 9,
+        "speed_cycles_per_bit": 150,
         "speed_unit": "cycles_per_swclk_bit",
-        "speed_detail": "Must check whether software polling can follow swd_probe.asm's 1-cycle SWCLK highs and 2..7-cycle lows (#895 notes); if impossible on the frozen ISA, #895 records the minimum SWCLK period.",
-        "nominal_rate_at_50mhz": "probe-clocked up to 5.56-10 MHz (or slower target-limited SWCLK per #895; unconfirmed 50 MHz clock)",
-        "current_behavior": null,
-        "changes_needed_for_demo": "Implement #895 SWD target firmware (or record cycle-budget limit against 256-word swd_probe.asm and any slower probe pace needed)."
+        "speed_detail": "Minimum, not nominal: 75 cycles per SWCLK half-period works, 74 works only for some words and clock alignments, and 72 fails. Tested at 80 (test_firmware_swd_target) and 160 (swd_lanelink_probe).",
+        "nominal_rate_at_50mhz": "up to 333 kHz SWCLK, clocked by the probe (at unconfirmed 50 MHz clock)",
+        "current_behavior": {
+          "halts": false,
+          "loops": true,
+          "payload": "echo_or_responder",
+          "summary": "SW-DP and MEM-AP with 512 x 32-bit words at 0x20000000. Stays silent until a full line reset, 0xE79E switch and second line reset, so it can be started in the middle of traffic. Returns the last word written through AP DRW, with WAIT, FAULT and parity-error responses."
+        },
+        "changes_needed_for_demo": "None for the target. Board A needs a slower looping probe (see board_a)."
       }
     },
     {

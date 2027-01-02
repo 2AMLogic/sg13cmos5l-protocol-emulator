@@ -12,6 +12,7 @@ assembly image under firmware/asm/, plus negative controls that must fail:
   - a misreported `halts` flag against `.asm` CFG reachability (including
     unreachable data-table `HALT` markers in ws2812.asm / nec_ir.asm),
   - drift in the low-speed USB receiver's four bank images (#913),
+  - drift in the SWD target's linked four-page image (#895),
   - claiming `meets_value_dependent_reply` on 1-Wire / SWD while their
     committed initiators send fixed values, and
   - a missing required field on an end descriptor.
@@ -70,6 +71,9 @@ class CheckRosterTests(unittest.TestCase):
                         target.write_text(asm_overrides[rel], encoding="utf-8")
                     else:
                         target.symlink_to(src_asm)
+                (root / "firmware" / "asm" / "swd_target").symlink_to(
+                    REPO_ROOT / "firmware" / "asm" / "swd_target")
+                (root / "firmware" / "build").symlink_to(REPO_ROOT / "firmware" / "build")
                 for directory in check_roster.BANKED_IMAGE_DIRS:
                     (root / directory).parent.mkdir(parents=True, exist_ok=True)
                     (root / directory).symlink_to(REPO_ROOT / directory)
@@ -401,6 +405,54 @@ class CheckRosterTests(unittest.TestCase):
                 rc, output = self.run_checker_on_data(mutated)
                 self.assertEqual(rc, 1, output)
                 self.assertIn(needle, output)
+
+    def test_swd_target_linked_image_drift_fails(self) -> None:
+        """#895: a linked image is checked against its pages and DR 0030's bus row."""
+        swd = self.family_by_id(self.base_roster, "swd")["board_b"]
+        self.assertEqual(swd["image"], "firmware/build/swd_target.hex")
+        self.assertEqual(swd["words"], 1009)
+        cases = (
+            ("words", lambda b: b.update(words=256), "linked word count is 1009"),
+            ("halts", lambda b: b["current_behavior"].update(halts=True, loops=False), "halts=False"),
+            ("pin", lambda b: b["pins"][0].update(pin="uio[2]"), "DR 0030's bus row"),
+            ("page order", lambda b: b["page_images"].reverse(), "not what its page_images link to"),
+            ("dropped page", lambda b: b["page_images"].pop(), "failed to link"),
+            ("missing page", lambda b: b["page_images"].__setitem__(0, "firmware/asm/swd_target/x.asm"),
+             "missing firmware file"),
+            ("other image", lambda b: b.update(image="firmware/build/swd_probe.hex"),
+             "not what its page_images link to"),
+            ("no pages", lambda b: b.pop("page_images"), "must be an .asm file"),
+        )
+        for name, mutate, needle in cases:
+            with self.subTest(name):
+                mutated = copy.deepcopy(self.base_roster)
+                mutate(self.family_by_id(mutated, "swd")["board_b"])
+                rc, output = self.run_checker_on_data(mutated)
+                self.assertEqual(rc, 1, output)
+                self.assertIn(needle, output)
+
+    def test_linked_image_halt_is_found_across_pages(self) -> None:
+        """A HALT reached only through a RUN into another page counts as halting."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            (root / "firmware/asm/two").mkdir(parents=True)
+            (root / "firmware/build").mkdir()
+            one = "        LDI R0, page(b)\n        WCTL PM_PAGE, R0\n        LDI R0, at(b.go)\n        WCTL RUN, R0\n"
+            for body, want in (("go:     HALT\n", True), ("        HALT\ngo:     JMP go\n", False)):
+                sources = {"a": one, "b": body}
+                for name, text in sources.items():
+                    (root / f"firmware/asm/two/{name}.asm").write_text(text, encoding="utf-8")
+                words, _ = check_roster.pages_tool.link(list(sources.items()))
+                (root / "firmware/build/two.hex").write_text(
+                    "".join(f"{w:04X}\n" for w in words), encoding="utf-8")
+                end = {"image": "firmware/build/two.hex", "words": len(words),
+                       "page_images": [f"firmware/asm/two/{n}.asm" for n in sources]}
+                for claimed in (True, False):
+                    errors: list[str] = []
+                    check_roster.validate_linked_image(
+                        root=root, emu_table={}, family="x", end=end, halts=claimed,
+                        pins=[], where="end", errors=errors)
+                    self.assertEqual(bool(errors), claimed != want, errors)
 
 
 if __name__ == "__main__":

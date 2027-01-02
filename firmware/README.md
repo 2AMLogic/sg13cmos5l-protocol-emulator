@@ -1528,6 +1528,43 @@ Bench: `verification/test_firmware_swd.py`
 klt functional-verification verification/request-firmware-swd.json --format json
 ```
 
+### `swd_target/` — SWD target, four linked pages (issue #895)
+
+The other end of the SWD wire: an SW-DP and MEM-AP with 512 x 32-bit words at
+`0x20000000`. It does not fit the 256 words #895 asked for. It is **1,009 words**
+on four pages (`conn`, `dp_ap`, `wire_io`, `commit`; DR 0037) and stores its data
+in the shared buffer, so it takes one engine's whole program memory and the only
+buffer. Pins are DR 0030's bus row: SWDIO `uio[6]`, SWCLK `uio[7]`.
+
+```sh
+python3 firmware/tools/pages.py firmware/build/swd_target.hex \
+  firmware/asm/swd_target/{conn,dp_ap,wire_io,commit}.asm --check
+```
+
+- **Runs forever.** It answers nothing until it has seen a full line reset, the
+  `0xE79E` switch and a second line reset, so it can be started in the middle of
+  traffic.
+- **Stops in a frame.** On Engine 1, stopping it through `ENG_CTRL` released SWDIO
+  within 7 clocks at each of the three points tested while it was driving (the ACK,
+  a low read bit, a high read bit). A stop while receiving write data left SWDIO
+  released. It answered the next connection without a reload.
+- **Shortest clock.** 75 core clocks per SWCLK half-period (333 kHz at the
+  unconfirmed 50 MHz clock). 74 works only for some words and clock alignments;
+  72 fails. `swd_probe.asm` clocks a bit in 4 to 9 clocks, so this target **cannot
+  answer it** and stays silent.
+- **Which probe it talks to.** `swd_lanelink_probe`, built from `host_txn.py`'s
+  request tables by `fpga/icepi_zero/run_fpga_twoboard_txn.py` at 320 clocks per
+  SWCLK. It writes a word and reads the same word back.
+
+| Bench | What it covers |
+|---|---|
+| `verification/request-firmware-swd-target.json` | Protocol behaviour against the independent host model |
+| `verification/request-firmware-swd-target-pair.json` | Our probes, late start, stop in a frame, shortest clock, three broken targets |
+
+The second chip in the pair bench is the ISA model running our probe image, in
+step with the RTL clock. Two physical boards are covered by
+[`fpga-twoboard-host-txn`](../verification/records/fpga-twoboard-host-txn/records/20270101-225947-869bd81.md).
+
 ### `modbus_rtu.asm` — Modbus RTU server (issue #446)
 
 The multi-protocol extra credit's industrial entry: firmware on the frozen
@@ -2589,7 +2626,7 @@ All 16 shipped families fit #887's budget of at most
 | 10 | SPI modes 0–3 | `conversation` | 3 / 1 | `spi_mode{0..3}.asm` (halts, fixed) | `null` (device) | #893 |
 | 11 | 1-Wire | `conversation` (`changing_read_reply`) | 1 / 1 | `onewire_master.asm` (halts, fixed) | `onewire_device.asm` (loops, DS18B20) | #904 (#894) |
 | 12 | DALI | `conversation` | 1 / 1 | `dali_master.asm` (loops queries, fixed `0x54` once) | `dali_gear.asm` (loops, 248/256 words) | #887 |
-| 13 | SWD | `conversation` (`changing_read_reply`) | 2 / 1 | `swd_probe.asm` (halts, fixed, 256/256 words) | `null` (target) | #895 |
+| 13 | SWD | `conversation` (`changing_read_reply`) | 2 / 1 | `swd_probe.asm` (halts, fixed, too fast for the target) | `swd_target/` (loops, 1,009 words) | #895 |
 | 14 | NEC infrared | `one-way` | 1 / 0 | `nec_ir.asm` (loops, 38 kHz carrier) | `nec_ir_rx.asm` (loops, demodulated) | #887 |
 | 15 | JTAG | `excluded` (conditional) | 3 / 1 | `jtag_probe.asm` (halts, fixed) | `null` | #859 |
 | 16 | USB low-speed | `excluded` (conditional) | 2 / 0 | `usb_ls_tx.asm` (halts, fixed) | [Four RX banks](../verification/cocotb/usb_ls_rx) | #913 (receive), #914 (enumeration) |
