@@ -51,3 +51,90 @@ def pinned_set() -> list:
     if pin(rows) != json.loads(MANIFEST.read_text(encoding="utf-8")):
         raise ValueError("independent roster set moved")
     return rows
+
+
+def decisions(report) -> dict:
+    """DR 0036 numeric tests, on final answers. A family-only hit is still wrong."""
+    exact, family_hits, recognized = Counter(), Counter(), set()
+    members, families = Counter(), Counter()
+    for o in report.outcomes:
+        if o.family is None:
+            continue
+        members[o.label] += 1
+        families[o.family] += 1
+        if o.verdict == roster.MEMBER:
+            exact[o.label] += 1
+        if o.verdict in (roster.MEMBER, roster.FAMILY_OK):
+            family_hits[o.family] += 1
+            recognized.add(o.label)
+    return {
+        "wrong_names_pass": 100 * report.wrong_strict <= len(report.outcomes),
+        "below_half_exact": [m for m in roster.MEMBERS if not members[m] or 2 * exact[m] < members[m]],
+        "below_half_family": [f for f in roster.FAMILIES if not families[f] or 2 * family_hits[f] < families[f]],
+        "never_recognized": [m for m in roster.MEMBERS if m not in recognized],
+    }
+
+
+def summary(report, title) -> str:
+    checks = decisions(report)
+
+    def verdict(failed):
+        return "FAIL (" + ", ".join(failed) + ")" if failed else "PASS"
+
+    lines = [f"## {title}", "",
+             f"- At most 1% wrong names ({report.wrong_strict}/{len(report.outcomes)}) "
+             + ("PASS" if checks["wrong_names_pass"] else "FAIL"),
+             "- At least half exact for each member " + verdict(checks["below_half_exact"]),
+             "- Minimum recognition " + verdict(checks["below_half_family"] + checks["never_recognized"]),
+             "", "| Unknown traffic | False names | Explicit unknown | No answer |",
+             "|---|---|---:|---:|"]
+    for kind in roster.UNKNOWN_KINDS:
+        counts = Counter(o.answer for o in report.outcomes if o.kind == kind)
+        unknown, silent = counts.pop(traces.UNKNOWN, 0), counts.pop(None, 0)
+        names = ", ".join(f"{name} {n}" for name, n in sorted(counts.items())) or "0"
+        lines.append(f"| {kind} | {names} | {unknown} | {silent} |")
+    return "\n".join(lines)
+
+
+def replay(rows, results=None) -> str:
+    one = roster_members.score_members(rows, [
+        roster_members.MemberResult(t.trace_id, *roster_tree.classify(t.waveform())) for t in rows])
+    trees = two_step.load_trees()
+    stages = {t.trace_id: two_step.classify(t.waveform(), trees) for t in rows}
+    source = "host"
+    if results:
+        measured = two_step.read_stages(results)
+        if measured != stages:
+            differing = [k for k in set(measured) | set(stages) if measured.get(k) != stages.get(k)]
+            raise ValueError(f"RTL differs from two-step host on {len(differing)} rows: {sorted(differing)[:3]}")
+        source, stages = "RTL", measured
+    judged = two_step.scored_rows(rows, stages)
+    two = two_step.score_rows(judged)
+    parts = [f"# {SPLIT} replay", summary(one, "One step (host)"), summary(two, f"Two steps ({source})"),
+             roster_members.format_report(one, "One step"), roster_members.format_report(two, "Two steps"),
+             "### Two-step times over exact names at nominal 50 MHz",
+             "| Part | Median cycles | p95 cycles | Samples |\n|---|---:|---:|---:|\n" +
+             "\n".join(f"| {part} | {median:,} | {p95:,} | {n} |"
+                       for part, (median, p95, n) in two_step.timing(judged).items())]
+    return "\n\n".join(parts) + "\n"
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--check", action="store_true", help="verify the data pin before scoring (always on)")
+    parser.add_argument("--results", type=Path, help="require exact agreement with these two-step RTL stage rows")
+    parser.add_argument("--markdown", type=Path, help="save the same report here")
+    args = parser.parse_args(argv)
+    try:
+        text = replay(pinned_set(), args.results)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    if args.markdown:
+        args.markdown.write_text(text, encoding="utf-8")
+    print(text, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

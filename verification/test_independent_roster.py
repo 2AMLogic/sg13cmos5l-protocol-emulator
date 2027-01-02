@@ -2,12 +2,15 @@
 
 import ast
 import inspect
+from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
+from io import StringIO
 import unittest
 from collections import Counter
 from unittest.mock import patch
 
 from classifier import independent_roster as ir
-from classifier import independent_traffic, roster, traces
+from classifier import independent_traffic, roster, roster_members, traces
 from reference_models import can_2a, dali, dmx512, ethernet_10bt, i2s, jtag, midi, modbus_rtu, onewire, swd, uart, usb_ls
 
 
@@ -30,6 +33,35 @@ class IndependentRoster(unittest.TestCase):
             self.assertEqual(t.waveform().first_edge_ns() is None, kind == "idle")
             self.assertTrue(t.trace_id.startswith(f"{ir.SPLIT}-{kind}-"))
         self.assertTrue(all(t.wires[0].edges[-1][1] == 0 for t in self.kind("stuck")))
+
+    def test_changed_trace_refused_before_either_score(self):
+        rows = self.rows.copy()
+        rows[0] = replace(rows[0], duration_ns=rows[0].duration_ns + 1)
+        for args in (["--check"], ["--check", "--results", "not-read.jsonl"]):
+            with patch.object(ir, "generate", return_value=rows), patch.object(ir, "replay") as replay:
+                with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+                    self.assertEqual(ir.main(args), 1)
+                self.assertEqual(out.getvalue(), "")
+                self.assertIn("independent roster set moved", err.getvalue())
+                replay.assert_not_called()
+
+    def test_decisions_include_family_only_errors_and_silence(self):
+        def grade(answers):
+            rows = [roster_members.MemberResult(t.trace_id, a, None if a is None else t.duration_ns - 1)
+                    for t, a in zip(self.rows, answers)]
+            return ir.decisions(roster_members.score_members(self.rows, rows))
+
+        exact = [t.label for t in self.rows]
+        self.assertTrue(grade(["midi"] * 10 + exact[10:])["wrong_names_pass"])
+        self.assertFalse(grade(["midi"] * 11 + exact[11:])["wrong_names_pass"])
+        self.assertFalse(grade([None] * 25 + exact[25:])["below_half_exact"])
+        miss = grade(["midi"] * 50 + exact[50:])
+        self.assertEqual(miss["below_half_exact"], ["uart"])
+        self.assertFalse(miss["never_recognized"])
+        abstain = grade([traces.UNKNOWN] * len(exact))
+        self.assertTrue(abstain["wrong_names_pass"])
+        self.assertEqual(abstain["below_half_family"], list(roster.FAMILIES))
+        self.assertEqual(abstain["never_recognized"], list(roster.MEMBERS))
 
     def test_no_training_encoder(self):
         tree = ast.parse(inspect.getsource(independent_traffic))
