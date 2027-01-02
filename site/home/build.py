@@ -652,7 +652,7 @@ def check(html: str) -> list[str]:
     return bad
 
 
-FILES = {"classifier.svg": "docs/submission/classifier-accuracy-vs-time.svg", "die.jpg": "docs/product/img/die.jpg", "instrument.jpg": "site/home/instrument.jpg", "datasheet.pdf": "docs/product/datasheet.pdf",
+FILES = {"classifier.svg": "docs/submission/classifier-accuracy-vs-time.svg", "die.jpg": "docs/product/img/die.jpg", "instrument.jpg": "site/home/instrument.jpg", "next-board.jpg": "site/home/next-board.jpg", "datasheet.pdf": "docs/product/datasheet.pdf",
          "programming-guide.pdf": "docs/product/programming-guide.pdf", "product-brief.pdf": "docs/product/product-brief.pdf"}
 
 

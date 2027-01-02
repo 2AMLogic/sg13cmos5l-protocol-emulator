@@ -1,0 +1,6 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_held_out_rtl_classifier_contest_and_negative_controls" classname="test_classifier_contest_rtl" file="&lt;repo&gt;/verification/test_classifier_contest_rtl.py" lineno="367" time="3417.2156267166138" sim_time_ns="1779145090.502" ratio_time="520641.7401911123" />
+  </testsuite>
+</testsuites>

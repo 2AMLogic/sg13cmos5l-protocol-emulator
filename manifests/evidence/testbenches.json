@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 877/877 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 881/881 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 877,
-    "passed_count": 877,
+    "check_count": 881,
+    "passed_count": 881,
     "checks": [
       {
         "check": "present",
@@ -872,6 +872,13 @@
         "path": "verification/classifier/on_chip_train.py",
         "passed": true,
         "content_hash": "sha256:839eb62fd38ee9bbe3a2457ecdc2f0b5f995b300adf30c32c9b94254ede8b436"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/classifier/pin_schedule.py",
+        "passed": true,
+        "content_hash": "sha256:6d6537de6b2e64d0e8489507fdff8727c851102e789a8581deeb9464cea2978d"
       },
       {
         "check": "present",
@@ -2236,7 +2243,14 @@
         "role": "testbench",
         "path": "verification/test_classifier_contest_rtl.py",
         "passed": true,
-        "content_hash": "sha256:cf6ca73654e237bf48be9628031be8ffffa72c9b5b43a1daf0fda69faaa67d7f"
+        "content_hash": "sha256:0993db6f8c5456db44729ae8b22883df7c12eb88877a402757d67163cce9c01b"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_classifier_pin_schedule.py",
+        "passed": true,
+        "content_hash": "sha256:431a900ef2d5e86d857b4f0660ee038ba4ae8453ec77482bcf176502002e4f8d"
       },
       {
         "check": "present",
@@ -2369,14 +2383,14 @@
         "role": "testbench",
         "path": "verification/test_firmware_classify_rules.py",
         "passed": true,
-        "content_hash": "sha256:5c13114882f6ab97732a6c4c3564fcd933a06eefb935eee2139e2337e112924f"
+        "content_hash": "sha256:2371a456461a73cabcaaaa4d1ba4b37e251e94671a17e3881885db2dbd182688"
       },
       {
         "check": "present",
         "role": "testbench",
         "path": "verification/test_firmware_classify_two_step.py",
         "passed": true,
-        "content_hash": "sha256:d3be8155491e6c27e02a1926e5a1d3a3318cacdf3d9ac9028d2c249d0f00ecee"
+        "content_hash": "sha256:bb9f628fcd2cc19641f1891bfc265e9be11b94aa83bc11f39bd343b03dbd952d"
       },
       {
         "check": "present",
@@ -3946,6 +3960,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/classifier/pin_schedule.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/classifier/repeated.py",
         "declared": 0,
         "passed": true
@@ -5311,6 +5332,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_classifier_pin_schedule.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_classifier_rules.py",
         "declared": 0,
         "passed": true
@@ -6176,7 +6204,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:949fa944b17de7c6126e92a4f4027ae8f7a145f172e61f651360dc3fee4b671a"
+      "content_hash": "sha256:34e9a7670e2fb9393ed4808ca21429639525bbe2dd45b377623a19f4c919e4a2"
     }
   }
 }
