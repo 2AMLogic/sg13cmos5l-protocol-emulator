@@ -1381,6 +1381,20 @@ def _stored_case(
     return mutate
 
 
+def _legacy_manifest_only(repo: Path) -> None:
+    _write_store_manifest(repo, [
+        {**_store_entry(n, data, mt), "name": f"verification/.artifact-scratch/{STORE_ID}/{n}"}
+        for n, (data, mt) in STORE_OBJECTS.items()], STORE_MANIFEST)
+    _commit_record(repo)
+
+
+def case_store_manifest_without_its_record(repo: Path) -> None:
+    """Both entries are committed; the layout run's own record is not."""
+    _stored_case()(repo)
+    _git(repo, "rm", "--quiet", f"verification/records/demo/records/{STORE_ID}.md")
+    _git(repo, "commit", "--quiet", "-m", "fixture: drop the owning record")
+
+
 def _one_byte_changed(hashes: dict) -> dict:
     """The record cites bytes one byte away from what the store holds."""
     data = STORE_OBJECTS["klt-drc.json"][0]
@@ -1535,6 +1549,18 @@ STORED_CASES = [
         _stored_case(hashes_of=lambda hashes: {}, links="[RTL](../../../../rtl/dut.v)"),
         1,
         f"must list `{STORE_DIR}/layout.gds`",
+    ),
+    (
+        "a run with stored tree-path artifacts needs its tracked record",
+        case_store_manifest_without_its_record,
+        1,
+        f"stores artifacts of a run whose record `verification/records/demo/records/{STORE_ID}.md`",
+    ),
+    (
+        "legacy staging names need no owning record",
+        _legacy_manifest_only,
+        0,
+        "PASS: all records valid",
     ),
     (
         "legacy staging names do not impose tree-path input and summary requirements",

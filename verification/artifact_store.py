@@ -38,10 +38,13 @@ CLI:
     python3 verification/artifact_store.py --verify-custody MANIFEST [--expect NAME=sha256:HEX ...]
     python3 verification/artifact_store.py --restore TREE_PATH [TREE_PATH ...] [--restore-to DIR]
     python3 verification/artifact_store.py --restore-request REQUEST.json [REQUEST.json ...]
+    python3 verification/artifact_store.py --restore-exceptions BLOCK_MANIFEST
 The first two print the Markdown summary on success. `--restore-request`
 restores every store-held artifact a `klt drc` / `klt extract` / `klt lvs`
 request reads, so the recipe under `flow/` is run unchanged afterwards; it is
-a no-op while those inputs are tracked. Library use:
+a no-op while those inputs are tracked. `--restore-exceptions` does the same
+for the layouts klt opens to evaluate item 3's `foundry_cell_exceptions`, which
+it reads from disk even when a broker is configured. Library use:
 `preflight()` before a long run, then `store(...)`.
 
 Zero dependencies beyond the Python 3 standard library and klt.
@@ -53,6 +56,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -60,7 +64,7 @@ import tempfile
 from pathlib import Path
 
 from _repo_utils import REPO_ROOT
-from artifact_manifest import RECORDS_DIR, in_head, manifest_errors, manifest_of_record_error
+from artifact_manifest import RECORDS_DIR, in_head, manifest_errors, manifest_of_record_error, repo_name
 from artifact_manifest import run_manifest_for as _run_manifest_rel
 
 SCRATCH = REPO_ROOT / "verification" / ".artifact-scratch"
@@ -78,6 +82,12 @@ MEDIA_TYPES = {
 }
 TEXT_SUFFIXES = {".v", ".sv", ".spice", ".sp", ".cdl", ".sdf", ".spef", ".def",
                  ".lef", ".lib", ".log", ".txt", ".rpt", ".tcl", ".sdc"}
+
+# A variable reference as `os.path.expandvars` (and so klt) reads one. `$12`
+# is a generated net or cell name, not a variable.
+ENV_REF_RE = re.compile(r"\$(?:([A-Za-z_]\w*)|\{([^}]*)\})", re.ASCII)
+# The request keys that name a layout or a netlist to check.
+LAYOUT_KEYS = {"file", "layout", "reference", "netlist"}
 
 
 class ArtifactStoreError(RuntimeError):
@@ -220,7 +230,9 @@ def verify_custody(manifest: Path, klt: list[str] | None = None,
     Runs the broker-backed `klt artifact verify` (stat, fetch and re-hash of
     each object) and requires `ok` for each exact `(name, sha256, size)` the
     manifest lists. `expect` maps entry names to the digests the caller is
-    about to cite; each must be an entry of the manifest. Raises
+    about to cite; each must be an entry of the manifest. A manifest already
+    committed must still be the committed version: an entry deleted from the
+    working copy would otherwise never be asked about. Raises
     `ArtifactStoreError` naming every entry that is missing, mismatched,
     unavailable or unreported -- one bad entry fails the whole manifest.
     Returns the verify report's entries."""
@@ -229,6 +241,15 @@ def verify_custody(manifest: Path, klt: list[str] | None = None,
         raise ArtifactStoreError(
             "$KLT_ARTIFACT_BROKER is unset; custody is established only by a live "
             "broker-backed verify (a local or offline check does not count)")
+    manifest = Path(os.path.abspath(manifest))  # klt runs from the repo root
+    rel = repo_name(REPO_ROOT, manifest)
+    if rel is not None:
+        try:
+            error = manifest_of_record_error(REPO_ROOT, rel)
+        except OSError as exc:
+            raise ArtifactStoreError(f"custody not established for {manifest.name}: {exc}") from exc
+        if error:
+            raise ArtifactStoreError(f"custody not established for {manifest.name}: {error}")
     entries = _read_entries(manifest)
     wanted = [(e.get("name"), e.get("sha256"), e.get("size")) for e in entries]
     problems = [
@@ -275,9 +296,17 @@ def verify_custody(manifest: Path, klt: list[str] | None = None,
 
 
 def is_tracked(rel_path: str) -> bool:
-    proc = subprocess.run(["git", "ls-files", "-z", "--error-unmatch", "--", rel_path],
+    proc = subprocess.run(["git", "--literal-pathspecs", "ls-files", "-z", "--error-unmatch", "--", rel_path],
                           cwd=REPO_ROOT, capture_output=True)
     return proc.returncode == 0 and bool(proc.stdout)
+
+
+def _canonical(name: str) -> str:
+    """The repository-relative name git and the manifests are both asked about."""
+    canonical = repo_name(REPO_ROOT, name)
+    if canonical is None:
+        raise ArtifactStoreError(f"{name} does not name a path inside this repository")
+    return canonical
 
 
 def _manifest_of_record(name: str) -> Path | None:
@@ -295,6 +324,7 @@ def _manifest_of_record(name: str) -> Path | None:
 
 def has_stored_entry(name: str) -> bool:
     """A run may store only some outputs, or use legacy staging names."""
+    name = _canonical(name)
     manifest = _manifest_of_record(name)
     return manifest is not None and manifest.is_file() and any(
         entry["name"] == name for entry in _read_entries(manifest))
@@ -303,6 +333,7 @@ def has_stored_entry(name: str) -> bool:
 def stored_entry(name: str) -> tuple[Path, dict]:
     """`(manifest, entry)` for the tree path `name`, from the run's own
     manifest. Raises `ArtifactStoreError` when no single entry names it."""
+    name = _canonical(name)
     manifest = _manifest_of_record(name)
     if manifest is None:
         raise ArtifactStoreError(
@@ -348,7 +379,8 @@ def _refuse_symlink(path: Path, name: str) -> None:
 
 
 def restore(name: str, klt: list[str] | None = None, dest_root: Path | None = None) -> Path:
-    """Return a verified local file for the tree path `name`.
+    """Return a verified local file for the tree path `name`, in any spelling
+    (`./x` or an absolute path is the same artifact as `x`).
 
     A tracked file is returned as it is (the committed storage mode), unless
     the run's manifest says the store holds it (`_committed_mode`). A
@@ -358,6 +390,7 @@ def restore(name: str, klt: list[str] | None = None, dest_root: Path | None = No
     `dest_root` when given. Any fetch or hash failure raises
     `ArtifactStoreError` -- the caller stops, it does not read something else."""
     klt = klt or ["klt"]
+    name = _canonical(name)
     if _committed_mode(name):
         path = REPO_ROOT / name
         if not path.is_file():
@@ -396,12 +429,25 @@ def restore(name: str, klt: list[str] | None = None, dest_root: Path | None = No
     return dest
 
 
+def _expand(value: str, keys: tuple[str, ...], request: Path) -> str:
+    """`value` with `$VAR` and `~` expanded as klt expands a request path. An
+    unset variable in a layout or netlist path is an error: nothing here can
+    say which file it names. Elsewhere (a PDK path, say) it is left to klt."""
+    unset = [name for name in (a or b for a, b in ENV_REF_RE.findall(value)) if name not in os.environ]
+    if unset and keys and keys[-1] in LAYOUT_KEYS:
+        raise ArtifactStoreError(
+            f"{request}: `{'.'.join(keys)}` path {value!r} needs unset ${', $'.join(unset)}; "
+            f"export it or use a literal path")
+    return os.path.expanduser(os.path.expandvars(value))
+
+
 def _request_inputs(request: Path) -> dict[str, bool]:
     """Map each recorded input to whether it may be a local LVS intermediate.
 
     Every string value of the request that names, from the request's own
     directory, `verification/records/<experiment>/artifacts/<record-id>/...`
-    -- except under an `output` key, which names what the run writes. The path
+    -- except under an `output` key, which names what the run writes. Variables
+    and `~` are expanded as klt does (`_expand`). Otherwise the path
     is taken as the request spells it, so a symlink at a tree path cannot hide
     which artifact was asked for (`restore` refuses the link). A value that
     only reaches a tree path through a symlink elsewhere counts as well."""
@@ -420,8 +466,8 @@ def _request_inputs(request: Path) -> dict[str, bool]:
         elif isinstance(value, list):
             for v in value:
                 walk(v, keys)
-        elif isinstance(value, str) and "output" not in keys and value and "$" not in value:
-            spelled = request.parent.resolve() / value
+        elif isinstance(value, str) and "output" not in keys and value:
+            spelled = request.parent.resolve() / _expand(value, keys, request)
             for path in (Path(os.path.normpath(spelled)), spelled.resolve()):
                 if not path.is_relative_to(root):
                     continue
@@ -457,6 +503,41 @@ def restore_request(request: Path, klt: list[str] | None = None) -> list[Path]:
     return paths
 
 
+def restore_exceptions(block_manifest: Path, klt: list[str] | None = None) -> list[Path]:
+    """Make the files klt opens for item 3's `foundry_cell_exceptions` the
+    evidence of record before it grades.
+
+    klt fetches a cited report or layout from the store, but evaluates an
+    exception from the `layout` path on disk, unchecked. That file is restored
+    or verified here (`restore`), and must be the stream item 3 is pinned to.
+    The bare-cell files are restored when a run stored them; klt checks those
+    against the exception's own hashes."""
+    try:
+        doc = json.loads(block_manifest.read_text(encoding="utf-8"))
+        cited = doc["evidence"].get("3")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ArtifactStoreError(f"unreadable block manifest {block_manifest}: {exc}") from exc
+    paths = []
+    for entry in cited if isinstance(cited, list) else [cited]:
+        exceptions = entry.get("foundry_cell_exceptions") if isinstance(entry, dict) else None
+        for exc in exceptions if isinstance(exceptions, list) else []:
+            if not isinstance(exc, dict) or not isinstance(exc.get("layout"), str) or not exc["layout"]:
+                raise ArtifactStoreError(
+                    f"{block_manifest}: item 3: a foundry-cell exception beside store-held evidence "
+                    f"must name its `layout`")
+            layout = restore(exc["layout"], klt)
+            if f"sha256:{sha256_file(layout)}" != entry.get("content_hash"):
+                raise ArtifactStoreError(
+                    f"{exc['layout']}: a foundry-cell exception reads this layout, but item 3 is "
+                    f"pinned to {entry.get('content_hash')}")
+            paths.append(layout)
+            for field in ("bare_cell_layout", "bare_cell_report"):
+                name = repo_name(REPO_ROOT, exc[field]) if isinstance(exc.get(field), str) else None
+                if name is not None and has_stored_entry(name):
+                    paths.append(restore(name, klt))
+    return paths
+
+
 def summary_markdown(manifest: Path, entries: list[dict]) -> str:
     """A Markdown table (name, size, sha256 per object) for the record body."""
     rel = manifest.relative_to(REPO_ROOT) if manifest.is_relative_to(REPO_ROOT) else manifest
@@ -484,6 +565,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="with --restore: restore under DIR instead of at the tree path")
     ap.add_argument("--restore-request", action="store_true",
                     help="restore every store-held artifact each klt REQUEST.json reads")
+    ap.add_argument("--restore-exceptions", metavar="BLOCK_MANIFEST", type=Path,
+                    help="restore or verify the layouts item 3's foundry_cell_exceptions read")
     args = ap.parse_args(argv)
     klt = shlex.split(args.klt)
     try:
@@ -499,6 +582,12 @@ def main(argv: list[str] | None = None) -> int:
             for entry in verify_custody(args.verify_custody, klt, expect):
                 print(f"ok  {entry.get('sha256')}  {entry.get('size')}  {entry.get('name')}")
             print(f"custody established: {args.verify_custody} ({len(expect)} expected digest(s) present)")
+            return 0
+        if args.restore_exceptions is not None:
+            if args.args or args.restore or args.restore_request or args.tree_paths or args.expect or args.restore_to:
+                ap.error("--restore-exceptions takes one block manifest only")
+            for path in restore_exceptions(args.restore_exceptions, klt):
+                print(path)
             return 0
         if args.restore_request:
             if not args.args or args.restore or args.tree_paths or args.expect or args.restore_to:

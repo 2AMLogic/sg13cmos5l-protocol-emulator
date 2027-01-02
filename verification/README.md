@@ -1344,7 +1344,8 @@ name. All entries must satisfy the shared rules in
 if one entry is invalid. The cited entry must have `sha256` (equal to
 `content_hash`), `size`, `media_type`, kind `evidence` and an `artifact:`
 URI ending in the digest. The owning record must list every tree-path
-entry of its run's manifest in `provenance.inputs`. It must
+entry of its run's manifest in `provenance.inputs`, and a manifest with
+tree-path entries fails when that record is not tracked. It must
 also give a full 40-hex `git_revision`, a tool version
 (`provenance.klt_version`), a PDK name and version (`provenance.pdk`) and,
 in its body, the manifest path and each object's name, size and sha256
@@ -1363,7 +1364,7 @@ Grading the evidence for the new record still requires the broker.
 |---|---|---|
 | `check_records.py`, `scripts/check_artifact_manifests.py` (`npm run lint`, hosted CI) | git only | the references and the schema hold, no stored bytes are also committed, and no record, artifact or manifest already on `main` was changed |
 | `python3 scripts/check_artifact_manifests.py --regenerated TREE_PATH=FILE` | git only | compares the size and SHA-256 against the blob at `HEAD` or the stored entry, including for in-place regeneration |
-| `python3 verification/artifact_store.py --verify-custody MANIFEST [--expect NAME=sha256:HEX]` | the broker | **custody**: the store holds each exact entry and digest. One missing, mismatched or unavailable object fails the manifest |
+| `python3 verification/artifact_store.py --verify-custody MANIFEST [--expect NAME=sha256:HEX]` | the broker | **custody**: the store holds each exact entry and digest. One missing, mismatched or unavailable object fails the manifest, and so does a committed manifest changed in the working tree or the index |
 | `scripts/signoff-report.sh --check-latest` | the broker for the stored items | the recorded verdicts reproduce from the fetched, verified bytes; a changed verdict, a report bound to another layout or an unavailable report fails. With no broker (hosted CI) it grades and compares the record's `signoff-report.offline.json` instead, where the stored items are `artifact_unavailable`, never met; see `manifests/README.md`, 2027-01-01 |
 
 Custody is only the third row. A schema check, `klt artifact verify
@@ -1386,7 +1387,10 @@ python3 verification/artifact_store.py --restore TREE_PATH [TREE_PATH ...] [--re
 extract` or `klt lvs` request reads (not its `output`), so the recipe is run
 unchanged afterwards; `--restore` is the same for named paths (the GDS that
 `klt erc` takes on its command line). Both leave a tracked file alone, so
-they are a no-op for the layout of record today. A routed GDS must be
+they are a no-op for the layout of record today. Request paths are expanded
+as klt expands them (`$VAR`, `~`), and an unset variable in a layout or netlist
+path is an error. `./PATH` and an absolute path name the same artifact as
+`PATH`. A routed GDS must be
 tracked or verified against its stored entry. Only the extracted `.spice`
 file in an LVS request's `layout.netlist` may come directly from the
 preceding local step without a stored or tracked copy. A symlink at the tree path

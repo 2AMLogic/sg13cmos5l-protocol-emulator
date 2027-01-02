@@ -915,8 +915,9 @@ capture, PVT corner sweeps, or Monte Carlo.
     That check covers a tracked DRC report too, in both reports: item 3 must
     have graded the file the manifest cites, against the pinned layout, with
     the pin verified. Its verdict must follow from the quoted check: `met`
-    needs `clean` or an applied `foundry_cell_exceptions` entry the manifest
-    asks for, a `violations` report is otherwise `check_failed`, and a cited
+    needs `clean` or applied `foundry_cell_exceptions` equal to the ones the
+    manifest asks for (cell, cell hash, rule counts, bare-cell report and
+    `instances`, repeats included), a `violations` report is otherwise `check_failed`, and a cited
     report is never `no_evidence`.
     Each stored citation's row must also be `graded_by_build`, have a status
     and reason that form a verdict, and say that klt verified the pin and the
@@ -934,6 +935,12 @@ capture, PVT corner sweeps, or Monte Carlo.
     status and pin state klt quotes, since its `citation` is null),
     and each URI the manifest cites must carry the pin the report of record
     graded it against (the offline grading cannot read that pin).
+
+  klt evaluates such an exception from its `layout` path on disk, not from
+  the object it fetched. Beside stored evidence the exception must therefore
+  name `layout`, and that path's digest of record must be item 3's pin. With
+  a broker, the wrapper fetches or verifies the file before klt grades
+  (`verification/artifact_store.py --restore-exceptions`).
 
   Use `scripts/signoff-report.sh --out FILE` with the broker configured to
   write the report of record. The wrapper stops before writing if a fetch

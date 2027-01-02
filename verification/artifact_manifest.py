@@ -18,6 +18,7 @@ Offline, standard library and `git` only; no broker and no stored bytes.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -44,6 +45,27 @@ def run_manifest_for(name: str) -> str | None:
     if len(parts) < 4 or parts[1] != "artifacts" or any(p in ("", ".", "..") for p in parts):
         return None
     return f"{MANIFEST_DIR}/{parts[0]}-{parts[2]}.manifest.json"
+
+
+def repo_name(repo: Path, spelled: str | os.PathLike, base: Path | None = None) -> str | None:
+    """The one repository-relative name of the file `spelled`, or None when it
+    is outside `repo`. Git accepts `./x`, `a//x` and absolute paths for the
+    entry `x`, while a manifest lookup compares strings; both must be asked
+    about the same name. A relative path starts at `base` (default: `repo`).
+
+    Symlinks inside the repository are kept, so a caller can refuse one. A
+    `..` that crosses a symlink opens another file than it spells: None."""
+    root = repo.resolve()
+    path = (base if base is not None else repo) / spelled
+    # POSIX keeps a leading `//`; no file here is meant by it.
+    lexical = Path(re.sub(r"^/+", "/", os.path.abspath(path)))
+    if lexical.resolve() != path.resolve():
+        return None
+    for top in (repo, root):
+        if lexical.is_relative_to(top):
+            return lexical.relative_to(top).as_posix()
+    actual = path.resolve()
+    return actual.relative_to(root).as_posix() if actual.is_relative_to(root) else None
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:

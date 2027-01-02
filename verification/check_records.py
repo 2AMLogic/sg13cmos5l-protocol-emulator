@@ -96,7 +96,8 @@ Checks, per record `verification/records/<experiment>/records/<record-id>.md`:
    `artifact_manifest`, naming a tracked `manifests/artifacts/*.manifest.json`.
    The bytes are then in the fleet artifact store and NOT in git: `path` is
    the intended tree path and must not be tracked, the manifest must hold
-   exactly one entry whose `name` is that path, and the entry must carry
+   exactly one entry whose `name` is that path (and a manifest with such
+   entries needs its run's record, tracked), and the entry must carry
    `sha256` (equal to the input's `content_hash`), `size`, `media_type`,
    kind `evidence` and an `artifact:` URI ending in the digest. A path under
    `verification/records/<experiment>/artifacts/<record-id>/` must be named
@@ -689,6 +690,23 @@ def stored_summary_errors(path: Path, text: str, meta: dict, store: StoreIndex,
     return errors
 
 
+def unowned_manifest_errors(store: StoreIndex, tracked: frozenset[str]) -> list[str]:
+    """Check 9, from the manifest's side: every run that stored objects under
+    its tree paths needs its tracked record. `stored_summary_errors` starts at
+    a record, so it cannot notice that there is none. Entries with legacy
+    staging names have no tree-path owner and ask for nothing."""
+    errors = []
+    for manifest_rel in sorted(p for p in tracked if ARTIFACT_MANIFEST_RE.match(p)):
+        owners = set()
+        for entry in store.entries(manifest_rel)[0]:
+            if run_manifest_for(entry["name"]) == manifest_rel:
+                experiment, _, record_id = entry["name"].removeprefix(RECORDS_ROOT_POSIX + "/").split("/")[:3]
+                owners.add(f"{RECORDS_ROOT_POSIX}/{experiment}/records/{record_id}.md")
+        errors.extend(f"{manifest_rel}: stores artifacts of a run whose record `{owner}` is not tracked"
+                      for owner in sorted(owners - tracked))
+    return errors
+
+
 _ORDINARY_PATH_RE = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
 
 
@@ -1151,6 +1169,9 @@ def main() -> int:
     # the text is in memory, which is then dropped (#723).
     ctx = InputContext()
     store = StoreIndex(ctx.inventory)
+    for error in unowned_manifest_errors(store, ctx.inventory):
+        print(f"  - {error}")
+        all_errors.append(error)
     all_ids_by_experiment: dict[str, set] = {}
     metas_by_path: dict[Path, dict | None] = {}
     local_errors: dict[Path, list[str]] = {}

@@ -176,6 +176,10 @@ class StoreFixture(unittest.TestCase):
         os.environ.update(self._env)
         self._tmp.cleanup()
 
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                       cwd=self.repo, check=True, capture_output=True)
+
     def calls(self) -> list[list[str]]:
         return [json.loads(line) for line in self.log.read_text().splitlines()]
 
@@ -360,6 +364,30 @@ class CustodyTests(StoreFixture):
         self.assert_no_custody("is not an entry of the manifest", manifest,
                                expect={f"{RUN_DIR}/layout.gds": "sha256:" + wrong})
 
+    def test_an_entry_dropped_from_a_committed_manifest_is_not_overlooked(self) -> None:
+        manifest = self.put_run()
+        self.git("add", str(manifest))
+        self.git("commit", "-qm", "record the stored run")
+        original = manifest.read_text()
+        cli = ["--klt", self.klt[0], "--verify-custody"]
+        (self.objects / sha(DRC)).write_bytes(b"corrupt")
+        doc = json.loads(original)
+        doc["entries"] = doc["entries"][:1]  # leaves the layout, which is fine
+        manifest.write_text(json.dumps(doc, indent=2) + "\n")
+        self.assert_no_custody("differs from the committed manifest", manifest)
+        dotted = f"{manifest.parent}/../artifacts/{manifest.name}"
+        self.assertEqual(self.store.main([*cli, dotted]), 1)
+        link = Path(self._tmp.name) / "elsewhere.json"
+        link.symlink_to(manifest)
+        self.assertEqual(self.store.main([*cli, str(link)]), 1)
+        self.git("add", str(manifest))
+        manifest.write_text(original)
+        self.assert_no_custody("staged changes", manifest)
+        self.git("reset", "-q", "--hard")
+        self.assert_no_custody("klt-drc.json", manifest)  # the store is still corrupt
+        (self.objects / sha(DRC)).write_bytes(DRC)
+        self.assertEqual(self.store.main([*cli, str(manifest)]), 0)
+
 
 class RestoreTests(StoreFixture):
     def test_assurance_ignores_a_legacy_manifest_without_the_requested_report(self) -> None:
@@ -462,10 +490,6 @@ class RestoreTests(StoreFixture):
         self.assertEqual(path, tracked)
         self.assertEqual(self.verbs(), [])  # the committed mode never asks the store
 
-    def git(self, *args: str) -> None:
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
-                       cwd=self.repo, check=True, capture_output=True)
-
     def restore_codes(self) -> list[int]:
         """Exit codes of the CLI for DRC, extraction and a direct restore."""
         codes = []
@@ -490,6 +514,90 @@ class RestoreTests(StoreFixture):
                 self.assertEqual(self.restore_codes(), [1, 1, 1])
                 self.git("rm", "-q", "--cached", str(layout))
                 layout.unlink()
+
+    def test_every_spelling_of_a_staged_layout_is_the_same_artifact(self) -> None:
+        self.put_run()
+        name = f"{RUN_DIR}/layout.gds"
+        spellings = [name, f"./{name}", str(self.repo / name), f"/{self.repo / name}",
+                     name.replace("/artifacts/", "//artifacts/./"), f"verification/../{name}"]
+        alias = Path(self._tmp.name) / "alias"
+        alias.symlink_to(self.repo)
+        spellings.append(str(alias / name))
+
+        def codes() -> list[int]:
+            return [self.store.main(["--klt", self.klt[0], "--restore", s]) for s in spellings]
+
+        self.assertEqual(codes(), [0] * len(spellings))
+        layout = self.repo / name
+        layout.write_bytes(bytes([GDS[0] ^ 1]) + GDS[1:])
+        self.git("add", str(layout))
+        self.assertEqual(codes(), [1] * len(spellings))
+        for outside in ("../layout.gds", "/etc/hostname"):
+            with self.assertRaises(self.store.ArtifactStoreError):
+                self.store.restore(outside, self.klt)
+
+    def test_a_dotdot_through_a_symlink_is_refused(self) -> None:
+        self.put_run()
+        other = Path(self._tmp.name) / "other" / "sub"
+        other.mkdir(parents=True)
+        (self.repo / "jump").symlink_to(other)  # jump/.. is not the repo root
+        with self.assertRaises(self.store.ArtifactStoreError):
+            self.store.restore(f"jump/../{RUN_DIR}/layout.gds", self.klt)
+
+    def test_a_request_path_is_expanded_as_klt_expands_it(self) -> None:
+        self.put_run()
+        layout = self.repo / RUN_DIR / "layout.gds"
+        layout.parent.mkdir(parents=True)
+        os.environ.update(LAYOUT_RUN=str(layout.parent), HOME=str(self.repo), RUN_ID=RUN_ID)
+        spellings = [f"../{RUN_DIR}/layout.gds", "$LAYOUT_RUN/layout.gds", "${LAYOUT_RUN}/layout.gds",
+                     f"~/{RUN_DIR}/layout.gds", f"../{RUN_DIR.replace(RUN_ID, '$RUN_ID')}/layout.gds"]
+        for data, code in ((b"the previous layout\n", 1), (GDS, 0)):
+            layout.write_bytes(data)
+            for spelled in spellings:
+                for doc in ({"file": spelled}, {"schema": "klt.lvs.request/1", "layout": {"file": spelled}}):
+                    with self.subTest(code=code, doc=doc):
+                        request = self.write_request(doc)
+                        self.assertEqual(self.store.request_inputs(request), [f"{RUN_DIR}/layout.gds"])
+                        self.assertEqual(
+                            self.store.main(["--klt", self.klt[0], "--restore-request", str(request)]), code)
+
+    def test_an_unset_variable_in_a_layout_path_stops(self) -> None:
+        os.environ.pop("LAYOUT_RUN", None)
+        for spelled in ("$LAYOUT_RUN/layout.gds", "${LAYOUT_RUN}/layout.gds"):
+            for doc in ({"file": spelled}, {"layout": {"netlist": spelled}}, {"reference": {"netlist": spelled}}):
+                with self.subTest(doc=doc), self.assertRaises(self.store.ArtifactStoreError) as caught:
+                    self.store.restore_request(self.write_request(doc), self.klt)
+                self.assertIn("unset $LAYOUT_RUN", str(caught.exception))
+        # Generated net names are not variables, and a PDK path is klt's to refuse.
+        os.environ.pop("PDK_ROOT", None)
+        request = self.write_request({"same_nets": [["$12", "vss"]], "abstract_cell_lef": ["$PDK_ROOT/a.lef"]})
+        self.assertEqual(self.store.restore_request(request, self.klt), [])
+
+    def block(self, pin: str = "sha256:" + sha(GDS), **over) -> list[str]:
+        """`--restore-exceptions` over a block manifest with one exception."""
+        exception = {"cell": "ram", "layout": f"{RUN_DIR}/layout.gds", "bare_cell_layout": "pdk/ram.gds", **over}
+        block = self.repo / "block.json"
+        block.write_text(json.dumps({"evidence": {"3": {
+            "file": "artifact:x", "content_hash": pin,
+            "foundry_cell_exceptions": [{k: v for k, v in exception.items() if v is not None}]}}}))
+        return ["--klt", self.klt[0], "--restore-exceptions", str(block)]
+
+    def test_an_exception_layout_is_the_pinned_stream_before_klt_reads_it(self) -> None:
+        self.put_run()
+        layout = self.repo / RUN_DIR / "layout.gds"
+        self.assertEqual(self.store.main(self.block()), 0)  # absent: fetched
+        self.assertEqual(layout.read_bytes(), GDS)
+        layout.write_bytes(bytes([GDS[0] ^ 1]) + GDS[1:])
+        self.assertEqual(self.store.main(self.block()), 1)  # mismatched: refused
+        self.assertEqual(self.store.main(self.block(layout=f"./{RUN_DIR}/layout.gds")), 1)
+        layout.unlink()
+        self.assertEqual(self.store.main(self.block(pin="sha256:" + sha(DRC))), 1)
+        self.assertEqual(self.store.main(self.block(layout=f"{RUN_DIR}/klt-drc.json")), 1)
+        self.assertEqual(self.store.main(self.block(layout=None)), 1)
+        bare = self.repo / RUN_DIR / "klt-drc.json"
+        bare.unlink()
+        self.assertEqual(self.store.main(self.block(bare_cell_report=f"{RUN_DIR}/klt-drc.json")), 0)
+        self.assertEqual(bare.read_bytes(), DRC)  # a stored bare-cell report comes too
 
     def test_a_committed_manifest_cannot_be_edited_to_match_other_bytes(self) -> None:
         manifest = self.put_run()

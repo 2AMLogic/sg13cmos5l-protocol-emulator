@@ -393,6 +393,17 @@ if [[ "$CHECK_LATEST" -eq 1 || ( "$DIFF_VS" -eq 1 && -z "$DIFF_VS_TARGET" ) ]]; 
   fi
 fi
 
+# klt evaluates a foundry-cell exception from the layout path on disk, not
+# from the object it fetched. Put the pinned stream there, or stop, before a
+# mint or a replay reads it.
+if [[ "$STORE_MODE" == "store" ]]; then
+  if ! python3 "$REPO_ROOT/verification/artifact_store.py" --klt "$(printf '%q' "$KLT_BIN")" \
+      --restore-exceptions "$MANIFEST" >&2; then
+    echo "error: a layout that item 3's foundry-cell exceptions read is not the stored evidence (see above); nothing was graded." >&2
+    exit 1
+  fi
+fi
+
 # --- check ---
 # The grader's own comparison (klt signoff --check, klayout-tools #2258):
 # re-grades the manifest and diffs the fresh result against the committed

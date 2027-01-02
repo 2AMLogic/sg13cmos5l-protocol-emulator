@@ -69,6 +69,7 @@ import hashlib
 import json
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import BinaryIO
@@ -80,6 +81,7 @@ from artifact_manifest import (  # noqa: E402
     RECORDS_DIR,
     manifest_errors,
     manifest_of_record_error,
+    repo_name,
     run_manifest_for,
 )
 
@@ -317,6 +319,46 @@ def _item_citations(value: object) -> list[dict]:
     return [{"file": m} if isinstance(m, str) else m for m in members if isinstance(m, (str, dict))]
 
 
+def _exception_terms(exceptions: object) -> Counter[str]:
+    """The exceptions as a multiset of what klt quotes for an applied one. A
+    block that places a cell twice may list one record twice, so repeats count;
+    `instances` is quoted only when the manifest declares it."""
+    fields = ("cell", "cell_hash", "rules", "bare_cell_report", "instances")
+    return Counter(
+        json.dumps({f: exc[f] for f in fields if f in exc} if isinstance(exc, dict) else exc, sort_keys=True)
+        for exc in (exceptions if isinstance(exceptions, list) else []))
+
+
+def _exception_layout_errors(repo: Path, evidence: dict, stored: bool) -> list[str]:
+    """klt reads an exception's `layout` from disk, whatever item 3 is pinned
+    to, and does not quote it. Offline, the digest of record of that path must
+    be the pin. `stored` is whether the manifest cites any stored evidence."""
+    asked = [(entry.get("content_hash"), exc) for entry in _item_citations(evidence.get("3"))
+             for exc in entry.get("foundry_cell_exceptions") or [] if isinstance(exc, dict)]
+    if not asked:
+        return []
+    files = tracked_files(repo)
+    _, manifests = load_manifests(repo, files)
+    problems = []
+    for pin, exc in asked:
+        layout = exc.get("layout")
+        if not layout:
+            if stored:
+                problems.append("item 3: a foundry-cell exception beside store-held evidence "
+                                "must name its `layout`")
+            continue
+        name = repo_name(repo, layout)
+        if name in files and (repo / name).is_file():
+            digests = [sha256_file(repo / name)]
+        else:
+            digests = [e["sha256"] for rel, entries in manifests.items() for e in entries
+                       if e["name"] == name and run_manifest_for(name) in (None, rel)]
+        if digests != [str(pin).removeprefix("sha256:")]:
+            problems.append(f"item 3: the foundry-cell exception layout `{layout}` is not the layout "
+                            f"the item is pinned to ({pin})")
+    return problems
+
+
 def _drc_errors(row: dict, cited: list[dict]) -> list[str]:
     """Why a graded item 3 is not klt's verdict on the cited DRC report, or
     []. klt states a stale pin beside `check_failed`, so a failing report for
@@ -340,11 +382,15 @@ def _drc_errors(row: dict, cited: list[dict]) -> list[str]:
     if quote.get("input_verified") is False:
         problems.append("does not report the layout as `input_verified`")
     if status == "met" and reason is None:
-        # klt lists the exceptions it applied; the manifest must ask for them.
-        excepted = (check == "violations" and quote.get("foundry_cell_exceptions")
-                    and (entry or {}).get("foundry_cell_exceptions"))
-        if check != "clean" and not excepted:
+        # klt lists the exceptions it applied; the manifest must ask for
+        # exactly those, or the pass was graded under other terms.
+        applied = _exception_terms(quote.get("foundry_cell_exceptions"))
+        asked = _exception_terms((entry or {}).get("foundry_cell_exceptions"))
+        if check != "clean" and not (check == "violations" and applied and asked):
             problems.append(f"is met, but the cited check is {check!r} with no foundry-cell exception applied")
+        elif check != "clean" and applied != asked:
+            problems.append("is met under a foundry-cell exception that differs from the manifest's: applied "
+                            f"{sorted((applied - asked).elements())}, manifest {sorted((asked - applied).elements())}")
     elif status != "unmet" or not isinstance(reason, str) or not reason:
         problems.append(f"has no T1 verdict (status {status!r}, reason {reason!r})")
     elif check == "violations" and reason != "check_failed":
@@ -516,6 +562,7 @@ def report_errors(repo: Path, manifest: Path, report: Path | None, companion: Pa
                 if not pin or layouts != {pin}:
                     problems.append(f"{manifest}: layout_stream_mismatch: item 3 ({drc['file']}) "
                                     f"pins {pin}, a different layout from item 2 ({layouts})")
+        problems.extend(f"{manifest}: {e}" for e in _exception_layout_errors(repo, evidence, bool(cited)))
         store = _report_rows(report, evidence, problems) if report else {}
         for (tier, item_id, _), row in store.items():
             if row.get("reason") == "artifact_unavailable":

@@ -64,6 +64,11 @@ if args[:1] == ["signoff"]:
         "KLT_FIXTURE_RENDER_STDOUT",
         '{"schema_version": 1, "status": "self-test render", "items": []}'))
     raise SystemExit(int(os.environ.get("KLT_FIXTURE_RENDER_RC", "0")))
+if args[:2] == ["artifact", "get"]:  # the one object a test restores
+    os.makedirs(os.path.dirname(args[args.index("-o") + 1]), exist_ok=True)
+    with open(args[args.index("-o") + 1], "wb") as f:
+        f.write(b"routed stream\n")
+    raise SystemExit(0)
 sys.stderr.write("klt fixture: unexpected argv %r\n" % (args,))
 raise SystemExit(2)
 '''
@@ -594,7 +599,8 @@ class StoreHeldEvidenceTests(unittest.TestCase):
         for name in (SCRIPT.name, "signoff_movement_diff.py", "check_artifact_manifests.py"):
             shutil.copy2(SCRIPT.with_name(name), scripts)
         (self.root / "verification").mkdir()
-        shutil.copy2(REPO_ROOT / "verification/artifact_manifest.py", self.root / "verification")
+        for name in ("artifact_manifest.py", "artifact_store.py", "_repo_utils.py"):
+            shutil.copy2(REPO_ROOT / "verification" / name, self.root / "verification")
 
         def entry(file, data, media_type):
             sha = hashlib.sha256(data).hexdigest()
@@ -935,6 +941,7 @@ class StoreHeldEvidenceTests(unittest.TestCase):
             return lambda row: row.update(status="met", reason=None, detail=None, citation={**quote, **over})
 
         applied = [{"cell": "pad", "rules": {"M1.a": 2}}]
+        asked = [{**applied[0], "layout": self.gds["name"]}]
         rejected = [
             (lambda row: row.update(reason="no_evidence"), "no_evidence"),
             (lambda row: row.update(reason="partial_coverage"), "the cited check is 'violations'"),
@@ -956,13 +963,71 @@ class StoreHeldEvidenceTests(unittest.TestCase):
                     self.edit_drc(self.report, change)
                     self.assert_rejected_in_both_modes(diagnostic)
         # A clean report and a documented exception are both valid met grades.
-        self.evidence["3"]["foundry_cell_exceptions"] = applied
+        self.evidence["3"]["foundry_cell_exceptions"] = asked
         self.write(self.BLOCK, {"block": "b", "kind": "digital", "evidence": self.evidence})
         for change in (met(check_status="clean", exit_status=0), met(foundry_cell_exceptions=applied)):
             for path in (self.report, self.offline):
                 self.edit_drc(path, change, graded=True)
             result = self.invoke(broker="", check_path=self.offline)
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def except_ram(self, **over):
+        """Item 3 met under one exception. `over` edits the block manifest's
+        record only; both reports stay as they were graded."""
+        quoted = {"cell": "ram", "cell_hash": "sha256:" + "ab" * 32, "rules": {"M1.a": 2, "M2.b": 1},
+                  "bare_cell_report": "reports/ram-drc.json", "instances": 6}
+        citation = {**self.drc_row[4]["cited_evidence"], "foundry_cell_exceptions": [quoted]}
+        self.write(self.report, _report([self.layout_row, ("3", "met", None, citation), self.tracked_row]))
+        asked = {**quoted, "bare_cell_layout": "pdk/ram.gds", "layout": self.gds["name"], **over}
+        self.evidence["3"]["foundry_cell_exceptions"] = [{k: v for k, v in asked.items() if v is not None}]
+        self.write(self.BLOCK, {"block": "b", "kind": "digital", "evidence": self.evidence})
+        self.git_add()
+
+    def test_a_met_drc_must_have_been_graded_under_the_manifest_s_exceptions(self):
+        self.except_ram()
+        result = self.invoke(broker="", check_path=self.offline)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for change in ({"instances": 5}, {"instances": None}, {"cell": "rom"}, {"rules": {"M1.a": 2}},
+                       {"rules": {"M1.a": 3, "M2.b": 1}}, {"cell_hash": "sha256:" + "cd" * 32},
+                       {"bare_cell_report": "reports/other.json"}):
+            with self.subTest(change=change):
+                self.except_ram(**change)
+                self.assert_rejected_in_both_modes("exception that differs from the manifest's")
+        self.except_ram()
+        self.evidence["3"]["foundry_cell_exceptions"] *= 2  # the same record twice
+        self.write(self.BLOCK, {"block": "b", "kind": "digital", "evidence": self.evidence})
+        self.git_add()
+        self.assert_rejected_in_both_modes("exception that differs from the manifest's")
+
+    def test_an_exception_must_read_the_pinned_layout(self):
+        self.except_ram(layout=None)
+        self.assert_rejected_in_both_modes("must name its `layout`")
+        self.except_ram(layout=self.drc["name"])
+        self.assert_rejected_in_both_modes("is not the layout the item is pinned to")
+        self.write("other.gds", {"tracked": "another stream"})
+        self.except_ram(layout="other.gds")
+        self.assert_rejected_in_both_modes("is not the layout the item is pinned to")
+
+    def test_broker_grading_secures_the_exception_layout_first(self):
+        self.except_ram()
+        layout = self.root / self.gds["name"]
+        out = self.root / "minted.json"
+        mint = {"broker": "http://broker.invalid", "check_path": self.report,
+                "render_report": self.report.read_text()}
+        for args in (("--check-latest",), ("--out", out)):
+            with self.subTest(args=args[0]):
+                layout.parent.mkdir(parents=True, exist_ok=True)
+                layout.write_bytes(b"Routed stream\n")  # one byte away
+                result = self.invoke(*args, **mint)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("nothing was graded", result.stderr)
+                self.assertEqual(result.signoff_calls, [])
+                layout.unlink()
+                result = self.invoke(*args, **mint)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(layout.read_bytes(), b"routed stream\n")
+                layout.unlink()
+                out.unlink(missing_ok=True)
 
     def test_a_stored_layout_cannot_be_met_by_a_failing_envelope(self):
         doc = json.loads(self.report.read_text())
