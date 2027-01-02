@@ -26,7 +26,7 @@ licence, and every other path is relative (`site/tests/assets.test.mjs` checks t
 ## Live bench
 
 Use [the two-board instructions](../fpga/icepi_zero/README.md#live-bench) to rehearse or run
-the same scene offline. The local server prints a `?live` URL. Opening it starts acquisition.
+the same scene offline. The local server prints a `?live=<token>` URL. Opening it starts acquisition.
 The bench panel shows what A sends, B's state, the counters read from A and the estimated
 delay to the display. A broken stream stops the run and leaves the last observations on screen.
 No recording loads in the background.

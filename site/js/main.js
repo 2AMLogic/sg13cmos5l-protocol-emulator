@@ -21,6 +21,7 @@ const MEASURE_STATUS = {
   counting: "counting",
   frozen: "frozen at this switch",
   missed: "not reached in this episode",
+  uncaptured: "not captured",
 };
 const PROVENANCE = {
   wire: "on the wire",
@@ -307,7 +308,7 @@ async function boot() {
       updateViewer = mountViewer(source);
     }
   };
-  if (params.has("live")) followBench(show);
+  if (params.has("live")) followBench(show, params.get("live"));
   else await followSource(readRecording, show);
 }
 

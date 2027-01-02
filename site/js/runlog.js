@@ -249,6 +249,8 @@ function validateUnified(records) {
 
   const events = [];
   const warnings = [];
+  const switches = [];
+  const levels = new Map(header.lanes.map((lane) => [lane.id, lane.idle_level]));
   let prevT = 0;
   let expectedSlot = 0;
   let currentInteraction = null;
@@ -275,6 +277,16 @@ function validateUnified(records) {
         throw new LogError(`line ${lineNo} (${rec.type}): invalid observed_by ${JSON.stringify(rec.observed_by)}`);
       }
       by = OBSERVED_BY[rec.observed_by];
+    }
+
+    if (header.bench === true && rec.lanes_end !== undefined) {
+      const end = rec.lanes_end;
+      const marker = isPlainObject(end) ? switches[end.slot] : undefined;
+      if (!marker || !isInt(end.t_ns) || end.t_ns < marker.t) {
+        throw new LogError(`line ${lineNo} (${rec.type}): invalid lanes_end`);
+      }
+      // Sampling can end after the last logged event. Keep the time within the log.
+      marker.lanesEnd = Math.min(end.t_ns, rec.end_t_ns ?? rec.t_ns);
     }
 
     if (rec.type === "protocol_switch") {
@@ -311,6 +323,7 @@ function validateUnified(records) {
         interaction: rec.interaction,
         by,
       });
+      switches.push(events.at(-1));
       if (rec.slot_kind === "protocol") lastActiveProtocol = rec.protocol;
     } else if (rec.type === "marker_pulse") {
       if (!isInt(rec.slot) || rec.slot < 0) throw new LogError(`line ${lineNo} (marker_pulse): invalid slot`);
@@ -320,6 +333,20 @@ function validateUnified(records) {
           throw new LogError(`line ${lineNo} (marker_pulse): lane must be a declared marker lane`);
         }
       }
+      if (rec.levels !== undefined) {
+        if (!isPlainObject(rec.levels)) throw new LogError(`line ${lineNo} (marker_pulse): levels must be an object`);
+        for (const [lid, level] of Object.entries(rec.levels)) {
+          const info = laneMap.get(lid);
+          if (!info || info.dir === null || (level !== 0 && level !== 1)) {
+            throw new LogError(`line ${lineNo} (marker_pulse): invalid levels entry for "${lid}"`);
+          }
+          // A level that changed while nobody sampled the lane. The time of the change is unknown.
+          if (levels.get(lid) !== level) {
+            events.push({ t: rec.t_ns, kind: "edge", dir: info.dir, lane: info.index, level, stimulus: false, by });
+          }
+          levels.set(lid, level);
+        }
+      }
     } else if (rec.type === "wire_edge") {
       const info = typeof rec.lane === "string" ? laneMap.get(rec.lane) : null;
       if (!info) throw new LogError(`line ${lineNo} (wire_edge): undeclared lane ${JSON.stringify(rec.lane)}`);
@@ -327,6 +354,7 @@ function validateUnified(records) {
       if (rec.driver !== undefined && rec.driver !== null && rec.driver !== "a" && rec.driver !== "b") {
         throw new LogError(`line ${lineNo} (wire_edge): driver must be "a" or "b"`);
       }
+      levels.set(rec.lane, rec.level);
       if (info.dir !== null) {
         const stimulus = info.direction === "a_to_b" || (info.direction === "shared" && rec.driver !== "b");
         const edge = { t: rec.t_ns, kind: "edge", dir: info.dir, lane: info.index, level: rec.level, stimulus, by };
@@ -355,6 +383,7 @@ function validateUnified(records) {
         if (!info || (level !== 0 && level !== 1)) {
           throw new LogError(`line ${lineNo} (dropped_edge_span): invalid final_levels entry for "${lid}"`);
         }
+        levels.set(lid, level);
         if (info.dir !== null) {
           events.push({ t: rec.end_t_ns, kind: "edge", dir: info.dir, lane: info.index, level, stimulus: false, trimmed: true, by: "wire" });
         }

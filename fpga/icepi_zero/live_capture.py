@@ -23,6 +23,8 @@ NOTES = ("Sampled wires through the first correct reply or 1,024 records. Later 
          "attempts omitted. Status readings that revert within 20 us are damaged link frames, "
          "discarded and listed under discarded_status on the next event. "
          "Display estimates only. Published times use the logic analyser.")
+#: A samples lanes until the first good reply or for this many records per slot.
+LANE_RECORDS = 1024
 #: The same 20 us rule as follow_demo.split_damaged, in 50 MHz ticks.
 REVERT_TICKS = 1000
 SERIAL_ERRORS = (RuntimeError, ValueError, OSError, termios.error)
@@ -62,6 +64,14 @@ class Reports:
                 raise RuntimeError("B stopped or report queue overflowed")
             if not flags & 0x20:  # heartbeats advance the sequence, never the scene
                 self.events.append((int.from_bytes(frame[2:6], "big"), flags))
+
+    def complete(self, port):
+        """Finish a frame split between reads. Each read waits at most the port timeout."""
+        while self.buf:
+            data = port.read(8 - len(self.buf))
+            if not data:
+                raise ReportError("B report cut short")
+            self.receive(data)
 
     def match(self, status, flash=False):
         if not self.events:
@@ -111,6 +121,7 @@ class Capture:
         self.held = None  # tick of a status change too recent to trust
         self.discarded = []  # damaged readings not yet noted in the log
         self.discarded_total = 0
+        self.lanes_end = None  # sampling stopped without a decoded reply, not yet noted in the log
 
     def sync(self, link):
         before = time.time_ns()
@@ -219,7 +230,10 @@ class Capture:
                 else:
                     self.log.add_protocol_switch(t, slot=self.slot, protocol=self.kind,
                                                  interaction="round_trip" if interaction else "one_way")
-                self.log.add_marker_pulse(t, slot=self.slot, lane="sw_marker", observed_by="board_a_log")
+                marker = self.log.add_marker_pulse(t, slot=self.slot, lane="sw_marker", observed_by="board_a_log")
+                # Lanes can move while A is not sampling them. Give the levels the next edges start from.
+                marker["levels"] = {f"{direction}_{lane}": levels >> lane & 1
+                                    for direction, levels in (("a_to_b", ab), ("b_to_a", ba)) for lane in range(4)}
                 self.ab, self.ba = ab, ba
             elif not self.cursor:
                 raise RuntimeError("missing A marker")
@@ -228,9 +242,21 @@ class Capture:
                 t = (self.tick - self.origin) * 20
             if status != self.status:
                 self.status_change(t, status)
-            if self.cursor < 1024 and not self.good:
-                self.observe_lanes(t, flags, ab, ba)
+            if self.cursor < LANE_RECORDS and not self.good:
+                decoded = self.observe_lanes(t, flags, ab, ba)
+                if (not decoded and (self.good or self.cursor == LANE_RECORDS - 1)
+                        and demo.SENDERS[self.kind][2]):
+                    self.lanes_end = {"slot": self.slot, "t_ns": t}
             self.cursor += 1
+
+    def note(self, event):
+        """Put what the log could not show on an event that will not be trimmed."""
+        if self.discarded:
+            event["discarded_status"] = self.discarded
+            self.discarded = []
+        if self.lanes_end:
+            event["lanes_end"] = self.lanes_end
+            self.lanes_end = None
 
     def drain(self):
         # A snapshot can end in the few clocks between acceptance and flash
@@ -246,6 +272,7 @@ class Capture:
         return events
 
     def observe_lanes(self, t, flags, ab, ba):
+        """Log the lane changes. True if this sample completes a decoded exchange."""
         self.samples.append((t, ab, ba))
         for direction, prev, curr in (("a_to_b", self.ab, ab), ("b_to_a", self.ba, ba)):
             for lane in range(4):
@@ -269,6 +296,8 @@ class Capture:
                 if reply != expected[self.kind]:
                     raise RuntimeError("A verdict disagrees with captured bytes")
                 self.log.add_round_trip(t, protocol=self.kind, sent_bytes=[sent], reply_bytes=[reply], verdict="ok")
+                return True
+        return False
 
 
 def run(ports, log, slots, seconds, publish, *, simulated):
@@ -277,6 +306,7 @@ def run(ports, log, slots, seconds, publish, *, simulated):
     header = log.build_header() | {"trimmed": True, "bench": True}
     publish([header])
     last_t = 0
+    logged = None  # latest slot whose switch is in the log
     devices = ExitStack()
     active = False
     try:
@@ -321,6 +351,7 @@ def run(ports, log, slots, seconds, publish, *, simulated):
                 if not reports:
                     raise RuntimeError("no B heartbeat")
                 capture.b.receive(reports)
+                capture.b.complete(b)
                 board = "a"
                 capture.read(records)
                 events = capture.drain()
@@ -329,10 +360,9 @@ def run(ports, log, slots, seconds, publish, *, simulated):
                         raise RuntimeError("late event outside the previous batch")
                     last_t = events[-1]["t_ns"]
                     events = run_log.trim_run_log([header, *events], max_edges_per_window=96)[1:]
-                    if capture.discarded:
-                        events[-1]["discarded_status"] = capture.discarded
-                        capture.discarded = []
+                    capture.note(events[-1])
                 publish(events, counts | {"discarded_status": capture.discarded_total})
+                logged = slot
                 if simulated:
                     if capture.b.events or capture.held is not None:
                         raise ReportError("unmatched B report after simulated A snapshot")
@@ -356,8 +386,9 @@ def run(ports, log, slots, seconds, publish, *, simulated):
             board = "b"
         lost = log.add_board_disconnect(last_t, board=board, reason=str(exc),
                                         observed_by="board_b_pins" if board == "b" else "board_a_log")
-        if capture.discarded:
-            lost["discarded_status"] = capture.discarded
+        if capture.lanes_end and capture.lanes_end["slot"] != logged:
+            capture.lanes_end = None  # the switch it refers to was in the dropped batch
+        capture.note(lost)
         publish(log.drain_events())
         return False
     finally:

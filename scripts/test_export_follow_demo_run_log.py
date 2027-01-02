@@ -17,13 +17,15 @@ import export_follow_demo_run_log as export  # noqa: E402
 import run_log  # noqa: E402
 
 FOLDER = ROOT / "verification/records/fpga-follow-demo/artifacts" / build.DEMO
+#: The simulation ran once. Later records export its trace again and do not copy it.
+TRACE = ROOT / "verification/records/fpga-follow-demo/artifacts/20270102-052804-773f157/probe.txt.gz"
 
 
 class DemoRunTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.saved = run_log.read_run_log(FOLDER / "run.jsonl")
-        cls.rows = export.read_trace(FOLDER / "probe.txt.gz")
+        cls.rows = export.read_trace(TRACE)
 
     def test_the_run_is_the_export_of_the_saved_trace(self):
         header = self.saved[0]

@@ -245,6 +245,7 @@ body.bench-live :is(#sim-card, #recognition, #recordings) { display: none; }
 #times li[data-status="missed"] small { color: var(--reject); }
 #times li[data-status="waiting"] output,
 #times li[data-status="missed"] output,
+#times li[data-status="uncaptured"] output,
 #times li[data-status="none"] output { color: var(--gaty); font-size: 16px; }
 
 #switch-detail { margin: 0; font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }

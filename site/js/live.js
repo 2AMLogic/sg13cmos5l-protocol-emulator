@@ -36,7 +36,7 @@ export function benchPanel(timeline, view) {
 
 // One SSE message is a complete batch of v1 JSON Lines. Counts from A's
 // LOG_STATUS are a separate live readout, never substituted for decoded bytes.
-export function followBench(show) {
+export function followBench(show, token) {
   document.body.classList.add("bench-live");
   const lock = (value) => {
     for (const control of document.querySelectorAll("#controls :is(button, input, select):not(#guided)")) {
@@ -49,7 +49,7 @@ export function followBench(show) {
   $("bench-card").hidden = false;
   $("state-name").textContent = "Waiting for the boards";
   $("bench-delay").textContent = "Waiting for A’s first edge";
-  const stream = new EventSource("./stream");
+  const stream = new EventSource(`./stream?token=${encodeURIComponent(token)}`);
   const connected = Date.now();
   let text = "";
   let log;

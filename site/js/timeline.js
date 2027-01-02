@@ -62,6 +62,7 @@ function makeEpisode(index, from, to, markerEvent, start, end, events) {
     tLoadStart: null,
     tLoadEnd: null,
     tReply: null,
+    tLanesEnd: markerEvent?.lanesEnd ?? null,
     times: { rejection: null, acceptance: null, conversation: null },
     roundTrips: { ok: 0, failed: 0 },
     events,
@@ -289,6 +290,8 @@ export function measureAt(episode, measure, t) {
   if (final !== null) {
     return t < first + final ? { status: "counting", value: t - first } : { status: "frozen", value: final };
   }
+  // The lanes were not sampled long enough to show a reply, so its absence says nothing.
+  if (measure === "conversation" && episode.tLanesEnd != null && t >= episode.tLanesEnd) return { status: "uncaptured", value: null };
   if (episode.tEnd === null || t < episode.tEnd) return { status: "counting", value: t - first };
   return { status: "missed", value: null };
 }

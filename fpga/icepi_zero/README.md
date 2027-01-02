@@ -516,7 +516,8 @@ python3 fpga/icepi_zero/live_demo.py --port-a /dev/ttyUSB0 --port-b /dev/ttyUSB1
     --seed 901 --slot-s 60 --count 20 --out bench.jsonl
 ```
 
-Open the printed loopback URL (`http://127.0.0.1:8080/?live` by default) to start.
+Open the printed loopback URL (`http://127.0.0.1:8080/?live=<token>` by default) to start.
+The token is new for each run. Another web page cannot start the boards without it.
 Keep the tab visible. The program serves the local `site/` directory and streams
 batches of v1 JSON Lines over server-sent events. Each batch is flushed to disk
 before display. The browser can leave without stopping the recording. After the
@@ -545,13 +546,18 @@ Python Playwright and Chromium installed, run
   trims each batch to 96 edges with `dropped_edge_span` records. Both the header
   and panel flag the omitted traffic. A's running totals come from `LOG_STATUS`.
   A replay includes the first correct reply only when the decoder recovered
-  the actual request and reply bytes from the trace.
+  the actual request and reply bytes from the trace. If sampling stops without
+  one, the next event carries `lanes_end` with the slot and time, and the panel
+  shows the conversation time as "not captured". A's totals can still be good.
+- Lanes can move while A is not sampling them. Each slot's `marker_pulse` lists
+  the `levels` A saw at the switch, so the next edges start from the right state.
 - B's last setup command `A5 08` starts autonomous eight-byte reports
   (`B5 sequence tick[31:0] flags XOR`, big endian). Flags give the follower's
   status nibble, flash select, heartbeat, queue overflow and stopped state
   from low to high. A 10.5 ms heartbeat covers quiet periods. The reader
   checks sequence and checksum and matches B's status changes to the same
-  nibble received by A. A missing stream or damaged batch ends the run with
+  nibble received by A. A frame split between reads has one read timeout to
+  finish. A cut-off frame, a missing stream or damaged batch ends the run with
   a `board_disconnect` and its reason. No polling or recovery writes go to B.
 - A damaged link frame can pass the parity bit and change A's copy of B's status
   until the next refresh. As in `follow_demo.py`, a reading that reverts within

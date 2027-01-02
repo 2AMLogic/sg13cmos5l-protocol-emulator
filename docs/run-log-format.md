@@ -105,7 +105,7 @@ All post-header records carry integer `"t_ns" >= 0`.
 | `type` | Kind | Required Fields (besides `type`, `t_ns`) | Purpose |
 |---|---|---|---|
 | `protocol_switch` | Observed | `observed_by`, `slot` (`0, 1, 2, ...`), `slot_kind` (`"protocol"` \| `"silence"` \| `"noise"`), `protocol` (`str` or `null`), `interaction` (`"round_trip"` \| `"one_way"` \| `"none"`) | Board A ground-truth start of slot `slot` |
-| `marker_pulse` | Observed | `observed_by`, `slot` (optional `lane` with `direction: "marker"`) | Board A switch marker pulse to logic analyser (never wired to Board B) |
+| `marker_pulse` | Observed | `observed_by`, `slot` (optional `lane` with `direction: "marker"`, optional `levels` (`{lane: 0\|1}`)) | Board A switch marker pulse to logic analyser (never wired to Board B). `levels` gives the sampled lanes at the switch. They are not edges and do not start the clock |
 | `wire_edge` | Observed | `observed_by`, `lane` (declared in `header.lanes`), `level` (`0` \| `1`), optional `driver` (`"a"` \| `"b"`) | Logic transition on a wire/pin lane |
 | `status_rejected` | Observed | `observed_by`, optional `rejected_protocol` (`str` \| `null`) | Board B announces its current protocol is wrong and stops its talking engine |
 | `status_accepted` | Observed | `observed_by`, `protocol` (`str`) | Board B announces identification of `protocol` |

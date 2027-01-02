@@ -86,7 +86,7 @@ def exercise(browser, transcript, folder, disconnect):
                 expect(page.locator("#bench-counts")).to_contain_text("round trips")
             title = page.locator("#switch-title").text_content()
             error = page.locator("#bench-error").text_content()
-            page.goto(url.replace("?live", "?log=run.jsonl#t=" + str(rows[-1]["t_ns"])))
+            page.goto(url.split("?")[0] + "?log=run.jsonl#t=" + str(rows[-1]["t_ns"]))
             expect(page.locator("#bench-title")).to_have_text("Bench replay")
             expect(page.locator("#switch-title")).to_have_text(title)
             expect(page.locator("#bench-error")).to_have_text(error)

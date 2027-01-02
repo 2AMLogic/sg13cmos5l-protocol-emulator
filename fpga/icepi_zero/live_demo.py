@@ -10,12 +10,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import secrets
 import subprocess
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import follow_demo as demo
 import live_capture
@@ -72,12 +73,21 @@ class Handler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(demo.ROOT / "site"), **kwargs)
 
     def do_GET(self):
-        path = urlsplit(self.path).path
+        url = urlsplit(self.path)
+        path = url.path
         if path not in ("/stream", "/run.jsonl"):
             return super().do_GET()
         host = f"127.0.0.1:{self.server.server_port}"
         if self.headers.get("Host") != host or self.headers.get("Origin", "http://" + host) != "http://" + host:
             return self.send_error(403)
+        # Browsers omit Origin on a plain cross-site GET, such as an image or a link.
+        if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+            return self.send_error(403)
+        # The stream starts the run and loads both boards, so it needs the token from the printed URL.
+        if path == "/stream":
+            token = parse_qs(url.query).get("token", [""])[0]
+            if not secrets.compare_digest(token.encode(), self.server.token.encode()):
+                return self.send_error(403)
         self.send_response(200)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Type", "text/event-stream" if path == "/stream" else "application/x-ndjson")
@@ -128,9 +138,10 @@ def main():
 
     with ThreadingHTTPServer(("127.0.0.1", args.http_port), Handler) as server, args.out.open("x", encoding="utf-8") as out:
         server.feed = feed = Feed(out)
+        server.token = secrets.token_urlsafe(16)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_port}/"
-        print(f"Open {url}?live to begin", flush=True)
+        print(f"Open {url}?live={server.token} to begin", flush=True)
         try:
             feed.ready.wait()
             ports = live_sim.ports(recording) if simulated else {"a": args.port_a, "b": args.port_b}

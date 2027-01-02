@@ -38,6 +38,59 @@ test("bench playback skips only long unsampled gaps and preserves the next event
   assert.equal(benchJump(events, 60e9 + 100), null);
 });
 
+const BENCH_HEADER = {
+  type: "header", format: "2am-protocol-run-log", schema_version: 1, source_kind: "simulation", seed: 1, git_commit: "abc1234",
+  date_utc: "2027-01-01T00:00:00Z", time_unit: "ns", origin_t_ns: 0, trimmed: true, bench: true,
+  lanes: [...["a_to_b", "b_to_a"].flatMap((direction) => [0, 1].map((n) => ({ id: `${direction}_${n}`, direction, idle_level: 1 }))),
+    { id: "sw_marker", direction: "marker", idle_level: 0 }],
+};
+const benchLog = (events) => parseRunLog([BENCH_HEADER, ...events]
+  .map((event) => JSON.stringify(event.type === "header" ? event : { observed_by: "board_a_log", ...event })).join("\n"));
+const benchSwitch = (t_ns, slot, protocol, levels) => [
+  { type: "protocol_switch", t_ns, slot, slot_kind: "protocol", protocol, interaction: "round_trip" },
+  { type: "marker_pulse", t_ns, slot, lane: "sw_marker", levels },
+];
+const benchEdge = (t_ns, lane, level, extra = {}) => ({ type: "wire_edge", t_ns, lane, level, ...extra });
+
+test("marker levels correct lanes that moved while nobody sampled them, without starting the clock", () => {
+  const high = { a_to_b_0: 1, a_to_b_1: 1, b_to_a_0: 1, b_to_a_1: 1 };
+  const log = benchLog([
+    ...benchSwitch(0, 0, "spi", high), benchEdge(100, "a_to_b_1", 0), benchEdge(200, "b_to_a_0", 0),
+    { type: "dropped_edge_span", t_ns: 300, end_t_ns: 400, dropped_edges: 2, lanes: ["a_to_b_0"], final_levels: { a_to_b_0: 0 } },
+    ...benchSwitch(5000, 1, "uart", { ...high, b_to_a_0: 0 }), benchEdge(6000, "a_to_b_0", 0),
+  ]);
+  const timeline = buildTimeline(log);
+  const levels = (t) => Object.values(timeline.lanes).flatMap((lanes) => lanes.slice(0, 2).map((lane) => levelAt(lane, t)));
+  assert.deepEqual(levels(4999), [0, 0, 0, 1]);
+  assert.deepEqual(levels(5000), [1, 1, 0, 1]);
+  assert.deepEqual(levels(6000), [0, 1, 0, 1]);
+  assert.equal(log.events.filter((event) => event.kind === "edge" && event.t === 5000).length, 2);
+  assert.equal(log.events.filter((event) => event.kind === "edge" && event.t === 0).length, 0);
+  assert.equal(timeline.episodes[2].tFirstEdge, 6000);
+  for (const bad of [{ sw_marker: 1 }, { nope: 1 }, { a_to_b_0: 2 }, [], null]) {
+    assert.throws(() => benchLog(benchSwitch(0, 0, "spi", bad)), /levels/);
+  }
+});
+
+test("a reply outside the sampled lanes is not captured, a fully sampled slot without one is missed", () => {
+  const conversation = (log, slot, t, options) => measureAt(buildTimeline(log, options).episodes[slot + 1], "conversation", t);
+  const events = (extra) => [...benchSwitch(0, 0, "spi"), benchEdge(100, "a_to_b_0", 0), benchEdge(200, "a_to_b_0", 1, extra)];
+  const ended = { lanes_end: { slot: 0, t_ns: 200 } };
+  for (const options of [{ live: true }, {}]) {
+    assert.deepEqual(conversation(benchLog(events(ended)), 0, 199, options), { status: "counting", value: 99 });
+    assert.deepEqual(conversation(benchLog(events(ended)), 0, 200, options), { status: "uncaptured", value: null });
+  }
+  assert.equal(conversation(benchLog(events()), 0, 200).status, "missed");
+  // Noted on the last logged event although sampling ended a little later, or on an event of the next slot.
+  assert.equal(conversation(benchLog(events({ lanes_end: { slot: 0, t_ns: 250 } })), 0, 200).status, "uncaptured");
+  const late = benchLog([...events(), ...benchSwitch(900, 1, "uart"), benchEdge(950, "a_to_b_0", 0, ended)]);
+  assert.equal(conversation(late, 0, 899).status, "uncaptured");
+  assert.equal(conversation(late, 1, 950).status, "missed");
+  for (const bad of [{ slot: 1, t_ns: 200 }, { slot: 0, t_ns: -1 }, { slot: 0 }, null]) {
+    assert.throws(() => benchLog(events({ lanes_end: bad })), /lanes_end/);
+  }
+});
+
 test("the sample log yields one episode per switch plus the opening conversation", () => {
   assert.equal(sample.episodes.length, 4);
   assert.deepEqual(sample.pairs, [["uart", "can"], ["can", "uart"], ["uart", "i2c"]]);
