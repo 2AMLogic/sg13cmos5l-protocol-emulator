@@ -284,17 +284,37 @@ class ArtifactManifestCheck(unittest.TestCase):
             self.assertEqual(cam.main(["--repo", str(self.repo), "--regenerated",
                                        f"{self.RUN}/layout.gds={self.repo / 'regenerated.bin'}"]), 1)
 
+    def commit_layout(self) -> str:
+        name = f"{self.RUN}/layout.gds"
+        self.add(name, PAYLOAD)
+        subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                        "commit", "-qm", "layout of record"], cwd=self.repo, check=True)
+        return name
+
     def test_regenerated_bytes_match_the_tracked_file(self) -> None:
-        self.add(f"{self.RUN}/layout.gds", PAYLOAD)
-        ok, message = cam.compare_regenerated(self.repo, f"{self.RUN}/layout.gds", self.regenerate(PAYLOAD))
+        name = self.commit_layout()
+        ok, message = cam.compare_regenerated(self.repo, name, self.regenerate(PAYLOAD))
         self.assertTrue(ok, message)
         self.assertIn("tracked file", message)
 
     def test_one_byte_change_fails_against_the_tracked_file(self) -> None:
-        self.add(f"{self.RUN}/layout.gds", PAYLOAD)
+        name = self.commit_layout()
         changed = PAYLOAD[:-1] + bytes([PAYLOAD[-1] ^ 1])
-        ok, _ = cam.compare_regenerated(self.repo, f"{self.RUN}/layout.gds", self.regenerate(changed))
+        ok, _ = cam.compare_regenerated(self.repo, name, self.regenerate(changed))
         self.assertFalse(ok)
+
+    def test_in_place_regeneration_cannot_change_the_reference(self) -> None:
+        name = self.commit_layout()
+        target = self.repo / name
+        changed = PAYLOAD[:-1] + bytes([PAYLOAD[-1] ^ 1])
+        target.write_bytes(changed)
+        for staged in (False, True):
+            if staged:
+                subprocess.run(["git", "add", name], cwd=self.repo, check=True)
+            for output in (target, self.regenerate(changed)):
+                with self.subTest(staged=staged, output=output), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(cam.main(["--repo", str(self.repo), "--regenerated",
+                                               f"{name}={output}"]), 1)
 
     def test_regenerated_bytes_with_nothing_of_record_fail(self) -> None:
         ok, message = cam.compare_regenerated(self.repo, f"{self.RUN}/layout.gds", self.regenerate(PAYLOAD))

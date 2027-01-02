@@ -907,7 +907,10 @@ capture, PVT corner sweeps, or Monte Carlo.
     report of record with any `artifact_unavailable` item or a missing or
     mismatched pin for a cited `artifact:` file. For the stored GDS, item 2's
     graded `artifact_binding` must quote the URI from the layout envelope
-    and the same digest as the citation. An actual DRC verdict of
+    and the same digest as the citation. Item 3 must cite a `drc` result
+    for that same GDS, including when klt puts the citation under
+    `detail.cited_evidence`. Both modes compare the layout pins in items
+    2 and 3 independently of the DRC report object's digest. A DRC verdict of
     `unmet` / `check_failed` with its pin verified remains a valid grade.
     Each stored citation's row must also be `graded_by_build`, have a status
     and reason that form a verdict, and say that klt verified the pin and the

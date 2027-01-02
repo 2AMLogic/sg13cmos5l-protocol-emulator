@@ -1497,6 +1497,28 @@ STORED_CASES = [
         "summary of store-held",
     ),
     (
+        "keeping the links but omitting the DRC input and summary row fails",
+        _stored_case(hashes_of=lambda hashes: {p: h for p, h in hashes.items() if p.endswith(".gds")},
+                     summary_of=lambda text: text.rsplit("  |", 1)[0]),
+        1,
+        f"must list `{STORE_DIR}/klt-drc.json`",
+    ),
+    (
+        "a summary alone cannot replace all the owner's stored inputs",
+        _stored_case(hashes_of=lambda hashes: {}, links="[RTL](../../../../rtl/dut.v)"),
+        1,
+        f"must list `{STORE_DIR}/layout.gds`",
+    ),
+    (
+        "legacy staging names do not impose tree-path input and summary requirements",
+        _stored_case(entries_of=lambda entries: [
+            {**e, "name": f"verification/.artifact-scratch/{STORE_ID}/{Path(e['name']).name}"}
+            for e in entries
+        ], hashes_of=lambda hashes: {}, summary_of=lambda text: "", links="legacy run"),
+        0,
+        "PASS: all records valid",
+    ),
+    (
         "the owning record must name the PDK version",
         _stored_case(provenance_patch={"pdk": None}),
         1,

@@ -484,6 +484,29 @@ class RestoreTests(StoreFixture):
         self.assertEqual((self.repo / RUN_DIR / "layout.gds").read_bytes(), GDS)
         self.assertFalse((self.repo / RUN_DIR / "layout-gate-level.spice").exists())
 
+    def test_a_local_gds_cannot_replace_a_missing_manifest_entry(self) -> None:
+        self.store.store(EXPERIMENT, RUN_ID, [self.staged / "klt-drc.json"],
+                         self.klt, tree_paths=True)
+        layout = self.repo / RUN_DIR / "layout.gds"
+        layout.parent.mkdir(parents=True)
+        layout.write_bytes(b"unrelated layout")
+        for verb in ("drc", "extract"):
+            with self.subTest(verb=verb):
+                request = self.write_request({"schema": f"klt.{verb}.request/1",
+                                              "file": f"../{RUN_DIR}/layout.gds"})
+                with self.assertRaises(self.store.ArtifactStoreError):
+                    self.store.restore_request(request, self.klt)
+        self.assertNotIn("get", self.verbs())
+
+    def test_an_unverified_lvs_reference_is_not_the_extracted_layout(self) -> None:
+        run = self.repo / RUN_DIR
+        run.mkdir(parents=True)
+        (run / "reference.spice").write_text("* unverified reference\n")
+        request = self.write_request({"schema": "klt.lvs.request/1",
+                                      "reference": {"netlist": f"../{RUN_DIR}/reference.spice"}})
+        with self.assertRaises(self.store.ArtifactStoreError):
+            self.store.restore_request(request, self.klt)
+
     def test_a_symlink_at_a_tree_path_is_refused_not_followed(self) -> None:
         self.put_run()
         previous = self.repo / "previous.gds"
@@ -520,7 +543,8 @@ class RestoreTests(StoreFixture):
         run.mkdir(parents=True)
         (self.repo / "other.spice").write_text("* some other netlist\n")
         (run / "layout.spice").symlink_to(self.repo / "other.spice")
-        request = self.write_request({"layout": {"netlist": f"../{RUN_DIR}/layout.spice"}})
+        request = self.write_request({"schema": "klt.lvs.request/1",
+                                      "layout": {"netlist": f"../{RUN_DIR}/layout.spice"}})
         with self.assertRaises(self.store.ArtifactStoreError) as caught:
             self.store.restore_request(request, self.klt)
         self.assertIn("is a symlink", str(caught.exception))
@@ -532,7 +556,8 @@ class RestoreTests(StoreFixture):
         subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
         (run / "layout-gate-level.spice").write_text("* extracted by the step before\n")
         rel = run.relative_to(self.repo).as_posix()
-        request = self.write_request({"layout": {"netlist": f"../{rel}/layout-gate-level.spice"},
+        request = self.write_request({"schema": "klt.lvs.request/1",
+                                      "layout": {"netlist": f"../{rel}/layout-gate-level.spice"},
                                       "reference": {"netlist": f"../{rel}/reference.v"}})
         self.assertEqual(len(self.store.restore_request(request, self.klt)), 2)
         self.assertEqual(self.verbs(), [])
@@ -546,7 +571,7 @@ class RestoreTests(StoreFixture):
         missing = self.write_request({"file": f"../{RUN_DIR}/never-made.gds"})
         with self.assertRaises(self.store.ArtifactStoreError) as caught:
             self.store.restore_request(missing, self.klt)
-        self.assertIn("neither tracked, store-held nor present", str(caught.exception))
+        self.assertIn(f"has 0 entries named {RUN_DIR}/never-made.gds", str(caught.exception))
 
 
 if __name__ == "__main__":

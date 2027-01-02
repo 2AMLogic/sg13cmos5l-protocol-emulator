@@ -622,7 +622,7 @@ class StoreHeldEvidenceTests(unittest.TestCase):
         # klt quotes an unmet check's citation under detail.cited_evidence,
         # with the pin it verified against the fetched bytes.
         self.drc_row = ("3", "unmet", "check_failed", None, {
-            "cited_evidence": {"file": self.drc["uri"], "content_hash": pin},
+            "cited_evidence": {"file": self.drc["uri"], "kind": "drc", "content_hash": pin},
             "content_hash_pin": "verified"})
         self.write(self.report.relative_to(self.root), _report([
             self.layout_row, self.drc_row, self.tracked_row]))
@@ -783,6 +783,55 @@ class StoreHeldEvidenceTests(unittest.TestCase):
             ("2", "unmet", "artifact_unavailable", None), self.drc_row, self.tracked_row]))
         self.git_add()
         self.assert_rejected_in_both_modes("item 2: artifact_unavailable")
+
+    def test_item_3_requires_a_drc_citation_even_when_the_pin_is_verified(self):
+        out = self.root / "rendered.json"
+        for status in ("unmet", "met"):
+            for kind in ("erc", None, "drc"):
+                with self.subTest(status=status, kind=kind):
+                    quote = dict(self.drc_row[4]["cited_evidence"], kind=kind)
+                    if status == "unmet":
+                        row = ("3", "unmet", "check_failed", None,
+                               {"cited_evidence": quote, "content_hash_pin": "verified"})
+                    else:
+                        row = ("3", "met", None, quote)
+                    self.write(self.report, _report([self.layout_row, row, self.tracked_row]))
+                    self.git_add()
+                    out.unlink(missing_ok=True)
+                    result = self.invoke("--out", out, broker="http://broker.invalid",
+                                         check_path=self.report, render_report=self.report.read_text())
+                    if kind == "drc":
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(out.read_bytes(), self.report.read_bytes())
+                    else:
+                        self.assertEqual(result.returncode, 1, result.stderr)
+                        self.assertFalse(out.exists())
+                        self.assert_rejected_in_both_modes("expected a drc citation")
+
+    def test_individually_verified_items_must_use_the_same_layout(self):
+        # Change the input pin in *both* the block manifest and the graded
+        # DRC citation. The offline companion has only URIs, no input pins.
+        other = "sha256:" + hashlib.sha256(b"another routed layout").hexdigest()
+        self.repin(other)
+        report = json.loads(self.report.read_text())
+        report["items"][1]["detail"]["cited_evidence"]["content_hash"] = other
+        self.write(self.report, report)
+        self.git_add()
+        self.assert_rejected_in_both_modes("layout_stream_mismatch")
+        out = self.root / "offline.json"
+        minted = self.invoke("--no-broker", "--out", out, broker="", check_path=self.offline,
+                             render_report=self.offline.read_text())
+        self.assertEqual(minted.returncode, 1, minted.stderr)
+        self.assertIn("layout_stream_mismatch", minted.stderr)
+        self.assertFalse(out.exists())
+
+    def test_an_unrelated_detail_cannot_supply_the_drc_citation(self):
+        report = json.loads(self.report.read_text())
+        detail = report["items"][1]["detail"]
+        detail["other"] = detail.pop("cited_evidence")
+        self.write(self.report, report)
+        self.git_add()
+        self.assert_rejected_in_both_modes(f"does not quote {self.drc['uri']}")
 
     def test_an_offline_report_cannot_serve_as_the_report_of_record(self):
         shutil.copyfile(self.offline, self.report)

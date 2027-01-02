@@ -102,7 +102,8 @@ Checks, per record `verification/records/<experiment>/records/<record-id>.md`:
    `verification/records/<experiment>/artifacts/<record-id>/` must be named
    by that run's own manifest, `<experiment>-<record-id>.manifest.json`, so
    every revision has its own manifest. The record that owns stored
-   objects must also summarise them: a full `git_revision`, a tool version
+   objects must list every tree-path entry in its inputs and summarise
+   them with a full `git_revision`, a tool version
    (`provenance.klt_version`) and a PDK name and version
    (`provenance.pdk`), and in its body the manifest path and, per stored
    object, its name, size and sha256. This is the offline half, run in
@@ -446,9 +447,9 @@ def stored_entry_errors(entry: dict) -> list[str]:
 
 class StoreIndex:
     """Lazy reader of the tracked artifact-store manifests (check 9). Reads a
-    manifest at most once and only when a record names it, so a corpus with
-    no store-held input costs nothing. `inventory`, when given, is the
-    repo-wide tracked-file set; without it each question asks Git."""
+    manifest at most once, when checking its owner or a citation.
+    `inventory`, when given, is the repo-wide tracked-file set.
+    Without it each question asks Git."""
 
     def __init__(self, inventory: frozenset[str] | None = None) -> None:
         self.inventory = inventory
@@ -630,23 +631,28 @@ def stored_input_errors(path: Path, item: dict, store: StoreIndex) -> list[str]:
     return errors
 
 
-def stored_summary_errors(path: Path, text: str, meta: dict, store: StoreIndex) -> list[str]:
+def stored_summary_errors(path: Path, text: str, meta: dict, store: StoreIndex,
+                          declared: set[str]) -> list[str]:
     """The record that owns store-held objects (inputs under its own
     `artifacts/<record-id>/`) is the only description of them in git, so its
     summary must identify the design revision, the tool and PDK versions and,
     per object, the name, size and sha256 (DR 0022; #1140). The producing
     commands and the check results are the `Run configuration` and `Result`
     fields every record already needs."""
-    provenance = meta.get("provenance")
-    inputs = provenance.get("inputs") if isinstance(provenance, dict) else None
-    own_prefix = f"{RECORDS_ROOT_POSIX}/{experiment_key(path)}/artifacts/{path.stem}/"
-    own = [
-        item for item in (inputs if isinstance(inputs, list) else [])
-        if is_stored_input(item) and input_error(path, item) is None
-        and item["path"].startswith(own_prefix)
-    ]
+    # Start from the run's manifest, even if the record omitted every
+    # stored input and link. Legacy staging names have no tree-path owner.
+    experiment = experiment_key(path)
+    manifest_rel = f"{ARTIFACT_MANIFEST_DIR}/{experiment}-{path.stem}.manifest.json"
+    if not store.is_tracked(manifest_rel):
+        return []
+    own_prefix = f"{RECORDS_ROOT_POSIX}/{experiment}/artifacts/{path.stem}/"
+    entries, _ = store.entries(manifest_rel)
+    own = [entry for entry in entries if entry["name"].startswith(own_prefix)]
     if not own:
         return []
+    provenance = meta.get("provenance")
+    if not isinstance(provenance, dict):
+        return []  # already reported by lint_record_local
     errors = []
     prefix = f"{path}: a record with store-held artifacts"
     if not isinstance(meta.get("git_revision"), str) or not _GIT_REVISION_RE.match(meta["git_revision"]):
@@ -661,25 +667,23 @@ def stored_summary_errors(path: Path, text: str, meta: dict, store: StoreIndex) 
     ):
         errors.append(f"{prefix} must give the PDK `name` and `version` in `provenance.pdk`")
     body = re.sub(r"<!--\s*record-meta\s*.*?-->", "", text, count=1, flags=re.DOTALL)
-    for item in own:
-        manifest_rel = item["artifact_manifest"]
-        named = store.named(manifest_rel, item["path"])
-        if len(named) != 1 or stored_entry_errors(named[0]):
-            continue  # already reported by stored_input_errors
-        entry = named[0]
-        name = posixpath.basename(item["path"])
+    for entry in own:
+        if entry["name"] not in declared:
+            errors.append(f"{prefix} must list `{entry['name']}` from `{manifest_rel}` "
+                          "in `provenance.inputs`")
+        name = posixpath.basename(entry["name"])
         size = entry["size"]
         missing = [
             label for label, present in (
                 (f"the manifest path `{manifest_rel}`", manifest_rel in body),
                 (f"the name `{name}`", name in body),
-                (f"the size {size}", str(size) in body or f"{size:,}" in body),
+                (f"the size {size}", re.search(rf"\b(?:{size}|{size:,})\b", body)),
                 (f"the sha256 {entry['sha256']}", entry["sha256"] in body),
             ) if not present
         ]
         if missing:
             errors.append(
-                f"{path}: summary of store-held `{item['path']}` is incomplete -- "
+                f"{path}: summary of store-held `{entry['name']}` is incomplete -- "
                 f"the record body must state " + ", ".join(missing)
             )
     return errors
@@ -855,13 +859,15 @@ def lint_record_local(
     if not inputs or not isinstance(inputs, list):
         errors.append(f"{path}: record-meta.provenance.inputs is missing, empty or not a list")
         inputs = []
+    stored_paths = set()
     for item in inputs:
         problem = input_error(path, item)
         if problem:
             errors.append(problem)
         elif is_stored_input(item):
+            stored_paths.add(item["path"])
             errors.extend(stored_input_errors(path, item, store))
-    errors.extend(stored_summary_errors(path, text, meta, store))
+    errors.extend(stored_summary_errors(path, text, meta, store, stored_paths))
 
     prose = _extract_prose_fields(text)
     for field in REQUIRED_PROSE_FIELDS:

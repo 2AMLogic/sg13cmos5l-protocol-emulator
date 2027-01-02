@@ -359,8 +359,8 @@ def restore(name: str, klt: list[str] | None = None, dest_root: Path | None = No
     return dest
 
 
-def request_inputs(request: Path) -> list[str]:
-    """The artifacts of recorded runs a klt request reads, as tree paths.
+def _request_inputs(request: Path) -> dict[str, bool]:
+    """Map each recorded input to whether it may be a local LVS intermediate.
 
     Every string value of the request that names, from the request's own
     directory, `verification/records/<experiment>/artifacts/<record-id>/...`
@@ -373,44 +373,50 @@ def request_inputs(request: Path) -> list[str]:
     except (OSError, ValueError) as exc:
         raise ArtifactStoreError(f"unreadable request {request}: {exc}") from exc
     root = REPO_ROOT.resolve()
-    found: list[str] = []
+    found: dict[str, bool] = {}
+    lvs = isinstance(doc, dict) and doc.get("schema") == "klt.lvs.request/1"
 
-    def walk(value, key=None) -> None:
+    def walk(value, keys=()) -> None:
         if isinstance(value, dict):
             for k, v in value.items():
-                walk(v, k)
+                walk(v, (*keys, k))
         elif isinstance(value, list):
             for v in value:
-                walk(v, key)
-        elif isinstance(value, str) and key != "output" and value and "$" not in value:
+                walk(v, keys)
+        elif isinstance(value, str) and "output" not in keys and value and "$" not in value:
             spelled = request.parent.resolve() / value
             for path in (Path(os.path.normpath(spelled)), spelled.resolve()):
                 if not path.is_relative_to(root):
                     continue
                 rel = path.relative_to(root).as_posix()
-                if run_manifest_for(rel) is not None and rel not in found:
-                    found.append(rel)
+                if run_manifest_for(rel) is not None:
+                    # A reference, or any other use of the same path, still
+                    # needs evidence even if it also appears as the layout.
+                    local = lvs and keys == ("layout", "netlist") and path.suffix == ".spice"
+                    found[rel] = found.get(rel, True) and local
 
     walk(doc)
     return found
 
 
+def request_inputs(request: Path) -> list[str]:
+    """The artifacts of recorded runs a klt request reads, as tree paths."""
+    return list(_request_inputs(request))
+
+
 def restore_request(request: Path, klt: list[str] | None = None) -> list[Path]:
     """Make every recorded-run artifact `request` reads available at its tree
     path: tracked files are left alone, store-held ones are fetched and
-    verified (`restore`), and a file that is neither but is present is taken
-    as the product of an earlier step of the same run (an extraction feeding
-    LVS). Anything else stops with `ArtifactStoreError`."""
+    verified (`restore`). Only the extracted SPICE layout feeding LVS may
+    come from an earlier local step without a stored or tracked copy."""
     paths = []
-    for name in request_inputs(request):
-        if has_stored_entry(name) or is_tracked(name):
-            paths.append(restore(name, klt))
-        elif (REPO_ROOT / name).is_file():
-            _refuse_symlink(REPO_ROOT / name, name)
-            paths.append(REPO_ROOT / name)
+    for name, intermediate in _request_inputs(request).items():
+        path = REPO_ROOT / name
+        if intermediate and path.is_file() and not is_tracked(name) and not has_stored_entry(name):
+            _refuse_symlink(path, name)
+            paths.append(path)
         else:
-            raise ArtifactStoreError(
-                f"{request}: input {name} is neither tracked, store-held nor present")
+            paths.append(restore(name, klt))
     return paths
 
 
