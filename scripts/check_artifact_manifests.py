@@ -306,7 +306,7 @@ def _drc_quote(row: dict) -> dict:
     return quote if isinstance(quote, dict) else {}
 
 
-def _report_rows(path: Path, problems: list[str]) -> dict:
+def _report_rows(path: Path, evidence: dict, problems: list[str]) -> dict:
     rows = {}
     for item in json.loads(path.read_text(encoding="utf-8"))["items"]:
         key = (item["tier"], item["id"], item.get("partition"))
@@ -317,7 +317,11 @@ def _report_rows(path: Path, problems: list[str]) -> dict:
         if (item["tier"] == "T1" and str(item["id"]) == "3"
                 and item.get("reason") != "artifact_unavailable"):
             quote = _drc_quote(item)
-            if quote.get("kind") != "drc":
+            # An uncited item grades unmet/no_evidence without a quotation.
+            # A manifest that names a report still requires the DRC grade.
+            uncited = ("3" not in evidence and not quote and item.get("graded_by_build") is True
+                       and item.get("status") == "unmet" and item.get("reason") == "no_evidence")
+            if not uncited and quote.get("kind") != "drc":
                 problems.append(f"{path}: item 3: expected a drc citation, got kind {quote.get('kind')!r}")
         rows[key] = item
     return rows
@@ -432,7 +436,7 @@ def report_errors(repo: Path, manifest: Path, report: Path | None, companion: Pa
                 if not pin or layouts != {pin}:
                     problems.append(f"{manifest}: layout_stream_mismatch: item 3 ({drc['file']}) "
                                     f"pins {pin}, a different layout from item 2 ({layouts})")
-        store = _report_rows(report, problems) if report else {}
+        store = _report_rows(report, evidence, problems) if report else {}
         for (tier, item_id, _), row in store.items():
             if row.get("reason") == "artifact_unavailable":
                 problems.append(f"{report}: {tier} item {item_id}: artifact_unavailable in the report of record")
@@ -447,7 +451,7 @@ def report_errors(repo: Path, manifest: Path, report: Path | None, companion: Pa
                 problems.extend(f"{report}: item {item}: {e}"
                                 for row in rows for e in _verdict_errors(row, rel, uri, pin))
         if companion:
-            offline = _report_rows(companion, problems)
+            offline = _report_rows(companion, evidence, problems)
             problems.extend(f"{companion}: {e}" for e in _offline_errors(offline, cited))
             if report:
                 problems.extend(f"{report}: {e}" for e in _compare_offline(store, offline))

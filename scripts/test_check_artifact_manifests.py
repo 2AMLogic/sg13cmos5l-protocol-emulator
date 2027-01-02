@@ -213,6 +213,26 @@ class ArtifactManifestCheck(unittest.TestCase):
         block = self.block_manifest({"3": {"file": "reports/drc.json", "content_hash": "sha256:" + SHA}})
         self.assertEqual(cam.cited_manifests(self.repo, block), ([], []))
 
+    def test_item_3_can_report_no_evidence_only_when_uncited(self) -> None:
+        report = self.repo / "report.json"
+        row = {"tier": "T1", "id": 3, "status": "unmet", "reason": "no_evidence",
+               "graded_by_build": True, "citation": None, "detail": None}
+        block = self.block_manifest({})
+        for change in ({"status": "met"}, {"reason": "check_failed"}, {"graded_by_build": False}):
+            with self.subTest(change=change):
+                report.write_text(json.dumps({"items": [{**row, **change}]}))
+                self.assertTrue(cam.report_errors(self.repo, block, report, None))
+
+        report.write_text(json.dumps({"items": [row]}))
+        self.assertEqual(cam.report_errors(self.repo, block, report, None), [])
+        self.assertEqual(cam.report_errors(self.repo, block, None, report), [])
+
+        self.add("reports/drc.json", "{}")
+        block = self.block_manifest({"3": {"file": "reports/drc.json", "content_hash": "sha256:" + SHA}})
+        for saved, offline in ((report, None), (None, report)):
+            errors = cam.report_errors(self.repo, block, saved, offline)
+            self.assertTrue(any("expected a drc citation" in e for e in errors), errors)
+
     def test_cited_by_resolves_a_cited_report_and_an_envelope_input(self) -> None:
         gds, drc = self.tree_entry(), self.tree_entry("klt-drc.json", b"{}\n")
         self.manifest([gds, drc], name=self.RUN_MANIFEST)
