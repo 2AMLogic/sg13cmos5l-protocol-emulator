@@ -576,14 +576,12 @@ def generate_score_table_firmware(
     )
 
     weights_tup = tuple(tuple(int(d) for d in row) for row in weights)
-    thresholds_tup = tuple(int(t) for t in thresholds)
-    winner_domain = tuple(range(0, num_classes + 1)) + (TIE_MARKER,)
 
     def byte_ptr_for(c: int, tok: int) -> Tuple[int, int]:
         byte_off = num_classes + c * num_tokens + tok
         return table_base + (byte_off >> 1), byte_off & 1
 
-    # Sub-step 1: score accumulation + saturation clamp over (tok, c, score).
+    # Score accumulation + saturation clamp over (tok, c, score).
     def cfg_score(m, inp, st):
         w_addr, w_par = byte_ptr_for(st["c"], inp["tok"])
         m.pm[scratch_ptr] = ((w_addr & 0xFF) << 8) | (w_par & 0xFF)
@@ -601,7 +599,48 @@ def generate_score_table_firmware(
         clamped = 0 if raw < 0 else (max_score if raw > max_score else raw)
         return (clamped, c, clamped)
 
-    # Sub-step 2: threshold comparison + tie arbitration over (new_score, c, prev_winner).
+    substeps = (
+        SubStepSpec(
+            name="score_update",
+            section_name="substep_score",
+            input_domain={"tok": tuple(range(num_tokens))},
+            state_domain={
+                "c": tuple(range(num_classes)),
+                "score": tuple(range(max_score + 1)),
+            },
+            configure_machine=cfg_score,
+            extract_machine=ext_score,
+            reference_step=ref_score,
+        ),
+        *_score_table_tail_substeps(
+            num_classes=num_classes,
+            num_tokens=num_tokens,
+            max_score=max_score,
+            thresholds=thresholds,
+            scratch_ptr=scratch_ptr,
+            scratch_state=scratch_state,
+            byte_ptr_for=byte_ptr_for,
+        ),
+    )
+
+    return build_firmware(asm_source, bytes(table), word_budget=word_budget, substeps=substeps)
+
+
+def _score_table_tail_substeps(
+    *,
+    num_classes: int,
+    num_tokens: int,
+    max_score: int,
+    thresholds: Sequence[int],
+    scratch_ptr: int,
+    scratch_state: int,
+    byte_ptr_for: Callable[[int, int], Tuple[int, int]],
+) -> Tuple[SubStepSpec, ...]:
+    """Build the arbitration, pointer advance and verdict proofs for both exporters."""
+    thresholds_tup = tuple(int(t) for t in thresholds)
+    winner_domain = tuple(range(0, num_classes + 1)) + (TIE_MARKER,)
+
+    # Threshold comparison + tie arbitration over (new_score, c, prev_winner).
     def cfg_arb(m, inp, st):
         c = st["c"]
         m.regs[0] = c
@@ -622,7 +661,7 @@ def generate_score_table_firmware(
             nxt = prev
         return (c, nxt)
 
-    # Sub-step 3: packed byte-pointer and class-index advance over (tok, c).
+    # Packed byte-pointer and class-index advance over (tok, c).
     def cfg_adv(m, inp, st):
         w_addr, w_par = byte_ptr_for(st["c"], inp["tok"])
         m.pm[scratch_ptr] = ((w_addr & 0xFF) << 8) | (w_par & 0xFF)
@@ -638,7 +677,7 @@ def generate_score_table_firmware(
         next_addr, next_par = byte_ptr_for(st["c"] + 1, inp["tok"])
         return (next_addr & 0xFF, next_par & 0xFF, (st["c"] + 1) & 0xFF, 0x01)
 
-    # Sub-step 4: verdict emission / early commit over (winner).
+    # Verdict emission / early commit over (winner).
     def cfg_emit(m, _inp, st):
         m.uo = 0
         m.pm[scratch_state] = st["winner"] & 0xFF
@@ -653,19 +692,7 @@ def generate_score_table_firmware(
             return (True, w)
         return (False, 0)
 
-    substeps = (
-        SubStepSpec(
-            name="score_update",
-            section_name="substep_score",
-            input_domain={"tok": tuple(range(num_tokens))},
-            state_domain={
-                "c": tuple(range(num_classes)),
-                "score": tuple(range(max_score + 1)),
-            },
-            configure_machine=cfg_score,
-            extract_machine=ext_score,
-            reference_step=ref_score,
-        ),
+    return (
         SubStepSpec(
             name="threshold_arbitrate",
             section_name="substep_arb",
@@ -697,5 +724,3 @@ def generate_score_table_firmware(
             reference_step=ref_emit,
         ),
     )
-
-    return build_firmware(asm_source, bytes(table), word_budget=word_budget, substeps=substeps)

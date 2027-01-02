@@ -13,6 +13,10 @@ ISA changes.
 `firmware/tools/test_gen_can_peer.py` and `verification/test_firmware_can_peer.py`
 to construct negative-control mutants without hand-editing assembly.
 
+The passive=True peer for classifier loads (#891) keeps W1 released until
+a matching request passes the header, stuff, CRC and delimiter checks.
+The default output retains the original #885 idle-drive timing.
+
 Conversation contract (DR 0030 section 3, `on: "can"`):
   - Pins: `CAN_TXD = uio[5]` (W1, mask `0x20`, push-pull `UIO_DIR = 0x20`,
     `UIO_OD = 0x00`; recessive HIGH `0x20` written to `UIO_OUT` BEFORE
@@ -172,13 +176,15 @@ class Emitter:
         return "\n".join(out) + "\n"
 
 
-def _emit_setup(e: Emitter, tx_id: int, crc_poly: int, *, init_sender_val: int | None = None) -> None:
+def _emit_setup(e: Emitter, tx_id: int, crc_poly: int, *,
+                init_sender_val: int | None = None, passive: bool = False) -> None:
     _h0, h1, h2 = header_chunks(tx_id)
     e.label("setup")
     e.op("LDI   R1, 0x40          ; permanent CAN_RXD mask on uio[6] (W2)")
     e.op("LDI   R2, 0x20          ; recessive HIGH on CAN_TXD uio[5] (W1)")
     e.op("OUT   UIO_OUT, R2       ; drive recessive BEFORE enabling UIO_DIR")
-    e.op("WCTL  UIO_DIR, R2       ; DR 0030 can pin_modes: UIO_DIR=0x20, UIO_OD=0x00")
+    if not passive:
+        e.op("WCTL  UIO_DIR, R2       ; DR 0030 can pin_modes: UIO_DIR=0x20, UIO_OD=0x00")
     e.op(f"LDI   R2, 0x{CRC_CFG_WORD:02X}")
     e.op("WCTL  CRC_CFG, R2")
     e.op(f"LDI   R2, 0x{crc_poly & 0xFF:02X}")
@@ -203,12 +209,15 @@ def _emit_setup(e: Emitter, tx_id: int, crc_poly: int, *, init_sender_val: int |
         e.op("WCTL  PM_DATA_LO, R0    ; PM[0xFF] = {FIRST_VALUE, _}")
 
 
-def _emit_idle_window(e: Emitter, *, include_restart_label: bool = True) -> None:
+def _emit_idle_window(e: Emitter, *, include_restart_label: bool = True, passive: bool = False) -> None:
     e.raw("")
     e.raw("; ---- 12 consecutive recessive bit times (240 polls x 20 cycles = 4,800 cycles")
     e.raw("; ---- >= 11 bits, 20 samples/bit; any dominant sample restarts the window)")
     if include_restart_label:
         e.label("idle_restart")
+        if passive:
+            e.op("LDI   R2, 0")
+            e.op("WCTL  UIO_DIR, R2       ; release on every error")
         e.op("LDI   R2, 0x20")
         e.op("OUT   UIO_OUT, R2       ; ensure CAN_TXD is recessive")
     e.label("idle_win")
@@ -335,10 +344,14 @@ def _emit_rx_engine(
     timeout_polls: int | None,
     timeout_target: str | None,
     err_target: str,
+    passive: bool = False,
 ) -> None:
     e.raw("")
     e.raw("; ---- receive engine: SOF sync, de-stuff, CRC-15 + delimiter check, ACK")
     e.label("rx_arm")
+    if passive:
+        e.op("LDI   R2, 0")
+        e.op("WCTL  UIO_DIR, R2       ; release after the reply")
     e.op(f"LDI   R2, 0x{CRC_CFG_WORD:02X}")
     e.op("WCTL  CRC_CFG, R2")
     e.op("XOR   R2, R2")
@@ -399,6 +412,24 @@ def _emit_rx_engine(
     e.op("SUB   R0, R3")
     e.op("BZ    rx_check          ; R2 = CRC delimiter, not fed to the CRC")
     e.op("WCTL  CRC_BIT, R2")
+    if passive:
+        # PM_ADDR holds the last eight destuffed bits. Check all 18 header
+        # bits after SOF in overlapping windows, then accept the payload.
+        # Each check costs seven cycles on either path (WAIT 3 = 4).
+        e.op("RCTL  R3, PM_ADDR")
+        header = (REQ_ID << 7) | DLC
+        for received in (8, 11, 18):
+            expected = (header >> (18 - received)) & 255
+            e.op(f"LDI   R2, {RX_POST_SOF_BITS - received}")
+            e.op("XOR   R2, R0")
+            e.op(f"BNZ   pad_{received}")
+            e.op(f"LDI   R2, 0x{expected:02X}")
+            e.op("XOR   R2, R3            ; ID, RTR, IDE, r0 and DLC")
+            e.op(f"BNZ   {err_target}")
+            e.op(f"JMP   checked_{received}")
+            e.label(f"pad_{received}")
+            e.op("WAIT  3")
+            e.label(f"checked_{received}")
     e.op("LDI   R2, 16")
     e.op("SUB   R2, R0")
     e.op("RCTL  R3, PM_ADDR       ; rx_shift again, for rx_save")
@@ -427,6 +458,9 @@ def _emit_rx_engine(
     e.op("RCTL  R3, CRC_NEXT")
     e.op("OR    R2, R3")
     e.op(f"BNZ   {err_target}      ; non-zero CRC-15 remainder -> no ACK")
+    if passive:
+        e.op("LDI   R2, 0x20")
+        e.op("WCTL  UIO_DIR, R2       ; frame validated, W1 preloaded high")
     e.wait("wack_start", "to ACK slot start")
     e.op("LDI   R2, 0x00")
     e.op("OUT   UIO_OUT, R2       ; drive dominant ACK")
@@ -445,6 +479,7 @@ def generate_peer(
     *,
     crc_poly: int = CRC_POLY,
     reply_delta: int = 1,
+    passive: bool = False,
     bit_cycles: int = BIT,
 ) -> str:
     """Generate `firmware/asm/can_peer.asm`."""
@@ -453,11 +488,20 @@ def generate_peer(
     waits = derive_waits(bit_cycles)
 
     e = Emitter()
-    _emit_setup(e, REP_ID, crc_poly)
-    _emit_idle_window(e)
+    if passive:
+        # RCTL + three balanced header checks. Preserve sample points
+        # across SOF, ordinary and stuffed bits, and the ACK edge.
+        extra = 1 + 3 * 7
+        waits["wr"] -= extra
+        waits["wrs"] += extra
+        waits["wrs2"] += extra
+        waits["wack_start"] -= 2
+    _emit_setup(e, REP_ID, crc_poly, passive=passive)
+    _emit_idle_window(e, passive=passive)
     _emit_rx_engine(
         e,
         "can_peer_rx_bit",
+        passive=passive,
         timeout_polls=None,
         timeout_target=None,
         err_target="idle_restart",
@@ -517,6 +561,8 @@ def generate_peer(
         f"; (ID 0x{REP_ID:03X}, DLC={DLC}, byte (rx + {reply_delta}) & 0xFF) at {bit_cycles} cycles/bit",
         f"; (sample point offset {sp} = {sp * 100 // bit_cycles}%), and loops forever.",
     ]
+    if passive:
+        hdr.append("; Classifier load (#891). W1 floats until a validated 0x321 request.")
     return "\n".join(hdr) + "\n\n" + e.render(waits)
 
 
