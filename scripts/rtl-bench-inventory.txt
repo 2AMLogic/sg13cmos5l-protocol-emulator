@@ -15,6 +15,7 @@ include firmware-classify-learned
 include firmware-classify-rules
 include firmware-classify-roster
 include firmware-dali
+include firmware-dali-gear
 include usb-ls-device
 include firmware-end-to-end
 include firmware-protocol-switch
