@@ -1,0 +1,51 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '/usr/lib/x86_64-linux-gnu/libpython3.12.so.1.0'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:233  in gpi_load_users                  Running entry func 'initialize' from loaded library 'ENV/lib/python3.12/site-packages/cocotb/simulator.cpython-312-x86_64-linux-gnu.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:114  in initialize                      Using Python 3.12.12 interpreter at ENV/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from ENV/lib/python3.12/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Verilator version 5.050 2026-07-01
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_dali_gear.test_model_controller_levels_and_tolerance_edges (1/5)
+                                                            Independent model controller sends queries, foreign-address / unknown
+35079742.00ns INFO     ..tt_um_2amlogic_protocol_emulator level 0xfe (query Te=20833): reply delay 312877 cycles after end-of-data, half-bit 20825.0..20836.0 cycles
+169565047.00ns INFO     ..tt_um_2amlogic_protocol_emulator level 0x1b (query Te=23148): reply delay 312882 cycles after end-of-data, half-bit 20832.0..20834.0 cycles
+224051629.00ns INFO     ..tt_um_2amlogic_protocol_emulator level 0xa7 (query Te=18940): reply delay 312881 cycles after end-of-data, half-bit 20832.0..20836.0 cycles
+275340131.00ns INFO     ..tt_um_2amlogic_protocol_emulator level 0x00 (query Te=18940): reply delay 312880 cycles after end-of-data, half-bit 20825.0..20833.5 cycles
+333024793.00ns INFO     ..tt_um_2amlogic_protocol_emulator level 0x81 (query Te=23148): reply delay 312867 cycles after end-of-data, half-bit 20832.0..20836.0 cycles
+387190655.00ns INFO     ..tt_um_2amlogic_protocol_emulator level 0x81 (query Te=20833): reply delay 312876 cycles after end-of-data, half-bit 20832.0..20836.0 cycles
+387190655.00ns WARNING  py.warnings                        verification/test_firmware_dali_gear.py:135: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          self.monitor.kill()
+387190655.00ns WARNING  py.warnings                        verification/uio_pads.py:375: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          task.kill()
+387190655.00ns INFO     cocotb.regression                  test_firmware_dali_gear.test_model_controller_levels_and_tolerance_edges passed
+387190655.00ns INFO     cocotb.regression                  running test_firmware_dali_gear.test_malformed_forward_frames (2/5)
+                                                            A complete bad command must leave both the output and the queried level intact.
+582133263.00ns INFO     ..tt_um_2amlogic_protocol_emulator level 0xfe (query Te=20833): reply delay 312876 cycles after end-of-data, half-bit 20825.0..20836.0 cycles
+582133263.00ns INFO     cocotb.regression                  test_firmware_dali_gear.test_malformed_forward_frames passed
+582133263.00ns INFO     cocotb.regression                  running test_firmware_dali_gear.test_mid_frame_start_and_mid_frame_stop_pin_release (3/5)
+                                                            Run `dali_gear.hex` on Engine 1 (`PIN_UIO_MASK = 0x03`) under an Engine 0
+656384626.00ns INFO     ..tt_um_2amlogic_protocol_emulator level 0x6c (query Te=20833): reply delay 312877 cycles after end-of-data, half-bit 20825.0..20834.0 cycles
+676908703.00ns INFO     cocotb.regression                  test_firmware_dali_gear.test_mid_frame_start_and_mid_frame_stop_pin_release passed
+676908703.00ns INFO     cocotb.regression                  running test_firmware_dali_gear.test_against_dali_master_firmware (4/5)
+                                                            Chip-to-chip conversation against unmodified `firmware/build/dali_master.hex`:
+820901348.00ns INFO     cocotb.regression                  test_firmware_dali_gear.test_against_dali_master_firmware passed
+820901348.00ns INFO     cocotb.regression                  running test_firmware_dali_gear.test_rejected_broken_mutants (5/5)
+                                                            Deliberately broken versions of `dali_gear.asm` must be rejected:
+855981110.00ns INFO     ..tt_um_2amlogic_protocol_emulator Early-reply mutant rejected as expected: backward start delay 32030 cycles after forward EOF outside [145834, 458333] (7..22 Te)
+910227611.00ns INFO     ..tt_um_2amlogic_protocol_emulator Level-ignoring mutant answered 0xfe != 0x54 (rejected)
+945307370.00ns INFO     ..tt_um_2amlogic_protocol_emulator Shortened backward TX half-bit mutant rejected: Manchester interval 13232 cycles outside timing tolerance
+980387770.00ns INFO     ..tt_um_2amlogic_protocol_emulator TX enable glitch rejected: Manchester interval 1 cycles outside timing tolerance
+980387770.00ns INFO     cocotb.regression                  test_firmware_dali_gear.test_rejected_broken_mutants passed
+980387770.00ns INFO     cocotb.regression                  *************************************************************************************************************************************
+                                                        ** TEST                                                                         STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        *************************************************************************************************************************************
+                                                        ** test_firmware_dali_gear.test_model_controller_levels_and_tolerance_edges      PASS   387190655.00         160.55    2411679.82  **
+                                                        ** test_firmware_dali_gear.test_malformed_forward_frames                         PASS   194942608.00         101.24    1925472.69  **
+                                                        ** test_firmware_dali_gear.test_mid_frame_start_and_mid_frame_stop_pin_release   PASS    94775440.00          55.21    1716755.33  **
+                                                        ** test_firmware_dali_gear.test_against_dali_master_firmware                     PASS   143992645.00         470.56     306000.54  **
+                                                        ** test_firmware_dali_gear.test_rejected_broken_mutants                          PASS   159486422.00          43.65    3653952.04  **
+                                                        *************************************************************************************************************************************
+                                                        ** TESTS=5 PASS=5 FAIL=0 SKIP=0                                                         980387770.00         831.21    1179466.83  **
+                                                        *************************************************************************************************************************************
+- :0: Verilog $finish

@@ -1,0 +1,10 @@
+{"answer": "uart", "commit_ns": 12588640, "family": "uart-like", "one_ns": 3404020, "start_ns": 4453740, "trace_id": "independent-roster-v1-uart-00000"}
+{"answer": "i2c", "commit_ns": 5855060, "family": "clocked", "one_ns": 129960, "start_ns": 1179760, "trace_id": "independent-roster-v1-i2c-00000"}
+{"answer": "dmx512", "commit_ns": 1623280, "family": "uart-like", "one_ns": 388220, "start_ns": 1437980, "trace_id": "independent-roster-v1-dmx512-00000"}
+{"answer": "i2s", "commit_ns": 5169460, "family": "clocked", "one_ns": 39540, "start_ns": 1089280, "trace_id": "independent-roster-v1-i2s-00000"}
+{"answer": "ps2", "commit_ns": 2288280, "family": "clocked", "one_ns": 588760, "start_ns": 1638560, "trace_id": "independent-roster-v1-ps2-00000"}
+{"answer": "onewire", "commit_ns": 3655860, "family": "single-wire-pulses", "one_ns": 1832400, "start_ns": 2882180, "trace_id": "independent-roster-v1-onewire-00000"}
+{"answer": "swd", "commit_ns": 5123500, "family": "clocked", "one_ns": 44240, "start_ns": 1094000, "trace_id": "independent-roster-v1-swd-00000"}
+{"answer": "jtag", "commit_ns": 5076960, "family": "clocked", "one_ns": 41160, "start_ns": 1090960, "trace_id": "independent-roster-v1-jtag-00000"}
+{"answer": "unknown", "commit_ns": 10353940, "family": "single-wire-pulses", "one_ns": 45400, "start_ns": 1095220, "trace_id": "independent-roster-v1-noise-00000"}
+{"answer": "unknown", "commit_ns": 20785980, "family": "single-wire-pulses", "one_ns": 9699720, "start_ns": 10749540, "trace_id": "independent-roster-v1-stuck-00020"}

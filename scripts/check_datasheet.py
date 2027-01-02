@@ -691,7 +691,7 @@ def check_assurance_counts(root: Path) -> list:
         (audit, r"`(\d+)/(\d+)` total `\.hex`", [sdf, sdf]),
         (audit, r"`\+ (\d+)/(\d+)` 4-state RTL runs", [all_rtl, all_rtl]),
         (audit, r"4-state RTL runs = \*\*`(\d+)/(\d+)` PASS", [all_sdf + all_rtl] * 2),
-        (audit, r"Single-Engine Full-Inventory Matrix \(`(\d+)` 4-state runs\)", [sdf + rtl]),
+        (audit, r"Single-Engine (?:Full-Inventory|Audited) Matrix \(`(\d+)` 4-state runs\)", [sdf + rtl]),
         (audit, r"\(`(\d+)` `\.hex` images", [images]),
         (audit, r"`(\d{2,}) × 3 = (\d+)` post-PnR SDF runs \+ `(\d+)` RTL runs", [images, sdf, rtl]),
         (audit, r"across all `(\d+)` SDF runs", [all_sdf]),
