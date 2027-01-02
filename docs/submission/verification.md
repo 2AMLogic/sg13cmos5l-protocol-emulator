@@ -14,13 +14,13 @@ on 29–30 December 2026.
 | [Package pins](../../verification/test_s6_pins.py) | The loopback returned all six timestamps with one, two and three clocks of input delay. WATCH accepted a reply on the last tick. A reply one tick later gave a timeout. Both tests passed on RTL and a local KLT/Yosys zero-delay gate netlist. |
 | [Icepi Zero build](../../fpga/icepi_zero/build_metrics.json) | The complete design used 24 block RAMs with zero inferred latches. ECP5 static timing gave 50.546 MHz at the board's 50 MHz constraint. |
 | [Serial bridge loopback](../../fpga/icepi_zero/README.md#test-both-recorders-through-the-fpga-bridge) | In Icarus, both recorders returned three samples. The simulated B minus A falling-edge intervals were +8, −16 and 0 clocks. Substituting a timestamp from the other recorder failed the check even with a valid program CRC. |
-| [Two FPGA boards](../../verification/records/fpga-s6-recorders/records/20261230-182504-eaca8b6.md) | Each Icepi Zero drove and read back its own two pins at 50 MHz. All 40 runs (20 per board) returned 173/181, 229/213 and 5/5 modulo 256. The grader rejected the program that reported A’s time in place of B’s on both boards. |
-| [CAN handshake](../../verification/records/fpga-can-handshake/records/20261231-030530-373e658.md) | Two Icepi Zero boards ran on independent 50 MHz clocks. The receiver acknowledged all 516 copies of one frame. With the receiver in reset, the sender saw no acknowledgment in 516 trials. The boards used jumpers without transceivers. |
+| [Two FPGA boards](../../verification/records/fpga-s6-recorders/records/20270102-075357-4327317.md) | Each Icepi Zero drove and read back its own two pins at 50 MHz. All 40 runs (20 per board) returned 173/181, 229/213 and 5/5 modulo 256. The grader rejected the program that reported A’s time in place of B’s on both boards. |
+| [CAN handshake](../../verification/records/fpga-can-handshake/records/20270102-075357-4327317.md) | Two Icepi Zero boards ran on independent 50 MHz clocks. The receiver acknowledged all 516 copies of one frame. With the receiver in reset, the sender saw no acknowledgment in 516 trials. The boards used jumpers without transceivers. |
 
 The live FPGA measurements use the final S.6 bitstream (`58905641…`) with the
 corrected link receiver (`lane_link.v`). In the 6,000-switch test, Board B named
 all 6,000 switches with zero wrong names, 329 link errors and 231 failed reply
-checks out of 13,216,889 ([record](../../verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md)).
+checks out of 13,216,889 ([record](../../verification/records/fpga-follow-demo/records/20270102-075357-4327317.md)).
 
 The [boot test](../../verification/test_firmware_end_to_end.py) includes
 a noise pattern that the classifier mistakes for CAN. It selects the CAN
@@ -65,11 +65,11 @@ Both boards ran our design over a three-wire link. The SWD clock was
 | Evidence | What was checked |
 |---|---|
 | [S.6 SWD target in RTL](../../verification/records/firmware-swd-target/records/20261230-155018-3a79f60.md) | Five tests passed on a 1,009-word image, linked across four pages and loaded through the serial pins. |
-| [Two Icepi Zero boards, S.6](../../verification/records/fpga-twoboard-host-txn/records/20261230-213000-4f54cc5.md) | Four I²C and eight SWD cases passed, including clock stretching, WAIT and FAULT. A decoder reconstructed requests, replies and data from the pins. All 37 damaged traces failed as intended. |
-| [Single board and logic analyzer, S.6](../../verification/records/fpga-16-protocol-saleae/records/20261231-161727-b93efb21e.md) | At 50 MHz all 16 internal traces passed their checks. Eight external Saleae captures passed at 100 MS/s. The NEC infrared capture filled the internal trace memory after 30 of 32 bits. The external analyzer captured all 32. Regrading includes 92 damaged or mismatched traces, all rejected. |
+| [Two Icepi Zero boards, S.6](../../verification/records/fpga-twoboard-host-txn/records/20270102-075357-4327317.md) | Four I²C and eight SWD cases passed, including clock stretching, WAIT and FAULT. A decoder reconstructed requests, replies and data from the pins. All 37 damaged traces failed as intended. |
+| [Single board and logic analyzer, S.6](../../verification/records/fpga-16-protocol-saleae/records/20270102-075357-4327317.md) | At 50 MHz all 16 internal traces passed their checks. Eight external Saleae captures passed at 100 MS/s. The NEC infrared capture filled the internal trace memory after 30 of 32 bits. The external analyzer captured all 32. Regrading includes 92 damaged or mismatched traces, all rejected. |
 | [S.6 classifier at the RTL pins](../../verification/records/classifier-chip-exam/records/20261229-231835-8777d4a.md) | It named 92.33% of 3,000 signals from five protocols, 82.9% of 2,000 UART messages sent without pauses, and 97.5% of 1,200 CAN and WS2812 devices that repeat themselves. It assigned a wrong name to 13 of 4,200 inputs including noise, to 11 of the 2,000 messages and to 1 of the 1,200 devices. Median recognition time on the five protocols was 157 µs. Within the mixture UART scored 83.3% and CAN scored 84.2%. These are the third set of tables. The first failed on UART without pauses. The second passed its simulated exams and then missed most CAN and WS2812 signals on real boards. This test asks the chip to identify traffic, a different task from generating the 16 protocols above. |
 | [S.6 UART replay from the first byte](../../verification/records/firmware-classifier-replay-uart/records/20261230-162548-7ca6295.md) | Once the classifier names a UART signal, a fourth engine reads the message back from the shared buffer. In two exams of 400 signals each, 431 came back complete and none came back with a wrong byte. The other 369 ended in an explicit LOST status with no wrong byte before it (239), or were not named UART (130). RTL simulation, undamaged 8N1 and 8N2 signals. A glitch longer than 15 clock cycles inside a bit can still produce a wrong byte. Long messages without pauses stay complete up to 115,200 baud. |
-| [Classifier on two FPGA boards, S.6](../../verification/records/fpga-chip-classifier/records/20261230-182504-eaca8b6.md) | Re-run on the final S.6 image with full reply checksums retained: Board B named 4,422 of 4,560 UART, CAN, I²C and SPI signals with 0 wrong names, and all 800 WS2812 signals within 79 to 110% of the nominal bit time. Of 1,600 UART signals without pauses it named 1,169 and gave 0 a wrong name. S.5 named 4,442 and 1,168 of the same signals. The senders are our own firmware, and we used them when choosing the tables' settings. This is an FPGA result, not silicon. |
+| [Classifier on two FPGA boards, S.6](../../verification/records/fpga-chip-classifier/records/20270102-075357-4327317.md) | Re-run on the final S.6 image with full reply checksums retained: Board B named 4,422 of 4,560 UART, CAN, I²C and SPI signals with 0 wrong names, and all 800 WS2812 signals within 79 to 110% of the nominal bit time. Of 1,600 UART signals without pauses it named 1,169 and gave 0 a wrong name. S.5 named 4,442 and 1,168 of the same signals. The senders are our own firmware, and we used them when choosing the tables' settings. This is an FPGA result, not silicon. |
 
 The FPGA tests establish behavior between our own implementations.
 Interoperability with third-party targets and fabricated chips remains
@@ -491,7 +491,7 @@ header of `flow/run-post-layout-sdf.sh`:
   and on the final layout's netlist, zero-delay
   ([firmware-ws2812-gate-level 20261230-182250](../../verification/records/firmware-ws2812-gate-level/records/20261230-182250-be9d350.md): 6/6, wait-counter stuck-at fails 5 of 6).
   Its only SDF-annotated run is the silicon-assurance run (section 5).
-  The [two-board demo](../../verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md)
+  The [two-board demo](../../verification/records/fpga-follow-demo/records/20270102-075357-4327317.md)
   used a separate WS2812 sender. The [later FPGA capture](row13-ws2812.md)
   covers `ws2812.asm` itself. Stretch column, a PS/2
   device on two open-drain lines (#235, closed; [`row13-ps2.md`](row13-ps2.md)),
@@ -606,9 +606,9 @@ added four complementary verification layers:
    |---|---|---|
    | Board B follows Board A's random protocol switches, 1,024-word design | 30,601 of 30,601 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20261228-232500](../../verification/records/fpga-follow-demo/records/20261228-232500-af2423f.md) <!-- superseded-ok: the longer run, made before the CAN programs were corrected --> |
    | Same, earlier 256-word design | 20,000 of 20,000 named | same record |
-   | S.6 with the corrected CAN programs (#1074) | 6,000 of 6,000 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20261230-190006](../../verification/records/fpga-follow-demo/records/20261230-190006-e60d64a.md) |
-   | S.6 CAN 2.0A between boards, 125 kbit/s | 516 of 516 acknowledged, 0 of 516 acknowledged with the receiver in reset | [fpga-can-handshake 20261231-030530](../../verification/records/fpga-can-handshake/records/20261231-030530-373e658.md) |
-   | Example protocol library at 50 MHz, S.5 chip | all 150 cases pass on each of two boards | [fpga-program-library 20261230-182504](../../verification/records/fpga-program-library/records/20261230-182504-eaca8b6.md) |
+   | S.6 with the corrected CAN programs (#1074) | 6,000 of 6,000 switches named, 0 wrong, 0 dropped while playing | [fpga-follow-demo 20270102-075357](../../verification/records/fpga-follow-demo/records/20270102-075357-4327317.md) |
+   | S.6 CAN 2.0A between boards, 125 kbit/s | 516 of 516 acknowledged, 0 of 516 acknowledged with the receiver in reset | [fpga-can-handshake 20270102-075357](../../verification/records/fpga-can-handshake/records/20270102-075357-4327317.md) |
+   | Example protocol library at 50 MHz, S.5 chip | all 150 cases pass on each of two boards | [fpga-program-library 20270102-075357](../../verification/records/fpga-program-library/records/20270102-075357-4327317.md) |
    | One board tracks held-out signals, 1,040 segments, 256-word design | 0 wrong names on known protocols; 21 of 140 changes to UART missed | [fpga-protocol-tracking 20261228-234600](../../verification/records/fpga-protocol-tracking/records/20261228-234600-af2423f.md) |
 
    In the two-board demo the link between the boards stretches pulses shorter
