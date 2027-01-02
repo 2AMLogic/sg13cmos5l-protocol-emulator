@@ -98,7 +98,7 @@ and an unchecked host parity (caught by the byte comparison).
   (echo, and 0xFE on an error). The device holds one pending byte, not 16. A host
   that never releases DATA after the ACK is not modelled.
 - The [earlier silicon assurance suite](../silicon-assurance-audit.md)
-  runs all 52 single-engine images from Release S.3. Its PS/2 pull-ups
+  runs all 52 single-engine images in the cumulative S.5 audit. Its PS/2 pull-ups
   were ideal. Physical pull-up rise times remain unmeasured.
 - The [50 MHz FPGA trace](../../verification/records/fpga-16-protocol-saleae/records/20261231-161727-b93efb21e.md)
   shows the device sending `0xAA` on the open-drain pins after reset.
