@@ -1473,7 +1473,7 @@
         "role": "testbench",
         "path": "verification/remint_records.py",
         "passed": true,
-        "content_hash": "sha256:bb586c2119508db8d36e2d5f96ed1dcf633b6284255350baaffa73d0f8f31ac0"
+        "content_hash": "sha256:6a591b09ed466fd3aba84332e949c5ed1bbc8938b17d11d2cc458659c4fcd318"
       },
       {
         "check": "present",
