@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 FPGA = ROOT / "fpga" / "icepi_zero"
@@ -27,6 +28,24 @@ def reply(records):
     for b in body:
         x ^= b
     return b"\x5a\xb0" + body + bytes([x])
+
+
+def fake_bridge(script, cut=0):
+    """(Board A cursor, Board B cursor, Board A's read sizes in order): blank replies of the lengths the script's
+    receive directives ask for, `cut` bytes left off Board A's; each log holds the marker, then can named over spi."""
+    raw, reads = bytearray(), []
+    for line in script:
+        board, _, arg = line.partition(" ")
+        if line == "X":
+            chunk = reply([record(0, 8, 6), record(20, 4, 4)])
+            reads += [4, len(chunk) - 4]
+        elif board == "a":
+            chunk = (b"\x5a\x87" + bytes(int(arg)))[:int(arg)]
+            reads.append(len(chunk))
+        else:
+            continue
+        raw += chunk
+    return runner._ByteCursor(bytes(raw[:len(raw) - cut]), "Board A"), runner._ByteCursor(b"", "Board B"), reads
 
 
 class LinkTest(unittest.TestCase):
@@ -260,6 +279,46 @@ class LiveTest(unittest.TestCase):
             with self.assertRaisesRegex(live.ReportError, "missing B status report"):
                 capture.read([bytes.fromhex(row) for row in rows])
             self.assertEqual(capture.discarded_total, 0)
+
+
+class RunSimTest(unittest.TestCase):
+    KINDS = ("i2c", "silence", "spi", "ws2812")
+
+    def test_slot_start_runs_once_and_every_reply_byte_is_read(self):
+        made = []
+
+        def bridge(script):
+            made.append(fake_bridge(script))
+            return made[-1][:2]
+
+        with mock.patch.object(runner, "_run_twoboard_iverilog_script", side_effect=bridge), \
+                mock.patch.object(F, "slot_start", wraps=F.slot_start) as start:
+            rows = F.run_sim(self.KINDS, 8, 1)
+            self.assertEqual(F.run_sim((), 8, 1), [])
+        self.assertEqual(start.call_count, len(self.KINDS))
+        self.assertEqual([r["kind"] for r in rows], list(self.KINDS))
+        self.assertEqual([r["between"] for r in rows], [[None, "spi"]] + [["can", "spi"]] * (len(self.KINDS) - 1))
+        made[0][0].assert_done()
+
+    def test_truncated_reply_names_the_read_that_ran_short(self):
+        cut, made = 0, []
+
+        def bridge(script):
+            made.append(fake_bridge(script, cut))
+            return made[-1][:2]
+
+        with mock.patch.object(runner, "_run_twoboard_iverilog_script", side_effect=bridge):
+            F.run_sim(self.KINDS, 8, 1)
+            reads = made[0][2]
+            for cut in range(1, sum(reads) + 1):
+                with self.subTest(cut=cut), self.assertRaises(RuntimeError) as e:
+                    F.run_sim(self.KINDS, 8, 1)
+                pos, left = 0, sum(reads) - cut
+                for n in reads:
+                    if pos + n > left:
+                        break
+                    pos += n
+                self.assertEqual(str(e.exception), f"Board A UART response truncated: needed {n} bytes at {pos}, total {left}")
 
 
 class TwoBoardTest(unittest.TestCase):

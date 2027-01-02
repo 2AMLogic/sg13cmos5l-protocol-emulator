@@ -211,41 +211,35 @@ def values(seed, count):
 
 def run_sim(kinds, slot_ms, seed=1):
     lines = ["W 01"]
-    expect = {"a": [], "b": []}
 
     def send(board, cmds):
         for cmd, n in cmds:
             lines.extend(f"{board.upper()} {x:02x}" for x in cmd)
             lines.append(f"{board} {n}")
-            expect[board].append(n)
+        return [n for _, n in cmds]
 
-    send("a", a_setup())
+    setup = send("a", a_setup())
     send("b", b_setup())
     lines.append("D 200000")                                     # Board B's cold boot
     first = values(seed, len(kinds))
+    starts = []
     for k, v in zip(kinds, first):
         before, switch = slot_start(k, v)
-        send("a", before + switch)
+        starts.append(send("a", before + switch))
         lines.append(f"D {int(slot_ms * 50_000)}")
         send("a", SLOT_END)
         lines.extend(f"A {x:02x}" for x in C.encode_read_trace(0, 2048))
         lines.append("X")
-        expect["a"].append("trace")
     cur_a, _ = runner._run_twoboard_iverilog_script(lines)
-    rows, status, replies = [], 0, []
-    for n in expect["a"]:
-        if n == "trace":
-            head = cur_a.take(4)
-            replies.append(head + cur_a.take(5 * int.from_bytes(head[2:4], "big") + 1))
-        else:
-            replies.append(cur_a.take(n))
-    it = iter(replies[len(a_setup()):])
-    for k, v in zip(kinds, first):
-        before, switch = slot_start(k, v)
-        for _ in before + switch:
-            next(it)
-        counts = decode_status(next(it))
-        ev = decode_log(next(it))
+    for n in setup:
+        cur_a.take(n)
+    rows, status = [], 0
+    for k, start in zip(kinds, starts):
+        for n in start:
+            cur_a.take(n)
+        counts = decode_status(cur_a.take(SLOT_END[0][1]))
+        head = cur_a.take(4)
+        ev = decode_log(head + cur_a.take(5 * int.from_bytes(head[2:4], "big") + 1))
         rows.append(analyse(k, ev, counts, status))
         status = rows[-1]["last_status"]
     return rows
