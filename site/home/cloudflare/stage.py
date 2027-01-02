@@ -1,4 +1,4 @@
-"""Assemble a static contest site with the checked layout and public source links."""
+"""Assemble a static contest site from the tagged design, its pinned presentation and the checked layout."""
 
 import argparse
 import hashlib
@@ -17,30 +17,76 @@ REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 HOST = "https://2ampe4.2amlogic.com/"
 PLAYER = HOST + "black-page.html#player"
 PAGES = "https://2amlogic.github.io/sg13cmos5l-protocol-emulator/"
+#: The contest domain shows the tagged design through the pages and builder of
+#: one reviewed later commit. Main's builder follows main's firmware and
+#: evidence and does not build against the tag (#1167), so neither revision is
+#: taken from the checkout the stager runs in.
+PIN = json.loads((HERE / "contest.json").read_text(encoding="utf-8"))
+#: The presentation contributes these paths; everything else is the tagged design.
+PRESENTATION = ("site/home", "site/recognition.html")
+#: The die images show the tagged layout, whichever commit renders them.
+DIE_ART = ("site/home/die-art",)
+REQUIRED = ("index.html", "protocols.html", "demo/index.html", "demo/js/sim.js",
+            "demo/wasm/chip.wasm", "demo/identify.html", "demo/captures.html", "demo/recognition.html", "recorder.html")
 
 
-def layout_files(folder):
+def commit(ref: str) -> str:
+    """The full SHA of a commit, so that every link and record names it exactly."""
+    return subprocess.check_output(["git", "rev-parse", "--verify", f"{ref}^{{commit}}"], cwd=ROOT, text=True).strip()
+
+
+def pinned() -> tuple[str, str]:
+    """The tagged design and its reviewed presentation, as contest.json records them."""
+    source, presentation = PIN["source"], PIN["presentation"]
+    if commit(PIN["source_tag"]) != source:
+        raise ValueError(f"tag {PIN['source_tag']} no longer points at the pinned design {source}")
+    return source, presentation
+
+
+def export(ref: str, folder: Path, *paths: str) -> None:
+    """Write a commit's files with `git archive`: the committed tree and nothing else."""
+    folder.mkdir(parents=True, exist_ok=True)
+    pack = subprocess.Popen(["git", "archive", "--format=tar", ref, *paths], cwd=ROOT, stdout=subprocess.PIPE)
+    try:
+        subprocess.run(["tar", "-x", "-C", str(folder)], stdin=pack.stdout, check=True)
+    finally:
+        pack.stdout.close()
+        pack.wait()
+    if pack.returncode:
+        raise ValueError(f"cannot export {ref[:9]}")
+
+
+def source_tree(source: str, presentation: str, folder: Path) -> Path:
+    """The tagged design with the presentation's pages and builder in place of its own."""
+    export(source, folder)
+    for path in PRESENTATION:
+        target = folder / path
+        shutil.rmtree(target) if target.is_dir() else target.unlink(missing_ok=True)
+    export(presentation, folder, *PRESENTATION)
+    return folder
+
+
+def layout_files(folder, tree):
     """The viewer and the download must describe the same route as the timing report."""
-    record = ROOT / "verification/records/librelane-corner-timing/artifacts/20261230-182110-be9d350"
+    record = tree / PIN["layout_record"]
     expected = json.loads((record / "gds-run-commit-id.json").read_text())
-    proof = json.loads((ROOT / "manifests/evidence/layout-gds.json").read_text())
+    proof = json.loads((tree / "manifests/evidence/layout-gds.json").read_text())
     run = json.loads((folder / "commit_id.json").read_text())
-    if (run != expected or run["repo"] != REPO or run["workflow_url"] != f"{REPO}/actions/runs/52719069817"
+    if (run != expected or run["repo"] != REPO or run["workflow_url"] != f"{REPO}/actions/runs/{PIN['layout_run']}"
             or proof["status"] != "pass"):
-        raise ValueError("Expected the S.6 layout and timing run")
+        raise ValueError("Expected the pinned layout and timing run")
     files = [folder / f"tt_um_2amlogic_protocol_emulator.{ext}" for ext in ("gds", "oas")]
     gds_digest = "sha256:" + hashlib.sha256(files[0].read_bytes()).hexdigest()
     if gds_digest != proof["provenance"]["input"]["content_hash"]:
-        raise ValueError("The GDS digest does not match the S.6 layout evidence")
+        raise ValueError("The GDS digest does not match the pinned layout evidence")
     # Same tt_submission archive, checked against its release manifest.
     oasis_digest = "740f63be1b33f5eb8da0b6b7cb3394c73a70cd762f59f178ec1f6b3229900f09"
     if hashlib.sha256(files[1].read_bytes()).hexdigest() != oasis_digest:
-        raise ValueError("The OASIS viewer model does not match the S.6 build")
+        raise ValueError("The OASIS viewer model does not match the pinned build")
     return files
 
 
 def pin_links(html, ref, tracked):
-    # The reviewed candidate may contain files which are not yet on main.
     for kind in ("blob", "tree"):
         html = html.replace(f"{REPO}/{kind}/main/", f"{REPO}/{kind}/{ref}/")
     html = html.replace(f'href="{REPO}"', f'href="{REPO}/tree/{ref}"')
@@ -49,6 +95,14 @@ def pin_links(html, ref, tracked):
         if unquote(name) not in tracked:
             raise ValueError(f"Missing source file at {ref}: {name}")
     return html.replace(quote(PAGES + "tinytapeout.oas", safe=""), quote(HOST + "tinytapeout.oas", safe=""))
+
+
+def demo_files(tree, tracked):
+    """The demo must be staged with the run it plays by default, and its still picture when it has one."""
+    log = re.search(r'^const DEFAULT_LOG = "([^"]+)";', (tree / "site/js/main.js").read_text(encoding="utf-8"), re.M)
+    if not log:
+        raise ValueError("the demo no longer names the run it plays by default")
+    return [f"demo/{name}" for name in (log[1], "img/scene.png") if f"site/{name}" in tracked]
 
 
 def add_performance(assets, recording):
@@ -97,62 +151,78 @@ def add_performance(assets, recording):
     index.write_text(home.replace(PLAYER, "black-page.html#player"), encoding="utf-8")
 
 
-def stage(layout, ref, out, *, recording=None):
-    if not re.fullmatch("[0-9a-f]{40}", ref):
-        raise ValueError("Use the full public source commit")
+def stage(layout, source, presentation, out, *, recording=None):
+    """Build the presentation over the source and stage the public files into out.
+
+    A None layout is a dry run: every check but the viewer model and the download.
+    """
+    source, presentation = commit(source), commit(presentation)
     tracked = set(subprocess.check_output(
-        ["git", "ls-tree", "-r", "--name-only", ref], cwd=ROOT, text=True).splitlines())
-    subprocess.run(["git", "diff", "--exit-code", "--quiet", ref, "--", "site/wasm",
-                    "site/js", "site/sample", "site/recorded", "site/img", "firmware", "rtl", "src", "verification/records",
-                    "manifests/evidence/layout-gds.json", "docs/product", "site/home/die-art"], cwd=ROOT, check=True)
-    layouts = layout_files(layout)
+        ["git", "ls-tree", "-r", "--name-only", source], cwd=ROOT, text=True).splitlines())
+    if subprocess.run(["git", "diff", "--quiet", source, presentation, "--", *DIE_ART], cwd=ROOT).returncode:
+        raise ValueError(f"The presentation {presentation[:9]} changes the die images of {source[:9]}")
     assets = out / "assets"
     # Start empty and never copy a developer's preview, local audio or timing files.
     assets.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([sys.executable, "-B", "site/home/build.py", "--out", tmp], cwd=ROOT, check=True)
-        for src in Path(tmp).rglob("*"):
-            rel = src.relative_to(tmp)
-            if src.is_symlink():
-                raise ValueError(f"Unexpected symlink in the web build: {rel}")
-            if not src.is_file():
-                continue
-            if rel.parts[0] == "demo" and str(Path("site", *rel.parts[1:])) not in tracked:
-                continue
-            if src.name not in {"LICENSE", "SHA256SUMS"} and src.suffix not in {
-                ".html", ".css", ".js", ".json", ".jsonl", ".txt", ".svg", ".png", ".jpg", ".webp",
-                ".pdf", ".wasm", ".hex",
-            }:
-                continue
-            dest = assets / rel
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            if src.suffix == ".html":
-                dest.write_text(pin_links(src.read_text(encoding="utf-8"), ref, tracked), encoding="utf-8")
-            else:
-                shutil.copyfile(src, dest)
-    add_performance(assets, recording)
-    for src in layouts:
-        shutil.copyfile(src, assets / ("tinytapeout" + src.suffix))
-    for name in ("_headers", "_redirects"):
-        shutil.copyfile(HERE / name, assets / name)
-    for name in ("index.html", "protocols.html", "demo/index.html", "demo/js/sim.js",
-                 "demo/recorded/follow-sim.jsonl", "demo/img/scene.png",
-                 "demo/wasm/chip.wasm", "demo/identify.html", "demo/captures.html", "demo/recognition.html", "recorder.html"):
-        if not (assets / name).is_file():
-            raise ValueError(f"Missing staged file: {name}")
-    for line in (assets / "demo/wasm/SHA256SUMS").read_text().splitlines():
-        digest, name = line.split()
-        if hashlib.sha256((assets / "demo/wasm" / name).read_bytes()).hexdigest() != digest:
-            raise ValueError(f"Unexpected WebAssembly asset: {name}")
-    shutil.copyfile(HERE / "wrangler.toml", out / "wrangler.toml")
-    print(f"Staged {HOST} from {ref[:9]} in {out}")
+        tree = source_tree(source, presentation, Path(tmp) / "source")
+        # The builder, the firmware, the simulator and the evidence are all read from the exported tree.
+        with tempfile.TemporaryDirectory() as built:
+            subprocess.run([sys.executable, "-B", "site/home/build.py", "--out", built], cwd=tree, check=True)
+            for src in Path(built).rglob("*"):
+                rel = src.relative_to(built)
+                if src.is_symlink():
+                    raise ValueError(f"Unexpected symlink in the web build: {rel}")
+                if not src.is_file():
+                    continue
+                if rel.parts[0] == "demo" and str(Path("site", *rel.parts[1:])) not in tracked:
+                    continue
+                if src.name not in {"LICENSE", "SHA256SUMS"} and src.suffix not in {
+                    ".html", ".css", ".js", ".json", ".jsonl", ".txt", ".svg", ".png", ".jpg", ".webp",
+                    ".pdf", ".wasm", ".hex",
+                }:
+                    continue
+                dest = assets / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                if src.suffix == ".html":
+                    dest.write_text(pin_links(src.read_text(encoding="utf-8"), source, tracked), encoding="utf-8")
+                else:
+                    shutil.copyfile(src, dest)
+        add_performance(assets, recording)
+        if layout is not None:
+            for src in layout_files(layout, tree):
+                shutil.copyfile(src, assets / ("tinytapeout" + src.suffix))
+        # The stager's own deployment rules travel with the stager, not with the presentation.
+        for name in ("_headers", "_redirects"):
+            shutil.copyfile(HERE / name, assets / name)
+        for name in (*REQUIRED, *demo_files(tree, tracked)):
+            if not (assets / name).is_file():
+                raise ValueError(f"Missing staged file: {name}")
+        for line in (assets / "demo/wasm/SHA256SUMS").read_text().splitlines():
+            digest, name = line.split()
+            if hashlib.sha256((assets / "demo/wasm" / name).read_bytes()).hexdigest() != digest:
+                raise ValueError(f"Unexpected WebAssembly asset: {name}")
+        shutil.copyfile(HERE / "wrangler.toml", out / "wrangler.toml")
+    print(f"Staged {HOST} from {source[:9]} with the presentation at {presentation[:9]} in {out}"
+          + ("" if layout is not None else " (dry run, no layout)"))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--layout", type=Path, required=True, help="tt_submission directory from the signoff run")
-    parser.add_argument("--source", required=True, help="public commit for source and evidence links")
-    parser.add_argument("--out", type=Path, required=True, help="fresh staging directory")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--out", type=Path, help="fresh staging directory")
+    mode.add_argument("--check", action="store_true", help="build and stage into a temporary directory, without the layout")
+    parser.add_argument("--layout", type=Path, help="tt_submission directory from the pinned signoff run")
+    parser.add_argument("--source", help="review another commit as the design (default: the pinned tag)")
+    parser.add_argument("--presentation", help="review another commit's pages and builder (default: the pinned presentation)")
     parser.add_argument("--recording", type=Path, help="Approved WAV for the hosted study, checked against percussion.json")
     args = parser.parse_args()
-    stage(args.layout, args.source, args.out, recording=args.recording)
+    source, presentation = pinned()
+    source, presentation = commit(args.source or source), commit(args.presentation or presentation)
+    if args.check:
+        with tempfile.TemporaryDirectory() as out:
+            stage(None, source, presentation, Path(out), recording=args.recording)
+    else:
+        if args.layout is None:
+            parser.error("--layout is required unless --check")
+        stage(args.layout, source, presentation, args.out, recording=args.recording)

@@ -19,26 +19,35 @@ The [browser simulator](https://2ampe4.2amlogic.com/demo/#sim-card) runs the two
 WebAssembly. The CAN sender gets five replies. The spaced UART frames leave the receiver
 unidentified. The [cycle check](../wasm/README.md) explains both results.
 
-GitHub Pages publishes from `main` after the layout job finishes. Cloudflare uses a separate deployment.
-Use a fresh checkout of S.6 with the reviewed presentation files from this branch.
-Keep the firmware, simulator, evidence and die images at the tagged commit.
+GitHub Pages publishes from `main` after the layout job finishes, so it follows main's firmware
+and evidence. Cloudflare uses a separate deployment that stays reproducible against the S.6
+release. The stager builds it from two pinned commits recorded in
+[`cloudflare/contest.json`](cloudflare/contest.json). The **source** is the tagged design: it
+supplies the firmware, simulator, evidence, die images and the files that repository links
+point at. The **presentation** is one reviewed later commit whose `site/home` and
+`site/recognition.html` render that design. Main's own presentation expects main's evidence,
+such as the 370.4 kHz I²C program of #1132 and the recorded follow-demo run, so it does not
+build against the tag (#1167). Never stage from the checkout's `HEAD`. The stager exports both
+commits with `git archive` and builds in a temporary directory (about 2 GB and half a minute),
+so it reads nothing else from the checkout, which must be a full clone that holds both commits.
 The [release workflow](https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/actions/runs/52986189525)
 passed at 1464d0db7. The viewer uses the earlier layout archive from the timing run below.
 
 ```sh
-source=$(git rev-parse 'refs/tags/S.6^{commit}')
-presentation=$(git rev-parse HEAD)
-preview=.loom/worktrees/contest-preview
-git worktree add --detach "$preview" "$source"
-cd "$preview"
-git restore --source="$presentation" -- site/home site/recognition.html
 scratch=$(mktemp -d)
-run=52719069817
-gh run download "$run" -n tt_submission --dir "$scratch/layout"
-python3 site/home/cloudflare/stage.py --source "$source" \
-  --layout "$scratch/layout/tt_submission" --out "$scratch/web"
+gh run download 52719069817 -n tt_submission --dir "$scratch/layout"
+python3 site/home/cloudflare/stage.py --check
+python3 site/home/cloudflare/stage.py --layout "$scratch/layout/tt_submission" --out "$scratch/web"
 wrangler dev --local --config "$scratch/web/wrangler.toml" --port 8787
+python3 site/home/cloudflare/verify.py "$scratch/web" --base http://127.0.0.1:8787/
 ```
+
+`--check` is the dry run: the pinned build and every staging check but the layout, written to a
+temporary directory. The full run adds the viewer model and the download and ends with both
+revisions. The preview serves the staged directory on 127.0.0.1:8787 with the deployment's
+headers and redirects; run the verifier in another terminal. `site/tests/test_contest_stage.py`
+repeats the dry run in `npm run lint` and fails when the tag moves or the pinned presentation no
+longer builds against it. Use `npx wrangler@4` when Wrangler is not installed.
 
 Staging checks the layout digest and workflow identity, pins source links, and
 checks the browser firmware and WebAssembly digests. It uses a fresh build and
@@ -56,10 +65,32 @@ Check the preview, publish the staged directory, then compare the live pages.
 The verifier checks the MP3’s media type, ETag and any reported size with a HEAD request.
 
 ```sh
-python3 site/home/cloudflare/verify.py "$scratch/web" --base http://127.0.0.1:8787/
 wrangler deploy --config "$scratch/web/wrangler.toml"
 python3 site/home/cloudflare/verify.py "$scratch/web"
 ```
+
+### Update the presentation
+
+Move the presentation pin only to a commit whose `site/home` builds against the pinned source
+and leaves the die images those of the tag. To review a candidate `N` from the repository root:
+
+```sh
+candidate=$(git rev-parse "$N")
+python3 site/home/cloudflare/stage.py --check --presentation "$candidate"
+python3 site/home/cloudflare/stage.py --layout "$scratch/layout/tt_submission" --presentation "$candidate" --out "$scratch/candidate"
+wrangler dev --local --config "$scratch/candidate/wrangler.toml" --port 8787
+python3 site/home/cloudflare/verify.py "$scratch/candidate" --base http://127.0.0.1:8787/
+```
+
+Open the home page and the protocol library in the preview and check that the figures, the
+program rates and the evidence links describe the tagged design. For S.6 the I²C Fast-mode
+example is the 400 kHz, 125-cycle program and the demo plays `sample/handmade-log.json`. A
+candidate from `main` fails `--check` for as long as main's evidence is ahead of the tag, and a
+presentation that changes `site/home/die-art` is refused. Then update `presentation` in
+`cloudflare/contest.json` in the same pull request; `site/tests/test_contest_stage.py` confirms
+the pair. `--source` reviews another design commit the same way. The pin's `source` stays where
+the tag `source_tag` points, and `layout_run` with `layout_record` name the signoff run the
+viewer and download must come from.
 
 ## The protocol library
 
