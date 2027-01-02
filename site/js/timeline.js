@@ -242,13 +242,18 @@ export function buildTimeline(log, { durationNs = 0, live = false } = {}) {
   const states = buildStates(episodes, events, log.startsInReset);
   const lanes = {};
   for (const dir of DIRS) {
-    const own = events.filter((event) => event.kind === "edge" && event.dir === dir);
     lanes[dir] = [];
     for (let lane = 0; lane < log.lanes[dir]; lane++) {
-      const edges = own.filter((event) => event.lane === lane);
       const idle = log.idleLevels?.[dir]?.[lane] ?? 1;
-      lanes[dir].push({ times: edges.map((event) => event.t), levels: edges.map((event) => event.level), idle });
+      lanes[dir].push({ times: [], levels: [], idle });
     }
+  }
+  for (const event of events) {
+    if (event.kind !== "edge") continue;
+    const lane = lanes[event.dir]?.[event.lane];
+    if (!lane) continue; // Legacy logs can include edges beyond the declared lane count.
+    lane.times.push(event.t);
+    lane.levels.push(event.level);
   }
   const pairs = [];
   for (const episode of episodes) {
@@ -315,8 +320,7 @@ export function seenUpTo(episode, t) {
 export function viewAt(timeline, t) {
   const episode = episodeAt(timeline, t);
   const aLoad = loadAt(timeline, "A", t);
-  const aSenderEngine = aLoad ? (aLoad.loading ? null : aLoad.engine)
-    : (timeline.log.startsInReset ? null : LOAD_ENGINE);
+  const aSenderEngine = aLoad && !aLoad.loading ? aLoad.engine : null;   // unknown unless the log names it
   return {
     t,
     episode,

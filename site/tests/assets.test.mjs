@@ -22,6 +22,7 @@ function localUrlsInHtml() {
   for (const match of html.matchAll(/\b(?:src|href)\s*=\s*"([^"]+)"/g)) {
     const url = match[1];
     if (url.startsWith("#") || url.startsWith("data:")) continue;
+    if (url.startsWith("https://github.com/2AMLogic/sg13cmos5l-protocol-emulator/")) continue;
     urls.push(url);
   }
   for (const match of html.matchAll(/url\(["']?([^"')]+)["']?\)/g)) urls.push(match[1]);
@@ -40,7 +41,9 @@ function referencedInJs(text) {
 test("the page and its scripts refer only to files inside site/", () => {
   const { html, urls } = localUrlsInHtml();
   assert.ok(urls.length >= 2, "the page loads a stylesheet and a script");
-  assert.doesNotMatch(html, EXTERNAL);
+  // A link to the project's own repository is followed by the reader, not loaded by the page.
+  const loaded = html.replace(/<a [^>]*href="https:\/\/github\.com\/2AMLogic\/sg13cmos5l-protocol-emulator\/[^"]*"[^>]*>/g, "");
+  assert.doesNotMatch(loaded, EXTERNAL);
   const missing = [];
   for (const url of urls) {
     assert.ok(isLocal(url), `index.html refers to ${url}`);

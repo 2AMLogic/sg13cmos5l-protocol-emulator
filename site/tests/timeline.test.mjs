@@ -19,6 +19,7 @@ import {
 
 const SAMPLE = readFileSync(new URL("../sample/handmade-log.json", import.meta.url), "utf8");
 const UNIFIED_SAMPLE = readFileSync(new URL("../../docs/data/run_log_sample.jsonl", import.meta.url), "utf8");
+const RECORDED = readFileSync(new URL("../recorded/follow-sim.jsonl", import.meta.url), "utf8");
 const HEADER = { format: "protocol-emulator-run-log", version: 1, source: "simulation", time_unit: "ns", seed: 7, commit: "abc", date: "2026-12-24" };
 
 function timelineOf(events, extra = {}) {
@@ -284,6 +285,42 @@ const load = (t, kind, program) => ({ t, kind, board: "B", engine: 2, program, b
 const verdict = (t, kind, protocol) => ({ t, kind, protocol, by: "b_status" });
 const change = (t, from, to) => ({ t, kind: "switch", from, to, by: "a_log" });
 
+test("legacy waveforms keep tied edges in log order and ignore undeclared lanes", () => {
+  const events = [
+    edge(10),
+    { ...edge(10), dir: "b_to_a" },
+    { t: 10, kind: "byte", dir: "a_to_b", lane: 0, value: 42, by: "a_log" },
+    { ...edge(10), level: 1 },
+    { ...edge(20), lane: 1 },
+    { ...edge(20), dir: "b_to_a", lane: 1 },
+  ];
+  const timeline = timelineOf(events, { lanes: { a_to_b: 2, b_to_a: 1 } });
+  assert.deepEqual(timeline.events, events);
+  assert.deepEqual(timeline.lanes, {
+    a_to_b: [
+      { times: [10, 10], levels: [0, 1], idle: 1 },
+      { times: [20], levels: [0], idle: 1 },
+    ],
+    b_to_a: [{ times: [10], levels: [0], idle: 1 }],
+  });
+  assert.equal(levelAt(timeline.lanes.a_to_b[0], 10), 1);
+});
+
+test("rebuilding a live log picks up appended edges and preserves earlier waveforms", () => {
+  const log = {
+    lanes: { a_to_b: 1, b_to_a: 1 },
+    idleLevels: { b_to_a: [0] },
+    events: [edge(10)],
+  };
+  const first = buildTimeline(log, { live: true });
+  log.events.push({ ...edge(20), level: 1 }, { ...edge(30), dir: "b_to_a", level: 1 });
+  const next = buildTimeline(log, { live: true });
+  assert.deepEqual(first.lanes.a_to_b[0], { times: [10], levels: [0], idle: 1 });
+  assert.deepEqual(first.lanes.b_to_a[0], { times: [], levels: [], idle: 0 });
+  assert.deepEqual(next.lanes.a_to_b[0], { times: [10, 20], levels: [0, 1], idle: 1 });
+  assert.deepEqual(next.lanes.b_to_a[0], { times: [30], levels: [1], idle: 0 });
+});
+
 test("an acceptance with no load of its own goes straight to talking, even if another switch loads", () => {
   const withLoad = (at) => [verdict(at, "accepted", "can"), load(at + 10, "load_start", "can"), load(at + 20, "load_end", "can")];
   const resident = (at) => [verdict(at, "accepted", "uart")];
@@ -362,4 +399,16 @@ test("the unified 2am-protocol-run-log sample matches check_run_log.py window su
   assert.equal(stateAt(unified, 344000), "rejecting");
   assert.equal(stateAt(unified, 355000), "listening");
   assert.equal(stateAt(unified, 370000), "talking");
+});
+
+test("board A's engine is highlighted only when the log names it", () => {
+  const recorded = buildTimeline(parseRunLog(RECORDED));
+  const marker = recorded.episodes[2].marker;
+  // stopped before the first start, first right SPI reply, and around the restart at a switch
+  for (const t of [0, 21000, 1652500, marker - 1, marker + 1, recorded.episodes[2].tFirstEdge, recorded.duration]) {
+    assert.equal(viewAt(recorded, t).aSenderEngine, null, `at ${t} ns`);
+  }
+  assert.equal(viewAt(sample, 419999).aSenderEngine, null);   // nothing logged yet
+  assert.equal(viewAt(sample, 420000).aSenderEngine, null);   // still loading
+  assert.equal(viewAt(sample, 501920).aSenderEngine, 2);
 });
