@@ -118,7 +118,13 @@ class HomePageTest(unittest.TestCase):
 
     def test_the_demo_plays_the_recorded_run(self):
         self.assertEqual(build.demo_problems(), [])
+        with damaged(f"site/{build.DEMO_LOG}"):
+            self.assertTrue(build.demo_problems())
         with altered("main.js", 'const DEFAULT_LOG = "recorded/follow-sim.jsonl";', 'const DEFAULT_LOG = "sample/handmade-log.json";'):
+            self.assertTrue(build.demo_problems())
+
+    def test_the_demo_record_must_list_the_saved_run(self):
+        with altered(f"{build.DEMO_LINK}.md", f"artifacts/{build.DEMO}/run.jsonl", "artifacts/other/run.jsonl"):
             self.assertTrue(build.demo_problems())
 
     def test_the_demo_links_to_a_live_record(self):
@@ -126,10 +132,12 @@ class HomePageTest(unittest.TestCase):
             import check_docs_records
 
         # A re-export can leave the log byte-identical while replacing its evidence.
-        demo = ("fpga-follow-demo", build.DEMO)
+        demo = ("fpga-follow-demo", build.DEMO_LINK)
         records, superseded = check_docs_records.load_records(build.RECORDS, {demo})
         self.assertIn(demo, records)
         self.assertNotIn(demo, superseded)
+        with altered("site/index.html", f"/{build.DEMO_LINK}.md", "/old.md"):
+            self.assertTrue(build.demo_problems())
 
 
 if __name__ == "__main__":
