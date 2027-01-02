@@ -7,7 +7,7 @@ parasitics `.nom.spef`, sign-off `metrics.csv`, and OpenSTA/PDN/LVS/DRC reports)
 
   Track 1: 4-state (0/1/X/Z) 3-corner post-PnR SDF gate-level simulation across
            all 16 shipped protocols (all 17 canonical protocol suites + MIDI +
-           every committed image in `firmware/build/*.hex`: 52 single-engine
+           the cumulative S.5 matrix in `firmware/build/*.hex`: 52 single-engine
            images x 3 SDF corners = 156 post-PnR SDF GLS runs + 52 4-state RTL
            runs = 208 single-engine runs, plus 4 multi-engine workloads across
            DR 0027 50 MHz & DR 0029 60 MHz 10BASE-T `eth_10bt_{p,n}.hex` = 12
@@ -76,6 +76,7 @@ import host_link  # noqa: E402
 from reference_models import (  # noqa: E402
     can_2a,
     dali,
+    dali_controller,
     dmx512,
     ethernet_10bt,
     i2c,
@@ -288,6 +289,7 @@ IMAGE_TO_PROTOCOL_SUITE: dict[str, str] = {
     "ps2_device": "ps2_host",
     "ps2_host": "ps2_host",
     "dali_master": "dali_tx",
+    "dali_gear": "dali_tx",
     "swd_probe": "swd_host",
     "modbus_rtu": "modbus_rtu",
     "modbus_client": "modbus_rtu",
@@ -343,7 +345,9 @@ I2C_TARGET_EXPECTED: tuple[tuple[int, int, list[int], list[bool], int], ...] = (
 # Images in firmware/build/ that Track 1 does not cover yet, each with the
 # issue that owns the coverage. They carry no audit result. Remove an entry
 # when the audit covers its image.
-PENDING_COVERAGE_IMAGES: dict[str, str] = {}
+# The 250-word gear measured on S.5 was replaced after review. Keep its
+# simulation plan available for --refresh-images without reusing its results.
+PENDING_COVERAGE_IMAGES: dict[str, str] = {"dali_gear": "#895"}
 
 # Images built for the program pages and the shared buffer (DR 0037). Track 1's
 # harness loads one 256-word program into one engine, so it cannot run them.
@@ -365,7 +369,7 @@ def firmware_inventory() -> set[str]:
 
 def audited_images(disk_images: set[str]) -> list[str]:
     """Return the single-engine images Track 1 must cover, failing on any unrecorded drift."""
-    covered = set(IMAGE_TO_PROTOCOL_SUITE)
+    covered = set(IMAGE_TO_PROTOCOL_SUITE) - set(PENDING_COVERAGE_IMAGES)
     multi = set(MULTI_ENGINE_FIRMWARE_IMAGES)
     pending = set(PENDING_COVERAGE_IMAGES)
     elsewhere = set(IMAGES_CHECKED_ELSEWHERE)
@@ -1342,6 +1346,26 @@ def build_protocol_plan(image_name: str) -> ProtocolSimPlan:
 
             rx = tx & gear_lvl
             cur_uio_in = (tx << tx_bit) | (rx << rx_bit)
+
+    # 8b. DALI control gear (direct arc 0x00A5, then QUERY ACTUAL LEVEL 0x01A0 -> backward 0xA5)
+    elif image_name == "dali_gear":
+        tx_bit, rx_bit = 0, 1
+        half_te = round(dali.TE)  # 20,833 cycles
+        fwd1 = dali.cells(dali_controller.encode_direct_arc(0, 0xA5), 16)
+        fwd2 = dali.cells(dali_controller.encode_command(0, dali_controller.QUERY_ACTUAL_LEVEL_OPCODE), 16)
+        c1, c2 = 45_000, 860_000
+        prev_dut_tx = 1
+        for cyc in range(2_350_000):
+            if c1 <= cyc < c1 + len(fwd1) * half_te:
+                ext_lvl = fwd1[(cyc - c1) // half_te]
+            elif c2 <= cyc < c2 + len(fwd2) * half_te:
+                ext_lvl = fwd2[(cyc - c2) // half_te]
+            else:
+                ext_lvl = 1
+            rx_lvl = prev_dut_tx & ext_lvl
+            cur_uio_in = (prev_dut_tx << tx_bit) | (rx_lvl << rx_bit)
+            _, uio_out_v, uio_oe_v = _record_step(cyc, 0x00, cur_uio_in)
+            prev_dut_tx = ((uio_out_v >> tx_bit) & 1) if ((uio_oe_v >> tx_bit) & 1) else 1
 
     # 9. SWD probe (5 MEM-AP transactions on SWCLK=uio[2], SWDIO=uio[3])
     elif image_name == "swd_probe":
@@ -2786,6 +2810,35 @@ def grade_protocol_waveform(
             "forward_frames_hex": [f"0x{w:04x}" for w in decoded_forwards],
             "backward_reply_hex": f"0x{samples[-1][0]:02x}",
             "summary": "Decoded Manchester forward 0x0054 & QUERY 0x01A0 + gear reply 0xA5 on uo_out",
+        }
+
+    if name == "dali_gear":
+        uo_seen: list[int] = []
+        prev_uo = 0
+        for uo_v, _, _ in samples:
+            if uo_v != prev_uo and uo_v != 0:
+                uo_seen.append(uo_v)
+                prev_uo = uo_v
+        assert uo_seen == [0xFE, 0xA5], f"dali_gear uo_out progression {uo_seen} != [0xFE, 0xA5]"
+        c2 = 860_000
+        half_te = round(dali.TE)
+        query_eof = c2 + 38 * half_te
+        tx_edges: list[tuple[int, int]] = []
+        prev_tx = 1
+        for cyc in range(c2, len(samples)):
+            _, uio_o, uio_oe = samples[cyc]
+            tx = (uio_o & 1) if (uio_oe & 1) else 1
+            if tx != prev_tx:
+                tx_edges.append((cyc, tx))
+                prev_tx = tx
+        reply_byte = dali_controller.grade_backward_edges(tx_edges, query_eof, len(samples))
+        assert reply_byte == 0xA5, f"dali_gear backward reply 0x{reply_byte:02x} != 0xA5"
+        return {
+            "decoder": "reference_models.dali_controller.grade_backward_edges",
+            "violations": 0,
+            "power_on_level_hex": f"0x{uo_seen[0]:02x}",
+            "backward_reply_hex": f"0x{reply_byte:02x}",
+            "summary": "Verified DALI control gear power-on 0xFE != 0x54, direct arc 0xA5, and 7..22 Te reply 0xA5",
         }
 
     if name == "swd_probe":
@@ -5013,7 +5066,8 @@ def _assemble_single_engine_summary(entries: list[dict[str, Any]]) -> dict[str, 
             "protocol_check_summary": corners["nom_slow_1p08V_125C"]["protocol_check"]["summary"],
         })
     shipped_protocol_count = None
-    if set(by_image) == set(IMAGE_TO_PROTOCOL_SUITE):
+    pending = {name: issue for name, issue in PENDING_COVERAGE_IMAGES.items() if name not in by_image}
+    if set(by_image) | set(pending) == set(IMAGE_TO_PROTOCOL_SUITE):
         families = json.loads((REPO_ROOT / "firmware" / "roster.json").read_text())["families"]
         shipped_protocol_count = sum(family["shipped_on_main"] for family in families)
     canonical_runs = [c for e in canonical for c in by_image[e["primary_image"]]["corners"].values()]
@@ -5024,6 +5078,7 @@ def _assemble_single_engine_summary(entries: list[dict[str, Any]]) -> dict[str, 
         "corners": [c.name for c in CORNER_SPECS],
         "sdf_triplet_flags": SDF_TRIPLET_FLAGS.copy(),
         "firmware_inventory": sorted(firmware_inventory()),
+        "pending_coverage_images": pending,
         "images_checked_elsewhere": dict(IMAGES_CHECKED_ELSEWHERE),
         "shipped_protocol_count": shipped_protocol_count,
         "canonical_protocol_suite_count": len(canonical),
@@ -6360,10 +6415,11 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
     inventory = t1.get("firmware_inventory")
     if inventory is None:
         inventory = sorted(firmware_inventory())
+    pending = t1.get("pending_coverage_images", {})
     trial = (
         "track1_selected_image_corner_runs" in doc["headline_summary"]
         or t1["shipped_protocol_count"] is None
-        or (bool(multi_images) and covered | set(t1.get("images_checked_elsewhere", {})) != set(inventory))
+        or (bool(multi_images) and covered | set(pending) | set(t1.get("images_checked_elsewhere", {})) != set(inventory))
     )
 
     canon_rows: list[str] = []
@@ -6473,7 +6529,7 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
         me_rows.append(f"""| **`multi_engine_eth_10bt`** *(DR 0029, `60 MHz`)* | Engines `0, 1` (`{d_eth['loaded_banks']['0']['image']}.hex` `{_me_crc(d_eth, 0)}`, `{d_eth['loaded_banks']['1']['image']}.hex` `{_me_crc(d_eth, 1)}`) | `{d_eth['run_cycles']:,}` | `ethernet_10bt.decode` + `udp_payload` (`MultiEngineEmulator` ISS lockstep): 2-engine lockstep `10BASE-T` TX (`TD+` on `uo_out[0]`, `TD-` on `uio[0]`); decoded `{eth_chk['frame_octets']}`-octet Ethernet/IPv4/UDP frame (`{eth_chk['udp_payload_ascii']}` on UDP port `{eth_chk['udp_port']}`, CRC-32 FCS & `>= 250 ns` `TP_IDL`, `{eth_chk['differential_pair_changes']:,}` differential pair changes ending at cycle `{eth_chk['burst_end_cycle']:,}`, `{eth_chk['violations']}` violations).{eth_pin_timing} | {_me_dly_cell(d_eth)} | `{d_eth['x_or_z_errors_total']}` | `{d_eth['rtl_lockstep_mismatches_total']}` mismatches | **3/3 PASS** |""")
         eth_fw_cnt = len(d_eth["firmware_images"])
         coverage_note = (
-            f"**Full `firmware/build/*.hex` Track 1 coverage (`{len(covered)}/{len(inventory)}` committed images):** "
+            f"**`firmware/build/*.hex` Track 1 coverage (`{len(covered)}/{len(inventory)}` committed images):** "
             f"`{fw_count}` single-engine images run in the `50 MHz` per-image matrix, and `{eth_fw_cnt}` more "
             "(`firmware/build/eth_10bt_p.hex`, Engine 0 `TD+` on `uo_out[0]`, and `firmware/build/eth_10bt_n.hex`, "
             "Engine 1 `TD-` on `uio[0]`, [`spec/decision-records/0029-10base-t-transmit-in-firmware.md`](../spec/decision-records/0029-10base-t-transmit-in-firmware.md)) "
@@ -6487,7 +6543,7 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
         lockstep_model = "`isa.py` / `MultiEngineEmulator` lockstep"
         iss_scope = f", plus `MultiEngineEmulator` for all `{me_demo_cnt}` multi-engine workloads"
         section_scope = "All Single-Engine Protocols & DR 0027 / DR 0029 Multi-Engine Workloads"
-        single_inventory = "every single-engine committed firmware image"
+        single_inventory = "every audited single-engine firmware image"
         protocol_scope = f"`{shipped_protocols}` `50 MHz` shipped protocols"
         matrix_title = "DR 0027 & DR 0029 Quad-Engine Concurrent Matrix"
         matrix_workloads = (
@@ -6547,7 +6603,10 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
         replay_drs = "DR 0027"
         replay_partial = ""
 
-    matrix_name = "Single-Engine Full-Inventory Matrix"
+    matrix_name = "Single-Engine Audited Matrix" if pending else "Single-Engine Full-Inventory Matrix"
+    if pending:
+        names = ", ".join(f"`{name}` ({issue})" for name, issue in sorted(pending.items()))
+        coverage_note += f" The current images awaiting SDF coverage are excluded from the counts ({names})."
     matrix_images = (
         f"**{single_inventory}** in `firmware/build/*.hex` (`{fw_count}` `.hex` images spanning all "
         f"{protocol_scope} / all `{canonical_suites}` canonical protocol suites including `usb_ls_tx` and `ws2812_rx`, "
@@ -6668,11 +6727,18 @@ def render_silicon_assurance_markdown(doc: dict[str, Any]) -> str:
             f"evidence, despite the `1 ps` wording elsewhere in this audit, until {it_is} re-run "
             "with `--refresh-images`."
         )
+    layout_scope = ""
+    if str(prov["ci_run_id"]) == "52359005000":
+        layout_scope = (
+            "**Cumulative S.5 results.** Track 1 combines measurements on the five-SRAM layout "
+            "from run `52359005000` with RTL references. The final S.6 layout is run `52719069817`. "
+            "Separate S.6 RTL tests do not establish routed S.6 timing.\n\n"
+        )
     md = f"""# S.2 Six-Track Post-PnR Silicon Assurance Audit (`8x4` Quad-Engine + Buffered-`A_DOUT` Sign-Off)
 
-This report records the pre-tapeout **S.2 Six-Track Silicon Assurance Audit** executed on the `8x4`-tile (`{die_w:,.2f} µm × {die_h:,.2f} µm`) quad-engine ([`spec/decision-records/0027-multi-engine-8x4-architecture.md`](../spec/decision-records/0027-multi-engine-8x4-architecture.md)) post-placement-and-route LibreLane sign-off artifacts for `tt_um_2amlogic_protocol_emulator` targeting Tiny Tapeout IHP SG13CMOS5L (`ttihp27a`). Every machine-readable measurement, SHA-256 provenance digest, and per-corner verdict is archived in [`docs/data/silicon_assurance_summary.json`](data/silicon_assurance_summary.json) and rendered into this document by [`scripts/run_silicon_assurance.py`](../scripts/run_silicon_assurance.py) (regression-tested in CI by [`scripts/test_silicon_assurance.py`](../scripts/test_silicon_assurance.py)).
+{layout_scope}This report records the pre-tapeout **S.2 Six-Track Silicon Assurance Audit** executed on the `8x4`-tile (`{die_w:,.2f} µm × {die_h:,.2f} µm`) quad-engine ([`spec/decision-records/0027-multi-engine-8x4-architecture.md`](../spec/decision-records/0027-multi-engine-8x4-architecture.md)) post-placement-and-route LibreLane sign-off artifacts for `tt_um_2amlogic_protocol_emulator` targeting Tiny Tapeout IHP SG13CMOS5L (`ttihp27a`). Every machine-readable measurement, SHA-256 provenance digest, and per-corner verdict is archived in [`docs/data/silicon_assurance_summary.json`](data/silicon_assurance_summary.json) and rendered into this document by [`scripts/run_silicon_assurance.py`](../scripts/run_silicon_assurance.py) (regression-tested in CI by [`scripts/test_silicon_assurance.py`](../scripts/test_silicon_assurance.py)).
 
-- **No silicon yet.** {evidence_scope} `1 ps`-logged 4-state (`0/1/X/Z`) IEEE-1497 SDF-annotated post-PnR gate-level simulations (both single-engine across all `{fw_count}` firmware images{audit_qualifier} and concurrent multi-engine across all `{me_demo_cnt}` {me_scope}), 3-corner transistor-level `ngspice-47` PSP103/R3/junCAP2 simulations, multi-corner OpenSTA parasitic timing analysis, OpenROAD PSM IR-drop analysis, Netgen LVS, and KLayout IHP SG13CMOS5L foundry DRC (`{fdrc_rep['artifact']}`) on the final `8x4` sign-off database.
+- **No silicon yet.** {evidence_scope} `1 ps`-logged 4-state (`0/1/X/Z`) IEEE-1497 SDF-annotated post-PnR gate-level simulations (both single-engine across all `{fw_count}` firmware images{audit_qualifier} and concurrent multi-engine across all `{me_demo_cnt}` {me_scope}), 3-corner transistor-level `ngspice-47` PSP103/R3/junCAP2 simulations, multi-corner OpenSTA parasitic timing analysis, OpenROAD PSM IR-drop analysis, Netgen LVS, and KLayout IHP SG13CMOS5L foundry DRC (`{fdrc_rep['artifact']}`) on the `8x4` sign-off database identified in §1.
 
 ---
 
@@ -6799,8 +6865,8 @@ Digital gate-level simulation stops at the core macro pins (`uo_out`, `uio_out`,
 1. **UM10204 Fast-Mode I2C Firmware Budgets Confirmed: `80/55` Write, `70/55` Repeated START:**
    - Across the `15` `(R_pu ∈ {{1.5 kΩ, 2.2 kΩ, 4.7 kΩ}}) × (C_bus ∈ {{15, 50, 100, 200, 400 pF}})` combinations, exactly **`9` RC loads** satisfy UM10204's physical Fast-Mode bus rise-time requirement `t_r(30% -> 70%) <= 300 ns` (`1.5 kΩ` up to `200 pF`, `2.2 kΩ` up to `100 pF`, `4.7 kΩ` up to `50 pF`).
    - Because active 30 mA NMOS pull-down discharges the bus in `2.24 .. 4.70 ns` while passive pull-up `R_pu * C_bus` delays `V_IL -> V_IH` threshold crossing by `60 .. 310 ns`, a naive symmetric `62/63` (`1,240 ns / 1,260 ns`) cycle split **violates UM10204 `t_LOW >= 1,300 ns` on `6/9` valid Fast-Mode RC loads**.
-   - The shipped controller write (`i2c_fast`) runs **`80/55` (`1,600 ns / 1,100 ns`, about `370 kHz`)** and **passes `{t3['i2c_fast_mode_400khz_um10204']['firmware_write_80_55_pass_ratio']}` valid UM10204 Fast-Mode RC loads across all 3 PVT corners**, with at least `{t3['i2c_fast_mode_400khz_um10204']['firmware_write_80_55_min_t_low_ns']:,.0f} ns` low and `{t3['i2c_fast_mode_400khz_um10204']['firmware_write_80_55_min_t_high_ns']:,.0f} ns` high. An `80/45` write passes only `{t3['i2c_fast_mode_400khz_um10204']['rejected_80_45_pass_ratio']}`: at `1.5 kΩ × 200 pF` its high falls below `600 ns`.
-   - The shipped repeated-START images (`i2c_fast_sr`, `i2c_fast_sr_poll`) run **`70/55` (`1,400 ns / 1,100 ns`)** and **pass `{t3['i2c_fast_mode_400khz_um10204']['firmware_70_55_pass_ratio']}`** of the same loads for `t_LOW` and `t_HIGH` (`V_OL <= 0.123 V << 0.4 V`). Standard-Mode I2C (`100 kHz`, `258/242`) passes **`12/12` (`100%`)** valid UM10204 `t_r <= 1,000 ns` RC loads (`{t3['i2c_fast_mode_400khz_um10204']['standard_mode_100khz_258_242_pass_ratio']}` swept pairs) and 1-Wire (`15.4 kbps`) passes **`{t3['i2c_fast_mode_400khz_um10204']['onewire_15p4kbps_pass_ratio']}` (`100%`)** loads up to `4.7 kΩ × 400 pF`.
+   - The shipped controller write (`i2c_fast`) runs **`80/55` (`1,600 ns / 1,100 ns`, about `370 kHz`)** and **passes `{t3['i2c_fast_mode_400khz_um10204']['firmware_write_80_55_pass_ratio']}` valid UM10204 Fast-Mode RC loads across all 3 PVT corners**, with at least `{t3['i2c_fast_mode_400khz_um10204']['firmware_write_80_55_min_t_low_ns']:,.0f} ns` low and `{t3['i2c_fast_mode_400khz_um10204']['firmware_write_80_55_min_t_high_ns']:,.1f} ns` high. An `80/45` write passes only `{t3['i2c_fast_mode_400khz_um10204']['rejected_80_45_pass_ratio']}`: at `1.5 kΩ × 200 pF` its high falls below `600 ns`.
+   - The shipped repeated-START image (`i2c_fast_sr`) runs **`70/55` (`1,400 ns / 1,100 ns`)** and **passes `{t3['i2c_fast_mode_400khz_um10204']['firmware_70_55_pass_ratio']}`** of the same loads for `t_LOW` and `t_HIGH` (`V_OL <= 0.123 V << 0.4 V`). Standard-Mode I2C (`100 kHz`, `258/242`) passes **`12/12` (`100%`)** valid UM10204 `t_r <= 1,000 ns` RC loads (`{t3['i2c_fast_mode_400khz_um10204']['standard_mode_100khz_258_242_pass_ratio']}` swept pairs) and 1-Wire (`15.4 kbps`) passes **`{t3['i2c_fast_mode_400khz_um10204']['onewire_15p4kbps_pass_ratio']}` (`100%`)** loads up to `4.7 kΩ × 400 pF`.
 2. **DR 0020 Open-Drain Glitch Elimination (`0.0 mA` HV PMOS Contention):**
    - Holding `uio_out = 0` (`c2p = 0`) permanently during open-drain toggling ([`spec/decision-records/0020-open-drain-pad-data-tied-low.md`](../spec/decision-records/0020-open-drain-pad-data-tied-low.md)) keeps the 3.3 V HV PMOS gate of `sg13cmos5l_IOPadInOut30mA` completely cut off across all 3 corners (`0` PMOS turn-on events, `0.0 mA` contention current; `<= {t3['dr0020_open_drain_glitch_audit']['dr0020_max_capacitive_iovdd_current_30mA_ma']:.2f} mA` purely capacitive charging, `<= {t3['dr0020_open_drain_glitch_audit']['dr0020_max_pad_voltage_spike_mv']:.2f} mV` pad bounce).
    - By contrast, an unpatched naive mux toggling `{{uio_out, uio_oe}}` simultaneously with `1,200 ps` of `tt-multiplexer` routing skew (`c2p` rising `1.2 ns` ahead of `c2p_en` release) produces a **`{t3['dr0020_open_drain_glitch_audit']['naive_unpatched_1200ps_mux_skew_peak_current_ma']:.2f} mA` HV PMOS `iovdd` current spike** and a **`{t3['dr0020_open_drain_glitch_audit']['naive_unpatched_1200ps_mux_skew_pad_spike_mv']:.1f} mV` voltage glitch** on the open-drain bus at `fast` (`3.60 V, -40 °C`).
@@ -6919,18 +6985,24 @@ def write_assurance_outputs(doc: dict, output: Path, doc_output: Path | None, *,
     unchecked.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     headline = doc["headline_summary"]
     full = "track1_all_firmware_image_corner_runs"
+    audited = "track1_audited_firmware_image_corner_runs"
     selected = "track1_selected_image_corner_runs"
+    headline.pop(audited, None)
     if image_trial:
         headline.pop(full, None)
         scope = selected
     else:
+        pending = set(track.get("pending_coverage_images", {}))
+        if not pending <= PENDING_COVERAGE_IMAGES.keys():
+            raise ValueError("unexpected pending Track 1 image")
         errors = track1_coverage_errors(
-            track, REPO_ROOT / "firmware" / "build", set(), frozenset(IMAGES_CHECKED_ELSEWHERE)
+            track, REPO_ROOT / "firmware" / "build", pending, frozenset(IMAGES_CHECKED_ELSEWHERE)
         )
         if errors:
             raise ValueError("\n".join(errors))
         headline.pop(selected, None)
-        scope = full
+        headline.pop(full, None)
+        scope = audited if pending else full
     headline[scope] = f"{track['passed_sdf_corner_runs']}/{track['total_sdf_corner_runs']} PASS"
     serialized = json.dumps(doc, indent=2) + "\n"
     assert_public_hygiene(serialized)
@@ -7059,6 +7131,10 @@ def main() -> int:
         print(f"Rendered {target_md} ({len(rendered_md)} bytes)", file=sys.stderr)
         return 0
     all_images = audited_images(firmware_inventory())
+    # A pending image with a plan can still be selected for simulation.
+    if args.only_images or args.refresh_images:
+        requested = (args.only_images or args.refresh_images).split(",")
+        all_images = sorted(set(all_images) | ({i.strip() for i in requested} & IMAGE_TO_PROTOCOL_SUITE.keys()))
 
     if args.refresh_images is not None and args.refresh_multi_engine is not None:
         raise SystemExit("FATAL: --refresh-images and --refresh-multi-engine are mutually exclusive")
