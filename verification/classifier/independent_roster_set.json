@@ -1,0 +1,29 @@
+{
+  "composition": {
+    "can_2a": 50,
+    "dali": 50,
+    "dmx512": 50,
+    "eth_10bt": 40,
+    "i2c": 50,
+    "i2s": 50,
+    "idle": 40,
+    "jtag": 50,
+    "midi": 50,
+    "modbus_rtu": 50,
+    "nec_ir": 50,
+    "noise": 40,
+    "onewire": 50,
+    "ps2": 50,
+    "spi": 50,
+    "stuck": 40,
+    "swd": 50,
+    "uart": 50,
+    "usb_fs": 40,
+    "usb_ls": 50,
+    "ws2812": 50
+  },
+  "seed": 891002,
+  "sha256": "d0428830187fb0d1134971c4a54805ea0dd7d7fe2cdd35abe0252e0a5693a344",
+  "split": "independent-roster-v1",
+  "traces": 1000
+}

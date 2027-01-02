@@ -1,0 +1,122 @@
+"""Independent roster labels, encoder cross-checks and scoring guards (#891)."""
+
+import ast
+import inspect
+import unittest
+from collections import Counter
+from unittest.mock import patch
+
+from classifier import independent_roster as ir
+from classifier import independent_traffic, roster, traces
+from reference_models import can_2a, dali, dmx512, ethernet_10bt, i2s, jtag, midi, modbus_rtu, onewire, swd, uart, usb_ls
+
+
+class IndependentRoster(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = ir.pinned_set()
+
+    def kind(self, name):
+        return (r for r in self.rows if r.param("kind") == name)
+
+    def test_manifest_and_labels(self):
+        self.assertEqual(len(self.rows), 1000)
+        self.assertEqual(Counter(t.param("kind") for t in self.rows), roster.COMPOSITION)
+        self.assertEqual(len({t.waveform() for t in self.rows}), len(self.rows))
+        for t in self.rows:
+            kind = t.param("kind")
+            self.assertEqual(t.source, "independent")
+            self.assertEqual(t.label, traces.UNKNOWN if kind in roster.UNKNOWN_KINDS else kind)
+            self.assertEqual(t.waveform().first_edge_ns() is None, kind == "idle")
+            self.assertTrue(t.trace_id.startswith(f"{ir.SPLIT}-{kind}-"))
+        self.assertTrue(all(t.wires[0].edges[-1][1] == 0 for t in self.kind("stuck")))
+
+    def test_no_training_encoder(self):
+        tree = ast.parse(inspect.getsource(independent_traffic))
+        imports = [ast.unparse(node) for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))]
+        self.assertEqual(imports, ["from __future__ import annotations", "from classifier import independent_source as ind"])
+        with patch.object(roster, "generate_roster", side_effect=AssertionError):
+            self.assertEqual(ir.generate(), self.rows)
+
+    def test_out_of_roster_protocols_and_usb_ls(self):
+        for t in self.kind("eth_10bt"):
+            a, b = t.waveform().signals()
+            times = sorted({k for s in (a, b) for k, _ in s.transitions})
+            frame, error = ethernet_10bt.decode([(k * 1000, a.value_at(k), b.value_at(k)) for k in times])
+            self.assertEqual((len(frame), error), (64, 0))
+        for kind, hz in (("usb_ls", 1_500_000), ("usb_fs", 12_000_000)):
+            for t in self.kind(kind):
+                p, m = t.waveform().signals()
+                if kind == "usb_fs":
+                    p, m = m, p
+                self.assertEqual((p.initial, m.initial), (0, 1))
+                times = sorted({0, *(k for s in (p, m) for k, _ in s.transitions)})
+                rx = usb_ls.UsbLsReceiver(nominal_bit_period=1e9 / hz, rate_tolerance_pct=2.0)
+                res = rx.decode([(k, p.value_at(k), m.value_at(k)) for k in times], t_end=t.duration_ns)
+                self.assertFalse(res.violations, t.trace_id)
+                self.assertEqual([pkt.pid_name for pkt in res.packets], ["IN", "NAK"])
+
+    def test_serial_and_pulse_frames(self):
+        for kind in ("midi", "modbus_rtu"):
+            for t in self.kind(kind):
+                frames = uart.UartDecoder(1e9 / t.bit_time_ns).decode(t.wires[0].signal())
+                data = bytes(f.data for f in frames)
+                self.assertTrue(all(f.stop_ok for f in frames))
+                self.assertEqual(tuple(data), t.param("octets"))
+                if kind == "midi":
+                    self.assertEqual(len(list(midi.decode(data))) * 3, len(data))
+                else:
+                    self.assertEqual(modbus_rtu.crc16_modbus(data), 0)
+        for t in self.kind("dmx512"):
+            result = dmx512.Dmx512Receiver().decode(t.wires[0].signal())
+            self.assertFalse(result.violations)
+            self.assertEqual(len(result.packets), 1)
+            self.assertTrue(result.ends_clean)
+        for t in self.kind("can_2a"):
+            result = can_2a.CanReceiver(t.bit_time_ns).decode(t.wires[0].signal(), 0, t.duration_ns)
+            self.assertFalse(result.violations)
+            frame, = result.frames
+            self.assertTrue(frame.crc_ok)
+            self.assertEqual((frame.can_id, tuple(frame.data)), (t.param("identifier"), t.param("data")))
+        for t in self.kind("onewire"):
+            self.assertEqual(onewire.crc8(t.param("rom")), 0)
+        for t in self.kind("dali"):
+            te = t.bit_time_ns / 2
+            cells = [t.wires[0].level_at((i + 8.5) * te) for i in range(34)]
+            self.assertEqual(dali.decode_forward(cells), t.param("word"))
+
+    def test_clocked_frames(self):
+        for t in self.kind("i2s"):
+            res = i2s.I2sReceiver().decode(*t.waveform().signals(), 0, t.duration_ns)
+            self.assertFalse(res.violations)
+            self.assertEqual(tuple(w.value(16) for w in res.words), t.param("samples")[1:-1])
+        for t in self.kind("jtag"):
+            clk, ms, di, do = t.waveform().signals()
+            tap = jtag.JtagTap(ir_length=4, idcode=t.param("idcode"))
+            tap.on_pad(0, 0, 1, 0)
+            for k, level in clk.transitions:
+                if level and tap.state == jtag.SHIFT_DR:
+                    self.assertEqual(do.value_at(k), tap.drive)
+                tap.on_pad(k, level, ms.value_at(k), di.value_at(k))
+            tap.finish(t.duration_ns)
+            self.assertFalse(tap.violations)
+            self.assertEqual([s.instruction for s in tap.scans], ["IDCODE"])
+        for t in self.kind("swd"):
+            clk, dio = t.waveform().signals()
+            target = swd.SwdTarget(ap=swd.MemAp(idcode=t.param("idcode")))
+            target.on_pad(0, 0, 1, True)
+            turn = 56 + 16 + 56 + 8 + 8
+            i = 0
+            for k, level in clk.transitions:
+                i += 1 - level
+                host = not turn <= i < turn + 38
+                if level and not host:
+                    self.assertEqual(dio.value_at(k), 1 if target.drive is None else target.drive)
+                target.on_pad(k, level, dio.value_at(k), host)
+            target.finish(t.duration_ns)
+            self.assertTrue(target.connected)
+            self.assertFalse(target.violations)
+
+
+if __name__ == "__main__":
+    unittest.main()
