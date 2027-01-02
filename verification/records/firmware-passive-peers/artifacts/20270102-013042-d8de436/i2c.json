@@ -1,0 +1,36 @@
+{
+  "cycles": {
+    "classifier_start": 111283.0,
+    "first_oe": 417394.0,
+    "framing": 417372.675,
+    "peer_start": 165260.0,
+    "usb_end": 407122.675,
+    "usb_replay": 384202.825,
+    "verdict": 112763.0
+  },
+  "first_oe": "10000000",
+  "peer_mask": 240,
+  "pins": [
+    6,
+    7
+  ],
+  "reads": [
+    [
+      3,
+      0,
+      512
+    ],
+    [
+      3,
+      1024,
+      514
+    ],
+    [
+      3,
+      5120,
+      514
+    ]
+  ],
+  "trace": "roster-v4-usb_ls-gen-00000",
+  "verdict": 5
+}

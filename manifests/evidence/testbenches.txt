@@ -2,6 +2,11 @@
 # committed, with a cold-start invocation a third party can run, and the PDK
 # revision is pinned.
 #
+# Issue #891 adds five Icarus cold boots to scripts/run-rtl-benches.sh.
+# The independent replay uses the existing two-step Verilator request.
+# See verification/classifier/README.md for replay and scoring commands.
+experiment  firmware-passive-peers  verification/test_firmware_passive_peers.py + firmware/flash_layout_passive.json + firmware/passive/*.hex. Run `klt functional-verification verification/request-firmware-passive-peers.json --format json` to check UART, CAN, I2C and SPI slot loads and bus enables from reset through framing and response, including the USB LS and noise errors and the idle-high negative control (#891, DR 0036).
+#
 # DR 0039 adds the second buffer, recorders and timer. The cold start
 # runs both RTL requests below. The two-board evidence also has an offline
 # check that rebuilds the firmware and regrades the captured pin changes.
