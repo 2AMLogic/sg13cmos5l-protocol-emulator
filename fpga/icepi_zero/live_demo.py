@@ -122,7 +122,8 @@ def main():
         if os.path.samefile(args.port_a, args.port_b):
             parser.error("A and B must be different devices")
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=demo.ROOT, text=True).strip()
-        slots = demo.choose(args.seed, args.count, list(demo.SENDERS))
+        # Only the kinds the simulated pair rehearses end to end.
+        slots = demo.choose(args.seed, args.count, live_sim.KINDS)
         log = live_capture.make_log(False, args.seed, commit, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
 
     with ThreadingHTTPServer(("127.0.0.1", args.http_port), Handler) as server, args.out.open("x", encoding="utf-8") as out:
@@ -135,6 +136,8 @@ def main():
             ports = live_sim.ports(recording) if simulated else {"a": args.port_a, "b": args.port_b}
             ok = live_capture.run(ports, log, slots, seconds, feed.publish, simulated=simulated)
             feed.finish()
+            if feed.counts and feed.counts["discarded_status"]:
+                print(f"Discarded {feed.counts['discarded_status']} damaged status readings", flush=True)
             print(f"Run {'complete' if ok else 'interrupted'}. Replay at {url}?log=run.jsonl (Ctrl-C to exit)", flush=True)
             threading.Event().wait()
         except KeyboardInterrupt:

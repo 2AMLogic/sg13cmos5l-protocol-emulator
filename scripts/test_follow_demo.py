@@ -13,6 +13,7 @@ sys.path.insert(0, str(FPGA))
 import follow_demo as F  # noqa: E402
 import run_icepi_zero as runner  # noqa: E402
 import live_capture as live  # noqa: E402
+import live_sim  # noqa: E402
 import check_run_log  # noqa: E402
 
 
@@ -167,6 +168,7 @@ class LiveTest(unittest.TestCase):
         capture.b.receive(reports[:9])
         capture.b.receive(reports[9:])
         capture.read([bytes.fromhex("fffff0 80 ff"), bytes.fromhex("000008 40 7f")])
+        capture.now = 0x1010000
         capture.read([bytes.fromhex("000020 06 7f"), bytes.fromhex("00cb40 0e 7f")])
         records = capture.log.build_records()
         checked = check_run_log.check_log(records)
@@ -185,7 +187,7 @@ class LiveTest(unittest.TestCase):
     def test_no_load_for_one_way_and_no_verdict_at_a_later_marker(self):
         capture = live.Capture(live.make_log(True, 901, "abc1234", "2027-01-01T00:00:00Z"))
         capture.start(0, "ws2812")
-        capture.now, capture.midpoint, capture.bracket = 100, 5_000_000, 600_000
+        capture.now, capture.midpoint, capture.bracket = 2000, 5_000_000, 600_000
         capture.b.receive(self.packet(0, 123, 3))
         capture.read([bytes.fromhex("000010 80 ff"), bytes.fromhex("000013 40 bf"), bytes.fromhex("000020 03 bf")])
         events = capture.log.drain_events()
@@ -201,18 +203,63 @@ class LiveTest(unittest.TestCase):
     def test_snapshot_between_acceptance_and_flash_select(self):
         capture = live.Capture(live.make_log(True, 901, "abc1234", "2027-01-01T00:00:00Z"))
         capture.start(0, "spi")
-        capture.now, capture.midpoint, capture.bracket = 20, 5_000_000, 600_000
+        capture.now, capture.midpoint, capture.bracket = 40, 5_000_000, 600_000
         with self.assertRaisesRegex(RuntimeError, "missing A marker"):
             capture.read([])
         capture.b.receive(self.packet(0, 500, 6) + self.packet(1, 518, 0x16))
         capture.read([bytes.fromhex("000010 80 ff"), bytes.fromhex("00001a 40 7f"), bytes.fromhex("000020 06 7f")])
-        first = capture.drain()
-        self.assertEqual(first[-1]["type"], "status_accepted")
-        capture.now = 500
-        capture.read([bytes.fromhex("000024 06 ff")])
-        second = capture.drain()
-        self.assertEqual([(e["type"], e["t_ns"]) for e in second],
-                         [("wire_edge", 20 * 20), ("engine_load", 34 * 20)])
+        # Too recent to rule out a damaged frame: nothing from B is shown yet.
+        self.assertEqual([e["type"] for e in capture.drain()], ["protocol_switch", "marker_pulse", "wire_edge"])
+        capture.now = 2000
+        capture.read([bytes.fromhex("000020 06 7f"), bytes.fromhex("000024 06 ff")])
+        self.assertEqual([(e["type"], e["t_ns"]) for e in capture.drain()],
+                         [("status_accepted", 16 * 20), ("wire_edge", 20 * 20), ("engine_load", 34 * 20)])
+
+    def loaded_spi(self):
+        """B has accepted and loaded SPI. A's status reading is 0xe."""
+        capture = live.Capture(live.make_log(True, 901, "abc1234", "2027-01-01T00:00:00Z"))
+        capture.start(0, "spi")
+        capture.now, capture.midpoint, capture.bracket = 60000, 5_000_000, 600_000
+        capture.b.receive(self.packet(0, 500, 6) + self.packet(1, 518, 0x16) + self.packet(2, 52000, 0x0e))
+        capture.read([bytes.fromhex(row) for row in ("000010 80 ff", "00001a 40 7f", "000020 06 7f", "00cb40 0e 7f")])
+        capture.drain()
+        return capture
+
+    def test_reverting_status_is_discarded_within_one_snapshot(self):
+        capture = self.loaded_spi()
+        capture.now = 70000
+        # 5 us at 0xc, with a wire edge in between, as on the real link.
+        capture.read([bytes.fromhex(row) for row in ("010000 0c 7f", "010010 0c ff", "0100fa 0e ff")])
+        self.assertEqual((capture.status, capture.cursor, capture.held), (0x0e, 7, None))
+        self.assertEqual(capture.discarded, [{"t_ns": (0x10000 - 0x10) * 20, "status": 0x0c}])
+        self.assertEqual(capture.discarded_total, 1)
+        self.assertEqual([e["type"] for e in capture.drain()], ["wire_edge"])
+
+    def test_reverting_status_is_discarded_across_snapshots(self):
+        capture = self.loaded_spi()
+        damaged, reverted = bytes.fromhex("010000 0c 7f"), bytes.fromhex("0100fa 0e 7f")
+        capture.now = 0x10020
+        capture.read([damaged])
+        # Not settled, so the cursor stays and the next snapshot repeats the row.
+        self.assertEqual((capture.status, capture.cursor, capture.held), (0x0e, 4, 0x10000))
+        self.assertEqual(capture.drain(), [])
+        capture.now = 0x10200
+        capture.read([damaged, reverted])
+        self.assertEqual((capture.status, capture.cursor, capture.held), (0x0e, 6, None))
+        self.assertEqual(capture.discarded_total, 1)
+        self.assertEqual(capture.drain(), [])
+
+    def test_bench_chooses_only_rehearsed_kinds(self):
+        self.assertEqual(live_sim.KINDS, [kind for kind, _ in live_sim.SLOTS])
+        self.assertTrue(set(F.choose(901, 200, live_sim.KINDS)) <= {"spi", "i2c", "uart", "can"})
+
+    def test_status_that_does_not_revert_in_time_still_fails(self):
+        for rows in (["010000 0c 7f"], ["010000 0c 7f", "0103e9 0e 7f"], ["010000 0c 7f", "0100fa 00 7f"]):
+            capture = self.loaded_spi()
+            capture.now = 70000
+            with self.assertRaisesRegex(live.ReportError, "missing B status report"):
+                capture.read([bytes.fromhex(row) for row in rows])
+            self.assertEqual(capture.discarded_total, 0)
 
 
 class TwoBoardTest(unittest.TestCase):

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+import termios
 import time
 from collections import deque
 from contextlib import ExitStack, suppress
@@ -19,7 +20,12 @@ from reference_models.waveform import Signal
 LIVE_A = (b"\xa5\x09", 8)
 LIVE_B = b"\xa5\x08"
 NOTES = ("Sampled wires through the first correct reply or 1,024 records. Later edges and individual "
-         "attempts omitted. Display estimates only. Published times use the logic analyser.")
+         "attempts omitted. Status readings that revert within 20 us are damaged link frames, "
+         "discarded and listed under discarded_status on the next event. "
+         "Display estimates only. Published times use the logic analyser.")
+#: The same 20 us rule as follow_demo.split_damaged, in 50 MHz ticks.
+REVERT_TICKS = 1000
+SERIAL_ERRORS = (RuntimeError, ValueError, OSError, termios.error)
 
 
 def make_log(simulated, seed, git_commit, date_utc):
@@ -102,6 +108,9 @@ class Capture:
         self.status = 0
         self.now = self.origin = None
         self.cursor = 0
+        self.held = None  # tick of a status change too recent to trust
+        self.discarded = []  # damaged readings not yet noted in the log
+        self.discarded_total = 0
 
     def sync(self, link):
         before = time.time_ns()
@@ -116,6 +125,7 @@ class Capture:
 
     def start(self, slot, kind):
         self.slot, self.kind, self.cursor = slot, kind, 0
+        self.held = None
         self.samples = []
         self.first = self.good = False
 
@@ -144,10 +154,51 @@ class Capture:
                                          observed_by="board_b_pins")
         self.status = status
 
+    def settle(self, records):
+        """Drop status readings that revert within 20 us, as split_damaged does.
+
+        A change that could still revert is left unread, with all rows after it.
+        The cursor stays there, so the next snapshot returns those rows again.
+        """
+        self.held = None
+        if not records:
+            return []
+        times = [int.from_bytes(row[:3], "big") for row in records]
+        if records[0][3] & 0x80:
+            ticks = [self.now - ((self.now - times[0]) & 0xffffff)]
+        else:
+            ticks = [self.tick + ((times[0] - self.tick) & 0xffffff)]
+        for time24 in times[1:]:
+            ticks.append(ticks[-1] + ((time24 - ticks[-1]) & 0xffffff))
+        out, status, i = [], self.status, 0
+        while i < len(records):
+            reading = records[i][3] & 15
+            end = i + 1
+            if reading != status:
+                while end < len(records) and records[end][3] & 15 == reading:
+                    end += 1
+                if end == len(records):
+                    if max(self.now, ticks[-1]) - ticks[i] <= REVERT_TICKS:
+                        self.held = ticks[i]
+                        break
+                    status = reading
+                elif records[end][3] & 15 == status and ticks[end] - ticks[i] <= REVERT_TICKS:
+                    origin = ticks[0] if self.origin is None else self.origin
+                    self.discarded.append({"t_ns": (ticks[i] - origin) * 20, "status": reading})
+                    self.discarded_total += 1
+                    reading = status
+                else:
+                    status = reading
+            out += [row[:3] + bytes([row[3] & 0xf0 | reading]) + row[4:] for row in records[i:end]]
+            i = end
+        return out
+
     def read(self, records):
         if not records and not self.cursor:
             raise RuntimeError("missing A marker")
-        for row in records:
+        if records and not self.cursor and not records[0][3] & 0x80:
+            raise RuntimeError("missing A marker")
+        for row in self.settle(records):
             time24 = int.from_bytes(row[:3], "big")
             flags, status = row[3] >> 4, row[3] & 15
             ab, ba = row[4] >> 4, row[4] & 15
@@ -185,8 +236,11 @@ class Capture:
         # A snapshot can end in the few clocks between acceptance and flash
         # select. Keep that later B event until A has caught up, so intervening
         # wire edges from the next snapshot still arrive in timestamp order.
-        through = (max(self.now, self.tick) - self.origin) * 20
         events = self.log.drain_events()
+        if not events:
+            return events
+        through = (max(self.now, self.tick) if self.held is None else self.held) - self.origin
+        through *= 20
         if events and events[-1]["t_ns"] > through:
             self.log.add_event(events.pop())
         return events
@@ -275,34 +329,39 @@ def run(ports, log, slots, seconds, publish, *, simulated):
                         raise RuntimeError("late event outside the previous batch")
                     last_t = events[-1]["t_ns"]
                     events = run_log.trim_run_log([header, *events], max_edges_per_window=96)[1:]
-                publish(events, counts)
+                    if capture.discarded:
+                        events[-1]["discarded_status"] = capture.discarded
+                        capture.discarded = []
+                publish(events, counts | {"discarded_status": capture.discarded_total})
                 if simulated:
-                    if capture.b.events:
+                    if capture.b.events or capture.held is not None:
                         raise ReportError("unmatched B report after simulated A snapshot")
                     time.sleep(seconds)
                     break
                 if time.monotonic() - start >= seconds:
                     # B keeps reporting while READ_TRACE is in flight. Drain
                     # any trailing transition before a marker resets A's RAM.
-                    if capture.b.events:
+                    if capture.b.events or capture.held is not None:
                         if draining:
                             raise ReportError("unmatched B report at the end of a slot")
                         draining = True
                         continue
                     break
         return True
-    except (RuntimeError, ValueError, OSError) as exc:
+    except SERIAL_ERRORS as exc:
         log.drain_events()  # never publish a partially decoded or damaged batch
         if capture.origin is not None:
             last_t = max(last_t, (capture.now - capture.origin) * 20)
         if isinstance(exc, ReportError):
             board = "b"
-        log.add_board_disconnect(last_t, board=board, reason=str(exc),
-                                 observed_by="board_b_pins" if board == "b" else "board_a_log")
+        lost = log.add_board_disconnect(last_t, board=board, reason=str(exc),
+                                        observed_by="board_b_pins" if board == "b" else "board_a_log")
+        if capture.discarded:
+            lost["discarded_status"] = capture.discarded
         publish(log.drain_events())
         return False
     finally:
         if not simulated and active:
-            with suppress(OSError, RuntimeError):
+            with suppress(*SERIAL_ERRORS):
                 ports["a"].write(demo.C.encode_soft_reset(True))
         devices.close()

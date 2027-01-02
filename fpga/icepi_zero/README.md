@@ -523,6 +523,10 @@ before display. The browser can leave without stopping the recording. After the
 last slot, open `?log=run.jsonl` to replay or press Ctrl-C to exit. B ignores
 USB commands until its next reset. No network connection is needed.
 
+The bench draws its slots from the four protocols the rehearsal covers: SPI, I2C,
+UART and CAN. WS2812, noise and silence slots are not rehearsed through the live
+path, so the live bench does not choose them. `follow_demo.py` still runs them.
+
 The rehearsal replays the simulated pair's UART replies, checks every command,
 paces reads at 1 Mbaud and pauses between slots for viewing. The same reader
 processes hardware and simulated bytes. To test playback and losing either board with
@@ -549,6 +553,11 @@ Python Playwright and Chromium installed, run
   checks sequence and checksum and matches B's status changes to the same
   nibble received by A. A missing stream or damaged batch ends the run with
   a `board_disconnect` and its reason. No polling or recovery writes go to B.
+- A damaged link frame can pass the parity bit and change A's copy of B's status
+  until the next refresh. As in `follow_demo.py`, a reading that reverts within
+  20 us is discarded before matching, even if the revert arrives in the next
+  snapshot. The next event lists it under `discarded_status` with its time and
+  value, and the panel shows the count. A change that stays still needs a B report.
 - A's clock timestamps the switch, first outgoing edge, incoming B status
   and verified reply. Thus rejection and acceptance include the return link
   delay. B's status going to zero is rejection, a new name is acceptance,

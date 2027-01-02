@@ -11,6 +11,7 @@ import follow_demo as demo
 from live_capture import LIVE_A, LIVE_B
 
 SLOTS = (("spi", 3), ("i2c", 4), ("uart", 25), ("can", 30))
+KINDS = [kind for kind, _ in SLOTS]
 
 
 class ReplayPort:

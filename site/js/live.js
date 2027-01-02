@@ -86,8 +86,9 @@ export function followBench(show) {
     }
   };
   stream.addEventListener("counts", ({ data }) => {
-    const { good, bad, link_errors } = JSON.parse(data);
-    $("bench-counts").textContent = `A counted ${good} correct and ${bad}${bad === 65535 ? "+" : ""} failed round trips · ${link_errors} link errors`;
+    const { good, bad, link_errors, discarded_status } = JSON.parse(data);
+    $("bench-counts").textContent = `A counted ${good} correct and ${bad}${bad === 65535 ? "+" : ""} failed round trips · ${link_errors} link errors`
+      + (discarded_status ? ` · ${discarded_status} damaged status readings discarded` : "");
   });
   stream.addEventListener("end", () => {
     stream.close();
