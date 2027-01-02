@@ -1,0 +1,53 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '<home>/.local/share/uv/python/cpython-3.12.11-macos-aarch64-none/lib/libpython3.12.dylib'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:234  in gpi_load_users                  Running entry func 'initialize' from loaded library '<scratch>/klt-env/lib/python3.12/site-packages/cocotb/simulator.cpython-312-darwin.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:115  in initialize                      Using Python 3.12.10 interpreter at <scratch>/klt-env/bin/python
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from <scratch>/klt-env/lib/python3.12/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_firmware_protocol_switch.test_images_and_switch_flash (1/4)
+    20.00ns INFO     cocotb.regression                  test_firmware_protocol_switch.test_images_and_switch_flash passed
+    20.00ns INFO     cocotb.regression                  running test_firmware_protocol_switch.test_hear_can_talk_switch_to_uart_and_back (2/4)
+                                                            The checklist of #886, in the order the committed images allow:
+2223820.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E classifier_start edge=111178 t=2223820.0 ns
+2524270.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E first_edge edge=126200 t=2524270.0 ns
+2524270.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E classifier_first_edge edge=126200 t=2524270.0 ns
+2832000.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E verdict edge=141587 t=2832000.0 ns
+4442780.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E peer_start edge=222126 t=4442780.0 ns
+5160820.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E first_dominant edge=258028 t=5160820.0 ns
+34682340.00ns WARNING  py.warnings                        <repo>/verification/test_firmware_end_to_end.py:441: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          self._task.kill()
+34682340.00ns WARNING  py.warnings                        <repo>/verification/test_firmware_end_to_end.py:444: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          task.kill()
+34682340.00ns WARNING  py.warnings                        <repo>/verification/uio_pads.py:375: DeprecationWarning: `task.kill()` is deprecated in favor of `task.cancel()`
+                                                          task.kill()
+34682340.00ns INFO     ..tt_um_2amlogic_protocol_emulator SWITCH latency to uart: first edge 15380270.0 ns; rejection 197.9 us; acceptance 373.6 us (1 observation each)
+34682340.00ns INFO     ..tt_um_2amlogic_protocol_emulator SWITCH latency to can: first edge 28480630.0 ns; rejection 1421.4 us; acceptance 2006.2 us (1 observation each)
+34682340.00ns INFO     ..tt_um_2amlogic_protocol_emulator SWITCH (klt-flow Icarus RTL, 20 ns clock): classifier start edge 111178; status [(3395060.001, '0x44'), (15578180.001, '0x80'), (15753860.001, '0x42'), (29901980.001, '0x80'), (30486780.001, '0x44')] (absolute simulation ns); UART 232 decoded replies for 233 requests, first four (slot, byte) [(0, 255), (1, 255), (3, 166), (4, 166)], noise on slots (0, 1, 180); node acknowledged 6, received 5; CAN traffic restarted at 28478340.001 ns; flash [(3, 0, 512), (3, 1024, 514), (3, 4096, 514), (3, 2048, 514), (3, 4096, 514)]
+34682340.00ns INFO     cocotb.regression                  test_firmware_protocol_switch.test_hear_can_talk_switch_to_uart_and_back passed
+34682340.00ns INFO     cocotb.regression                  running test_firmware_protocol_switch.test_names_without_peer_images (3/4)
+                                                            Cold boot; real two- and three-wire bursts name I2C and SPI.
+36906140.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E classifier_start edge=111178 t=36906140.0 ns
+36955240.00ns INFO     ..tt_um_2amlogic_protocol_emulator E2E verdict edge=113633 t=36955240.0 ns
+39626540.00ns INFO     cocotb.regression                  test_firmware_protocol_switch.test_names_without_peer_images passed
+39626540.00ns INFO     cocotb.regression                  running test_firmware_protocol_switch.test_negative_control_the_comparison_can_fail (4/4)
+                                                            The bench's own check: the firmware's events with the first rejection
+39626540.00ns INFO     ..tt_um_2amlogic_protocol_emulator SWITCH negative control (rejections removed): caught: control: rejections removed: firmware ['0x42', '0x44', '0x42'] vs model ['0x42', '0x80', '0x44', '0x80', '0x42']
+                                                        assert [66, 68, 66] == [66, 128, 68, 128, 66]
+39626540.00ns INFO     ..tt_um_2amlogic_protocol_emulator SWITCH negative control (a rejection moved by 200 us): caught: control: a rejection moved by 200 us: status 0x80 at 202000.0 ns, model 2005.0 ns
+                                                        assert 199995.0 <= 20
+                                                         +  where 199995.0 = abs((202000.0 - 2005.0))
+39626540.00ns INFO     ..tt_um_2amlogic_protocol_emulator SWITCH negative control (a rejection reported as an acceptance): caught: control: a rejection reported as an acceptance: firmware ['0x42', '0x44', '0x44', '0x44', '0x42'] vs model ['0x42', '0x80', '0x44', '0x80', '0x42']
+                                                        assert [66,
+39626580.00ns INFO     cocotb.regression                  test_firmware_protocol_switch.test_negative_control_the_comparison_can_fail passed
+39626580.00ns INFO     cocotb.regression                  *************************************************************************************************************************************
+                                                        ** TEST                                                                         STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        *************************************************************************************************************************************
+                                                        ** test_firmware_protocol_switch.test_images_and_switch_flash                    PASS          20.00           0.00       8836.36  **
+                                                        ** test_firmware_protocol_switch.test_hear_can_talk_switch_to_uart_and_back      PASS    34682320.00          93.60     370520.53  **
+                                                        ** test_firmware_protocol_switch.test_names_without_peer_images                  PASS     4944200.00          14.24     347157.80  **
+                                                        ** test_firmware_protocol_switch.test_negative_control_the_comparison_can_fail   PASS          40.00           0.00     118066.59  **
+                                                        *************************************************************************************************************************************
+                                                        ** TESTS=4 PASS=4 FAIL=0 SKIP=0                                                          39626580.00         107.85     367423.72  **
+                                                        *************************************************************************************************************************************

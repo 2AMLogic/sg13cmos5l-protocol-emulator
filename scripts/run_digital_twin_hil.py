@@ -1378,12 +1378,17 @@ def run_hil_mission(
             ):
                 raise AssertionError(f"Phase 5b.1 I2C decode mismatch: {i2c_rep_1}")
 
-            # Negative control: 0.9x time-compressed waveform must trip UM10204 Table-10 t_LOW/f_SCL
+            # The 0.9x waveform exceeds 400 kHz. At 0.8x the repaired low also falls below 1,300 ns.
             i2c_neg_rep = check_transfer(
                 scale_signal(scl_sig_1, 0.9), scale_signal(sda_sig_1, 0.9), fast_mode=True
             )
-            if i2c_neg_rep.ok:
-                raise AssertionError("Phase 5b.1 0.9x time-compressed I2C negative control passed!")
+            if not any(v.startswith("t_SCL period") for v in i2c_neg_rep.violations):
+                raise AssertionError("Phase 5b.1 compressed I2C waveform missed the period violation")
+            short_low = check_transfer(
+                scale_signal(scl_sig_1, 0.8), scale_signal(sda_sig_1, 0.8), fast_mode=True
+            )
+            if not any(v.startswith("t_LOW") for v in short_low.violations):
+                raise AssertionError("Phase 5b.1 compressed I2C waveform missed the short low")
 
             # 5B.2 Stretched Repeated-START Register Readback (i2c_fast_sr_poll.hex)
             i2c_sr_words = parse_hex_image(
@@ -2165,6 +2170,7 @@ def run_hil_mission(
             "ws2812_1p2x_stretched_waveform_rejection",
             "uart_1p06x_baud_drift_waveform_rejection",
             "i2c_0p9x_compressed_waveform_table10_rejection",
+            "i2c_0p8x_compressed_low_time_rejection",
         ],
         "optional_hooks": {
             "usb_ls": usb_hook_report,

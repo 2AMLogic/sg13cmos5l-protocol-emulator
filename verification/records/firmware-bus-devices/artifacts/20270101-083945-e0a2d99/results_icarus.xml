@@ -1,0 +1,14 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="884" />
+    <testcase name="test_i2c_target_with_chip_controller_both_speed_grades" classname="test_firmware_bus_devices_i2c_spi_ws2812" file="&lt;repo&gt;/verification/test_firmware_bus_devices_i2c_spi_ws2812.py" lineno="164" time="81.49939107894897" sim_time_ns="926780.011" ratio_time="11371.618839485836" />
+    <testcase name="test_i2c_target_reports_chip_protocol_errors_without_helping" classname="test_firmware_bus_devices_i2c_spi_ws2812" file="&lt;repo&gt;/verification/test_firmware_bus_devices_i2c_spi_ws2812.py" lineno="269" time="36.906227827072144" sim_time_ns="393360.01100000006" ratio_time="10658.364025798792" />
+    <testcase name="test_spi_device_all_four_modes_and_burst3_on_rtl" classname="test_firmware_bus_devices_i2c_spi_ws2812" file="&lt;repo&gt;/verification/test_firmware_bus_devices_i2c_spi_ws2812.py" lineno="318" time="14.50011658668518" sim_time_ns="238440.01099999994" ratio_time="16444.006472261673" />
+    <testcase name="test_spi_device_reports_chip_protocol_errors_without_helping" classname="test_firmware_bus_devices_i2c_spi_ws2812" file="&lt;repo&gt;/verification/test_firmware_bus_devices_i2c_spi_ws2812.py" lineno="436" time="3.1968533992767334" sim_time_ns="57740.01099999994" ratio_time="18061.51355362846" />
+    <testcase name="test_ws2812_strip_on_rtl_good_and_broken_chip_frames" classname="test_firmware_bus_devices_i2c_spi_ws2812" file="&lt;repo&gt;/verification/test_firmware_bus_devices_i2c_spi_ws2812.py" lineno="505" time="95.72392773628235" sim_time_ns="3534280.0110000004" ratio_time="36921.594157073" />
+    <testcase name="test_i2c_controller_with_chip_target_both_speed_grades" classname="test_firmware_bus_devices_i2c_spi_ws2812" file="&lt;repo&gt;/verification/test_firmware_bus_devices_i2c_spi_ws2812.py" lineno="610" time="47.57565951347351" sim_time_ns="1584960.0110000009" ratio_time="33314.514758353216" />
+    <testcase name="test_i2c_controller_reports_chip_target_errors_without_helping" classname="test_firmware_bus_devices_i2c_spi_ws2812" file="&lt;repo&gt;/verification/test_firmware_bus_devices_i2c_spi_ws2812.py" lineno="749" time="15.800002098083496" sim_time_ns="648500.0109999999" ratio_time="41044.29904339452" />
+    <testcase name="test_spi_controller_all_four_modes_with_chip_device_on_rtl" classname="test_firmware_bus_devices_i2c_spi_ws2812" file="&lt;repo&gt;/verification/test_firmware_bus_devices_i2c_spi_ws2812.py" lineno="884" time="6.816700220108032" sim_time_ns="299640.01099999994" ratio_time="43956.75346205135" />
+    <testcase name="test_spi_controller_reports_chip_device_errors_without_helping" classname="test_firmware_bus_devices_i2c_spi_ws2812" file="&lt;repo&gt;/verification/test_firmware_bus_devices_i2c_spi_ws2812.py" lineno="1042" time="4.090557336807251" sim_time_ns="191400.01099999994" ratio_time="46790.69262219189" />
+  </testsuite>
+</testsuites>

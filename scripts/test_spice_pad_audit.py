@@ -10,7 +10,7 @@ Verifies:
      with `R_pu` and `C_bus`; `V_OL` strictly decreases with `R_pu` and drive
      strength (`4mA > 16mA > 30mA`); active pull-low and push-pull delays follow
      `fast < typ < slow` and increase monotonically with `C_load`.
-  4. UM10204 Table 10 Fast-Mode `70/55` positive `t_LOW` & `t_HIGH` margins
+  4. UM10204 Table 10 Fast-Mode `80/55` and `70/55` positive `t_LOW` & `t_HIGH` margins
      across all 3 PVT corners vs legacy `62/63` `t_LOW` violations, plus
      Standard-Mode (`100 kHz`) and 1-Wire (`15.4 kbps`) operating envelopes.
   5. DR 0020 open-drain release glitch-freedom (`c2p = 0` zero HV PMOS turn-on
@@ -184,14 +184,20 @@ def test_i2c_um10204_fast_mode_70_55_vs_legacy_62_63_and_1wire() -> None:
         assert e["fast_mode_70_55_all_corners_pass"], f"70/55 failed at {pair}: {e}"
         assert e["fast_mode_70_55_min_t_low_ns"] >= 1300.0
         assert e["fast_mode_70_55_min_t_high_ns"] >= 600.0
+        # The controller write runs 80/55 (#1132).
+        assert e["fast_mode_80_55_all_corners_pass"], f"80/55 failed at {pair}: {e}"
+        # 80/45 keeps the low but loses the high at the slowest legal load.
+        assert e["fast_mode_80_45_all_corners_pass"] is (pair != (1500, 200)), f"{pair}: {e}"
 
     # Points with t_r > 300 ns must fail Fast-Mode (negative control on heavy RC)
     for pair, e in env.items():
         if e["worst_t_r_ns"] > 300.0:
             assert not e["fast_mode_70_55_all_corners_pass"], f"expected fail at {pair}"
+            assert not e["fast_mode_80_55_all_corners_pass"], f"expected fail at {pair}"
 
     # Legacy 62/63 (1240/1260 ns) violates t_LOW >= 1300 ns at light/moderate RC loads
     # where 70/55 passes across all 3 corners!
+    assert env[(1500, 200)]["fast_mode_80_45_min_t_high_ns"] < 600.0
     assert env[(1500, 15)]["fast_mode_70_55_all_corners_pass"] is True
     assert env[(1500, 15)]["fast_mode_legacy_62_63_all_corners_pass"] is False
     assert env[(1500, 15)]["fast_mode_legacy_62_63_min_t_low_ns"] < 1300.0

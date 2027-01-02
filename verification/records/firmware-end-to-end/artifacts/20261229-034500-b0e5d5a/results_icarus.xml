@@ -1,0 +1,9 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_images_and_switch_flash" classname="test_firmware_protocol_switch" file="/home/ubuntu/GitHub/sg13cmos5l-protocol-emulator/.loom/worktrees/pr-1075/verification/test_firmware_protocol_switch.py" lineno="294" time="0.008727312088012695" sim_time_ns="20.0" ratio_time="2291.6563311023083" />
+    <testcase name="test_hear_can_talk_switch_to_uart_and_back" classname="test_firmware_protocol_switch" file="/home/ubuntu/GitHub/sg13cmos5l-protocol-emulator/.loom/worktrees/pr-1075/verification/test_firmware_protocol_switch.py" lineno="308" time="669.1399440765381" sim_time_ns="25686320.0" ratio_time="38387.0672007916" />
+    <testcase name="test_names_without_peer_images" classname="test_firmware_protocol_switch" file="/home/ubuntu/GitHub/sg13cmos5l-protocol-emulator/.loom/worktrees/pr-1075/verification/test_firmware_protocol_switch.py" lineno="486" time="155.7010519504547" sim_time_ns="4944200.0" ratio_time="31754.441849071663" />
+    <testcase name="test_negative_control_the_comparison_can_fail" classname="test_firmware_protocol_switch" file="/home/ubuntu/GitHub/sg13cmos5l-protocol-emulator/.loom/worktrees/pr-1075/verification/test_firmware_protocol_switch.py" lineno="507" time="0.00044846534729003906" sim_time_ns="40.0" ratio_time="89193.06751727805" />
+  </testsuite>
+</testsuites>

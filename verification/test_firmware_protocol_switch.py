@@ -1,11 +1,11 @@
 """Protocol switching from cold power-up: hear CAN, talk, switch to UART,
-reject, release, load; and the switch back that is not detected (issue #886,
+reject, release, load; then switch back to CAN the same way (issue #886,
 epic #862 phase 3; DR 0034) on `tt_um_2amlogic_protocol_emulator` under `klt
 functional-verification` (`request-firmware-protocol-switch.json`).
 
 The board is `test_firmware_end_to_end.py`'s (a flash on `uio[0..3]`, pull-ups
 on the bus row `uio[7:4]`), with the flash of `firmware/flash_layout_watch.json`:
-Slot 0 `supervisor_watch`, Slot 1 `classify_watch`, Slot 2 `uart_peer`,
+Slot 0 `supervisor_watch`, Slot 1 `classify_watch`, Slot 2 `uart_peer_watch`,
 Slot 4 `can_peer`. The CAN bus (the node's TXD AND the chip's W1 on W2) is
 formed by `Traffic.can_bus`, since the board's own loop only looks at a node
 when a DUT event wakes it.
@@ -19,10 +19,10 @@ One cold power-up runs the whole story, in this order:
   3. One corrupted frame (a CAN frame with one bit inverted): no rejection.
   4. UART traffic: rejected `0x80`, Engine 2 stopped, `uio_oe[7:4] == 0` and
      W1 never dominant while stopping and reloading; accepted `0x42`, Slot 2
-     loaded.
-  5. CAN again with `uart_peer` still loaded: observe eight complete mailbox
-     bursts. The peer answers on W1, the supervisor vetoes two-wire names,
-     and unknowns supply no evidence for a switch.
+     loaded. Several requests and replies follow without a rejection.
+  5. CAN again with the UART peer loaded and nothing else changed: rejected
+     `0x80`, Engine 2 stopped, `uio_oe[7:4] == 0` and W1 recessive until the
+     next peer; accepted `0x44`, Slot 4 loaded, the node acknowledged.
 
 The firmware's status events (`uo_out`) are compared with the host model of
 the chain (`classifier/watch.py`) fed the wire the chip saw, within
@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import random
 import sys
+from bisect import bisect_right
 from pathlib import Path
 
 import cocotb
@@ -73,7 +74,32 @@ TOLERANCE_NS = CLK_PERIOD_NS
 UART_BIT_PS = 50 * CLK_PERIOD_NS * 1000    # uart_peer.asm: 50 clocks per bit
 UART_BAUD = 1_000_000_000_000 // UART_BIT_PS
 SEED = 886_011
-REVERSE_BURSTS = 8
+# The UART-only sequences on which earlier peers went silent long enough for
+# the chip to accept CAN. 0x00 holds W2 low for 9 us, longer than a CAN bit;
+# its retries come in groups of ten with a 200 us pause, too short for the
+# peer's long-idle recovery. Then 0xFC, a disturbed 0x80 and a mix of bytes.
+UART_ECHOES = (0x00,) * 160
+UART_GROUPED = UART_ECHOES + (0x00,) * 180
+UART_RETRIES = (0xFC,) * 180
+UART_REQUESTS = UART_GROUPED + UART_RETRIES + (0x80,) + (0xFC,) * 48 + (0xA6, 0x00, 0x55, 0xE7)
+UART_SPACING_NS = 50_000
+UART_GROUP_PAUSE_NS = 150_000
+# {request: the (from, to) ns after its start over which W2 is held low}.
+# SKIPPED is before the peer's own START: no reply. ABORTED is during it: the
+# peer drops the reply, which reads as 0xFF. ECHOED covers the samples of both
+# probe pulses, so the peer takes it for a transceiver: it reads as 0xFE. One
+# such reply costs nothing more; after a second in a row the peer also stays
+# silent for one low episode, here the next request.
+SKIPPED, ABORTED = ((9_750, 10_950),), ((10_400, 11_600),)
+ECHOED = ((10_400, 10_900), (11_500, 12_000))
+UART_NOISE = {0: ECHOED, 80: ECHOED, 81: ECHOED,
+              160: SKIPPED, 161: ABORTED, 340: SKIPPED, 341: ABORTED, 520: SKIPPED}
+UART_UNANSWERED = {82} | {i for i, spans in UART_NOISE.items() if spans == SKIPPED}
+
+
+def uart_start_ns(index: int) -> int:
+    """Start of request `index`, from the first one."""
+    return index * UART_SPACING_NS + min(index, len(UART_GROUPED)) // 10 * UART_GROUP_PAUSE_NS
 
 
 def build_switch_flash() -> bytes:
@@ -290,24 +316,13 @@ def window_levels(board: Board, t0: float, t1: float) -> list[int]:
     return out
 
 
-def check_reverse_bursts(bursts, decisions):
-    """Each complete RTL burst has a matching supervisor decision. A named
-    two-wire burst exercises the W1 veto; unknown bursts carry no evidence."""
-    own = (answers.I2C_BYTE, "own")  # W0 and W3 are tied high; only W1/W2 move
-    unknown = (answers.UNKNOWN_BYTE, "no-evidence")
-    assert bursts == [byte for byte, _ in decisions], (
-        f"reverse switch: RTL classifier posted {bursts}, supervisor judged {decisions}")
-    assert own in decisions, f"reverse switch: no two-wire name vetoed on W1: {decisions}"
-    assert all(d in (own, unknown) for d in decisions), (
-        f"reverse switch: unexpected name or supervisor decision: {decisions}")
-
-
 @cocotb.test()
 async def test_images_and_switch_flash(dut):
     start_clock(dut)
     slots = mkflash.read_layout(LAYOUT)
     assert [(s["name"], s["address"]) for s in slots] == [
         ("boot", 0x000), ("classifier", 0x400), ("uart_peer", 0x800), ("can_peer", 0x1000)]
+    assert slots[2]["image"] == "watch/uart_peer_watch.hex"
     flash = build_switch_flash()
     assert mkflash.check(flash[:512]) == []
     assert len(parse_hex_image(BUILD / "supervisor_watch.hex")) <= mkflash.BODY_WORDS
@@ -316,7 +331,7 @@ async def test_images_and_switch_flash(dut):
 
 
 @cocotb.test()
-async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
+async def test_hear_can_talk_switch_to_uart_and_back(dut):
     """The checklist of #886, in the order the committed images allow:
       1. CAN traffic from cold power-up: accepted `0x44`, Slot 4 loaded, the
          node acknowledged and answered -- the chip's own ACK and reply frames
@@ -324,11 +339,10 @@ async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
       2. 4.5 ms of silence: no rejection, Engine 2 keeps running.
       3. One corrupted frame (a CAN frame with one bit inverted): no rejection.
       4. UART traffic: rejected `0x80`, Engine 2 stopped, `uio_oe[7:4] == 0`,
-         W1 never dominant while stopping and reloading, accepted `0x42`.
-      5. CAN again with `uart_peer` still loaded: compare eight complete RTL
-         mailbox bursts to the judge on the observed wires. Require a two-wire
-         name vetoed on W1 and only own-traffic or inconclusive decisions
-         (DR 0034 section 5.4).
+         W1 never dominant while stopping and reloading, accepted `0x42`;
+         the peer's replies are not evidence.
+      5. CAN again with the UART peer loaded: rejected `0x80` with Engine 2
+         stopped and the bus row released, accepted `0x44`, Slot 4 loaded.
     The firmware's status events are compared with the host model throughout."""
     start_clock(dut)
     board = Board(dut, build_switch_flash())        # node None: the CAN bus is formed below
@@ -415,60 +429,90 @@ async def test_hear_can_talk_switch_to_uart_and_the_undetected_switch_back(dut):
         t.cancel()
         await traffic.drive(float(get_sim_time("ns")), 1)
         await ClockCycles(dut.clk, 1_200)     # peer's idle qualification after loading
-        request = 0xA6
         request_start = float(get_sim_time("ns")) + 100
-        await traffic.uart(request_start, 10e-6, byte=request)
-        await ClockCycles(dut.clk, 800)
+
+        async def noise(t0: float, spans) -> None:
+            for low, high in spans:
+                await traffic.drive(t0 + low, 0)
+                await traffic.drive(t0 + high, 1)
+
+        for index, request in enumerate(UART_REQUESTS):
+            # one exchange at a time: a 10 us request, a 10 us reply, idle
+            start = request_start + uart_start_ns(index)
+            if index in UART_NOISE:
+                cocotb.start_soon(noise(start, UART_NOISE[index]))
+            await traffic.uart(start, 10e-6, byte=request)
+        await ClockCycles(dut.clk, 2_000)
         reply = Signal(1)
         for ev in board.events:
             if ev["t_ns"] >= request_start:
                 reply.add(ev["t_ns"], line_level(ev["uio_out"], ev["uio_oe"], TX_BIT))
-        decoded = uart.UartDecoder(UART_BAUD).decode(reply)
-        assert [frame.data for frame in decoded] == [request ^ 0x5A], decoded
-        assert int(dut.uo_out.value) == 0x42
+        starts = [uart_start_ns(i) for i in range(len(UART_REQUESTS))]
+        replies = [(bisect_right(starts, frame.t_start - request_start) - 1, frame.data)
+                   for frame in uart.UartDecoder(UART_BAUD).decode(reply)]
+        changes = [(ev["t_ns"], hex(ev["uo_out"])) for ev in board.events
+                   if ev["t_ns"] >= request_start and ev["uo_out"] != 0x42]
+        assert not changes, f"UART-only retries changed status: {changes[:3]}, {len(replies)} replies"
+        aborted = {ABORTED: 0xFF, ECHOED: 0xFE}
+        expected = [(i, aborted.get(UART_NOISE.get(i), b ^ 0x5A)) for i, b in enumerate(UART_REQUESTS)
+                    if i not in UART_UNANSWERED]
+        assert replies == expected, replies
+        # 5. CAN again while the UART peer is loaded.
+        acked_before, received_before = node.acknowledged, len(node.received)
         traffic.can_connected = True
-        # 5. CAN again while uart_peer is loaded. The first post can finish
-        # a burst started on UART. The post after the sample gives the judge
-        # time to consume the last measured burst. Both boundaries come
-        # from the RTL; the watchdog only detects missing classifier writes.
-        first = len(posts)
-        attempts_before = node.attempts
-        node.queue.extend((NODE_CAN_ID, bytes([(NODE_DATA + i) & 0xFF])) for i in range(6))
-        await board.run_until(lambda: len(posts) >= first + REVERSE_BURSTS + 2,
-                              12_000_000 // CLK_PERIOD_NS)
-        measured = posts[first + 1:first + 1 + REVERSE_BURSTS]
-        following_ns = posts[first + 1 + REVERSE_BURSTS][0]
-        assert node.attempts > attempts_before, "CAN node never attempted a reverse-switch frame"
-        previous_ns = posts[first][0]
-        for post_ns, byte in measured:
-            if byte == answers.I2C_BYTE:
-                assert set(window_levels(board, previous_ns, post_ns)) == {0, 1}, (
-                    f"two-wire name at {post_ns} ns without a W1 transition in its burst")
-                assert any(previous_ns < t <= post_ns for t, _ in board.wire), (
-                    f"two-wire name at {post_ns} ns without a W2 transition in its burst")
-            previous_ns = post_ns
+        can_again_ns = float(get_sim_time("ns"))
+        node.queue.extend((NODE_CAN_ID, bytes([(NODE_DATA + i) & 0xFF])) for i in range(3))
+        seen = len(board.events)
+        await await_status(0x80, 12_000_000 // CLK_PERIOD_NS, "UART was not rejected on CAN traffic")
+        at = next(ev for ev in board.events[seen:] if ev["uo_out"] == 0x80)
+        rej_uart = at["t_ns"]
+        assert (at["uio_oe"] & BUS_ROW_MASK) == 0, f"status published with the bus row driven: {at['uio_oe']:#04x}"
+        assert int(chip.eng_run_mask.value) == 0b011, "the rejected UART peer must be stopped"
+        assert (int(dut.uio_oe.value) & BUS_ROW_MASK) == 0, f"bus row driven after the rejection: {int(dut.uio_oe.value):#04x}"
+        assert int(chip.uio_mask_2.value) == 0x00
+        await await_status(0x44, 8_000_000 // CLK_PERIOD_NS, "CAN was not accepted after the rejection")
+        await board.run_until(lambda: int(chip.eng_run_mask.value) == 0b0111, 60_000)
+        assert int(chip.uio_mask_2.value) == 0xF0
+        assert 0 not in window_levels(board, rej_uart - 1, float(get_sim_time("ns")) + 1), (
+            "W1 went dominant while stopping and reloading")
+        try:
+            await board.run_until(
+                lambda: not node.queue and node.acknowledged >= acked_before + 3
+                and len(node.received) >= received_before + 2, 1_500_000)
+        except AssertionError as exc:
+            raise AssertionError(
+                f"{exc}; queue {len(node.queue)} attempts {node.attempts} acked {node.acknowledged} "
+                f"(before {acked_before}) received {len(node.received)} (before {received_before}) "
+                f"txd {node.txd} status {int(dut.uo_out.value):#04x} run {int(chip.eng_run_mask.value):#06b} "
+                f"log {[d.kind for d in node.log][-24:]}; {so_far()}") from None
+        await ClockCycles(dut.clk, 400)
+        assert int(dut.uo_out.value) == 0x44, "the chip's own CAN traffic rejected CAN"
         mbox.cancel()
         traffic.stop.set()
         await can
         board.t_end_ns = float(get_sim_time("ns"))
         fw = await status_events(board)
-        md, judge = model_events(board, base_ns)
-        decisions = [(byte, action) for t, byte, action in judge.log
-                     if measured[0][0] <= base_ns + t < following_ns]
-        check_reverse_bursts([byte for _, byte in measured], decisions)
+        md, _judge = model_events(board, base_ns)
         compare(fw, md, "switch chain")
-        assert [s for _, s in fw] == [0x44, 0x80, 0x42], fw
+        assert [s for _, s in fw] == [0x44, 0x80, 0x42, 0x80, 0x44], fw
         board.assert_zero_serial_loads()
     board.stop()
     tx = board.flash_transactions()
-    assert tx[:4] == [(0x03, 0x000000, 512), (0x03, 0x000400, 514), (0x03, 0x001000, 514),
-                      (0x03, 0x000800, 514)], tx
+    assert tx == [(0x03, 0x000000, 512), (0x03, 0x000400, 514), (0x03, 0x001000, 514),
+                  (0x03, 0x000800, 514), (0x03, 0x001000, 514)], tx
+    for new, start_ns, rejected_ns, accepted_ns in (
+            ("uart", u3, fw[1][0], fw[2][0]), ("can", can_again_ns, fw[3][0], fw[4][0])):
+        first_edge = next(t_ns for t_ns, _level in board.wire if t_ns >= start_ns)
+        dut._log.info(
+            f"SWITCH latency to {new}: first edge {first_edge} ns; rejection {(rejected_ns - first_edge) / 1000:.1f} us; "
+            f"acceptance {(accepted_ns - first_edge) / 1000:.1f} us (1 observation each)")
     dut._log.info(
         f"SWITCH (klt-flow Icarus RTL, 20 ns clock): classifier start edge {cs}; status "
-        f"{[(t, f'{s:#04x}') for t, s in fw]} (absolute simulation ns); UART reply {decoded[0].data:#04x}; "
-        f"node acknowledged {node.acknowledged}, "
-        f"received {len(node.received)}; UART -> CAN: {len(measured)} complete RTL bursts, "
-        f"RTL bytes and matching model actions {[(hex(b), a) for b, a in decisions]}; flash {tx}")
+        f"{[(t, f'{s:#04x}') for t, s in fw]} (absolute simulation ns); "
+        f"UART {len(replies)} decoded replies for {len(UART_REQUESTS)} requests, "
+        f"first four (slot, byte) {replies[:4]}, noise on requests {sorted(UART_NOISE)}; "
+        f"node acknowledged {node.acknowledged}, received {len(node.received)}; "
+        f"CAN traffic restarted at {can_again_ns} ns; flash {tx}")
 
 
 @cocotb.test()
@@ -513,17 +557,4 @@ async def test_negative_control_the_comparison_can_fail(dut):
             dut._log.info(f"SWITCH negative control ({what}): caught: {str(exc)[:160]}")
         else:
             raise AssertionError(f"{what}: the comparison passed")
-    own = (answers.I2C_BYTE, "own")
-    unknown = (answers.UNKNOWN_BYTE, "no-evidence")
-    for bursts, decisions in (
-        ([answers.UNKNOWN_BYTE], [unknown]),                          # no peer activity observed
-        ([answers.I2C_BYTE, answers.CAN_BYTE], [own, unknown]),       # model missed a real CAN post
-        ([answers.I2C_BYTE, answers.CAN_BYTE], [own, (answers.CAN_BYTE, "contrary")]),
-    ):
-        try:
-            check_reverse_bursts(bursts, decisions)
-        except AssertionError as exc:
-            dut._log.info(f"SWITCH reverse-burst negative control: {exc}")
-        else:
-            raise AssertionError(f"reverse-switch comparison accepted {bursts}, {decisions}")
     await ClockCycles(dut.clk, 2)

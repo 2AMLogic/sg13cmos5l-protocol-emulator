@@ -5803,9 +5803,13 @@ def build_track3_summary(spice_path: Path) -> dict[str, Any]:
 
     env_s = s1["envelope_summary"]
     total_tr_le_300 = sum(1 for e in s1["operating_envelope_3corner"] if e["worst_t_r_ns"] <= 300.0)
+    pass_80_55 = env_s["fast_mode_80_55_pass_count"]
     pass_70_55 = env_s["fast_mode_70_55_pass_count"]
     pass_62_63 = env_s["fast_mode_legacy_62_63_pass_count"]
     fail_62_63_on_valid_loads = total_tr_le_300 - pass_62_63
+    write_runs = [
+        m["i2c_fast_80_55"] for m in s1["measurements"] if m["i2c_fast_80_55"]["um10204_fast_mode_pass"]
+    ]
 
     spi_30ma_runs = [
         r
@@ -5814,7 +5818,7 @@ def build_track3_summary(spice_path: Path) -> dict[str, Any]:
     ]
     usb_rs33_runs = [r for r in s4["measurements"] if r["config"] == "30mA_rs33"]
 
-    assert pass_70_55 == 9 and total_tr_le_300 == 9 and fail_62_63_on_valid_loads == 6
+    assert pass_80_55 == pass_70_55 == 9 and total_tr_le_300 == 9 and fail_62_63_on_valid_loads == 6
     assert s2["summary"]["dr0020_zero_pmos_turn_on_all_corners"] is True
     assert s3["summary"]["ttihp27a_spi_12p5mhz_all_pass"] is True and len(spi_30ma_runs) == 18
     assert s4["summary"]["ttihp27a_30mA_rs33_vcrs_all_pass"] is True and len(usb_rs33_runs) == 9
@@ -5829,6 +5833,11 @@ def build_track3_summary(spice_path: Path) -> dict[str, Any]:
         "pad_cells_audited": doc["padframe_provenance"]["instantiated_pad_cells"],
         "i2c_fast_mode_400khz_um10204": {
             "um10204_valid_rc_loads_tr_le_300ns": total_tr_le_300,
+            "firmware_write_80_55_pass_count": pass_80_55,
+            "firmware_write_80_55_pass_ratio": f"{pass_80_55}/{total_tr_le_300}",
+            "firmware_write_80_55_min_t_low_ns": min(m["t_low_bus_ns"] for m in write_runs),
+            "firmware_write_80_55_min_t_high_ns": min(m["t_high_bus_ns"] for m in write_runs),
+            "rejected_80_45_pass_ratio": f"{env_s['fast_mode_80_45_pass_count']}/{total_tr_le_300}",
             "firmware_70_55_pass_count": pass_70_55,
             "firmware_70_55_pass_ratio": f"{pass_70_55}/{total_tr_le_300}",
             "legacy_62_63_pass_count": pass_62_63,
@@ -6673,7 +6682,7 @@ This report records the pre-tapeout **S.2 Six-Track Silicon Assurance Audit** ex
 |---|---|---|---|---|
 | **Track 1** | 4-state (`0/1/X/Z`) 3-corner `1 ps`-logged post-PnR SDF GLS across {single_scope} **plus {concurrent_scope} concurrent multi-engine SDF GLS** ({demo_names}) | Icarus Verilog `13.0` (`-g2012 -gspecify -ginterconnect`, `-Tmax`/`-Ttyp`/`-Tmin`, `$realtime` `1 ps` event logger) + {lockstep_model} + independent `verification/reference_models/*.py` decoders | **`{canon_pass}/{canon_runs}` canonical (`{fw_sdf_pass}/{fw_sdf_runs}` total `.hex`{aggregate_caveat}) + `{me_sdf_pass}/{me_sdf_runs}` multi-engine SDF corner runs PASS** (`+ {tot_rtl_runs}/{tot_rtl_runs}` 4-state RTL runs = **`{tot_t1_pass}/{tot_t1_runs}` PASS**); **`{t1['total_x_or_z_errors']}` `X`/`Z` errors** on driven outputs in `run_phase`; **`{t1['total_rtl_lockstep_mismatches'] + t1['total_iss_lockstep_mismatches']}` RTL/ISS lockstep mismatches**; **`0` protocol decoder violations** | **{t1['status']}** |
 | **Track 2** | All 4 boot straps (`MODE=1` serial + `PM_CRC`; `MODE=0` `2'b00` UART, `2'b01` SPI flash `0x03`, `2'b10` warm start + `2'b11` fallback) & 10 swept async `rst_n` release offsets | 4-state 3-corner `1 ps`-logged post-PnR SDF GLS (`slow`, `typ`, `fast`) + `UartDecoder`, `SpiFlashModel`, & `binascii.crc_hqx` | **`27/27` boot-case corner runs PASS** (including bad-complement/bad-CRC UART `0x15` NAKs and corrupt SPI/warm-start rejections); **`{t2['passed_offset_corner_runs']}/{t2['total_offset_corner_runs']}` async `rst_n` offset runs (`0.0 .. 19.8 ns`) PASS** with **`{t2['persistent_x_lockups']}` persistent `X`-lockups** | **{t2['status']}** |
-| **Track 3** | Transistor-level SG13CMOS5L `3.3 V` I/O padring & external Pmod RC transient audit (issue #304) | `ngspice-47` + foundry `sg13cmos5l_io.spice` (PSP103, `rhigh`/`rppd`, `cparasitic`) across `slow`/`typ`/`fast` (`156` runs, [`spice_pad_audit.json`](data/spice_pad_audit.json)) | **I2C 400 kHz `70/55`: `{t3['i2c_fast_mode_400khz_um10204']['firmware_70_55_pass_ratio']}` valid UM10204 RC loads PASS** (vs `{t3['i2c_fast_mode_400khz_um10204']['legacy_62_63_fail_ratio_on_valid_loads']}` failing under legacy `62/63`); **DR 0020 `{t3['dr0020_open_drain_glitch_audit']['dr0020_pmos_contention_current_ma']:.1f} mA` PMOS contention** (vs `{t3['dr0020_open_drain_glitch_audit']['naive_unpatched_1200ps_mux_skew_peak_current_ma']:.2f} mA` naive skew); **SPI `12.5 MHz` `{t3['spi_12p5mhz_and_push_pull']['spi_12p5mhz_30mA_runs_passed']}/{t3['spi_12p5mhz_and_push_pull']['spi_12p5mhz_30mA_runs_total']}` PASS**; **USB-LS `30 mA` `33 Ω` `V_CRS` `{t3['usb_low_speed_1p5mbps_tx']['rs33_vcrs_pass_count']}/{t3['usb_low_speed_1p5mbps_tx']['rs33_runs_total']}` PASS (`{vcrs_lo:.3f} .. {vcrs_hi:.3f} V`)** | **{t3['status']}** |
+| **Track 3** | Transistor-level SG13CMOS5L `3.3 V` I/O padring & external Pmod RC transient audit (issue #304) | `ngspice-47` + foundry `sg13cmos5l_io.spice` (PSP103, `rhigh`/`rppd`, `cparasitic`) across `slow`/`typ`/`fast` (`156` runs, [`spice_pad_audit.json`](data/spice_pad_audit.json)) | **I2C Fast-mode write `80/55`: `{t3['i2c_fast_mode_400khz_um10204']['firmware_write_80_55_pass_ratio']}` and repeated START `70/55`: `{t3['i2c_fast_mode_400khz_um10204']['firmware_70_55_pass_ratio']}` valid UM10204 RC loads PASS** (vs `{t3['i2c_fast_mode_400khz_um10204']['legacy_62_63_fail_ratio_on_valid_loads']}` failing under legacy `62/63`); **DR 0020 `{t3['dr0020_open_drain_glitch_audit']['dr0020_pmos_contention_current_ma']:.1f} mA` PMOS contention** (vs `{t3['dr0020_open_drain_glitch_audit']['naive_unpatched_1200ps_mux_skew_peak_current_ma']:.2f} mA` naive skew); **SPI `12.5 MHz` `{t3['spi_12p5mhz_and_push_pull']['spi_12p5mhz_30mA_runs_passed']}/{t3['spi_12p5mhz_and_push_pull']['spi_12p5mhz_30mA_runs_total']}` PASS**; **USB-LS `30 mA` `33 Ω` `V_CRS` `{t3['usb_low_speed_1p5mbps_tx']['rs33_vcrs_pass_count']}/{t3['usb_low_speed_1p5mbps_tx']['rs33_runs_total']}` PASS (`{vcrs_lo:.3f} .. {vcrs_hi:.3f} V`)** | **{t3['status']}** |
 | **Track 4** | Whole-die SRAM macro pin capacitance, input slew & `A_DOUT` buffering audit (issues #173, #201, #208, #261, #490; DR 0027) | OpenSTA (`OpenROAD`) on routed `.v` + `.nom.spef` across `nom_slow_1p08V_125C`, `nom_typ_1p20V_25C`, `nom_fast_1p32V_m40C` | **`{nb['input_driver_count']}` input (`{sram_n} × 29`) + `{nb['output_isolation_count']}` `A_DOUT` (`{sram_n} × 16`) explicit buffers (`{nb['total_explicit_sram_buffers']}` total across `{sram_n}` SRAM macros)**; **`{t4['total_max_cap_violations_all_corners']}` `max_cap`, `{t4['total_max_slew_violations_all_corners']}` `max_slew`, `{t4['total_max_fanout_violations_all_corners']}` `max_fanout` violations** across all 3 corners; worst `A_DOUT` load **`{worst_dout_lo:.2f} .. {worst_dout_hi:.2f} fF <= 64.00 fF`** ({lone_dout} pins at fanout `1`, `>= +{min_dout_slack:.2f} fF` margin) | **{t4['status']}** |
 | **Track 5** | Multi-corner `{t5['target_clock_mhz']:g} MHz` (`{t5['target_clock_period_ns']:g} ns`) setup & fast-corner hold endpoint classification (issues #522, #677; DR 0007) | LibreLane post-PnR OpenSTA (`0.25 ns` clock uncertainty, `0.95`/`1.05` early/late derate, `{t5.get('io_delay_ns', 4.0):g} ns` I/O delay) + live OpenSTA re-verification | **Setup WS `{c5_slow['setup_ws_ns']:+.4f} ns` slow / `{c5_typ['setup_ws_ns']:+.4f} ns` typ / `{c5_fast['setup_ws_ns']:+.4f} ns` fast** (`fmax` **`{c5_slow['fmax_mhz']:.2f} / {c5_typ['fmax_mhz']:.2f} / {c5_fast['fmax_mhz']:.2f} MHz`**); **Hold WS `{c5_slow['hold_ws_ns']:+.4f} ns` slow / `{c5_typ['hold_ws_ns']:+.4f} ns` typ / `{c5_fast['hold_ws_ns']:+.4f} ns` fast**; **`{t5['total_setup_violations_all_corners']}` setup & `{t5['total_hold_violations_all_corners']}` hold violations** across all path classes | **{t5['status']}** |
 | **Track 6** | Whole-die `Metal4` PDN IR-drop, Netgen LVS & foundry KLayout SG13CMOS5L DRC sign-off (issues #60, #329, #350, #360, #365; DR 0023) | OpenROAD PSM (`nom_typ_1p20V_25C`), Netgen LVS, TritonRoute antenna/DRC, parsed `{fdrc_rep['artifact']}` & `klt drc` report ([`{klt_rec_id}`](../{klt_rec_rel})) | **`{ir['vpwr_worst_drop_mv']:.2f} mV` worst `VPWR` IR drop (`{ir['vpwr_worst_drop_pct']:.2f}%` of `1.20 V`), `{ir['vpwr_avg_drop_mv']:.2f} mV` avg** across **`{pgeom['total_vertical_strap_columns']}` `Metal4` strap columns** (`{pgeom['core_grid_2p10um_columns']}` core + `{pgeom['sram_bridge_2p81um_columns']}` SRAM bridge columns / `{pgeom['sram_bridge_2p81um_segments']}` bridge segments); **`{lvs['netgen_lvs_errors']}` LVS, `{lvs['route_antenna_violations']}` antenna, `{drc['klayout_pdk_sg13cmos5l_drc_violations']}` KLayout SG13CMOS5L DRC violations** | **{t6['status']}** | <!-- superseded-ok: archived S.5 five-memory silicon assurance audit -->
@@ -6787,10 +6796,11 @@ Digital gate-level simulation stops at the core macro pins (`uo_out`, `uio_out`,
 
 ### Key Analog & Protocol Pad Findings
 
-1. **UM10204 Table 10 Fast-Mode I2C (`400 kHz`) Asymmetric `70/55` Firmware Budget Confirmed:**
+1. **UM10204 Fast-Mode I2C Firmware Budgets Confirmed: `80/55` Write, `70/55` Repeated START:**
    - Across the `15` `(R_pu ∈ {{1.5 kΩ, 2.2 kΩ, 4.7 kΩ}}) × (C_bus ∈ {{15, 50, 100, 200, 400 pF}})` combinations, exactly **`9` RC loads** satisfy UM10204's physical Fast-Mode bus rise-time requirement `t_r(30% -> 70%) <= 300 ns` (`1.5 kΩ` up to `200 pF`, `2.2 kΩ` up to `100 pF`, `4.7 kΩ` up to `50 pF`).
    - Because active 30 mA NMOS pull-down discharges the bus in `2.24 .. 4.70 ns` while passive pull-up `R_pu * C_bus` delays `V_IL -> V_IH` threshold crossing by `60 .. 310 ns`, a naive symmetric `62/63` (`1,240 ns / 1,260 ns`) cycle split **violates UM10204 `t_LOW >= 1,300 ns` on `6/9` valid Fast-Mode RC loads**.
-   - The shipped firmware's asymmetric **`70/55` (`1,400 ns / 1,100 ns`)** cycle split **passes `{t3['i2c_fast_mode_400khz_um10204']['firmware_70_55_pass_ratio']}` (`100%`) valid UM10204 Fast-Mode RC loads across all 3 PVT corners** with positive `t_LOW` and `t_HIGH` margins (`V_OL <= 0.123 V << 0.4 V`). Standard-Mode I2C (`100 kHz`, `258/242`) passes **`12/12` (`100%`)** valid UM10204 `t_r <= 1,000 ns` RC loads (`{t3['i2c_fast_mode_400khz_um10204']['standard_mode_100khz_258_242_pass_ratio']}` swept pairs) and 1-Wire (`15.4 kbps`) passes **`{t3['i2c_fast_mode_400khz_um10204']['onewire_15p4kbps_pass_ratio']}` (`100%`)** loads up to `4.7 kΩ × 400 pF`.
+   - The shipped controller write (`i2c_fast`) runs **`80/55` (`1,600 ns / 1,100 ns`, about `370 kHz`)** and **passes `{t3['i2c_fast_mode_400khz_um10204']['firmware_write_80_55_pass_ratio']}` valid UM10204 Fast-Mode RC loads across all 3 PVT corners**, with at least `{t3['i2c_fast_mode_400khz_um10204']['firmware_write_80_55_min_t_low_ns']:,.0f} ns` low and `{t3['i2c_fast_mode_400khz_um10204']['firmware_write_80_55_min_t_high_ns']:,.0f} ns` high. An `80/45` write passes only `{t3['i2c_fast_mode_400khz_um10204']['rejected_80_45_pass_ratio']}`: at `1.5 kΩ × 200 pF` its high falls below `600 ns`.
+   - The shipped repeated-START images (`i2c_fast_sr`, `i2c_fast_sr_poll`) run **`70/55` (`1,400 ns / 1,100 ns`)** and **pass `{t3['i2c_fast_mode_400khz_um10204']['firmware_70_55_pass_ratio']}`** of the same loads for `t_LOW` and `t_HIGH` (`V_OL <= 0.123 V << 0.4 V`). Standard-Mode I2C (`100 kHz`, `258/242`) passes **`12/12` (`100%`)** valid UM10204 `t_r <= 1,000 ns` RC loads (`{t3['i2c_fast_mode_400khz_um10204']['standard_mode_100khz_258_242_pass_ratio']}` swept pairs) and 1-Wire (`15.4 kbps`) passes **`{t3['i2c_fast_mode_400khz_um10204']['onewire_15p4kbps_pass_ratio']}` (`100%`)** loads up to `4.7 kΩ × 400 pF`.
 2. **DR 0020 Open-Drain Glitch Elimination (`0.0 mA` HV PMOS Contention):**
    - Holding `uio_out = 0` (`c2p = 0`) permanently during open-drain toggling ([`spec/decision-records/0020-open-drain-pad-data-tied-low.md`](../spec/decision-records/0020-open-drain-pad-data-tied-low.md)) keeps the 3.3 V HV PMOS gate of `sg13cmos5l_IOPadInOut30mA` completely cut off across all 3 corners (`0` PMOS turn-on events, `0.0 mA` contention current; `<= {t3['dr0020_open_drain_glitch_audit']['dr0020_max_capacitive_iovdd_current_30mA_ma']:.2f} mA` purely capacitive charging, `<= {t3['dr0020_open_drain_glitch_audit']['dr0020_max_pad_voltage_spike_mv']:.2f} mV` pad bounce).
    - By contrast, an unpatched naive mux toggling `{{uio_out, uio_oe}}` simultaneously with `1,200 ps` of `tt-multiplexer` routing skew (`c2p` rising `1.2 ns` ahead of `c2p_en` release) produces a **`{t3['dr0020_open_drain_glitch_audit']['naive_unpatched_1200ps_mux_skew_peak_current_ma']:.2f} mA` HV PMOS `iovdd` current spike** and a **`{t3['dr0020_open_drain_glitch_audit']['naive_unpatched_1200ps_mux_skew_pad_spike_mv']:.1f} mV` voltage glitch** on the open-drain bus at `fast` (`3.60 V, -40 °C`).
@@ -7545,6 +7555,11 @@ def main() -> int:
             )
             headline["track1_x_propagation_errors"] = t1_ref["total_x_or_z_errors"]
             headline["track1b_multi_engine_sdf"] = _format_track1b_headline(me_summary_ref)
+            headline["track3_spice_pad_audit"] = (
+                "9/9 I2C Fast-mode 80/55 write and 70/55 repeated START PASS "
+                "(vs 6/9 fail on 62/63), 0 mA DR 0020 PMOS spike (vs 21.69 mA), "
+                "18/18 SPI 12.5 MHz PASS, 9/9 USB-LS V_CRS PASS"
+            )
             write_assurance_outputs(existing_doc, args.output, doc_out_path)
             print(f"Refresh finished in {time.time() - t_start:.1f}s", file=sys.stderr)
             return 0
@@ -7913,7 +7928,7 @@ def main() -> int:
             {
                 "track2_boot_straps_3corner": "4/4 boot paths x 3 corners PASS (incl. NAK/HALT negative controls & 2'b11 fallback)",
                 "track2_async_reset_offsets_3corner": "30/30 PASS (10 offsets x 3 corners, 0 X-lockups)",
-                "track3_spice_pad_audit": "9/9 I2C 400 kHz 70/55 PASS (vs 6/9 fail on 62/63), 0 mA DR 0020 PMOS spike (vs 21.69 mA), 18/18 SPI 12.5 MHz PASS, 9/9 USB-LS V_CRS PASS",
+                "track3_spice_pad_audit": "9/9 I2C Fast-mode 80/55 write and 70/55 repeated START PASS (vs 6/9 fail on 62/63), 0 mA DR 0020 PMOS spike (vs 21.69 mA), 18/18 SPI 12.5 MHz PASS, 9/9 USB-LS V_CRS PASS",
                 "track4_sram_buffering": (
                     f"{sram_buf_audit['input_driver_count']} input + {sram_buf_audit['output_isolation_count']} A_DOUT "
                     f"explicit buffers across {sram_n} SRAM macro(s); "

@@ -1,0 +1,10 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_reset_and_input_pads_follow_the_board" classname="test_uio_pads" file="&lt;repo&gt;/verification/test_uio_pads.py" lineno="155" time="0.02886223793029785" sim_time_ns="3601.0" ratio_time="124765.09994465417" />
+    <testcase name="test_push_pull_pads_drive_the_line" classname="test_uio_pads" file="&lt;repo&gt;/verification/test_uio_pads.py" lineno="186" time="0.018062591552734375" sim_time_ns="3601.0" ratio_time="199362.31129883844" />
+    <testcase name="test_open_drain_pads_pull_low_or_release" classname="test_uio_pads" file="&lt;repo&gt;/verification/test_uio_pads.py" lineno="210" time="0.05925130844116211" sim_time_ns="12241.0" ratio_time="206594.5938080944" />
+    <testcase name="test_contention_is_detected" classname="test_uio_pads" file="&lt;repo&gt;/verification/test_uio_pads.py" lineno="281" time="0.06596183776855469" sim_time_ns="11201.0" ratio_time="169810.308186103" />
+    <testcase name="test_pad_model_owns_uio_in" classname="test_uio_pads" file="&lt;repo&gt;/verification/test_uio_pads.py" lineno="358" time="0.014482498168945312" sim_time_ns="3203.0" ratio_time="221163.50111945212" />
+  </testsuite>
+</testsuites>
