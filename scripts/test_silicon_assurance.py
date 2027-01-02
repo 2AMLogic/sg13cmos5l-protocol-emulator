@@ -8,7 +8,7 @@ Verifies:
      and zero leaked home/temp paths or hostnames.
   2. Track 1: 4-state (`0/1/X/Z`) 3-corner (`slow`, `typ`, `fast`) post-PnR SDF
      gate-level simulation coverage across all 17 canonical protocol suites
-     (`51/51` PASS) and every committed `firmware/build/*.hex` image (three SDF corners
+     (`51/51` PASS) and every audited `firmware/build/*.hex` image (three SDF corners
      and one 4-state RTL reference run per single-engine image,
      plus `2` DR 0029 60 MHz 10BASE-T lockstep images `eth_10bt_{p,n}.hex`
      bound by SHA-256 in `multi_engine_sdf`), covering all `4` concurrent
@@ -148,6 +148,10 @@ def test_schema_provenance_and_public_hygiene(summary_path: Path = SUMMARY_JSON)
         "udp_verilog_v",
     ):
         assert SHA64_RE.fullmatch(shas.get(key, "")), f"invalid sha256 for {key}: {shas.get(key)}"
+    if str(prov["ci_run_id"]) == "52359005000":
+        assert "Cumulative S.5 results" in raw_md
+        assert "final S.6 layout is run `52719069817`" in raw_md
+        assert "on the final `8x4` sign-off database" not in raw_md
     assert raw_md == rsa.render_silicon_assurance_markdown(doc), (
         "docs/silicon-assurance-audit.md is out of sync with render_silicon_assurance_markdown(summary_json)"
     )
@@ -210,9 +214,9 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
 
     build_hex = sorted((REPO_ROOT / "firmware" / "build").glob("*.hex"))
     assert t1["firmware_inventory"] == [p.stem for p in build_hex]
-    assert rsa.PENDING_COVERAGE_IMAGES == {}, (
-        f"expected zero pending Track 1 images, got {rsa.PENDING_COVERAGE_IMAGES}"
-    )
+    assert t1["pending_coverage_images"] == rsa.PENDING_COVERAGE_IMAGES == {"dali_gear": "#895"}
+    assert "dali_gear" not in canon_by_id["dali_tx"]["verified_images"]
+    assert "track1_all_firmware_image_corner_runs" not in doc["headline_summary"]
     audited = set(rsa.audited_images({p.stem for p in build_hex}))
     disk_hex_files = [p for p in build_hex if p.stem in audited]
     expected_sdf_runs = len(audited) * len(EXPECTED_CORNERS)
@@ -221,7 +225,7 @@ def test_track1_all_protocols_and_firmware_images_3corner_sdf(summary_path: Path
     assert t1["passed_sdf_corner_runs"] == expected_sdf_runs
     assert t1["total_rtl_reference_runs"] == len(audited)
     errors = rsa.track1_coverage_errors(
-        t1, REPO_ROOT / "firmware/build", set(), frozenset(rsa.IMAGES_CHECKED_ELSEWHERE)
+        t1, REPO_ROOT / "firmware/build", set(rsa.PENDING_COVERAGE_IMAGES), frozenset(rsa.IMAGES_CHECKED_ELSEWHERE)
     )
     assert not errors, errors
 
@@ -691,11 +695,12 @@ def test_track6_pdn_irdrop_lvs_and_foundry_drc(summary_path: Path = SUMMARY_JSON
 
 
 def test_runner_pure_helpers_and_negative_controls() -> None:
-    # 0. Image inventory: every firmware/build/*.hex is covered in single-engine or multi-engine leg (0 pending)
-    covered = set(rsa.IMAGE_TO_PROTOCOL_SUITE)
+    # 0. Inventory accounts for the replacement gear separately from measured images.
+    covered = set(rsa.IMAGE_TO_PROTOCOL_SUITE) - set(rsa.PENDING_COVERAGE_IMAGES)
     multi_covered = set(rsa.MULTI_ENGINE_FIRMWARE_IMAGES)
     pending = set(rsa.PENDING_COVERAGE_IMAGES)
-    assert pending == set()
+    assert pending == {"dali_gear"}
+    assert rsa.IMAGE_TO_PROTOCOL_SUITE["dali_gear"] == "dali_tx"
     assert multi_covered == {"eth_10bt_p", "eth_10bt_n"}
     elsewhere = set(rsa.IMAGES_CHECKED_ELSEWHERE)
     assert elsewhere == {

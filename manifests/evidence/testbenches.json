@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 869/869 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 877/877 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 869,
-    "passed_count": 869,
+    "check_count": 877,
+    "passed_count": 877,
     "checks": [
       {
         "check": "present",
@@ -549,7 +549,7 @@
         "role": "testbench",
         "path": "scripts/rtl-bench-inventory.txt",
         "passed": true,
-        "content_hash": "sha256:3003b797804c9e45a4ace6c51eef698968b728a47873134dabe74957d123b7a0"
+        "content_hash": "sha256:7f26fb9686c0eefd20a198ec8d10154dd2087d4eb04a0d0f917a5b13af43d4cf"
       },
       {
         "check": "present",
@@ -570,7 +570,7 @@
         "role": "testbench",
         "path": "scripts/run_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:4e029ec155bd93964b8399300ede05845d7d1421e39ec4da90544382937c56a4"
+        "content_hash": "sha256:ddad3a2a7143b7e017528bb1d71e8aef1c1f18e9beb4c49a2c77ddbe3801847b"
       },
       {
         "check": "present",
@@ -675,7 +675,7 @@
         "role": "testbench",
         "path": "scripts/test_silicon_assurance.py",
         "passed": true,
-        "content_hash": "sha256:71b7a4ad8991921db3fd6bfd7e1dfa97689878b2d4dfa9f59e5e5eb2f202f2a7"
+        "content_hash": "sha256:b7356fb9a07ad59c09639873ad20346e3d50b8a8af6ec4e5b4b6d87c05e0a0d4"
       },
       {
         "check": "present",
@@ -1303,6 +1303,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/reference_models/dali_controller.py",
+        "passed": true,
+        "content_hash": "sha256:c334c25605b3ec0e5d356dd5ba2a3d61697fb05ee8e62c2c1f4ea08f5cfc36f3"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/reference_models/dmx512.py",
         "passed": true,
         "content_hash": "sha256:292672074ffec683d3133c26b620bb0ba51d2eb5fde3d8066e3f0dc14e2bc651"
@@ -1614,6 +1621,13 @@
         "path": "verification/request-firmware-classify-two-step.json",
         "passed": true,
         "content_hash": "sha256:715b3c95b51af3354501fd596a3e65caf073ced37dfa02214cd96e36266e9f23"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/request-firmware-dali-gear.json",
+        "passed": true,
+        "content_hash": "sha256:bcb9e95f9824d4fc460fe3526bc2324f8066962b01994ee04e6a0a1fffa3f0b4"
       },
       {
         "check": "present",
@@ -2241,6 +2255,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_dali_controller_model.py",
+        "passed": true,
+        "content_hash": "sha256:3aa6bc11da56b7096750e262235067639f13fb86f3ba45c649910ddd76e8ee80"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_dali_model.py",
         "passed": true,
         "content_hash": "sha256:d1db95d04b8940ff6f722c425ceddcf57ebd02789a7ef815761163c88011784e"
@@ -2363,6 +2384,13 @@
         "path": "verification/test_firmware_dali.py",
         "passed": true,
         "content_hash": "sha256:826aa4a6f0a8472bf5de01c23fcd659987c33685131605fb72984e932fa9bc38"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_firmware_dali_gear.py",
+        "passed": true,
+        "content_hash": "sha256:7fced743f39d7edd162b54f0a7d9b0f5fa2ae2c0681260c3cedb291089f716d2"
       },
       {
         "check": "present",
@@ -4345,6 +4373,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/reference_models/dali_controller.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/reference_models/dmx512.py",
         "declared": 0,
         "passed": true
@@ -4654,6 +4689,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/request-firmware-classify-two-step.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/request-firmware-dali-gear.json",
         "declared": 0,
         "passed": true
       },
@@ -5283,6 +5325,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_dali_controller_model.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_dali_model.py",
         "declared": 0,
         "passed": true
@@ -5403,6 +5452,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_firmware_dali.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_firmware_dali_gear.py",
         "declared": 0,
         "passed": true
       },
@@ -6120,7 +6176,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:08e8728ed378d6e8782a562e132b49c4d9e8c7ad9e43c5b931dc2113efc0a9d1"
+      "content_hash": "sha256:949fa944b17de7c6126e92a4f4027ae8f7a145f172e61f651360dc3fee4b671a"
     }
   }
 }
