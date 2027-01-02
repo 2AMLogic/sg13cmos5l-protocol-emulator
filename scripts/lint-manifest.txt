@@ -62,6 +62,9 @@ python3 verification/test_classifier_roster.py
 python3 verification/test_classifier_roster_tree.py
 python3 firmware/tools/gen_classify_roster.py --check
 python3 verification/test_classifier_two_step.py
+python3 verification/test_independent_roster.py
+python3 firmware/tools/gen_passive_peers.py --check
+python3 verification/test_passive_peer_images.py
 python3 verification/test_classifier_score.py
 python3 verification/test_classifier_rules.py
 python3 verification/test_classifier_learned.py
@@ -112,6 +115,7 @@ python3 scripts/check_statistical_claims_na.py
 python3 scripts/test_check_rtl_bench_inventory.py
 python3 scripts/check_rtl_bench_inventory.py
 node --test site/tests/runlog.test.mjs site/tests/timeline.test.mjs site/tests/playback.test.mjs site/tests/assets.test.mjs site/tests/scene.test.mjs site/tests/wasm.test.mjs
+python3 scripts/test_home_page.py
 python3 site/home/build.py --check
 python3 site/tests/test_engine_examples.py
 python3 site/tests/test_ethernet.py
@@ -157,4 +161,6 @@ python3 scripts/test_check_run_log.py
 python3 scripts/test_fpga_turnkey_suites.py
 python3 scripts/test_fpga_twoboard_txn.py
 python3 scripts/check_run_log.py docs/data/run_log_sample.jsonl --max-bytes 65536
+python3 scripts/test_export_follow_demo_run_log.py
+python3 scripts/check_run_log.py site/recorded/follow-sim.jsonl --publish --max-bytes 524288
 python3 scripts/check_ratification_gate.py --base-ref origin/main

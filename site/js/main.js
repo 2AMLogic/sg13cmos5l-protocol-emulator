@@ -1,10 +1,10 @@
 import { SOURCE_LABELS, loadRunLog, localLogUrl } from "./runlog.js";
 import { followSource } from "./run-source.js";
 import { MEASURES, buildTimeline, formatDuration, loadText, nextSwitch, viewAt } from "./timeline.js";
-import { SPEEDS, createPlayback } from "./playback.js";
+import { SPEEDS, createPlayback, startSpeed } from "./playback.js";
 import { createScene } from "./scene.js";
 
-const DEFAULT_LOG = "sample/handmade-log.json";
+const DEFAULT_LOG = "recorded/follow-sim.jsonl";
 const SWITCH_LEAD_NS = 20000;
 const STATE_TEXT = {
   reset: "Reset",
@@ -71,6 +71,7 @@ function mountViewer(source) {
       header.date ?? "no date",
       where,
     ].filter(Boolean).join(" · ");
+    $("#run-record").hidden = where !== DEFAULT_LOG;
     pair.replaceChildren();
     fillSelect(pair, [["", "All switches"], ...timeline.pairs.map(([a, b], index) => [String(index), `${a.toUpperCase()} → ${b.toUpperCase()}`])]);
   };
@@ -104,6 +105,10 @@ function mountViewer(source) {
     const fallback = $("#fallback");
     fallback.hidden = false;
     fallback.textContent = "This browser cannot draw the 3D scene (WebGL is not available). The times and the event list still play.";
+    const still = $("#still");
+    still.src = still.dataset.src;
+    still.hidden = false;
+    $("#labels").hidden = true;      // nothing to pin them to; the picture has its own
   }
 
   let scrubbing = false;
@@ -115,7 +120,7 @@ function mountViewer(source) {
     document.body.dataset.state = view.bState;
     elements.stateName.textContent = STATE_TEXT[view.bState];
     if (view.aLoad?.loading) elements.aLine.textContent = loadText(view.aLoad);
-    else if (view.aSenderEngine === null) elements.aLine.textContent = view.bState === "reset" ? "in reset" : "waiting for sender";
+    else if (!view.aLoad && timeline.log.startsInReset) elements.aLine.textContent = view.bState === "reset" ? "in reset" : "waiting for sender";
     else elements.aLine.textContent = `${timeline.log.custom ? "runs" : "speaks"} ${view.aProtocol}` + (view.aLoad ? ` on E${view.aSenderEngine}` : "");
     elements.bLine.textContent = {
       reset: "in reset",
@@ -140,11 +145,11 @@ function mountViewer(source) {
       elements.switchDetail.textContent = "Board A runs the program you typed. Its replies and board B's answer are not judged.";
     } else if (episode.marker === null) {
       elements.switchTitle.textContent = timeline.log.startsInReset ? "Board startup" : "Opening conversation";
-      elements.switchDetail.textContent = `${episode.roundTrips.ok} correct replies, ${episode.roundTrips.failed} failed, before the first switch.`;
+      elements.switchDetail.textContent = `Round trips in the log before the first switch: ${episode.roundTrips.ok} correct, ${episode.roundTrips.failed} failed.`;
     } else {
       const lead = episode.tFirstEdge !== null ? formatDuration(episode.tFirstEdge - episode.marker) : "no new edge";
       elements.switchTitle.textContent = `Switch ${episode.index} of ${timeline.episodes.length - 1}: ${episode.from.toUpperCase()} → ${episode.to.toUpperCase()} at ${formatDuration(episode.marker)}`;
-      elements.switchDetail.textContent = `First new edge ${lead} after A's marker. Replies so far: ${view.seen.ok} correct, ${view.seen.failed} failed. Wrong names so far: ${view.seen.wrongNames.length ? view.seen.wrongNames.join(", ") : "none"}.`;
+      elements.switchDetail.textContent = `First new edge ${lead} after A's marker. Round trips in the log so far: ${view.seen.ok} correct, ${view.seen.failed} failed. Wrong names so far: ${view.seen.wrongNames.length ? view.seen.wrongNames.join(", ") : "none"}.`;
     }
     const key = `${view.bState}:${view.scores.map((entry) => `${entry.protocol}=${entry.score}`).join(",")}`;
     if (key !== lastKey) {
@@ -171,7 +176,7 @@ function mountViewer(source) {
         elements.scoresNote.textContent = "This log has no classifier scores, so none are shown.";
       }
     }
-    const events = timeline.events.filter((event) => event.kind !== "edge" && event.t <= time).slice(-6);
+    const events = timeline.events.filter((event) => event.kind !== "edge" && event.kind !== "byte" && event.t <= time).slice(-6);
     elements.ticker.replaceChildren(...events.map((event) => {
       const li = document.createElement("li");
       const t = document.createElement("span");
@@ -188,6 +193,7 @@ function mountViewer(source) {
   };
 
   let playback = createPlayback({ duration: timeline.duration, onChange: render });
+  playback.setSpeed(startSpeed(timeline.duration));
   speed.value = String(playback.speed);
   const loopStart = performance.now();
   const clock = () => (performance.now() - loopStart) / 1000;
@@ -257,10 +263,15 @@ function mountViewer(source) {
   requestAnimationFrame(frame);
   for (const warning of log.warnings) console.warn(warning);
 
+  let recording = Boolean(source.logUrl);
   return (next) => {
     if (timeline.events !== next.log.events) following = true;
-    const { time, playing, speed: rate } = playback;
+    const { time, playing } = playback;
     timeline = buildTimeline(next.log, next);
+    // A recording can start fast. Do not carry that speed over to a short simulator run.
+    const rate = recording ? startSpeed(timeline.duration) : playback.speed;
+    recording = Boolean(next.logUrl);
+    speed.value = String(rate);
     showSource(next.log, sourceLocation(next));
     scene?.setTimeline(timeline);
     lastKey = "";

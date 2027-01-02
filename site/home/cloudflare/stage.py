@@ -103,7 +103,7 @@ def stage(layout, ref, out, *, recording=None):
     tracked = set(subprocess.check_output(
         ["git", "ls-tree", "-r", "--name-only", ref], cwd=ROOT, text=True).splitlines())
     subprocess.run(["git", "diff", "--exit-code", "--quiet", ref, "--", "site/wasm",
-                    "site/js", "site/sample", "firmware", "rtl", "src", "verification/records",
+                    "site/js", "site/sample", "site/recorded", "site/img", "firmware", "rtl", "src", "verification/records",
                     "manifests/evidence/layout-gds.json", "docs/product", "site/home/die-art"], cwd=ROOT, check=True)
     layouts = layout_files(layout)
     assets = out / "assets"
@@ -120,7 +120,7 @@ def stage(layout, ref, out, *, recording=None):
             if rel.parts[0] == "demo" and str(Path("site", *rel.parts[1:])) not in tracked:
                 continue
             if src.name not in {"LICENSE", "SHA256SUMS"} and src.suffix not in {
-                ".html", ".css", ".js", ".json", ".txt", ".svg", ".png", ".jpg", ".webp",
+                ".html", ".css", ".js", ".json", ".jsonl", ".txt", ".svg", ".png", ".jpg", ".webp",
                 ".pdf", ".wasm", ".hex",
             }:
                 continue
@@ -136,6 +136,7 @@ def stage(layout, ref, out, *, recording=None):
     for name in ("_headers", "_redirects"):
         shutil.copyfile(HERE / name, assets / name)
     for name in ("index.html", "protocols.html", "demo/index.html", "demo/js/sim.js",
+                 "demo/recorded/follow-sim.jsonl", "demo/img/scene.png",
                  "demo/wasm/chip.wasm", "demo/identify.html", "demo/captures.html", "demo/recognition.html", "recorder.html"):
         if not (assets / name).is_file():
             raise ValueError(f"Missing staged file: {name}")

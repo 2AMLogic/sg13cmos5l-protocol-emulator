@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 859/859 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 877/877 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 859,
-    "passed_count": 859,
+    "check_count": 877,
+    "passed_count": 877,
     "checks": [
       {
         "check": "present",
@@ -22,9 +22,23 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "firmware/flash_layout_passive.json",
+        "passed": true,
+        "content_hash": "sha256:542e3fed65ee7d25c77f798d579f4e4a3bcd60392509c84e9053674f19542033"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "firmware/tools/gen_classifier.py",
         "passed": true,
         "content_hash": "sha256:862230436d1524cf77ba86dfdcca227cb6dec11bd232f3f329eb3e92836b6df7"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "firmware/tools/gen_passive_peers.py",
+        "passed": true,
+        "content_hash": "sha256:bd5ba707054a8a968ac27bbfc74625623074d887d8fe454589ff844044e15d9d"
       },
       {
         "check": "present",
@@ -535,7 +549,7 @@
         "role": "testbench",
         "path": "scripts/rtl-bench-inventory.txt",
         "passed": true,
-        "content_hash": "sha256:44d03e0f860ec4d29e78a2be3c0c0a57f96b2e26247bdaccf79cc4cc9c285a68"
+        "content_hash": "sha256:7f26fb9686c0eefd20a198ec8d10154dd2087d4eb04a0d0f917a5b13af43d4cf"
       },
       {
         "check": "present",
@@ -816,6 +830,27 @@
         "path": "verification/classifier/exam/run.py",
         "passed": true,
         "content_hash": "sha256:30e57520cbf7f38f718acd618dd00af1204e7a1fa4598b2edbfdd9e7b1179b59"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/classifier/independent_roster.py",
+        "passed": true,
+        "content_hash": "sha256:47c970ec44ca073dc6cc36165dc55eb8e1bd6d7ca875cb8c94fb5120fa7d82ca"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/classifier/independent_roster_set.json",
+        "passed": true,
+        "content_hash": "sha256:32904ef436bba1840591fae966c0e696eae257c0f1a418853ded4d279a942a35"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/classifier/independent_traffic.py",
+        "passed": true,
+        "content_hash": "sha256:654cf6aa09bceb50a8d61344de6b1995f4ad7fda90958a026205609f9a8b9969"
       },
       {
         "check": "present",
@@ -1758,6 +1793,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-passive-peers.json",
+        "passed": true,
+        "content_hash": "sha256:0f4d19e5fa95f5df1a51f4ebc117bae47e8473804d9cff28cbca78fe3bea174b"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-protocol-switch.json",
         "passed": true,
         "content_hash": "sha256:ed4a284f360a345bba830d63454a61fbaa143e7155174cc0c1c605f1f86ec98e"
@@ -2334,7 +2376,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_classify_two_step.py",
         "passed": true,
-        "content_hash": "sha256:fabfcb80e9b2c9d4d685baec25a2ca62d008f59a137000d626de4b25cda828a9"
+        "content_hash": "sha256:d3be8155491e6c27e02a1926e5a1d3a3318cacdf3d9ac9028d2c249d0f00ecee"
       },
       {
         "check": "present",
@@ -2507,6 +2549,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_passive_peers.py",
+        "passed": true,
+        "content_hash": "sha256:60e3dc8dd81cf0f02694c3f7558fcc0affb815f24f77bbb82a0307818e73bbc7"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_protocol_switch.py",
         "passed": true,
         "content_hash": "sha256:4562bfd7439f254cfc3246d941f4a8a230db356658ce0cfc646093d03700774f"
@@ -2668,6 +2717,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_independent_roster.py",
+        "passed": true,
+        "content_hash": "sha256:af84b6ea89fac55c702514c0d138f410d4d0ceb118deb99e3bce781998e6bd70"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_isa_lockstep.py",
         "passed": true,
         "content_hash": "sha256:0fcfe6a4f819b0aa5a65620bcbb931c374c24c1248d70d19d82094baf842506c"
@@ -2755,6 +2811,13 @@
         "path": "verification/test_onewire_model.py",
         "passed": true,
         "content_hash": "sha256:973d215b86cc3bb4233258977baba131332b4bc59be6ba5e09b4f41d34aba73d"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_passive_peer_images.py",
+        "passed": true,
+        "content_hash": "sha256:8e7f7551a454ee115c73dd3b60cf0b78caca42d4b4dd7e404ec6f7089e8855d7"
       },
       {
         "check": "present",
@@ -3029,7 +3092,21 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "firmware/flash_layout_passive.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "firmware/tools/gen_classifier.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "firmware/tools/gen_passive_peers.py",
         "declared": 0,
         "passed": true
       },
@@ -3821,6 +3898,27 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/classifier/exam/run.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/classifier/independent_roster.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/classifier/independent_roster_set.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/classifier/independent_traffic.py",
         "declared": 0,
         "passed": true
       },
@@ -4765,6 +4863,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-passive-peers.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-protocol-switch.json",
         "declared": 0,
         "passed": true
@@ -5514,6 +5619,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_passive_peers.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_protocol_switch.py",
         "declared": 0,
         "passed": true
@@ -5675,6 +5787,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_independent_roster.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_isa_lockstep.py",
         "declared": 0,
         "passed": true
@@ -5760,6 +5879,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_onewire_model.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_passive_peer_images.py",
         "declared": 0,
         "passed": true
       },
@@ -6039,9 +6165,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); the four-hour ceiling covers the longer classifier and NEC receiver suites on a shared machine. It is a limit on the local run, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.15",
-    "klt_git_commit": "1b91a1d15f443eec46f0f42506c2b3ff4dcd9fcf",
-    "klt_reinstall_spec": "klayout-tools==0.10.15",
+    "klt_version": "0.10.18",
+    "klt_git_commit": "1878a840167d2727683d3b3834e67fe2f7e2b288",
+    "klt_reinstall_spec": "klayout-tools==0.10.18",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -6050,7 +6176,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:7b3decf47a4ac9ef30273b0b58f62893eb4aaf1a4f91267b7697efb853a01635"
+      "content_hash": "sha256:949fa944b17de7c6126e92a4f4027ae8f7a145f172e61f651360dc3fee4b671a"
     }
   }
 }

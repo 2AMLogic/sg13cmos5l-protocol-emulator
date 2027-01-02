@@ -30,6 +30,7 @@ include firmware-swd-target
 include firmware-host-txn
 include firmware-can-pair
 include firmware-can-peer
+include firmware-passive-peers
 include random-regression
 include firmware-ps2-host
 include firmware-ps2

@@ -1,0 +1,35 @@
+{
+  "cycles": {
+    "classifier_start": 111283.0,
+    "first_dominant": 418000.0,
+    "first_oe": 417936.0,
+    "framing": 417900.5,
+    "noise_replay": 166685.0,
+    "peer_start": 166095.0,
+    "verdict": 113600.0
+  },
+  "first_oe": "00100000",
+  "peer_mask": 240,
+  "pins": [
+    6
+  ],
+  "reads": [
+    [
+      3,
+      0,
+      512
+    ],
+    [
+      3,
+      1024,
+      514
+    ],
+    [
+      3,
+      4096,
+      514
+    ]
+  ],
+  "trace": "test-noise-ind-00065",
+  "verdict": 4
+}
