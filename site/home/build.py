@@ -56,15 +56,16 @@ SALEAE = "20261230-213500-4f54cc5"
 HOST_TXN = "20261230-213000-4f54cc5"
 FOLLOW = "20261230-190006-e60d64a"
 EARLIER = "20261229-043000-ba2e5e0"
-CAN_LINK = "20261231-030530-373e658"
+CAN_LINK = "20270101-215039-02dc2e1"
 CAN = "20261230-194332-e60d64a"
 TRACK = "20261227-053900-582146c"
 TOLERANCE = "20261230-171928-e60d64a"
 CLASSIFIER_DATA = "20261230-155132-e60d64a"
 CONTEST = "20261230-182432-7b0a818"
 UART_REPLAY = "20261230-162548-7ca6295"
-#: the run the demo plays by default, and the record it belongs to
-DEMO = "20270102-084308-5d91e64"
+#: Saved run used by the demo and the record that verifies it.
+DEMO = "20270102-052804-773f157"
+DEMO_LINK = "20270102-084518-35026a8"
 DEMO_LOG = "recorded/follow-sim.jsonl"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 WORKBENCH = "https://github.com/2AMLogic/workbench-io"
@@ -90,9 +91,9 @@ def word(n: int) -> str:
     return WORDS[n] if n < len(WORDS) else f"{n:,}"
 
 
-def artifact(experiment: str, record: str, name: str) -> bytes:
-    """A record's artifact, if it still has the hash the record lists for it."""
-    path = RECORDS / experiment / "artifacts" / record / name
+def artifact(experiment: str, record: str, name: str, *, run: str | None = None) -> bytes:
+    """Check the record's hash even when it reuses an earlier run's artifact."""
+    path = RECORDS / experiment / "artifacts" / (run or record) / name
     text = (RECORDS / experiment / "records" / f"{record}.md").read_text(encoding="utf-8")
     meta = json.JSONDecoder().raw_decode(text.split("<!-- record-meta", 1)[1].lstrip())[0]
     hashes = {item["path"]: item["content_hash"] for item in meta["provenance"]["inputs"]}
@@ -617,14 +618,16 @@ def recorder_page() -> str:
 
 def demo_problems() -> list[str]:
     """The demo's default log must be the run its evidence record holds, byte for byte."""
-    saved = RECORDS / "fpga-follow-demo" / "artifacts" / DEMO / "run.jsonl"
-    served = ROOT / "site" / DEMO_LOG
     bad = []
-    if not (saved.is_file() and served.is_file() and saved.read_bytes() == served.read_bytes()):
-        bad.append(f"site/{DEMO_LOG} is not the run saved with record {DEMO}")
+    try:
+        saved = artifact("fpga-follow-demo", DEMO_LINK, "run.jsonl", run=DEMO)
+        if (ROOT / "site" / DEMO_LOG).read_bytes() != saved:
+            bad.append(f"site/{DEMO_LOG} does not match the run verified by {DEMO_LINK}")
+    except (OSError, ValueError) as exc:
+        bad.append(f"cannot verify the demo log: {exc}")
     if f'const DEFAULT_LOG = "{DEMO_LOG}";' not in (ROOT / "site/js/main.js").read_text(encoding="utf-8"):
         bad.append(f"the demo does not play {DEMO_LOG} by default")
-    if f"/fpga-follow-demo/records/{DEMO}.md" not in (ROOT / "site/index.html").read_text(encoding="utf-8"):
+    if f"/fpga-follow-demo/records/{DEMO_LINK}.md" not in (ROOT / "site/index.html").read_text(encoding="utf-8"):
         bad.append("the demo does not link to its run's record")
     return bad
 

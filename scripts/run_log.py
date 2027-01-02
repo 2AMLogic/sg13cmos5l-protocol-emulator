@@ -20,6 +20,7 @@ import math
 import re
 import sys
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from itertools import islice
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -867,7 +868,7 @@ def _trim_once(
     *,
     max_edges_per_window: int,
     tail_edges_per_window: int,
-) -> tuple[list[dict[str, Any]], int]:
+) -> list[dict[str, Any]]:
     """Single-pass edge trimmer preserving every non-edge event and window anchor edge."""
     if max_edges_per_window < 1:
         raise RunLogFormatError("max_edges_per_window must be >= 1")
@@ -883,18 +884,14 @@ def _trim_once(
         if isinstance(lane, Mapping) and "id" in lane and "direction" in lane
     }
 
-    # Partition post-header records into segments starting at each `protocol_switch`.
-    segments: list[list[dict[str, Any]]] = [[]]
-    for raw in records[1:]:
-        rec = dict(raw)
+    # Group by reference at each protocol switch. Copy only the records we emit.
+    segments: list[list[Mapping[str, Any]]] = [[]]
+    for rec in islice(records, 1, None):
         if rec.get("type") == "protocol_switch":
-            segments.append([rec])
-        else:
-            segments[-1].append(rec)
+            segments.append([])
+        segments[-1].append(rec)
 
-    newly_dropped = 0
-    out_body: list[dict[str, Any]] = []
-
+    out = [header]
     for seg in segments:
         if not seg:
             continue
@@ -903,6 +900,7 @@ def _trim_once(
         if m <= max_edges_per_window:
             kept_seg_indices = set(edge_positions)
         else:
+            header["trimmed"] = True
             kept_edge_ranks: set[int] = set()
             # Unconditionally pin the first stimulus edge of the window!
             for rank, seg_idx in enumerate(edge_positions):
@@ -932,15 +930,14 @@ def _trim_once(
 
         # Emit surviving records in exact chronological order, coalescing contiguous
         # runs of dropped `wire_edge` and pre-existing `dropped_edge_span` items.
-        pending_drop_run: list[dict[str, Any]] = []
+        pending_drop_run: list[Mapping[str, Any]] = []
 
         def _flush_drop_run() -> None:
-            nonlocal newly_dropped
             if not pending_drop_run:
                 return
             # If the run consists solely of an untouched pre-existing span, emit it unchanged.
             if len(pending_drop_run) == 1 and pending_drop_run[0].get("type") == "dropped_edge_span":
-                out_body.append(dict(pending_drop_run[0]))
+                out.append(dict(pending_drop_run[0]))
                 pending_drop_run.clear()
                 return
 
@@ -954,7 +951,6 @@ def _trim_once(
                     t_val = int(item["t_ns"])
                     end_t = max(end_t, t_val)
                     total_dropped += 1
-                    newly_dropped += 1
                     lane_name = str(item["lane"])
                     lanes_seen.add(lane_name)
                     final_levels[lane_name] = int(item["level"])
@@ -967,7 +963,7 @@ def _trim_once(
                         lanes_seen.add(str(lane_name))
                         final_levels[str(lane_name)] = int(lvl)
 
-            out_body.append(
+            out.append(
                 {
                     "type": "dropped_edge_span",
                     "t_ns": start_t,
@@ -987,12 +983,10 @@ def _trim_once(
                 pending_drop_run.append(rec)
             else:
                 _flush_drop_run()
-                out_body.append(rec)
+                out.append(dict(rec))
         _flush_drop_run()
 
-    if newly_dropped > 0 or header.get("trimmed"):
-        header["trimmed"] = True
-    return [header, *out_body], newly_dropped
+    return out
 
 
 def trim_run_log(
@@ -1013,28 +1007,23 @@ def trim_run_log(
       `[t_ns, end_t_ns]`, `dropped_edges`, `lanes`, and `final_levels`.
     """
     cap = max_edges_per_window
-    trimmed, _ = _trim_once(
-        records,
-        max_edges_per_window=cap,
-        tail_edges_per_window=min(tail_edges_per_window, cap // 2),
-    )
-    if max_bytes is None:
-        return trimmed
-
-    while len(format_jsonl(trimmed).encode("utf-8")) > max_bytes and cap > 1:
-        cap = max(1, cap // 2)
-        trimmed, _ = _trim_once(
+    while True:
+        trimmed = _trim_once(
             records,
             max_edges_per_window=cap,
             tail_edges_per_window=min(tail_edges_per_window, cap // 2),
         )
+        if max_bytes is None:
+            return trimmed
 
-    actual_bytes = len(format_jsonl(trimmed).encode("utf-8"))
-    if actual_bytes > max_bytes:
-        raise RunLogFormatError(
-            f"non-droppable events and anchor edges require {actual_bytes} B, exceeding max_bytes={max_bytes}"
-        )
-    return trimmed
+        actual_bytes = len(format_jsonl(trimmed).encode("utf-8"))
+        if actual_bytes <= max_bytes:
+            return trimmed
+        if cap == 1:
+            raise RunLogFormatError(
+                f"non-droppable events and anchor edges require {actual_bytes} B, exceeding max_bytes={max_bytes}"
+            )
+        cap //= 2
 
 
 def build_development_sample_records(
