@@ -1146,8 +1146,15 @@ Old records are never touched. The new prose is copied from the old record
 with Record ID, Design provenance, Result, Run configuration, klt provenance,
 Timestamp and Supersedes rewritten. For local artifacts the Links block's
 `artifacts/<old-id>/` references point to `artifacts/<new-id>/` (#588).
+Provenance inputs under the predecessor's own artifact directory follow
+the same files and hash the published bytes. Pins on other records keep
+their paths. If the rerun cannot reproduce a pinned file such as a bench
+summary, it lists the missing paths and leaves that record for a manual
+re-mint without writing a successor or its artifacts.
 For stored runs the new manifest replaces the previous run's manifest
-pin, link and object table. **Design provenance** uses the same revision as
+pin, link and object table. The tool warns about any pins it retains on
+the predecessor's local files so you can review them before committing.
+**Design provenance** uses the same revision as
 the new record's `git_revision`. **Run configuration** is generated from this
 run -- the request(s) re-run, the toolchain the envelopes report and the CPU
 count -- and never inherited, since the predecessor's may describe the worker
