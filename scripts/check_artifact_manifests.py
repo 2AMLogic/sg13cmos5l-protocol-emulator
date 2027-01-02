@@ -298,12 +298,27 @@ def cited_uris(repo: Path, block_manifest: Path) -> list[str]:
     return list(dict.fromkeys(uri for _, _, uri, _ in cited))
 
 
-def _report_rows(path: Path) -> dict:
+def _drc_quote(row: dict) -> dict:
+    """The single check graded for item 3, excluding incidental file references."""
+    quote = row.get("citation")
+    if row.get("status") == "unmet":
+        quote = (row.get("detail") or {}).get("cited_evidence", quote)
+    return quote if isinstance(quote, dict) else {}
+
+
+def _report_rows(path: Path, problems: list[str]) -> dict:
     rows = {}
     for item in json.loads(path.read_text(encoding="utf-8"))["items"]:
         key = (item["tier"], item["id"], item.get("partition"))
         if key in rows:
             raise ValueError(f"{path} repeats {key}")
+        # A failing ERC report can have the same input pin and verdict as
+        # a failing DRC report. Check the actual grade in both storage modes.
+        if (item["tier"] == "T1" and str(item["id"]) == "3"
+                and item.get("reason") != "artifact_unavailable"):
+            quote = _drc_quote(item)
+            if quote.get("kind") != "drc":
+                problems.append(f"{path}: item 3: expected a drc citation, got kind {quote.get('kind')!r}")
         rows[key] = item
     return rows
 
@@ -312,13 +327,8 @@ def _quotes(row: dict, rel: str, uri: str) -> list[dict]:
     """The row's citations of `uri` through the evidence file `rel`. A met
     item quotes them as its citation; an unmet check quotes what it read
     under detail.cited_evidence."""
-    # Item 3 grades one report. Only its actual citation can attest the
-    # DRC result, even if another part of the detail mentions the same URI.
     if str(row["id"]) == "3":
-        quote = row.get("citation")
-        if row.get("status") == "unmet":
-            quote = (row.get("detail") or {}).get("cited_evidence", quote)
-        quotes = [quote] if isinstance(quote, dict) else []
+        quotes = [_drc_quote(row)]
     else:
         places = [row.get("citation"), row.get("citations")]
         if row.get("status") == "unmet":
@@ -355,8 +365,6 @@ def _verdict_errors(row: dict, rel: str, uri: str, pin: str) -> list[str]:
         graded = ", ".join(sorted({str(q["content_hash"]) for q in quotes if q.get("content_hash")}))
         problems.append(f"graded {uri} against {graded}, but the manifest pins {pin} -- a different layout")
     for quote in pinned:
-        if str(row["id"]) == "3" and quote.get("kind") != "drc":
-            problems.append(f"expected a drc citation for {uri}, got kind {quote.get('kind')!r}")
         if rel == uri:
             # The report was hash-verified on fetch; null means klt did not
             # re-hash the layout it names, false that it did and it differs.
@@ -424,7 +432,7 @@ def report_errors(repo: Path, manifest: Path, report: Path | None, companion: Pa
                 if not pin or layouts != {pin}:
                     problems.append(f"{manifest}: layout_stream_mismatch: item 3 ({drc['file']}) "
                                     f"pins {pin}, a different layout from item 2 ({layouts})")
-        store = _report_rows(report) if report else {}
+        store = _report_rows(report, problems) if report else {}
         for (tier, item_id, _), row in store.items():
             if row.get("reason") == "artifact_unavailable":
                 problems.append(f"{report}: {tier} item {item_id}: artifact_unavailable in the report of record")
@@ -439,7 +447,7 @@ def report_errors(repo: Path, manifest: Path, report: Path | None, companion: Pa
                 problems.extend(f"{report}: item {item}: {e}"
                                 for row in rows for e in _verdict_errors(row, rel, uri, pin))
         if companion:
-            offline = _report_rows(companion)
+            offline = _report_rows(companion, problems)
             problems.extend(f"{companion}: {e}" for e in _offline_errors(offline, cited))
             if report:
                 problems.extend(f"{report}: {e}" for e in _compare_offline(store, offline))

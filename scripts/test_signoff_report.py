@@ -833,6 +833,25 @@ class StoreHeldEvidenceTests(unittest.TestCase):
         self.git_add()
         self.assert_rejected_in_both_modes(f"does not quote {self.drc['uri']}")
 
+    def test_a_stored_layout_with_a_tracked_check_still_requires_drc(self):
+        check = "reports/check.json"
+        self.evidence["3"]["file"] = check
+        self.write(self.BLOCK, {"block": "b", "kind": "digital", "evidence": self.evidence})
+        for kind in ("drc", "erc"):
+            with self.subTest(kind=kind):
+                self.write(check, {"kind": kind})
+                for path in (self.report, self.offline):
+                    doc = json.loads(path.read_text())
+                    doc["items"][1] = _report([self.drc_row])["items"][0]
+                    doc["items"][1]["detail"]["cited_evidence"].update(file=check, kind=kind)
+                    self.write(path, doc)
+                self.git_add()
+                if kind == "drc":
+                    result = self.invoke(broker="", check_path=self.offline)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                else:
+                    self.assert_rejected_in_both_modes("expected a drc citation")
+
     def test_an_offline_report_cannot_serve_as_the_report_of_record(self):
         shutil.copyfile(self.offline, self.report)
         self.git_add()
