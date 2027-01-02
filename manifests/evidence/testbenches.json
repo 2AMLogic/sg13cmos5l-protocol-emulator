@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 851/851 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 869/869 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 851,
-    "passed_count": 851,
+    "check_count": 869,
+    "passed_count": 869,
     "checks": [
       {
         "check": "present",
@@ -22,9 +22,23 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "firmware/flash_layout_passive.json",
+        "passed": true,
+        "content_hash": "sha256:542e3fed65ee7d25c77f798d579f4e4a3bcd60392509c84e9053674f19542033"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "firmware/tools/gen_classifier.py",
         "passed": true,
         "content_hash": "sha256:862230436d1524cf77ba86dfdcca227cb6dec11bd232f3f329eb3e92836b6df7"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "firmware/tools/gen_passive_peers.py",
+        "passed": true,
+        "content_hash": "sha256:bd5ba707054a8a968ac27bbfc74625623074d887d8fe454589ff844044e15d9d"
       },
       {
         "check": "present",
@@ -535,7 +549,7 @@
         "role": "testbench",
         "path": "scripts/rtl-bench-inventory.txt",
         "passed": true,
-        "content_hash": "sha256:13713e17b23e0f690904fc35ea3c7b34ddb10cb07e8867af29d5460de81b7899"
+        "content_hash": "sha256:3003b797804c9e45a4ace6c51eef698968b728a47873134dabe74957d123b7a0"
       },
       {
         "check": "present",
@@ -816,6 +830,27 @@
         "path": "verification/classifier/exam/run.py",
         "passed": true,
         "content_hash": "sha256:30e57520cbf7f38f718acd618dd00af1204e7a1fa4598b2edbfdd9e7b1179b59"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/classifier/independent_roster.py",
+        "passed": true,
+        "content_hash": "sha256:47c970ec44ca073dc6cc36165dc55eb8e1bd6d7ca875cb8c94fb5120fa7d82ca"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/classifier/independent_roster_set.json",
+        "passed": true,
+        "content_hash": "sha256:32904ef436bba1840591fae966c0e696eae257c0f1a418853ded4d279a942a35"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/classifier/independent_traffic.py",
+        "passed": true,
+        "content_hash": "sha256:654cf6aa09bceb50a8d61344de6b1995f4ad7fda90958a026205609f9a8b9969"
       },
       {
         "check": "present",
@@ -1744,6 +1779,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/request-firmware-passive-peers.json",
+        "passed": true,
+        "content_hash": "sha256:0f4d19e5fa95f5df1a51f4ebc117bae47e8473804d9cff28cbca78fe3bea174b"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/request-firmware-protocol-switch.json",
         "passed": true,
         "content_hash": "sha256:ed4a284f360a345bba830d63454a61fbaa143e7155174cc0c1c605f1f86ec98e"
@@ -2313,7 +2355,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_classify_two_step.py",
         "passed": true,
-        "content_hash": "sha256:fabfcb80e9b2c9d4d685baec25a2ca62d008f59a137000d626de4b25cda828a9"
+        "content_hash": "sha256:d3be8155491e6c27e02a1926e5a1d3a3318cacdf3d9ac9028d2c249d0f00ecee"
       },
       {
         "check": "present",
@@ -2479,6 +2521,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_firmware_passive_peers.py",
+        "passed": true,
+        "content_hash": "sha256:60e3dc8dd81cf0f02694c3f7558fcc0affb815f24f77bbb82a0307818e73bbc7"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_firmware_protocol_switch.py",
         "passed": true,
         "content_hash": "sha256:4562bfd7439f254cfc3246d941f4a8a230db356658ce0cfc646093d03700774f"
@@ -2640,6 +2689,13 @@
       {
         "check": "present",
         "role": "testbench",
+        "path": "verification/test_independent_roster.py",
+        "passed": true,
+        "content_hash": "sha256:af84b6ea89fac55c702514c0d138f410d4d0ceb118deb99e3bce781998e6bd70"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
         "path": "verification/test_isa_lockstep.py",
         "passed": true,
         "content_hash": "sha256:0fcfe6a4f819b0aa5a65620bcbb931c374c24c1248d70d19d82094baf842506c"
@@ -2727,6 +2783,13 @@
         "path": "verification/test_onewire_model.py",
         "passed": true,
         "content_hash": "sha256:973d215b86cc3bb4233258977baba131332b4bc59be6ba5e09b4f41d34aba73d"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_passive_peer_images.py",
+        "passed": true,
+        "content_hash": "sha256:8e7f7551a454ee115c73dd3b60cf0b78caca42d4b4dd7e404ec6f7089e8855d7"
       },
       {
         "check": "present",
@@ -3001,7 +3064,21 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "firmware/flash_layout_passive.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "firmware/tools/gen_classifier.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "firmware/tools/gen_passive_peers.py",
         "declared": 0,
         "passed": true
       },
@@ -3793,6 +3870,27 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/classifier/exam/run.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/classifier/independent_roster.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/classifier/independent_roster_set.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/classifier/independent_traffic.py",
         "declared": 0,
         "passed": true
       },
@@ -4723,6 +4821,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/request-firmware-passive-peers.json",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/request-firmware-protocol-switch.json",
         "declared": 0,
         "passed": true
@@ -5458,6 +5563,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_firmware_passive_peers.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_firmware_protocol_switch.py",
         "declared": 0,
         "passed": true
@@ -5619,6 +5731,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_independent_roster.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_isa_lockstep.py",
         "declared": 0,
         "passed": true
@@ -5704,6 +5823,13 @@
         "check": "dependency_binding",
         "role": "testbench",
         "testbench": "verification/test_onewire_model.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
+        "testbench": "verification/test_passive_peer_images.py",
         "declared": 0,
         "passed": true
       },
@@ -5994,7 +6120,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:331da4b380f751a91a5488bc25778f96640d312de08b77fcc4d1ce56f45b6f4d"
+      "content_hash": "sha256:08e8728ed378d6e8782a562e132b49c4d9e8c7ad9e43c5b931dc2113efc0a9d1"
     }
   }
 }

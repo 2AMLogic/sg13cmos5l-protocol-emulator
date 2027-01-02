@@ -1,0 +1,18 @@
+{
+  "schema": "mkflash.layout/1",
+  "doc": "spec/decision-records/0036-two-step-identification-roster-set.md",
+  "slots": [
+    {"name": "boot", "role": "boot", "address": 0,
+     "image": "build/supervisor.hex"},
+    {"name": "classifier", "role": "classifier", "address": 1024,
+     "image": "build/classify_rules.hex"},
+    {"name": "uart_peer", "role": "protocol", "protocol": "uart", "address": 2048,
+     "image": "passive/uart_peer.hex"},
+    {"name": "can_peer", "role": "protocol", "protocol": "can", "address": 4096,
+     "image": "passive/can_peer.hex"},
+    {"name": "i2c_target", "role": "protocol", "protocol": "i2c", "address": 5120,
+     "image": "build/i2c_target.hex"},
+    {"name": "spi_device_mode0", "role": "protocol", "protocol": "spi", "address": 6144,
+     "image": "passive/spi_device_mode0.hex"}
+  ]
+}
