@@ -2194,7 +2194,7 @@
         "role": "testbench",
         "path": "verification/test_classifier_pin_schedule.py",
         "passed": true,
-        "content_hash": "sha256:c5192f4ea0c5b77e6b851b0773b914aecdcc0e6f5d78ef60a8167d7a1c141f90"
+        "content_hash": "sha256:431a900ef2d5e86d857b4f0660ee038ba4ae8453ec77482bcf176502002e4f8d"
       },
       {
         "check": "present",

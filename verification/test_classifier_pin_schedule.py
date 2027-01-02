@@ -30,7 +30,6 @@ also exercise the two-step flash driver's pin writes without a simulator.
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import sys
 import unittest
 from pathlib import Path
@@ -168,12 +167,16 @@ class FixtureScheduleTests(unittest.TestCase):
                 self.assertEqual(schedule, level_schedule(wf))
 
 
-@unittest.skipUnless(importlib.util.find_spec("cocotb"), "RTL bench imports require cocotb")
 class TwoStepStreamTests(unittest.TestCase):
     def test_flash_driver_groups_simultaneous_edges_and_pulls_up_missing_wires(self):
         # The two-step bench is outside the per-PR RTL suite. Exercise its
         # real import and drive_stream, replacing only the clock and pads.
-        import test_firmware_classify_two_step as bench
+        try:
+            import test_firmware_classify_two_step as bench
+        except ModuleNotFoundError as exc:
+            if exc.name != "cocotb":
+                raise
+            self.skipTest("RTL bench imports require cocotb")
 
         wf = wf_of(wire(0, ((0, 1), (10, 0))), wire(1, ((0, 0),)))
         rig = Mock()
