@@ -27,6 +27,7 @@ include firmware-onewire
 include boot-spi
 include firmware-supervisor
 include firmware-swd-target
+include firmware-swd-target-pair
 include firmware-host-txn
 include firmware-can-pair
 include firmware-can-peer

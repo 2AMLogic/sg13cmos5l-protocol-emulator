@@ -24,6 +24,10 @@ Validates `firmware/roster.json` against:
      `spec/decision-records/0010-protocol-pin-roles.md` and its declared bus
      `pins` match DR 0010's `json pin-roles` table for that profile.
 
+A linked multi-page image (DR 0037) is listed by its `.hex`, with its sources in
+`page_images`. The pages must link to that file, and its pins are checked against
+DR 0030's bus row.
+
 Zero dependencies beyond the Python 3 standard library.
 
 Usage:
@@ -50,6 +54,7 @@ sys.path.insert(0, str(DEFAULT_ROOT / "firmware" / "tools"))
 sys.path.insert(0, str(SCRIPT_DIR))
 import asm as asm_tool  # noqa: E402
 import check_protocol_pin_roles as cppr  # noqa: E402
+import pages as pages_tool  # noqa: E402
 
 DEMO_MODES = ("conversation", "one-way", "excluded")
 CLASSIFIER_GROUPS = (
@@ -167,6 +172,8 @@ ID_RE = re.compile(r"^[a-z0-9_]+$")
 #: Banked (multi-engine) image sets kept beside their bench instead of under
 #: `firmware/asm/`; each directory is one set, loaded one image per bank.
 BANKED_IMAGE_DIRS = ("verification/cocotb/usb_ls_rx", "verification/cocotb/usb_ls_device")
+#: `LDI Rn, at(page.label)` followed by `WCTL RUN, Rn`: a jump between pages.
+RUN_JUMP_RE = re.compile(r"at\(\s*(\w+)\.(\w+)\s*\)[^\n]*\n\s*WCTL\s+RUN\b")
 PIN_RE = re.compile(r"^(ui_in|uo_out|uio)\[([0-7])\]$")
 
 
@@ -182,12 +189,12 @@ def is_num(val: object) -> bool:
     return isinstance(val, (int, float)) and not isinstance(val, bool)
 
 
-def asm_cfg_halts(program: asm_tool.Program) -> tuple[int, bool]:
-    """Count words and compute CFG reachability of HALT from PC=0."""
+def asm_cfg_halts(program: asm_tool.Program, entries=(0,)) -> tuple[int, bool]:
+    """Count words and compute CFG reachability of HALT from `entries` (PC=0)."""
     words = program.words
     n = len(words)
     reachable: set[int] = set()
-    stack = [0] if n > 0 else []
+    stack = list(entries) if n > 0 else []
     halts = False
     while stack:
         pc = stack.pop()
@@ -761,7 +768,7 @@ def validate_end(
         errors.append(f"{ewhere}: must be an object")
         return
     missing = [k for k in END_KEYS if k not in end]
-    extra = [k for k in end if k not in END_KEYS and k != "bank_images"]
+    extra = [k for k in end if k not in END_KEYS and k not in ("bank_images", "page_images")]
     if missing:
         errors.append(f"{ewhere}: missing required fields {missing}")
         return
@@ -890,20 +897,26 @@ def validate_end(
             if not is_nonempty_str(cb.get("summary")):
                 errors.append(f"{ewhere}.current_behavior.summary: must be a non-empty string")
 
-            validate_image_against_source_and_dr0010(
-                root=root,
-                dr_table=dr_table,
-                dr_inv=dr_inv,
-                emu_table=emu_table,
-                emu_inv=emu_inv,
-                image=image,
-                declared_words=end["words"],
-                declared_halts=halts,
-                declared_pins=pins,
-                where=ewhere,
-                referenced_asm=referenced_asm,
-                errors=errors,
-            )
+            if "page_images" in end:
+                validate_linked_image(
+                    root=root, emu_table=emu_table, family=fam.get("id"), end=end,
+                    halts=halts, pins=pins, where=ewhere, errors=errors,
+                )
+            else:
+                validate_image_against_source_and_dr0010(
+                    root=root,
+                    dr_table=dr_table,
+                    dr_inv=dr_inv,
+                    emu_table=emu_table,
+                    emu_inv=emu_inv,
+                    image=image,
+                    declared_words=end["words"],
+                    declared_halts=halts,
+                    declared_pins=pins,
+                    where=ewhere,
+                    referenced_asm=referenced_asm,
+                    errors=errors,
+                )
 
         for aidx, alt in enumerate(alts):
             awhere = f"{ewhere}.alternate_images[{aidx}]"
@@ -943,6 +956,50 @@ def validate_end(
             emu_inv=emu_inv, end=end, where=ewhere,
             referenced_asm=referenced_asm, errors=errors,
         )
+
+
+def validate_linked_image(*, root, emu_table, family, end, halts, pins, where, errors) -> None:
+    """One engine image linked from several pages (DR 0037): the committed `.hex` is
+    what its pages link to, and its pins are the family's DR 0030 bus-row pins."""
+    image, sources = end["image"], end["page_images"]
+    if not isinstance(image, str) or Path(image).parent.as_posix() != "firmware/build" \
+            or not image.endswith(".hex"):
+        errors.append(f"{where}: linked image {image!r} must be a .hex file in firmware/build")
+        return
+    if not isinstance(sources, list) or not 1 <= len(sources) <= 4 or not all(
+            isinstance(s, str) and s.startswith("firmware/asm/") and s.endswith(".asm") for s in sources):
+        errors.append(f"{where}.page_images: expected one to four firmware/asm/ sources")
+        return
+    missing = [rel for rel in (image, *sources) if not (root / rel).is_file()]
+    if missing:
+        errors.append(f"{where}: missing firmware file(s) {missing}")
+        return
+    texts = [(Path(s).stem, (root / s).read_text(encoding="utf-8")) for s in sources]
+    try:
+        words, programs = pages_tool.link(texts)
+    except (asm_tool.AsmError, ValueError) as exc:
+        errors.append(f"{where}: {image} failed to link: {exc}")
+        return
+    if (root / image).read_text(encoding="utf-8").split() != [f"{w:04X}" for w in words]:
+        errors.append(f"{where}: {image} is not what its page_images link to")
+    if not is_int(end["words"]) or end["words"] != len(words):
+        errors.append(f"{where}: {image} declares words={end['words']!r}, linked word count is {len(words)}")
+    # Execution enters a page at PC=0 of the first one, or where a RUN write sends it.
+    entries = {name: set() for name in programs}
+    entries[texts[0][0]].add(0)
+    for name, text in texts:
+        jumps = RUN_JUMP_RE.findall(text)
+        if len(jumps) != sum(ins.word & 0xF3FF == 0xA005 for ins in programs[name].instructions):
+            errors.append(f"{where}: page {name!r} has a RUN whose target is not `LDI Rn, at(page.label)`")
+        for page, label in jumps:
+            entries[page].add(programs[page].labels[label])
+    reached = any(asm_cfg_halts(programs[name], pcs)[1] for name, pcs in entries.items())
+    if halts != reached:
+        errors.append(f"{where}: {image} declares halts={halts!r}, but its pages give halts={reached!r}")
+    actual = {p["pin"]: p["signal"] for p in pins if isinstance(p, dict) and "pin" in p and "signal" in p}
+    expected = dr0030_phase_pins(emu_table, str(family), str(family))
+    if actual != expected:
+        errors.append(f"{where}: pins {actual} do not match DR 0030's bus row ({expected}) for {image}")
 
 
 def validate_bank_images(*, root, dr_table, dr_inv, emu_table, emu_inv, end, where,
