@@ -740,8 +740,6 @@ def generate_ruled_score_table_firmware(
     )
 
     weights_tup = tuple(tuple(int(d) for d in row) for row in weights)
-    thresholds_tup = tuple(int(t) for t in thresholds)
-    winner_domain = tuple(range(0, num_classes + 1)) + (export.TIE_MARKER,)
 
     def byte_ptr_for(c: int, tok: int) -> Tuple[int, int]:
         byte_off = num_classes + c * num_tokens + tok
@@ -799,55 +797,6 @@ def generate_ruled_score_table_firmware(
         clamped = 0 if raw < 0 else (max_score if raw > max_score else raw)
         return (clamped, c, clamped)
 
-    def cfg_arb(m, inp, st):
-        c = st["c"]
-        m.regs[0] = c
-        m.regs[3] = inp["new_score"]
-        m.pm[scratch_state] = ((c & 0xFF) << 8) | (st["prev_winner"] & 0xFF)
-        return (0, 0)
-
-    def ext_arb(m, _inp, _st):
-        word = m.pm[scratch_state]
-        return ((word >> 8) & 0xFF, word & 0xFF)
-
-    def ref_arb(inp, st):
-        c = st["c"]
-        prev = st["prev_winner"]
-        if inp["new_score"] >= thresholds_tup[c]:
-            nxt = (c + 1) if prev == 0 else export.TIE_MARKER
-        else:
-            nxt = prev
-        return (c, nxt)
-
-    def cfg_adv(m, inp, st):
-        w_addr, w_par = byte_ptr_for(st["c"], inp["tok"])
-        m.pm[scratch_ptr] = ((w_addr & 0xFF) << 8) | (w_par & 0xFF)
-        m.pm[scratch_state] = ((st["c"] & 0xFF) << 8) | 0x01
-        return (0, 0)
-
-    def ext_adv(m, _inp, _st):
-        ptr_w = m.pm[scratch_ptr]
-        st_w = m.pm[scratch_state]
-        return ((ptr_w >> 8) & 0xFF, ptr_w & 0xFF, (st_w >> 8) & 0xFF, st_w & 0xFF)
-
-    def ref_adv(inp, st):
-        next_addr, next_par = byte_ptr_for(st["c"] + 1, inp["tok"])
-        return (next_addr & 0xFF, next_par & 0xFF, (st["c"] + 1) & 0xFF, 0x01)
-
-    def cfg_emit(m, _inp, st):
-        m.uo = 0
-        m.pm[scratch_state] = st["winner"] & 0xFF
-        return (0, 0)
-
-    def ext_emit(m, _inp, _st):
-        return (bool(m.halted), m.row.uo_out)
-
-    def ref_emit(_inp, st):
-        w = st["winner"]
-        if 1 <= w <= num_classes:
-            return (True, w)
-        return (False, 0)
-
     score_inputs = {"tok": tuple(range(num_tokens))}
     if has_skip_rules:
         score_inputs["skip"] = (0, 1)
@@ -865,35 +814,14 @@ def generate_ruled_score_table_firmware(
             reference_step=ref_score,
             max_step_cycles=512,
         ),
-        export.SubStepSpec(
-            name="threshold_arbitrate",
-            section_name="substep_arb",
-            input_domain={"new_score": tuple(range(max_score + 1))},
-            state_domain={
-                "c": tuple(range(num_classes)),
-                "prev_winner": winner_domain,
-            },
-            configure_machine=cfg_arb,
-            extract_machine=ext_arb,
-            reference_step=ref_arb,
-        ),
-        export.SubStepSpec(
-            name="pointer_advance",
-            section_name="substep_advance",
-            input_domain={"tok": tuple(range(num_tokens))},
-            state_domain={"c": tuple(range(num_classes))},
-            configure_machine=cfg_adv,
-            extract_machine=ext_adv,
-            reference_step=ref_adv,
-        ),
-        export.SubStepSpec(
-            name="emit_verdict",
-            section_name="substep_emit",
-            input_domain={"tick": (0,)},
-            state_domain={"winner": winner_domain},
-            configure_machine=cfg_emit,
-            extract_machine=ext_emit,
-            reference_step=ref_emit,
+        *export._score_table_tail_substeps(
+            num_classes=num_classes,
+            num_tokens=num_tokens,
+            max_score=max_score,
+            thresholds=thresholds,
+            scratch_ptr=scratch_ptr,
+            scratch_state=scratch_state,
+            byte_ptr_for=byte_ptr_for,
         ),
     ])
 
