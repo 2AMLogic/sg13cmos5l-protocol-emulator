@@ -61,6 +61,10 @@
  *                            Log records, read with CMD_READ_TRACE while the chip
  *                            runs: `{time[31:0], marker, first_edge, good, bad,
  *                            peer_status[3:0]}`. A marker restarts the log.
+ *     0x08 CMD_LIVE_B     : [A5 08] -> unsolicited status frames until reset
+ *     0x09 CMD_LIVE_A     : [A5 09] -> [5A 89 time[31:0] overflow xor]
+ *                            Select the live trace layout until SET_LINK.
+ *                            Both live commands require link_flags[1].
  *     0x10 CMD_STAGE_PROG  : [A5 10 cnt_hi cnt_lo (word_hi word_lo)*cnt]
  *                            -> [5A 90 cnt_hi cnt_lo stage_crc_hi stage_crc_lo]
  *     0x11 CMD_STAGE_BANK  : [A5 11 bank_flags cnt_hi cnt_lo (word_hi word_lo)*cnt]
@@ -358,6 +362,8 @@ module host_bridge #(
                    CMD_PULSE_MARKER = 8'h05,
                    CMD_SET_LINK     = 8'h06,
                    CMD_LOG_STATUS   = 8'h07,
+                   CMD_LIVE_B       = 8'h08,
+                   CMD_LIVE_A       = 8'h09,
                    CMD_STAGE_PROG   = 8'h10,
                    CMD_STAGE_BANK   = 8'h11,
                    CMD_STAGE_FLASH  = 8'h12,
@@ -498,6 +504,54 @@ module host_bridge #(
   wire log_stat   = (peer_status != log_status_q);
   wire log_event  = log_en && (log_marker || log_first || log_stat ||
                                (log_good_p && log_good_armed) || (log_bad_p && log_bad_armed));
+
+  // Live A uses the same event RAM and READ_TRACE cursor. Keep both sets of
+  // lanes through the first good reply (at most half the RAM), reserving
+  // space for the normal event log and a time sample each half-wrap.
+  reg live_a, live_b;
+  reg [3:0] return_q;
+  always @(posedge clk) return_q <= lane_b2a_mon;
+  wire live_edge = dut_in_run && (lane_a2b_mon != log_lanes_q || lane_b2a_mon != return_q);
+  wire live_sample = live_a && log_en && ((log_time[22:0] == 0) ||
+                     (trace_count < 1024 && log_good_cnt == 0 && live_edge));
+
+  // B sends a heartbeat every 2^19 clocks (~10.5 ms) and timestamps each
+  // status change and falling flash /CS. ACCEPT and /CS can be only a few
+  // clocks apart, even during a heartbeat. Queue both behind the UART.
+  wire [3:0] b_status = dut_uo_out[3:0];
+  wire b_flash = dut_uio_oe[0] && !dut_uio_out[0];
+  reg [4:0] b_prev;
+  reg [36:0] b_head, b_tail;
+  reg [1:0] b_pending;
+  reg [7:0] b_seq;
+  reg b_lost;
+  wire b_push = (b_prev[3:0] != b_status) || (b_flash && !b_prev[4]);
+  wire [36:0] b_sample = {log_time, b_flash && !b_prev[4], b_status};
+  wire b_beat = b_pending == 0;
+  wire b_send = live_b && state == ST_WAIT_SYNC && (!b_beat || log_time[18:0] == 0);
+  wire b_pop = b_send && !b_beat;
+  wire [31:0] b_time = b_beat ? log_time : b_head[36:5];
+  wire [7:0] b_flags = {!dut_in_run, b_lost, b_beat, b_beat ? {1'b0, b_status} : b_head[4:0]};
+  always @(posedge clk) begin
+    b_prev <= {b_flash, b_status};
+    if (!sys_rst_n || !live_b) begin
+      b_pending <= 0;
+      b_seq <= 0;
+      b_lost <= 0;
+    end else begin
+      if (b_send) b_seq <= b_seq + 1'b1;
+      if (b_pop) b_head <= b_tail;
+      if (b_push) begin
+        if (b_pending == 0 || (b_pending == 1 && b_pop)) b_head <= b_sample;
+        else b_tail <= b_sample;
+      end
+      if (b_pop && !b_push) b_pending <= b_pending - 1'b1;
+      if (b_push && !b_pop) begin
+        if (b_pending == 2) b_lost <= 1;
+        else b_pending <= b_pending + 1'b1;
+      end
+    end
+  end
 
   always @(posedge clk) begin
     if (!sys_rst_n || !log_en) begin
@@ -655,6 +709,8 @@ module host_bridge #(
       ui_host_mask      <= 8'hFF;
       bench_cfg         <= 8'h00;
       link_cfg          <= 4'h0;
+      live_a            <= 1'b0;
+      live_b            <= 1'b0;
       marker_cnt        <= 7'd0;
       marker_seq        <= 8'd0;
       flash_wr_en       <= 1'b0;
@@ -727,14 +783,16 @@ module host_bridge #(
         marker_cnt <= marker_cnt - 7'd1;
       end
 
-      if (log_event) begin
+      if (log_event || live_sample) begin
         if (log_marker) begin
           trace_overflow <= 1'b0;
         end
         if (log_marker || trace_count < TRACE_DEPTH[11:0]) begin
           trace_we      <= 1'b1;
           trace_wr_addr <= log_marker ? 11'd0 : trace_count[10:0];
-          trace_wr_data <= {log_time, log_marker, log_first, log_good_p, log_bad_p, peer_status};
+          trace_wr_data <= live_a ?
+              {log_time[23:0], log_marker, log_first, log_good_p, log_bad_p, peer_status, lane_a2b_mon, lane_b2a_mon} :
+              {log_time, log_marker, log_first, log_good_p, log_bad_p, peer_status};
           trace_count   <= log_marker ? 12'd1 : trace_count_inc;
         end else begin
           trace_overflow <= 1'b1;
@@ -746,7 +804,20 @@ module host_bridge #(
         // Idle & Command Dispatch
         // -------------------------------------------------------------------
         ST_WAIT_SYNC: begin
-          if (rx_valid && (rx_byte == SYNC_REQ)) begin
+          if (b_send) begin
+            rsp_buf[0] <= 8'hB5;
+            rsp_buf[1] <= b_seq;
+            rsp_buf[2] <= b_time[31:24];
+            rsp_buf[3] <= b_time[23:16];
+            rsp_buf[4] <= b_time[15:8];
+            rsp_buf[5] <= b_time[7:0];
+            rsp_buf[6] <= b_flags;
+            rsp_buf[7] <= 8'hB5 ^ b_seq ^ b_time[31:24] ^ b_time[23:16] ^
+                          b_time[15:8] ^ b_time[7:0] ^ b_flags;
+            rsp_len <= 4'd8;
+            rsp_idx <= 4'd0;
+            state <= ST_TX_BUF;
+          end else if (!live_b && rx_valid && (rx_byte == SYNC_REQ)) begin
             state <= ST_WAIT_CMD;
           end
         end
@@ -795,6 +866,25 @@ module host_bridge #(
               end
               CMD_SET_LINK: begin
                 state <= ST_LINK_RX;
+              end
+              CMD_LIVE_B: begin
+                live_b <= log_en;
+                state <= ST_WAIT_SYNC;
+              end
+              CMD_LIVE_A: begin
+                live_a <= log_en;
+                rsp_buf[0] <= SYNC_RSP;
+                rsp_buf[1] <= 8'h89;
+                rsp_buf[2] <= log_time[31:24];
+                rsp_buf[3] <= log_time[23:16];
+                rsp_buf[4] <= log_time[15:8];
+                rsp_buf[5] <= log_time[7:0];
+                rsp_buf[6] <= {6'd0, !log_en, trace_overflow};
+                rsp_buf[7] <= SYNC_RSP ^ 8'h89 ^ log_time[31:24] ^ log_time[23:16] ^
+                              log_time[15:8] ^ log_time[7:0] ^ {6'd0, !log_en, trace_overflow};
+                rsp_len <= 4'd8;
+                rsp_idx <= 4'd0;
+                state <= ST_TX_BUF;
               end
               CMD_LOG_STATUS: begin
                 rsp_buf[0] <= SYNC_RSP;
@@ -893,6 +983,7 @@ module host_bridge #(
         // -------------------------------------------------------------------
         ST_LINK_RX: begin
           if (rx_valid) begin
+            live_a      <= 1'b0;
             link_cfg    <= rx_byte[3:0];
             trace_count <= 12'd0;
             rsp_buf[0]  <= SYNC_RSP;
