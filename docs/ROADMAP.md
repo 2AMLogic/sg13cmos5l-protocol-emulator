@@ -5,9 +5,37 @@ serial protocols run as pure firmware, built for the Jane Street Protocol
 Emulator ASIC Competition (submission due **2027-01-18**, March 2027 Tiny
 Tapeout `ttihp27a` shuttle).
 
-Status as of **2026-12-12** (**Release `S.3` submission candidate**).
+## S.7 targets 80 MHz
 
-## Where it stands
+**Close post-route timing at 80 MHz (12.5 ns).** Keep all four engines and
+six SRAMs in the existing 8×4 tile allocation. Preserve the S.6 instruction
+set and [cycle counts](submission/architecture.md#timing-model). Use 75 MHz
+as an intermediate checkpoint.
+
+The [S.6 baseline](submission/verification.md#physical-implementation) remains
+50 MHz by default with post-route timing closure at 60 MHz in LibreLane.
+The [ratified clock requirement](../spec/target-spec.md#rows) stays unchanged.
+The [S.7 timing study](s7-clock-study.md) compares 60, 75, 80 and 100 MHz
+on the same S.6 layout. It describes [seven experiments](s7-clock-study.md#experiments-in-priority-order)
+for reaching 80 MHz and assesses [100 MHz as a stretch goal](s7-clock-study.md#what-would-100-mhz-take).
+
+- [ ] Shorten the path from each engine's program memory to the next fetch
+  address and memory controls. Compare routed variants at 75 and 80 MHz.
+- [ ] Check cycle equivalence against S.6, including branches, stalls, boot
+  handoff and simultaneous output changes across engines.
+- [ ] Demonstrate positive setup and hold margins at 12.5 ns in the Tiny
+  Tapeout LibreLane flow at all three corners. Retain the S.6 derates, clock
+  uncertainty and 20% I/O delay budgets.
+- [ ] Run post-route simulations with extracted delays and firmware timed
+  for 80 MHz. Verify an SPI burst at four cycles per bit and the two-engine
+  10BASE-T transmitter. Recheck the original programs at their original clocks.
+
+## Earlier releases
+
+The plan below records the **2026-12-12 S.3 submission candidate** and
+later S.5 audit results.
+
+### Where it stands
 
 - **Design (`8×4` `ttihp27a`, [DR 0026](../spec/decision-records/0026-adopt-8x4-allocation.md) & [DR 0027](../spec/decision-records/0027-multi-engine-8x4-architecture.md)).**
   Four byte-identical 16-opcode `protocol_core` engines (`rtl/protocol_core.v`
@@ -43,14 +71,14 @@ Status as of **2026-12-12** (**Release `S.3` submission candidate**).
   roll-up) and pre-silicon boundaries (#530 silicon clock/readback after March
   2027 tape-out).
 
-## Between Release `S.3` and `2027-01-18`
+### Between Release `S.3` and `2027-01-18`
 
 - Monitor the competition submission form opening (`docs/submission/README.md`
   risk `R4`) and any late `tt-gds-action@ttihp27a` patch tag.
 - Post-shuttle silicon bring-up (`measurements/` bench characterization on the
   fabricated March 2027 Tiny Tapeout dev board, issue #530).
 
-## Not planned
+### Not planned
 
 Fixed-function UART, SPI, I²C, USB, or Ethernet peripherals in RTL (`CLAUDE.md`);
 10BASE-T transmit and stretch-protocol clock-recovery receive (deferred past
