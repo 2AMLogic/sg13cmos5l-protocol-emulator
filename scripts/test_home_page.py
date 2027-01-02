@@ -121,6 +121,16 @@ class HomePageTest(unittest.TestCase):
         with altered("main.js", 'const DEFAULT_LOG = "recorded/follow-sim.jsonl";', 'const DEFAULT_LOG = "sample/handmade-log.json";'):
             self.assertTrue(build.demo_problems())
 
+    def test_the_demo_links_to_a_live_record(self):
+        with mock.patch.object(sys, "path", [str(ROOT / "verification"), *sys.path]):
+            import check_docs_records
+
+        # A re-export can leave the log byte-identical while replacing its evidence.
+        demo = ("fpga-follow-demo", build.DEMO)
+        records, superseded = check_docs_records.load_records(build.RECORDS, {demo})
+        self.assertIn(demo, records)
+        self.assertNotIn(demo, superseded)
+
 
 if __name__ == "__main__":
     unittest.main()
