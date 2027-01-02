@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "issue": 891,
+  "what": "Readings for the two-step candidate, fixed before it is scored on roster-v4. roster_protocol.json is unchanged; this file only reads what it leaves open for two steps.",
+  "committed_before_scoring": true,
+  "set": "roster-v4, pinned in roster_set.json; never used to fit or choose a tree",
+  "steps": {
+    "step_one": "Engine 1 from flash slot 1 names one of the five families or unknown. A family verdict is the mailbox byte 0x60 + family index, which the unchanged supervisor.asm reads as 'load flash slot 0x20 + index into Engine 1'.",
+    "step_two": "The family's image, loaded from flash, names a member of that family or unknown."
+  },
+  "bus": "The transmitter repeats its message. The stream is the trace, then 5,000,000 ns of idle at the trace's initial levels, repeated. Step one starts at the start of the first copy.",
+  "load": "Step two starts listening L cycles after step one's mailbox commit, where L is measured on the RTL from flash for that slot. It sees the stream from that instant, mid-message if that is where it lands. Traffic during the load is lost.",
+  "horizon": "Each step has four periods of the stream from its own start to commit; otherwise it gave no answer.",
+  "final_answer": "No step-one commit: no answer. Step one unknown: unknown, at step one's commit. A family: step two's answer at step two's commit, or no answer.",
+  "judged_by": "The one-step conditions of roster_protocol.json, unchanged: wrong names at most 1.00 %, each member named exactly on at least 50 % of its traces, the minimum-recognition floor. The same-family indistinguishable pairs still count as wrong names. A failure is reported as a failure.",
+  "times": "Step one, load, step two and total, from the first edge, in cycles at the unconfirmed 50 MHz nominal clock. Over traces named exactly.",
+  "known_limits": [
+    "One generator source for fit, validation and roster-v4.",
+    "A bus that does not repeat within the horizon gives step two nothing to name."
+  ]
+}
