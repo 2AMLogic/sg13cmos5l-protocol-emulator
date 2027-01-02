@@ -2280,24 +2280,12 @@ def _step_prune_inputs(
     new_weights = tuple(
         tuple(row[pos] for pos in kept_unit_positions) for row in state.unit_weights
     )
-    return LargeClassifierModel(
-        method_name=state.method_name,
-        task=state.task,
-        classes=state.classes,
-        schema=state.schema,
+    return replace(
+        state,
         active_indices=kept_indices,
         units=new_units,
         unit_weights=new_weights,
-        init_score=state.init_score,
-        max_score=state.max_score,
-        thresholds=state.thresholds,
-        train_split_sha256=state.train_split_sha256,
-        rules=state.rules,
-        resolved_rules=state.resolved_rules,
-        replaced_cells=state.replaced_cells,
-        is_quantised=state.is_quantised,
         quantised_table=None,
-        max_observations=state.max_observations,
     )
 
 
@@ -2340,24 +2328,11 @@ def _step_prune_units(
     new_weights = tuple(
         tuple(row[pos] for pos in kept_positions) for row in state.unit_weights
     )
-    return LargeClassifierModel(
-        method_name=state.method_name,
-        task=state.task,
-        classes=state.classes,
-        schema=state.schema,
-        active_indices=state.active_indices,
+    return replace(
+        state,
         units=new_units,
         unit_weights=new_weights,
-        init_score=state.init_score,
-        max_score=state.max_score,
-        thresholds=state.thresholds,
-        train_split_sha256=state.train_split_sha256,
-        rules=state.rules,
-        resolved_rules=state.resolved_rules,
-        replaced_cells=state.replaced_cells,
-        is_quantised=state.is_quantised,
         quantised_table=None,
-        max_observations=state.max_observations,
     )
 
 
@@ -2599,25 +2574,7 @@ def _step_repair(
                 )
             else:
                 w_tup = tuple(tuple(row) for row in w_mut)
-            cand = LargeClassifierModel(
-                method_name=state.method_name,
-                task=state.task,
-                classes=state.classes,
-                schema=state.schema,
-                active_indices=state.active_indices,
-                units=state.units,
-                unit_weights=w_tup,
-                init_score=state.init_score,
-                max_score=state.max_score,
-                thresholds=state.thresholds,
-                train_split_sha256=state.train_split_sha256,
-                rules=state.rules,
-                resolved_rules=state.resolved_rules,
-                replaced_cells=state.replaced_cells,
-                is_quantised=state.is_quantised,
-                quantised_table=None,
-                max_observations=state.max_observations,
-            )
+            cand = replace(state, unit_weights=w_tup, quantised_table=None)
             v = harness.score_model_on_split(cand, splits.validation)
             k = (v["correct"] - 3 * v["wrong"], -v["wrong"], v["correct"])
             if k > best_key:
