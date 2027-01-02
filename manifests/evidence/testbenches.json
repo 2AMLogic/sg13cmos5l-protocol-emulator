@@ -3,14 +3,14 @@
   "kind": "generic",
   "status": "pass",
   "t1_item": 9,
-  "summary": "T1 item 9 (Testbenches shipped): 843/843 attestation checks passed (klt signoff --attest)",
+  "summary": "T1 item 9 (Testbenches shipped): 847/847 attestation checks passed (klt signoff --attest)",
   "source": "manifests/attest/item9.json",
   "attestation": {
     "producer": "klt signoff --attest",
     "inventory_schema_version": 1,
     "hash_algorithm": "sha256-raw-bytes",
-    "check_count": 843,
-    "passed_count": 843,
+    "check_count": 847,
+    "passed_count": 847,
     "checks": [
       {
         "check": "present",
@@ -837,6 +837,13 @@
         "path": "verification/classifier/on_chip_train.py",
         "passed": true,
         "content_hash": "sha256:839eb62fd38ee9bbe3a2457ecdc2f0b5f995b300adf30c32c9b94254ede8b436"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/classifier/pin_schedule.py",
+        "passed": true,
+        "content_hash": "sha256:6d6537de6b2e64d0e8489507fdff8727c851102e789a8581deeb9464cea2978d"
       },
       {
         "check": "present",
@@ -2166,7 +2173,14 @@
         "role": "testbench",
         "path": "verification/test_classifier_contest_rtl.py",
         "passed": true,
-        "content_hash": "sha256:cf6ca73654e237bf48be9628031be8ffffa72c9b5b43a1daf0fda69faaa67d7f"
+        "content_hash": "sha256:0993db6f8c5456db44729ae8b22883df7c12eb88877a402757d67163cce9c01b"
+      },
+      {
+        "check": "present",
+        "role": "testbench",
+        "path": "verification/test_classifier_pin_schedule.py",
+        "passed": true,
+        "content_hash": "sha256:4b2382780acf44759eb51a8a64ff376141b9ba2857f2132db2e339e50335d41c"
       },
       {
         "check": "present",
@@ -2292,7 +2306,7 @@
         "role": "testbench",
         "path": "verification/test_firmware_classify_rules.py",
         "passed": true,
-        "content_hash": "sha256:5c13114882f6ab97732a6c4c3564fcd933a06eefb935eee2139e2337e112924f"
+        "content_hash": "sha256:2371a456461a73cabcaaaa4d1ba4b37e251e94671a17e3881885db2dbd182688"
       },
       {
         "check": "present",
@@ -3792,6 +3806,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/classifier/pin_schedule.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/classifier/repeated.py",
         "declared": 0,
         "passed": true
@@ -5122,6 +5143,13 @@
       {
         "check": "dependency_binding",
         "role": "testbench",
+        "testbench": "verification/test_classifier_pin_schedule.py",
+        "declared": 0,
+        "passed": true
+      },
+      {
+        "check": "dependency_binding",
+        "role": "testbench",
         "testbench": "verification/test_classifier_rules.py",
         "declared": 0,
         "passed": true
@@ -5927,9 +5955,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); the four-hour ceiling covers the longer classifier and NEC receiver suites on a shared machine. It is a limit on the local run, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.15",
-    "klt_git_commit": "1b91a1d15f443eec46f0f42506c2b3ff4dcd9fcf",
-    "klt_reinstall_spec": "klayout-tools==0.10.15",
+    "klt_version": "0.10.19.dev207+gfda47551b0b9",
+    "klt_git_commit": "fda47551b0b98cd11754976b880c0f85fa30833e",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@fda47551b0b98cd11754976b880c0f85fa30833e",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
@@ -5938,7 +5966,7 @@
         "path": "manifests/attest/item9.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:76ee5742d21f809fd0fa87295f9d74a741e5ca11cc09d5b601dbc4ab27281e51"
+      "content_hash": "sha256:f36ad340707b9c8d96840e2c6cadb477860b32384307815acdd551009d09a9d7"
     }
   }
 }
