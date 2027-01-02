@@ -1,0 +1,36 @@
+{
+  "cycles": {
+    "classifier_start": 111283.0,
+    "first_oe": 167488.0,
+    "framing": 167468.0,
+    "peer_start": 165280.0,
+    "verdict": 112782.0
+  },
+  "first_oe": "01000000",
+  "peer_mask": 240,
+  "pins": [
+    7,
+    5,
+    6,
+    4
+  ],
+  "reads": [
+    [
+      3,
+      0,
+      512
+    ],
+    [
+      3,
+      1024,
+      514
+    ],
+    [
+      3,
+      6144,
+      514
+    ]
+  ],
+  "trace": "roster-v4-spi-gen-00025",
+  "verdict": 6
+}

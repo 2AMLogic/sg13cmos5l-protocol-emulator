@@ -63,9 +63,9 @@ TOLERANCE = "20261230-171928-e60d64a"
 CLASSIFIER_DATA = "20261230-155132-e60d64a"
 CONTEST = "20261230-182432-7b0a818"
 UART_REPLAY = "20261230-162548-7ca6295"
-#: the run the demo plays by default, and the live record it belongs to
-DEMO_LINK = "20270102-043900-aaa9801"
-DEMO = "20270101-210907-6cddd29"
+#: Saved run used by the demo and the record that verifies it.
+DEMO = "20270102-052804-773f157"
+DEMO_LINK = DEMO
 DEMO_LOG = "recorded/follow-sim.jsonl"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 WORKBENCH = "https://github.com/2AMLogic/workbench-io"

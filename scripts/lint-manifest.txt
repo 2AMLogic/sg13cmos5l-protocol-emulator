@@ -61,6 +61,9 @@ python3 verification/test_classifier_roster.py
 python3 verification/test_classifier_roster_tree.py
 python3 firmware/tools/gen_classify_roster.py --check
 python3 verification/test_classifier_two_step.py
+python3 verification/test_independent_roster.py
+python3 firmware/tools/gen_passive_peers.py --check
+python3 verification/test_passive_peer_images.py
 python3 verification/test_classifier_score.py
 python3 verification/test_classifier_rules.py
 python3 verification/test_classifier_learned.py
@@ -150,7 +153,7 @@ python3 scripts/test_multi_engine_dr0027.py
 python3 scripts/test_digital_twin_hil.py --allow-no-simulator
 python3 scripts/test_icepi_zero_fpga.py --allow-no-iverilog
 python3 scripts/test_board_a_hopper.py --allow-no-iverilog
-python3 scripts/test_follow_demo.py FirmwareTest AnalysisTest
+python3 scripts/test_follow_demo.py FirmwareTest AnalysisTest RunSimTest
 python3 scripts/test_chip_classifier.py
 python3 scripts/test_logic_optimization_study.py
 python3 scripts/test_check_run_log.py
