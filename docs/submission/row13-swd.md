@@ -15,7 +15,7 @@ stretch column's first evidence is
 The original probe still fits one 256-word page. The new
 [SWD target](../../verification/records/firmware-swd-target/records/20261230-155018-3a79f60.md)
 uses 1,009 words on four pages and stores data in the shared buffer.
-[Two-board testing](../../verification/records/fpga-twoboard-host-txn/records/20270102-075357-4327317.md)
+[Two-board testing](../../verification/records/fpga-twoboard-host-txn/records/20270102-084307-5d91e64.md)
 paired it with a separate probe image clocking SWD at 156.25 kHz over
 `lane_link`. All eight SWD cases passed, including WAIT and FAULT.
 The measurements below describe the original probe.
