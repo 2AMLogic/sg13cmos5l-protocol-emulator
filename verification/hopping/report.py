@@ -76,6 +76,8 @@ if __name__ == "__main__":
 import experiment as exp  # noqa: E402
 import check_run_log  # noqa: E402
 import run_log  # noqa: E402
+from export import export_log, windows  # noqa: E402
+from reference_models import modbus_rtu  # noqa: E402
 
 
 @dataclass
@@ -88,7 +90,8 @@ class Trial:
     decode_ns: int | None
     wrong: int
     reply_timeouts: int
-    no_byte: int
+    no_byte: int | None  # Only the instrumented senders have a pulse counter.
+    modbus_timeouts: int | None = None
 
     @property
     def truth(self):
@@ -148,7 +151,7 @@ def summarize(records):
                 decode = event["t_ns"] - w.first_edge_t_ns
         accepted = [e["protocol"] for e in events[w.slot] if e["type"] == "status_accepted"]
         rows.append(Trial(w, observed, accepted, pair, tuple(gaps), decode, counts["wrong_reply"],
-                          counts["timeout"], sw.get("results_without_request_byte", 0)))
+                          counts["timeout"], sw.get("results_without_request_byte")))
         if w.protocol:
             gaps = []
     return rows
@@ -171,6 +174,31 @@ def reconstruct(path):
             t += int(delta)
             raw.extend(str(t).encode() + b" " + event)
     return bytes(raw)
+
+
+def modbus_timeouts(events, end):
+    """Count unanswered client requests independently of the sender pulse rule."""
+    bit_ns = 434 * 20
+    wait_ns = 2 * 255 * 66 * 20  # Two silent polling rounds in modbus_client.asm.
+    reset = end - 200 * 20  # hop.cpp mutes the lanes and resets A before the slot ends.
+    samples = [(t, pins) for t, tag, pins in events if tag == "W"]
+    if not samples:
+        return 0
+    times, pins = zip(*samples)
+    count = 0
+    for frame in modbus_rtu.decode_frame(times, pins, bit_ns, de_bit=0, tx_bit=2):
+        request = frame.decoded()
+        if (not request or len(request) != 8 or modbus_rtu.crc16_modbus(request)
+                or modbus_rtu.check_de_window(frame, bit_ns)):
+            continue
+        # W samples are changes. Include DE's falling edge to check the initial
+        # RX level, then require DE low and B's W1 (packed bit 5) high throughout.
+        close = frame.de_close_ns
+        deadline = close + wait_ns
+        if deadline <= reset and all((value & 0x21) == 0x20
+                                     for t, value in samples if close <= t < deadline):
+            count += 1
+    return count
 
 
 def verify(directory, replay=False):
@@ -197,15 +225,18 @@ def verify(directory, replay=False):
         meta = dict(seed=seed, git_commit=plan["git_commit"], date_utc=plan["date_utc"])
         if records[0]["source_kind"] != "simulation" or any(records[0][k] != v for k, v in meta.items()):
             raise ValueError(f"wrong provenance for {seed}")
-        if replay:
-            from export import export_log
-            if export_log(raw, names, **meta) != records:
-                raise ValueError(f"wire replay disagrees for {seed}")
+        if replay and export_log(raw, names, **meta) != records:
+            raise ValueError(f"wire replay disagrees for {seed}")
         rows = summarize(records)
         if [r.truth for r in rows] != names or len(rows) != shard["trials"]:
             raise ValueError(f"missing or unexpected trial in {seed}")
         if any(r.metrics.interaction != exp.CASES[r.truth].mode for r in rows):
             raise ValueError(f"wrong interaction in {seed}")
+        for row, (start, end, name, events) in zip(rows, windows(raw), strict=True):
+            if name != row.truth or start != row.metrics.switch_t_ns:
+                raise ValueError(f"probe window disagrees for {seed}")
+            if name == "modbus_rtu":
+                row.modbus_timeouts = modbus_timeouts(events, end)
         all_rows.extend(rows)
     coverage(all_rows)
     return all_rows
@@ -290,12 +321,18 @@ def table(lines, header, rows):
 
 
 def faults(rows):
-    return [sum(getattr(r.metrics, field) for r in rows) for field in (
-        "wrong_name_count", "missed_switch", "false_rejection_count", "round_trips_ok"
-    )] + [sum(r.wrong for r in rows), sum(r.reply_timeouts for r in rows),
-          sum(r.no_byte for r in rows), sum(r.metrics.one_way_decodes_failed for r in rows),
-          sum(r.timeout and r.metrics.interaction == "one_way" for r in rows),
-          sum(r.timeout for r in rows)]
+    measured = [r for r in rows if r.no_byte is not None]
+    pulses = [sum(r.metrics.round_trips_ok for r in measured), sum(r.wrong for r in measured),
+              sum(r.reply_timeouts for r in measured), sum(r.no_byte for r in measured)]
+    return [
+        sum(r.metrics.wrong_name_count for r in rows),
+        sum(r.metrics.missed_switch for r in rows),
+        sum(r.metrics.false_rejection_count for r in rows),
+        *(pulses if measured else ["–"] * 4),
+        sum(r.metrics.one_way_decodes_failed for r in rows),
+        sum(r.timeout and r.metrics.interaction == "one_way" for r in rows),
+        sum(r.timeout for r in rows),
+    ]
 
 
 def latency_cells(rows):
@@ -347,17 +384,25 @@ def render(rows):
            for c in [Counter(label for r in groups[name] for label in r.accepted)]))
     lines.extend(["## Outcomes", "",
                   "Wrong names and false rejections count status events. Misses count windows "
-                  "under #896. OK, wrong replies and attempt timeouts count exchanges with "
-                  "request bytes. Unpaired counts pulses without a complete request byte, "
-                  "including SPI priming and I²C address NACKs. Failed decode counts one-way "
-                  "windows without a correct decode. Slot timeouts include every protocol "
+                  "under #896. Failed decode counts one-way windows without a correct decode. "
+                  "No one-way receiver runs on B. Slot timeouts include every protocol "
                   "window without a correct payload, including failed decodes.", "",
-                  "The follower can run only the UART, CAN, I²C and SPI peers. A missing peer "
-                  "can produce zero attempts and still time out in every window. "
-                  "No one-way receive program runs on B, so there are no decode samples."])
+                  "Only four senders have result pulses recorded on A. The totals for OK, "
+                  "wrong replies, attempt timeouts and unpaired pulses cover **UART, CAN, "
+                  "I²C and SPI only**. A dash means pulse counts are unavailable. The first "
+                  "three counts require a complete request byte. Unpaired pulses include "
+                  "SPI priming and I²C address NACKs."])
     table(lines, ["Truth", "Wrong names", "Misses", "False rejects", "OK", "Wrong replies",
                   "Attempt timeouts", "Unpaired", "Wrong decodes", "Failed decode", "Slot timeouts"],
           [[name, *faults(groups[name])] for name in truth] + [["Total", *faults(rows)]])
+    modbus = [r.modbus_timeouts for r in groups["modbus_rtu"] if r.modbus_timeouts is not None]
+    if modbus:
+        lines.extend(["### Modbus RTU timeouts from the saved probes", "",
+                      f"A separate wire check found **{sum(modbus):,} unanswered requests** "
+                      f"across {len(modbus)} Modbus RTU windows. Each required a complete "
+                      "eight-byte request with valid CRC at 8,680 ns/bit and RX high for "
+                      "673,200 ns after driver release. Interrupted frames and partial waits "
+                      "are excluded. These timeouts leave the pulse totals and slot gates unchanged.", ""])
     lines.extend(["## Latency from the first stimulus edge", "",
                   "Each cell gives **n / median / p95 / worst / missing** in ns. "
                   "The median uses the midpoint, p95 the nearest rank. Missing includes "

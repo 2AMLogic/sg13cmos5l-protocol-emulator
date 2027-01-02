@@ -71,9 +71,9 @@ All status acceptance events, including later changes in the same window. A reta
 
 ## Outcomes
 
-Wrong names and false rejections count status events. Misses count windows under #896. OK, wrong replies and attempt timeouts count exchanges with request bytes. Unpaired counts pulses without a complete request byte, including SPI priming and I²C address NACKs. Failed decode counts one-way windows without a correct decode. Slot timeouts include every protocol window without a correct payload, including failed decodes.
+Wrong names and false rejections count status events. Misses count windows under #896. Failed decode counts one-way windows without a correct decode. No one-way receiver runs on B. Slot timeouts include every protocol window without a correct payload, including failed decodes.
 
-The follower can run only the UART, CAN, I²C and SPI peers. A missing peer can produce zero attempts and still time out in every window. No one-way receive program runs on B, so there are no decode samples.
+Only four senders have result pulses recorded on A. The totals for OK, wrong replies, attempt timeouts and unpaired pulses cover **UART, CAN, I²C and SPI only**. A dash means pulse counts are unavailable. The first three counts require a complete request byte. Unpaired pulses include SPI priming and I²C address NACKs.
 
 | Truth | Wrong names | Misses | False rejects | OK | Wrong replies | Attempt timeouts | Unpaired | Wrong decodes | Failed decode | Slot timeouts |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -81,19 +81,23 @@ The follower can run only the UART, CAN, I²C and SPI peers. A missing peer can 
 | can_2a | 0 | 0 | 0 | 1635 | 0 | 1867 | 10 | 0 | 0 | 0 |
 | i2c | 0 | 0 | 0 | 808 | 0 | 0 | 934 | 0 | 0 | 0 |
 | spi | 0 | 0 | 0 | 5737 | 71 | 1836 | 78 | 0 | 0 | 0 |
-| midi | 0 | 79 | 0 | 0 | 0 | 0 | 0 | 0 | 79 | 79 |
-| dmx512 | 62 | 81 | 0 | 0 | 0 | 0 | 0 | 0 | 81 | 81 |
-| ws2812 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 78 | 78 |
-| i2s | 70 | 78 | 0 | 0 | 0 | 0 | 0 | 0 | 78 | 78 |
-| modbus_rtu | 0 | 78 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 78 |
-| ps2 | 0 | 79 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 79 |
-| onewire | 0 | 80 | 0 | 0 | 0 | 0 | 0 | 0 | 80 | 80 |
-| swd | 55 | 79 | 0 | 0 | 0 | 0 | 0 | 0 | 79 | 79 |
-| nec_ir | 55 | 78 | 0 | 0 | 0 | 0 | 0 | 0 | 78 | 78 |
-| usb_ls | 29 | 79 | 0 | 0 | 0 | 0 | 0 | 0 | 79 | 79 |
-| silence | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| noise | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| midi | 0 | 79 | 0 | – | – | – | – | 0 | 79 | 79 |
+| dmx512 | 62 | 81 | 0 | – | – | – | – | 0 | 81 | 81 |
+| ws2812 | 0 | 0 | 0 | – | – | – | – | 0 | 78 | 78 |
+| i2s | 70 | 78 | 0 | – | – | – | – | 0 | 78 | 78 |
+| modbus_rtu | 0 | 78 | 0 | – | – | – | – | 0 | 0 | 78 |
+| ps2 | 0 | 79 | 0 | – | – | – | – | 0 | 0 | 79 |
+| onewire | 0 | 80 | 0 | – | – | – | – | 0 | 80 | 80 |
+| swd | 55 | 79 | 0 | – | – | – | – | 0 | 79 | 79 |
+| nec_ir | 55 | 78 | 0 | – | – | – | – | 0 | 78 | 78 |
+| usb_ls | 29 | 79 | 0 | – | – | – | – | 0 | 79 | 79 |
+| silence | 0 | 0 | 0 | – | – | – | – | 0 | 0 | 0 |
+| noise | 0 | 0 | 0 | – | – | – | – | 0 | 0 | 0 |
 | Total | 271 | 711 | 0 | 10893 | 72 | 4655 | 1022 | 0 | 632 | 789 |
+
+### Modbus RTU timeouts from the saved probes
+
+A separate wire check found **390 unanswered requests** across 78 Modbus RTU windows. Each required a complete eight-byte request with valid CRC at 8,680 ns/bit and RX high for 673,200 ns after driver release. Interrupted frames and partial waits are excluded. These timeouts leave the pulse totals and slot gates unchanged.
 
 ## Latency from the first stimulus edge
 

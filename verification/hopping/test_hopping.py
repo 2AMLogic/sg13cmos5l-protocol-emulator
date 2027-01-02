@@ -13,6 +13,7 @@ import experiment as exp
 import report
 import run_log
 from export import attempts, export_log
+from reference_models import modbus_rtu
 
 PUBLISHED = exp.ROOT / "verification/records/fpga-follow-demo/artifacts/20270102-054929-77e36d2"
 META = dict(seed=902, git_commit="1234567", date_utc="2027-01-02T00:00:00Z")
@@ -163,6 +164,39 @@ class HoppingTest(unittest.TestCase):
         self.assertEqual(report.admission([ok] * 98 + [fault] * 2)[-1], "fail")
         self.assertEqual(report.distribution([None, *range(20)]), (20, 9.5, 18, 19, 1))
         self.assertEqual(report.distribution([None]), (0, None, None, None, 1))
+
+    def test_unobserved_attempts_are_distinct_from_zero(self):
+        b = fixture(["uart", "modbus_rtu", "ps2"])
+        b.add_round_trip(25, protocol="uart", sent_bytes=[1], reply_bytes=None, verdict="timeout")
+        records = b.build_records()
+        records[1]["results_without_request_byte"] = 0
+        rows = report.summarize(records)
+        for row in rows[1:]:
+            self.assertEqual(report.faults([row])[3:7], ["–"] * 4)
+            self.assertTrue(row.timeout)
+        self.assertEqual(report.faults(rows)[3:7], [0, 0, 1, 0])
+        self.assertEqual(report.faults(rows)[-1], 3)
+
+    def test_modbus_timeout_needs_a_complete_request_and_silent_reply_wait(self):
+        request = bytes.fromhex("11 06 00 00 12 34 86 2d")
+
+        def capture(data):
+            # DE rises before TX starts on W2. B's W1 stays released high.
+            levels, stop = modbus_rtu.encode_wire(data, 8680, 6000)
+            events = [(0, "W", 254), (1000, "W", 255)]
+            events.extend((t, "W", 255 if bit else 251) for t, bit in levels)
+            events.append((stop + 3000, "W", 254))
+            return events
+
+        events = capture(request)
+        close = events[-1][0]
+        end = close + 673200 + 4000  # Includes the final 200 muted clocks.
+        self.assertEqual(report.modbus_timeouts(events, end), 1)
+        self.assertEqual(report.modbus_timeouts(events, end - 20), 0)
+        self.assertEqual(report.modbus_timeouts(capture(request[:-1]), end), 0)
+        self.assertEqual(report.modbus_timeouts(capture(request[:-1] + b"\x2c"), end), 0)
+        reply = [(close + 400000, "W", 222), (close + 408680, "W", 254)]
+        self.assertEqual(report.modbus_timeouts(events + reply, end), 0)
 
     def test_uart_result_needs_wire_match(self):
         # The peer's stop bit midpoint is earlier than a 50 MHz assumption.

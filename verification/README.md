@@ -67,10 +67,17 @@ python3 verification/hopping/report.py verification/records/fpga-follow-demo/art
 The reporter extracts the run's `git_commit` into a temporary directory and
 checks its pins there, using that revision's firmware, roster and scripts.
 Later changes on `main` do not affect the result. This needs a clone with
-full history. `run.py` still checks the live roster and images before a new run.
+full history. The report keeps the four senders' result-pulse counts
+separate from Modbus RTU timeouts decoded from the untrimmed probes.
 
 Add `--out NEW_DIRECTORY` to save the regenerated tables and SVG elsewhere.
-For a new measurement use Python 3.12, Verilator 5 and a C++ toolchain.
+Each new measurement repeats the fixed 14-family plan. `run.py` checks
+the roster's family IDs and the images against the cited evidence.
+It does not discover new peers for existing families. For example, DALI
+now has control gear but lacked it at the run revision and stays excluded.
+Review eligibility and update the plan before changing the roster.
+
+Use Python 3.12, Verilator 5 and a C++ toolchain for a new measurement.
 Use a fresh directory each time. The first command compares two short
 runs and checks that a broken peer fails. The campaign is separate from
 the per-PR cocotb suite. Its stdlib tests run under `npm run lint`.
