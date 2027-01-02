@@ -1424,7 +1424,7 @@
         "role": "testbench",
         "path": "verification/remint_records.py",
         "passed": true,
-        "content_hash": "sha256:bb586c2119508db8d36e2d5f96ed1dcf633b6284255350baaffa73d0f8f31ac0"
+        "content_hash": "sha256:6a591b09ed466fd3aba84332e949c5ed1bbc8938b17d11d2cc458659c4fcd318"
       },
       {
         "check": "present",
@@ -5983,9 +5983,9 @@
     "description": "T1 item 9 (Testbenches shipped). testbenches: every committed bench, its request-*.json, mutant runner, reference model and formal property named in manifests/evidence/testbenches.txt (which keeps the per-experiment cold-start index). cold_start: scripts/run-rtl-benches.sh, the PDK-free cocotb run over every verification/request-*.json; local_only because it needs iverilog, which the signoff CI job does not have -- the rtl-benches CI job runs the same command on every push. timeout_s is declared because the full sequential Icarus cold start does not fit klt's 1800 s default on a shared dispatch worker (issue #371); the four-hour ceiling covers the longer classifier and NEC receiver suites on a shared machine. It is a limit on the local run, not a performance claim. pins: the PDK revision of the flow of record (README.md, rtl/vendor/README.md) and the tool versions the cold-start run reproduces against. pins.tools declares no klt entry on purpose (issue #774): this repo pins no klayout-tools -- since 2026-11-14 (issue #371, per 2AMLogic/2am#7038) layout/toolchain.json declares no version and tracks the fleet's -- and klt 0.10.0 turns a declared pins.tools.klt into an exact-version gate against the running build, which fails the re-attestation at every other fleet release. The build that produced this attestation is recorded in the envelope's provenance.klt_version instead. The tool entries describe the CI rtl-benches flow of record."
   },
   "provenance": {
-    "klt_version": "0.10.15",
-    "klt_git_commit": "1b91a1d15f443eec46f0f42506c2b3ff4dcd9fcf",
-    "klt_reinstall_spec": "klayout-tools==0.10.15",
+    "klt_version": "0.10.18",
+    "klt_git_commit": "1878a840167d2727683d3b3834e67fe2f7e2b288",
+    "klt_reinstall_spec": "klayout-tools==0.10.18",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
