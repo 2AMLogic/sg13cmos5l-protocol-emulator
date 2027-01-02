@@ -35,7 +35,9 @@ licence, and every other path is relative (`site/tests/assets.test.mjs` checks t
 | `js/main.js` | wires the above to the page |
 | `js/sim.js`, `js/sim-worker.js`, `js/sim-stimulus.js`, `js/sim-observe.js` | the "Run the real design" card: the panel, its worker, the pure stimulus and decoding (`wasm/`), and what a run showed (facts and run-log events) |
 | `js/asm.js` | the in-page assembler for a visitor's own program, a port of `firmware/tools/asm.py` |
-| `sample/handmade-log.json` | the hand-made sample, made by `sample/make_handmade_log.py` |
+| `recorded/follow-sim.jsonl` | the run the demo plays by default: a recorded two-board simulation |
+| `img/scene.png` | still picture of that run, shown when WebGL is not available |
+| `sample/handmade-log.json` | a hand-made sample for tests and `?log=`, made by `sample/make_handmade_log.py` |
 | `tests/*.test.mjs` | `node --test` tests of the non-rendering logic and of the local-only assets |
 | `tests/check_network_local.py` | records the page's network requests in headless Chrome |
 | `tests/screenshots/` | greyscale captures of the four states, from the run in the PR |
@@ -50,6 +52,11 @@ as well as the local hand-made fixture `sample/handmade-log.json` (`format: "pro
 blank JSONL lines fail closed, `dropped_edge_span` records preserve resting wire levels across
 trimmed spans without starting any window clock, and `window_summary`/`run_summary` records are not
 trusted — every frozen time is derived from the raw events and matches `scripts/check_run_log.py`.
+
+By default the page plays `recorded/follow-sim.jsonl`, a **simulation** of two boards running the
+follow demo's firmware, byte for byte the run saved in
+[`verification/records/fpga-follow-demo/`](../verification/records/fpga-follow-demo/records/) (the badge
+links to the record). `home/build.py --check` fails if the two differ.
 
 The hand-made sample is `source: "synthetic"`, labelled *Hand-made sample, not a run*: no simulator and
 no board produced it. Its bit times are real (UART 115200 bit/s, CAN 500 kbit/s, I²C 400 kHz) and the
@@ -77,12 +84,15 @@ story is scripted. It has no classifier scores, because there are none to show.
 - **Wires** carry the last 40 µs of each lane as logged, newest at the sending end. Boxes are the
   `byte` events. The source label from the header is always in the badge.
 - **Loading** fills the engine named by the board's `load_start`/`load_end` events. The browser
-  simulation loads board A's sender into E0 and highlights that engine when it starts running.
+  simulation loads board A's sender into E0 and highlights that engine when it starts running. Without a
+  load event for board A, as in the recorded run, none of its engines is highlighted.
 
-Controls: play/pause (Space), scrub, speed ×0.25 to ×16 around 1 s = 20 µs, next switch (N, with a
+Controls: play/pause (Space), scrub, speed ×0.25 to ×256 around 1 s = 20 µs (it starts at the slowest
+speed from ×1 up that plays the whole log within a minute), next switch (N, with a
 20 µs lead), protocol pair (switches between that ordered pair only; pairs with no recording are not
 offered), guided camera (G) — drag to orbit, scroll or pinch to zoom. With `prefers-reduced-motion`
-the camera snaps instead of easing. Without WebGL the page says so and keeps the text playback.
+the camera snaps instead of easing. Without WebGL the page says so, shows a still picture and keeps
+the text playback.
 
 ## Tests
 

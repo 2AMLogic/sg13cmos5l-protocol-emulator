@@ -416,3 +416,60 @@ vocabulary to cover all sixteen members.
 | `roster_members.py` | scores answers given in member names |
 | `../test_classifier_roster_tree.py` | its node encoding, image, scoring and committed tree |
 | `../test_firmware_classify_roster_tree.py` | every roster trace replayed on the RTL against `roster_tree.classify` (`request-firmware-classify-roster-tree.json`) |
+
+### Independent roster replay and peer loads (#891)
+
+The [test-only pin](independent_roster_set.json) fixes 50 traces for each
+member and 40 for each unknown kind. [These encoders](independent_traffic.py)
+use #864's independent source for UART, SPI, WS2812 and noise. They build
+the remaining waveforms directly, including both differential legs of
+10BASE-T and USB. Only the vocabulary, composition, trace format and
+scoring are shared with `roster-v4`. Neither fitter reads this set. Keep
+it out of fitting, threshold choices and model selection.
+
+The labels describe the generated transactions. A 31,250 baud UART signal
+alone cannot establish MIDI. Same-family errors still count against the
+1% limit. The independent traces cover clean synthetic traffic and explicit
+faults. They omit the random channel cuts of `roster-v4`, and cannot
+establish accuracy on physical captures.
+
+Run from the repository root with the nominal, unconfirmed 20 ns clock.
+Both host models use their committed trees. The independent scorer always
+checks the pin first. Its exit status checks data integrity and, with
+`--results`, exact RTL agreement. The report grades the classifiers.
+
+```sh
+python3 verification/test_independent_roster.py
+python3 verification/classifier/independent_roster.py --check
+python3 verification/classifier/roster_members.py --check
+python3 verification/classifier/two_step.py --check
+```
+
+For the [two-step measurements](../records/firmware-classify-two-step/records/),
+the stage replay uses the existing classifier bench and a modeled load.
+The message repeats after 5 ms idle. Each step has four periods from its
+own start. The separate first test still measures actual flash loads
+on `roster-v4`. A full unsharded independent replay uses the same request.
+
+```sh
+mkdir -p verification/.klt
+CLASSIFY_TWO_STEP_SET=independent-roster-v1 \
+CLASSIFY_TWO_STEP_RESULTS_JSONL="$PWD/verification/.klt/stages.jsonl" \
+  klt functional-verification verification/request-firmware-classify-two-step.json --format json
+python3 verification/classifier/independent_roster.py --check --results verification/.klt/stages.jsonl
+```
+
+The [peer boots](../records/firmware-passive-peers/records/) use
+[a separate layout](../../firmware/flash_layout_passive.json) with the
+original supervisor and five-name classifier. Only external inputs and
+the flash model supply traffic and programs. UART, CAN and SPI have
+variants that defer output enable. The I²C target already waits for its
+address. The original CAN image is the idle-high negative control.
+
+```sh
+python3 firmware/tools/gen_passive_peers.py --check
+python3 verification/test_passive_peer_images.py
+mkdir -p verification/.klt/boots
+PASSIVE_PEER_DIR="$PWD/verification/.klt/boots" \
+  klt functional-verification verification/request-firmware-passive-peers.json --format json
+```

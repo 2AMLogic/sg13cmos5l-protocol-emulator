@@ -21,8 +21,10 @@ browsers ignore whatever follows it. Standard library only.
 from __future__ import annotations
 
 import argparse
+import datetime
 import gzip
 import hashlib
+import io
 import json
 import re
 import shutil
@@ -59,6 +61,11 @@ CAN = "20261230-194332-e60d64a"
 TRACK = "20261227-053900-582146c"
 TOLERANCE = "20261230-171928-e60d64a"
 CLASSIFIER_DATA = "20261230-155132-e60d64a"
+CONTEST = "20261230-182432-7b0a818"
+UART_REPLAY = "20261230-162548-7ca6295"
+#: the run the demo plays by default, and the record it belongs to
+DEMO = "20270101-210907-6cddd29"
+DEMO_LOG = "recorded/follow-sim.jsonl"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 WORKBENCH = "https://github.com/2AMLogic/workbench-io"
 PAGES = "https://2amlogic.github.io/sg13cmos5l-protocol-emulator/"
@@ -73,6 +80,26 @@ PROTOCOLS = [
     ("DALI lighting", "1,200 bit/s", "dali_master", 13), ("MIDI", "31.25 kbaud", "midi_tx", 14),
     ("NEC infrared", "37.99 kHz", "nec_ir", 15), ("I²S audio, sending", "3.125 MHz", "i2s_tx", 15), ("JTAG", "5.56 MHz", "jtag_probe", 16)]
 END = "\n<!-- Anything appended below is ignored; see site/home/build.py."
+
+
+WORDS = "zero one two three four five six seven eight nine ten eleven twelve".split()
+
+
+def word(n: int) -> str:
+    """A count as the page's sentences write it."""
+    return WORDS[n] if n < len(WORDS) else f"{n:,}"
+
+
+def artifact(experiment: str, record: str, name: str) -> bytes:
+    """A record's artifact, if it still has the hash the record lists for it."""
+    path = RECORDS / experiment / "artifacts" / record / name
+    text = (RECORDS / experiment / "records" / f"{record}.md").read_text(encoding="utf-8")
+    meta = json.JSONDecoder().raw_decode(text.split("<!-- record-meta", 1)[1].lstrip())[0]
+    hashes = {item["path"]: item["content_hash"] for item in meta["provenance"]["inputs"]}
+    raw = path.read_bytes()
+    if hashes.get(path.relative_to(ROOT).as_posix()) != "sha256:" + hashlib.sha256(raw).hexdigest():
+        raise ValueError(f"{experiment}: {name} is not the file record {record} lists")
+    return raw
 
 
 def analyse_slot(row: dict, status: int | None) -> tuple[dict, list]:
@@ -131,9 +158,9 @@ def switching_results() -> dict[str, str]:
                     raise ValueError(f"unexpected interval in {log_path.name}, slot {slot}")
                 result, damaged = analyse_slot(row, status)
                 status = result["last_status"]
-                if (result["between"] or result["wrong"] or result["dropped"]
-                        or result["held"] == kind or result["first_edge_ns"] is None
-                        or result["accept_ns"] is None or result["accept_ns"] <= 0):
+                missed = bool(result["between"] or result["wrong"] or result["dropped"] or result["accept_ns"] is None)
+                stats["missed"] += missed
+                if missed or result["held"] == kind or result["first_edge_ns"] is None or result["accept_ns"] <= 0:
                     raise ValueError(f"review status changes for seed {seed}, slot {slot}")
                 if result["held"] is not None:
                     transitions.add((result["held"], kind))
@@ -147,6 +174,10 @@ def switching_results() -> dict[str, str]:
 
     if runs != seeds or transitions != {(a, b) for a in NAMES for b in NAMES if a != b}:
         raise ValueError("switch campaign changed")
+    medians = {k: follow_demo.pct(v, 50) / 1e6 for k, v in times.items()}
+    if ({k for k, ms in medians.items() if ms < 1} != {"i2c", "spi", "ws2812"}
+            or not all(9 <= medians[k] <= 11 for k in ("uart", "can"))):
+        raise ValueError("review the sentence about the median times")
     # Percentiles use unrounded nanoseconds. Only the display rounds to 0.01 ms.
     data = {k: [round(ns / 1e4) for ns in v] for k, v in times.items()}
     table = "".join(f"<tr><td>{NAMES[k]}<td>{len(v):,}<td>{follow_demo.pct(v, 50) / 1e6:.2f}"
@@ -154,7 +185,7 @@ def switching_results() -> dict[str, str]:
     damaged = "one status reading" if stats["damaged"] == 1 else f"{stats['damaged']:,} status readings"
     return {
         "N": f"{sum(map(len, times.values())):,}", "PAIRS": str(len(transitions)),
-        "RUNS": str(len(runs)), "DAMAGE": damaged, "FMAX": f"{clock['fmax_mhz']:.3f}",
+        "RUNS": str(len(runs)), "PERRUN": f"{header['count']:,}", "MISSED": str(stats["missed"]), "DAMAGE": damaged, "FMAX": f"{clock['fmax_mhz']:.3f}",
         "ERRORS": f"{stats['errors']:,}", "FAILED": f"{stats['failed']:,}",
         "REPLIES": f"{stats['right'] + stats['failed']:,}", "WORST": f"{max(map(max, times.values())) / 1e6:.2f}",
         "TBL": table, "NAMES": json.dumps(NAMES, ensure_ascii=False), "DATA": json.dumps(data, separators=(",", ":")),
@@ -202,7 +233,9 @@ def entry() -> dict[str, str]:
             raise ValueError(f"expected three positive {check} margins")
     width, height = map(float, metrics["design__die__bbox"].split()[2:])
     slow = find(r"^\| .slow_1p08V_125C. \| ([0-9.]+) \|", sweep)[0]
+    audit = json.loads((ROOT / "docs/data/silicon_assurance_summary.json").read_text(encoding="utf-8"))
     return {
+        "CORNERS": find(r"x (\d+) corners", audit["headline_summary"]["track1b_multi_engine_sdf"])[0],
         "NP": str(len(PROTOCOLS)), "CODE": "\n".join(code), "CYC": f"{total} cycles",
         "RUN": run["workflow_url"], "DIE": f"{width / 1000:.2f} × {height / 1000:.2f} mm",
         "REV": run["commit"][:9], "CELLS": f"{metrics['design__instance__count__stdcell']:,}",
@@ -211,6 +244,48 @@ def entry() -> dict[str, str]:
         "THM": find(r"^\| Lean 4 theorems .*\| (\d+) \|$", readme)[0],
         "LEC": find(r"^\| Equivalence against .*\| (\d+ of \d+) port bundles", readme)[0],
         "BUG": find(r"^\| Planted .*\| (\d+ of \d+) \|$", readme)[0],
+    }
+
+
+def contest() -> dict[str, str]:
+    """The rules-against-learning figures, from the committed contest result and its protocol."""
+    folder = RECORDS / "classifier-contest" / "artifacts" / CONTEST
+    summary = json.loads((folder / "contest_summary.json").read_text(encoding="utf-8"))
+    gate = json.loads((ROOT / "verification/classifier/contest_protocol.json").read_text(encoding="utf-8"))
+    limit = gate["qualification"]["max_wrong_name_rate"]
+    finalists = summary["finalists"]
+    wrong = {k: finalists[k]["counts_and_rates"]["wrong_all"] for k in ("classify_rules", "classify_learned")}
+    known = {k: finalists[k]["counts_and_rates"]["known_correct"] for k in wrong}
+    # "neither qualified" is only true while the result says so and both rates are over the limit
+    assert summary["decision"]["outcome"] == "neither_qualifies", "the contest has a winner now"
+    assert all(w["rate"] > limit for w in wrong.values()), "a finalist is within the limit"
+    assert wrong["classify_learned"]["rate"] > wrong["classify_rules"]["rate"], "learning no longer did worse"
+    total = summary["dataset"]["total_traces"]
+    assert all(w["n"] == total for w in wrong.values())
+    pct1 = lambda r: f"{100 * r:.1f}"  # noqa: E731
+    return {
+        "CT": f"{total:,}", "CTK": f"{summary['dataset']['known_traces']:,}", "CGATE": f"{100 * limit:g}",
+        "CRW": pct1(wrong["classify_rules"]["rate"]), "CLW": pct1(wrong["classify_learned"]["rate"]),
+        "CRWK": str(wrong["classify_rules"]["k"]), "CLWK": str(wrong["classify_learned"]["k"]),
+        "CRC": pct1(known["classify_rules"]["rate"]), "CLC": pct1(known["classify_learned"]["rate"]),
+        "CID": CONTEST,
+    }
+
+
+def limits() -> dict[str, str]:
+    """The test date and the figures in the page's list of limits."""
+    track = (RECORDS / "fpga-protocol-tracking" / "records" / f"{TRACK}.md").read_text(encoding="utf-8")
+    assert "no wrong name while a known protocol was playing" in track
+    missed, changes = find(r"missed (\d+) of (\d+) changes to UART", track)
+    fpga = (ROOT / "fpga/icepi_zero/README.md").read_text(encoding="utf-8")
+    sent, arrives = find(r'the WS2812 sender\'s (\d+) ns "0" pulse arrives as about (\d+) ns', fpga)
+    high = find(r"\(0: (\d+) high", (ROOT / "fpga/icepi_zero/firmware/ws2812_sender.asm").read_text(encoding="utf-8"))[0]
+    assert int(sent) == 20 * int(high), "the WS2812 sender's short pulse changed"
+    record = (RECORDS / "fpga-follow-demo" / "records" / f"{FOLLOW}.md").read_text(encoding="utf-8")
+    day = find(r"^- \*\*Timestamp / author\*\*: (\d{4}-\d{2}-\d{2}),", record)[0]
+    return {
+        "MISS": missed, "UARTCH": changes, "PSENT": sent, "PGOT": arrives,
+        "DAY": datetime.date.fromisoformat(day).strftime("%-d %B %Y"),
     }
 
 
@@ -322,6 +397,7 @@ def page(measured, records, catalog) -> str:
         "REPO": REPO, "WB": WORKBENCH, "REL": f"{REPO}/releases/tag/S.6", "B": f"{REPO}/blob/main/",
         "V": f"{REPO}/blob/main/verification/records/", "FD": FOLLOW, "EARLIER": EARLIER, "RECOUNT": RECOUNT,
         "SALEAE": SALEAE, "HOST_TXN": HOST_TXN, "CAN_LINK": CAN_LINK, "TR": TRACK,
+        "UREC": UART_REPLAY,
         "VIEW": "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=" + quote(PAGES + "tinytapeout.oas", safe=""),
     }
     percussion = performance.load()
@@ -329,6 +405,7 @@ def page(measured, records, catalog) -> str:
     fill["HITS"] = str(percussion["hits"])
     fill["INSTANTS"] = str(percussion["instants"])
     fill["LARGEST"] = str(max(percussion["words"]))
+    fill["LARGESTBAR"] = str(percussion["words"].index(max(percussion["words"])) + 1)
     fill["PROGRAMS"] = "".join(
         f'<span style="height:{100*w/max(percussion["words"]):.3f}%"></span>' for w in percussion["words"])
     fill["TOTAL"] = str(sum(map(len, catalog.values())))
@@ -339,14 +416,19 @@ def page(measured, records, catalog) -> str:
     traces = [r for r in records["cases"].values() if r["status"] == "ok"]
     fill["CHANGES"] = str(sum(len(r["records"])-1 for r in traces))
     fill["BEFORE"] = str(sum(t <= r["tick"] for r in traces for t, _, _ in r["records"][1:]))
-    fill.update(entry())
+    fill["TRIALS"] = word(len(traces))
+    first = records["cases"]["uart"]
+    fill["UCHANGES"] = str(len(first["records"]) - 1)
+    fill["UBEFORE"] = str(sum(t <= first["tick"] for t, _, _ in first["records"][1:]))
+    fill["UBYTES"] = word(len(first["payload"]["bytes"]))
+    for figures in (entry(), contest(), limits(), timing_sweep(), uart_replay(), host_transactions(),
+                    analyzer(), recorder_preview(), recognition_scores()):
+        assert not figures.keys() & fill.keys(), "two figures share a name"
+        fill.update(figures)
     traces = ethernet.load()
     fill["ETH_RECORD"] = ethernet.RECORD
     fill["ETH_MESSAGE"] = escape(traces[0]["message"])
     fill["ETH_DATA"] = json.dumps(traces, separators=(",", ":")).replace("<", "\\u003c")
-    fill["SPEED_TABLE"] = speed_table()
-    fill["PULSEPAIRS"] = recorder_preview()
-    fill["SCORES"] = recognition_scores()
     home = Path(__file__).parent
     fill["ART_STATUS"] = art_status(home)
     html = (home / "template.html").read_text(encoding="utf-8")
@@ -356,19 +438,59 @@ def page(measured, records, catalog) -> str:
     return html.rstrip() + END + "\n"
 
 
-def speed_table() -> str:
+def uart_replay() -> dict[str, str]:
+    """The simulated UART exams: recovered, lost and unidentified messages."""
+    counts = Counter()
+    for name in ("summary.json", "steady_summary.json"):
+        exam = json.loads(artifact("firmware-classifier-replay-uart", UART_REPLAY, name))
+        keys = ("full_recovery_count", "lost_count", "classifier_non_uart_count")
+        if exam["silent_wrong_count"] or sum(exam[k] for k in keys) != exam["signals"]:
+            raise ValueError(f"review the UART replay result in {name}")
+        counts.update({k: exam[k] for k in ("signals", *keys)})
+    return {"UMSG": f"{counts['signals']:,}", "UFULL": f"{counts['full_recovery_count']:,}",
+            "ULOST": f"{counts['lost_count']:,}", "UNONAME": f"{counts['classifier_non_uart_count']:,}"}
+
+
+def host_transactions() -> dict[str, str]:
+    """The word one board wrote to the other, and the number of tests per bus."""
+    report = json.loads(artifact("fpga-twoboard-host-txn", HOST_TXN, "regrade-report.json"))
+    runs = {r["label"]: r for r in report["results"]}
+    bits = runs["swd_read_addr04_cafebabe"]["decoded"]["data_hex"]
+    value = sum(int(b, 16) << i for i, b in enumerate(bits))
+    wrote = runs["swd_write_addr04_cafebabe"]
+    if (len(bits) != 32 or not wrote["decoded"]["ok"] or not wrote["request"].endswith(f"value=0x{value:08X}")
+            or any(r["waveform_grade"]["violations"] for r in runs.values())):
+        raise ValueError("review the transactions between two boards")
+    tests = Counter(r["protocol"] for r in report["results"])
+    if set(tests) != {"i2c", "swd"}:
+        raise ValueError("the two-board tests cover other buses now")
+    return {"SWDWORD": f"0x{value:08X}", "SWDKHZ": f"{report['swd_lanelink_probe']['swclk_hz'] / 1000:g}",
+            "HOSTI2C": word(tests["i2c"]), "HOSTSWD": word(tests["swd"])}
+
+
+def analyzer() -> dict[str, str]:
+    """The single-board traces and the logic analyzer's view of some of them."""
+    report = json.loads(artifact("fpga-16-protocol-saleae", SALEAE, "all16_s6.json"))
+    results = {r["family"]: r for r in report["results"]}
+    seen = [r["saleae"]["saleae_pass"] for r in results.values() if r.get("saleae")]
+    partial = [k for k, r in results.items() if "prefix" in str(r.get("mode"))]
+    infrared = results["nec_ir"]
+    if (not all(r["pass"] for r in results.values()) or not all(seen) or partial != ["nec_ir"]
+            or not infrared["saleae"]["complete_32bit_frame"]):
+        raise ValueError("review the single-board captures")
+    return {"TRACES": str(len(results)), "PARTIAL": word(len(partial)), "ANALYZED": word(len(seen)),
+            "IRBITS": str(infrared["saleae"]["bits_decoded"]), "IRTRACE": str(infrared["verified_bits_in_rle"])}
+
+
+def timing_sweep() -> dict[str, str]:
     """Count actual changes of protocol, excluding names held across slots."""
-    root = RECORDS / "fpga-timing-tolerance"
-    record = (root / "records" / f"{TOLERANCE}.md").read_text(encoding="utf-8")
-    log = root / "artifacts" / TOLERANCE / "sweep.jsonl.gz"
-    digest = find(r'sweep[.]jsonl[.]gz",\s*"content_hash": "sha256:([0-9a-f]{64})"', record)[0]
-    if hashlib.sha256(log.read_bytes()).hexdigest() != digest:
-        raise ValueError("timing sweep log changed")
+    log = artifact("fpga-timing-tolerance", TOLERANCE, "sweep.jsonl.gz")
+    settings = artifact("fpga-timing-tolerance", TOLERANCE, "report.md").decode("utf-8")
     counts = {name: Counter() for name in NAMES}
     cells = Counter()
     link_errors = damaged_readings = 0
     status = None
-    with gzip.open(log, "rt", encoding="utf-8") as lines:
+    with gzip.open(io.BytesIO(log), "rt", encoding="utf-8") as lines:
         header = json.loads(next(lines))
         if header["platform"] != "fpga" or header["clock_ns"] != 20 or header["seed"] != 6021:
             raise ValueError("unexpected sweep")
@@ -392,31 +514,45 @@ def speed_table() -> str:
                 if kind != "ws2812" or result["wrong"] != ["can"]:
                     raise ValueError("review the WS2812 confusion example")
                 counts[kind]["wrong"] += 1
+            elif kind != "ws2812":
+                raise ValueError("a signal other than WS2812 got no name")
             else:
                 counts[kind]["unknown"] += 1
         end = json.loads(next(lines))
         if end["type"] != "end" or end["slots"] != header["count"] or next(lines, None):
             raise ValueError("incomplete timing sweep")
     totals = sum(counts.values(), Counter())
-    if (len(cells) != 87 or set(cells.values()) != {30}
-            or (link_errors, damaged_readings) != (217, 0)
-            or totals != Counter(correct=2497, held=23, wrong=56, unknown=34)):
-        raise ValueError("review the bit-time sweep totals")
-    return "".join(
+    missed = totals["wrong"] + totals["unknown"]
+    # Report columns: bit time in % of nominal, kbit/s, switches, named, not named
+    rows = re.findall(r"^\| (\w+) \| ([0-9.]+) \| [0-9.]+ \| \d+ \| \d+ \| (\d+) \|", settings, re.M)
+    stretch = min(float(scale) for _, scale, not_named in rows if int(not_named)) / 100
+    if len(rows) != len(cells) or sum(int(n) for _, _, n in rows) != missed:
+        raise ValueError("the sweep's report and its log disagree")
+    table = "".join(
         f"<tr><td>{NAMES[k]}<td>{r['correct'] + r['wrong'] + r['unknown']}"
         f"<td>{r['correct']}<td>{r['wrong']}<td>{r['unknown']}" for k, r in counts.items()
     )
+    return {
+        "SPEED_TABLE": table, "SWSET": str(len(cells)), "SWOK": f"{totals['correct']:,}",
+        "SWN": f"{totals['correct'] + missed:,}", "SWMISS": str(missed), "SWSTRETCH": f"{stretch:.1f}",
+        "SWRONG": str(totals["wrong"]), "SWNONE": str(totals["unknown"]), "SWHELD": str(totals["held"]),
+        "SWERR": str(link_errors), "SWDAMAGE": word(damaged_readings),
+    }
 
 
-def recorder_preview() -> str:
+def recorder_preview() -> dict[str, str]:
     """Render three equal-scale windows from the first recorded output enables."""
-    source = check_s6_record.ARTIFACTS / "board-A.jsonl"
-    first = json.loads(source.read_text(encoding="utf-8").splitlines()[0])
+    boards = {b: (check_s6_record.ARTIFACTS / f"board-{b}.jsonl").read_text(encoding="utf-8").splitlines() for b in "AB"}
+    runs = [row for lines in boards.values() for row in map(json.loads, lines) if row["program"] == "as committed"]
+    if not all(row["pass"] is True for row in runs):
+        raise ValueError("a recorder run failed")
+    first = json.loads(boards["A"][0])
     levels = [oe for length, oe, _, _ in first["trace"] for _ in range(length)]
     starts = [i for i, oe in enumerate(levels) if oe and not levels[i - 1]]
     if len(starts) != 3:
         raise ValueError("expected three isolated pulse pairs")
     svg = ['<svg viewBox="0 0 428 96" role="img" aria-label="Pin drive with idle gaps removed, 20 ns per clock">']
+    leads = []                          # clocks by which pin A fell before pin B
     for j, start in enumerate(starts):
         x = 21 + j * 139
         points = []
@@ -432,25 +568,21 @@ def recorder_preview() -> str:
                 svg.append(f'<text x="0" y="{y + 14}" fill="{color}">{label}</text>')
             svg.append(f'<path d="{path}H{x + 126}" stroke="{color}" stroke-width="2.3" fill="none"/>')
         a, b = points
+        leads.append(b - a)
         caption = f"+{b - a}" if b > a else str(b - a).replace("-", "−")
         svg.append(f'<text x="{x + 63}" y="84" text-anchor="middle" fill="currentColor">{caption} clocks</text>')
-    return "".join(svg) + "</svg>"
+    if not leads[0] > 0 > leads[1] or leads[2]:
+        raise ValueError("review which pin fell first")
+    return {"PULSEPAIRS": "".join(svg) + "</svg>", "LEADA": str(20 * leads[0]), "LEADB": str(-20 * leads[1]),
+            "RECRUNS": str(len(runs)), "RECBOARDS": word(len(boards))}
 
 
-def recognition_scores() -> str:
+def recognition_scores() -> dict[str, str]:
     """Show all trials, including unknowns and transport errors."""
-    root = RECORDS / "fpga-chip-classifier"
-    directory = root / "artifacts" / CLASSIFIER_DATA
-    record = (root / "records" / f"{CLASSIFIER_DATA}.md").read_text(encoding="utf-8")
-    meta = json.JSONDecoder().raw_decode(record.split("<!-- record-meta", 1)[1].lstrip())[0]
-    hashes = {item["path"]: item["content_hash"] for item in meta["provenance"]["inputs"]}
-    cards = []
+    cards, settings = [], {}
     for run, title in (("framed", "Framed signals"), ("gapless", "UART without pauses")):
-        path = directory / f"{run}-report.md"
-        raw = path.read_bytes()
-        if hashes.get(path.relative_to(ROOT).as_posix()) != "sha256:" + hashlib.sha256(raw).hexdigest():
-            raise ValueError(f"classifier report changed: {run}")
-        text = raw.decode("utf-8")
+        text = artifact("fpga-chip-classifier", CLASSIFIER_DATA, f"{run}-report.md").decode("utf-8")
+        settings[run] = len(set(re.findall(r"^\| (\w+ \| [0-9.]+) \|", text, re.M)))
         counts = find(r"^Signals (\d+), named (\d+), wrong name (\d+), unknown (\d+), no answer (\d+)(?:, no edge \d+)?;.*link errors (\d+)$", text)
         total, good, wrong, unknown, missing, errors = map(int, counts)
         if good + wrong + unknown != total or not total or missing:
@@ -460,7 +592,7 @@ def recognition_scores() -> str:
             f'<div class="scale" aria-hidden="true"><span style="width:{100 * good / total:.3f}%"></span></div>'
             f'<p class="dim">{unknown} unknown · {wrong} wrong · {errors} link error{"s" if errors != 1 else ""}</p>'
         )
-    return "".join(cards)
+    return {"SCORES": "".join(cards), "FRAMEDSET": str(settings["framed"]), "GAPSET": word(settings["gapless"])}
 
 
 def recorder_page() -> str:
@@ -483,6 +615,20 @@ def recorder_page() -> str:
     return template.replace("@@RECORD@@", url).replace("@@ROWS@@", data)
 
 
+def demo_problems() -> list[str]:
+    """The demo's default log must be the run its evidence record holds, byte for byte."""
+    saved = RECORDS / "fpga-follow-demo" / "artifacts" / DEMO / "run.jsonl"
+    served = ROOT / "site" / DEMO_LOG
+    bad = []
+    if not (saved.is_file() and served.is_file() and saved.read_bytes() == served.read_bytes()):
+        bad.append(f"site/{DEMO_LOG} is not the run saved with record {DEMO}")
+    if f'const DEFAULT_LOG = "{DEMO_LOG}";' not in (ROOT / "site/js/main.js").read_text(encoding="utf-8"):
+        bad.append(f"the demo does not play {DEMO_LOG} by default")
+    if f"/fpga-follow-demo/records/{DEMO}.md" not in (ROOT / "site/index.html").read_text(encoding="utf-8"):
+        bad.append("the demo does not link to its run's record")
+    return bad
+
+
 def check(html: str) -> list[str]:
     """Problems with the page; empty means none."""
     bad = []
@@ -503,7 +649,7 @@ def check(html: str) -> list[str]:
     return bad
 
 
-FILES = {"die.jpg": "docs/product/img/die.jpg", "instrument.jpg": "site/home/instrument.jpg", "datasheet.pdf": "docs/product/datasheet.pdf",
+FILES = {"classifier.svg": "docs/submission/classifier-accuracy-vs-time.svg", "die.jpg": "docs/product/img/die.jpg", "instrument.jpg": "site/home/instrument.jpg", "datasheet.pdf": "docs/product/datasheet.pdf",
          "programming-guide.pdf": "docs/product/programming-guide.pdf", "product-brief.pdf": "docs/product/product-brief.pdf"}
 
 
@@ -553,7 +699,7 @@ def main() -> int:
     if links - keys or len(links) != len(set(k.split(".")[0] for k in measured)) + len(PROTOCOLS):
         raise ValueError("incomplete links to protocol identification")
     identify = pack("identify.html", json.dumps(view, separators=(",", ":")))
-    bad = check(html) + [f"missing {p}" for p in FILES.values() if not (ROOT / p).is_file()]
+    bad = check(html) + demo_problems() + [f"missing {p}" for p in FILES.values() if not (ROOT / p).is_file()]
     for problem in bad:
         print(f"FAIL: {problem}", file=sys.stderr)
     if bad:

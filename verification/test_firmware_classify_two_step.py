@@ -17,6 +17,8 @@
 No accuracy is computed here: score the JSONL (`CLASSIFY_TWO_STEP_RESULTS_JSONL`)
 with `two_step.py --results FILE`.  `CLASSIFY_TWO_STEP_SHARD=i/n` replays every
 n-th trace from the i-th; only shard 0 runs the from-flash test.
+CLASSIFY_TWO_STEP_SET=independent-roster-v1 selects the independent source
+for test_two_step_every_trace only. Cold boots always use roster-v4.
 `CLASSIFY_TWO_STEP_LOAD_JSON` receives the from-flash measurements.
 """
 
@@ -222,7 +224,12 @@ async def test_two_step_from_flash(dut) -> None:
 @cocotb.test()
 async def test_two_step_every_trace(dut) -> None:
     """Every image on every trace the model sends to it, then negative controls."""
-    trace_set = pinned_set()
+    from classifier import independent_roster
+
+    source = os.environ.get("CLASSIFY_TWO_STEP_SET", roster.ROSTER)
+    assert source in (roster.ROSTER, independent_roster.SPLIT), f"unknown set {source!r}"
+    trace_set = pinned_set() if source == roster.ROSTER else independent_roster.pinned_set()
+    dut._log.info(f"two-step replay on {source}")
     index, count = shard()
     trace_set = trace_set[index::count]
     trees = two_step.load_trees()

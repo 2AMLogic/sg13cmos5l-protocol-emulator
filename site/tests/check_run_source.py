@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""In Chromium, finish a CAN run before the initial recording is allowed to load.
+"""In Chromium, check the recorded run, then finish a CAN run before that recording may load.
 
 Requires Python Playwright and its Chromium browser. Run with
 `python3 site/tests/check_run_source.py`. Set CHROME to use a local executable.
@@ -17,10 +17,47 @@ from playwright.sync_api import expect, sync_playwright
 from check_network_local import SITE, serve
 
 
+def active_engines(page) -> list:
+    """Board A's highlighted engines: the meshes passed to WebGL on the next frame."""
+    return page.evaluate("""async () => {
+        const {Scene} = await import("./vendor/three/three.module.min.js");
+        return new Promise((resolve, reject) => {
+            const original = Scene.prototype.onAfterRender;
+            const timer = setTimeout(() => reject(Error("scene did not render")), 5000);
+            Scene.prototype.onAfterRender = function (...args) {
+                Scene.prototype.onAfterRender = original;
+                original.apply(this, args);
+                clearTimeout(timer);
+                resolve([0, 1, 2, 3].filter(i => this.getObjectByName(`A-engine-${i}`).scale.y === 1));
+            };
+        });
+    }""")
+
+
+def check_recording(browser, url: str) -> None:
+    """The evidence link takes a click with and without WebGL. No engine of board A is lit, as the log names none."""
+    for webgl in (True, False):
+        page = browser.new_page()
+        if not webgl:
+            page.add_init_script("""const get = HTMLCanvasElement.prototype.getContext;
+                HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+                    return type.startsWith("webgl") ? null : get.call(this, type, ...rest);
+                };""")
+        page.goto(f"{url}#t=21000", wait_until="load")
+        expect(page.locator("#source-badge")).to_have_attribute("data-source", "simulation")
+        expect(page.locator("#still")).to_be_visible(visible=not webgl)
+        page.locator("#run-record").click(trial=True, timeout=5000)
+        if webgl:
+            for position in ("1", "53", "145", "150", "371", "1000"):    # stopped, talking and around two switches
+                page.locator("#scrub").fill(position)
+                assert active_engines(page) == [], f"board A has a lit engine at {position} of 1000"
+        page.close()
+
+
 def check(browser, url: str) -> None:
     page = browser.new_page()
     held = []
-    page.route("**/sample/handmade-log.json", lambda route: held.append(route))
+    page.route("**/recorded/follow-sim.jsonl", lambda route: held.append(route))
     page.goto(url, wait_until="domcontentloaded")
     page.evaluate("""() => window.addEventListener("run-source", ({detail}) => {
         if (!detail.live) window.completedRun = detail;
@@ -33,7 +70,7 @@ def check(browser, url: str) -> None:
     expect(badge).to_contain_text("run complete")
     assert len(held) == 1, "the initial recording must still be pending"
 
-    with page.expect_request_finished(lambda request: request.url.endswith("/sample/handmade-log.json")):
+    with page.expect_request_finished(lambda request: request.url.endswith("/recorded/follow-sim.jsonl")):
         held.pop().continue_()
     # Let the recording reader and the scene's next render finish.
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
@@ -59,20 +96,7 @@ def check(browser, url: str) -> None:
         expect(row.locator("small")).to_have_text("counting")
         expect(row.locator("output")).to_have_text("123.1 µs")
 
-    # Inspect the meshes passed to WebGL on the next frame.
-    active = page.evaluate("""async () => {
-        const {Scene} = await import("./vendor/three/three.module.min.js");
-        return new Promise((resolve, reject) => {
-            const original = Scene.prototype.onAfterRender;
-            const timer = setTimeout(() => reject(Error("scene did not render")), 5000);
-            Scene.prototype.onAfterRender = function (...args) {
-                Scene.prototype.onAfterRender = original;
-                original.apply(this, args);
-                clearTimeout(timer);
-                resolve([0, 1, 2, 3].filter(i => this.getObjectByName(`A-engine-${i}`).scale.y === 1));
-            };
-        });
-    }""")
+    active = active_engines(page)
     assert active == [0], f"board A's active sender engines: {active}"
     page.evaluate("""async () => (await import("./js/run-source.js")).publishRun(window.completedRun)""")
     for measure in ["acceptance", "conversation"]:
@@ -97,11 +121,12 @@ def main() -> None:
                 executable_path=os.environ.get("CHROME"),
                 args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
             ) as browser:
+                check_recording(browser, f"http://127.0.0.1:{port}/demo/")
                 check(browser, f"http://127.0.0.1:{port}/demo/")
         finally:
             server.shutdown()
             server.server_close()
-    print("PASS: CAN source selection, boot and sender states, live timers, and playback")
+    print("PASS: evidence link, recorded run, CAN source selection, boot and sender states, live timers, and playback")
 
 
 if __name__ == "__main__":

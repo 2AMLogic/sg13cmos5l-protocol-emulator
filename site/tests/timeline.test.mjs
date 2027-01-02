@@ -19,6 +19,7 @@ import {
 
 const SAMPLE = readFileSync(new URL("../sample/handmade-log.json", import.meta.url), "utf8");
 const UNIFIED_SAMPLE = readFileSync(new URL("../../docs/data/run_log_sample.jsonl", import.meta.url), "utf8");
+const RECORDED = readFileSync(new URL("../recorded/follow-sim.jsonl", import.meta.url), "utf8");
 const HEADER = { format: "protocol-emulator-run-log", version: 1, source: "simulation", time_unit: "ns", seed: 7, commit: "abc", date: "2026-12-24" };
 
 function timelineOf(events, extra = {}) {
@@ -398,4 +399,16 @@ test("the unified 2am-protocol-run-log sample matches check_run_log.py window su
   assert.equal(stateAt(unified, 344000), "rejecting");
   assert.equal(stateAt(unified, 355000), "listening");
   assert.equal(stateAt(unified, 370000), "talking");
+});
+
+test("board A's engine is highlighted only when the log names it", () => {
+  const recorded = buildTimeline(parseRunLog(RECORDED));
+  const marker = recorded.episodes[2].marker;
+  // stopped before the first start, first right SPI reply, and around the restart at a switch
+  for (const t of [0, 21000, 1652500, marker - 1, marker + 1, recorded.episodes[2].tFirstEdge, recorded.duration]) {
+    assert.equal(viewAt(recorded, t).aSenderEngine, null, `at ${t} ns`);
+  }
+  assert.equal(viewAt(sample, 419999).aSenderEngine, null);   // nothing logged yet
+  assert.equal(viewAt(sample, 420000).aSenderEngine, null);   // still loading
+  assert.equal(viewAt(sample, 501920).aSenderEngine, 2);
 });

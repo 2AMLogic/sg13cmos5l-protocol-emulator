@@ -321,3 +321,18 @@ body[data-state="loading"] .state-chip { color: var(--metal4); border-color: var
 #recognition:hover, #recordings:hover { background: #cfe8db; }
 #recordings svg { color: #00665f; width: 34px; flex: none; }
 #recognition strong, #recordings strong { display: block; font-size: 15px; color: #00534c; }
+
+#still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--paper, #f4efe4);
+}
+#still[hidden] { display: none; }
+
+#run-record { color: inherit; pointer-events: auto; }   /* #title lets clicks through to the scene */
+#labels[hidden] { display: none; }
+#still:not([hidden]) ~ #fallback { top: auto; bottom: 90px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); }
+#run-record-line { margin: 0; font-size: 14px; }
