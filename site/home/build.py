@@ -65,7 +65,7 @@ CONTEST = "20261230-182432-7b0a818"
 UART_REPLAY = "20261230-162548-7ca6295"
 #: Saved run used by the demo and the record that verifies it.
 DEMO = "20270102-052804-773f157"
-DEMO_LINK = DEMO
+DEMO_LINK = "20270102-084518-35026a8"
 DEMO_LOG = "recorded/follow-sim.jsonl"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 WORKBENCH = "https://github.com/2AMLogic/workbench-io"
@@ -91,9 +91,9 @@ def word(n: int) -> str:
     return WORDS[n] if n < len(WORDS) else f"{n:,}"
 
 
-def artifact(experiment: str, record: str, name: str) -> bytes:
-    """A record's artifact, if it still has the hash the record lists for it."""
-    path = RECORDS / experiment / "artifacts" / record / name
+def artifact(experiment: str, record: str, name: str, *, run: str | None = None) -> bytes:
+    """Check the record's hash even when it reuses an earlier run's artifact."""
+    path = RECORDS / experiment / "artifacts" / (run or record) / name
     text = (RECORDS / experiment / "records" / f"{record}.md").read_text(encoding="utf-8")
     meta = json.JSONDecoder().raw_decode(text.split("<!-- record-meta", 1)[1].lstrip())[0]
     hashes = {item["path"]: item["content_hash"] for item in meta["provenance"]["inputs"]}
@@ -618,19 +618,13 @@ def recorder_page() -> str:
 
 def demo_problems() -> list[str]:
     """The demo's default log must be the run its evidence record holds, byte for byte."""
-    saved = RECORDS / "fpga-follow-demo" / "artifacts" / DEMO / "run.jsonl"
-    served = ROOT / "site" / DEMO_LOG
-    record = RECORDS / "fpga-follow-demo" / "records" / f"{DEMO_LINK}.md"
     bad = []
-    if not (saved.is_file() and served.is_file() and saved.read_bytes() == served.read_bytes()):
-        bad.append(f"site/{DEMO_LOG} is not the run saved with record {DEMO}")
-    elif not record.is_file():
-        bad.append(f"missing demo evidence record {DEMO_LINK}")
-    else:
-        meta = json.JSONDecoder().raw_decode(record.read_text(encoding="utf-8").split("<!-- record-meta", 1)[1].lstrip())[0]
-        hashes = {item["path"]: item["content_hash"] for item in meta["provenance"]["inputs"]}
-        if hashes.get(saved.relative_to(ROOT).as_posix()) != "sha256:" + hashlib.sha256(saved.read_bytes()).hexdigest():
-            bad.append(f"record {DEMO_LINK} does not list {saved.relative_to(ROOT).as_posix()}")
+    try:
+        saved = artifact("fpga-follow-demo", DEMO_LINK, "run.jsonl", run=DEMO)
+        if (ROOT / "site" / DEMO_LOG).read_bytes() != saved:
+            bad.append(f"site/{DEMO_LOG} does not match the run verified by {DEMO_LINK}")
+    except (OSError, ValueError) as exc:
+        bad.append(f"cannot verify the demo log: {exc}")
     if f'const DEFAULT_LOG = "{DEMO_LOG}";' not in (ROOT / "site/js/main.js").read_text(encoding="utf-8"):
         bad.append(f"the demo does not play {DEMO_LOG} by default")
     if f"/fpga-follow-demo/records/{DEMO_LINK}.md" not in (ROOT / "site/index.html").read_text(encoding="utf-8"):
