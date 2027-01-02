@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime as datetime_mod
+import hashlib
 import json
 import os
 import re
@@ -756,25 +757,32 @@ def results_xml_cases(failures: list) -> None:
 
 
 def rerun_links_cases(failures: list) -> None:
-    """A `--rerun` mint retargets the copied Links block's artifact
-    references at the successor's own `artifacts/<new-id>/` directory; the
-    predecessor stays cited only in the "Re-mint of" note (#588)."""
+    """A `--rerun` mint retargets the copied Links block (#588) and matching
+    provenance inputs (#1158) to the successor's own published artifacts."""
     with fixture_repo(build) as repo:
         links = (f"[klt result](../artifacts/{OLD_ID}/klt-functional-verification.json), "
                  f"[test cases](../artifacts/{OLD_ID}/results_icarus.xml)")
         inputs = [("rtl/dut.v", T._sha256_text(T.DUMMY_RTL)),
                   (REQ, T._sha256_text('{"schema": "demo"}\n'))]
+        old_art = Path("verification/records/demo/artifacts") / OLD_ID
+        envelope = "klt-functional-verification.json"
+        report = "results_icarus.xml"
+        # Same filename, different record. IDs can also repeat across experiments.
+        sibling = old_art.with_name("20250101-000000-abc1234") / envelope
+        other = Path("verification/records/other/artifacts") / OLD_ID / envelope
+        for path, content in ((old_art / envelope, "{}"), (old_art / report, "<testsuites/>"),
+                              (sibling, "sibling"), (other, "other")):
+            (repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (repo / path).write_text(content, encoding="utf-8")
+            inputs.append((path.as_posix(), T._sha256_text(content)))
         T.record_path(repo, "demo", OLD_ID).write_text(
             T.make_record(OLD_ID, "demo", inputs=inputs, links=links),
             encoding="utf-8")
-        old_art = repo / "verification/records/demo/artifacts" / OLD_ID
-        old_art.mkdir(parents=True)
-        (old_art / "klt-functional-verification.json").write_text("{}", encoding="utf-8")
-        (old_art / "results_icarus.xml").write_text("<testsuites/>", encoding="utf-8")
-        T._commit(repo, "record with artifact links")
+        T._commit(repo, "record with artifact links and pins")
         T._git(repo, "update-ref", T.BASE_REF, "HEAD")
         stale(repo)
-        (repo / "klt-stub").write_text(STUB_XML, encoding="utf-8")
+        doc = '{"path":"verification/.klt/results.xml","scope":"repo","sha256":"sha256:0000"}'
+        (repo / "klt-stub").write_text(stub_with_junit(doc), encoding="utf-8")
         code, out = tool(repo, "--rerun", "--klt", str(repo / "klt-stub"))
         new = [r for r in records(repo) if r != OLD_ID]
         check("--rerun mints one superseding record (links fixture)",
@@ -789,10 +797,56 @@ def rerun_links_cases(failures: list) -> None:
             check("the predecessor's artifact dir is cited only via the Re-mint note",
                   f"artifacts/{OLD_ID}/" not in prose
                   and f"Re-mint of `records/{OLD_ID}.md`" in prose, text, failures)
+            meta = json.loads(text.split("record-meta", 1)[1].split("-->", 1)[0])
+            pins = {i["path"]: i["content_hash"] for i in meta["provenance"]["inputs"]}
+            new_art = old_art.with_name(new[0])
+            for name in (envelope, report):
+                published = repo / new_art / name
+                digest = "sha256:" + hashlib.sha256(published.read_bytes()).hexdigest()
+                check(f"--rerun pins the published {name} in place of the predecessor's",
+                      (old_art / name).as_posix() not in pins
+                      and pins.get((new_art / name).as_posix()) == digest, text, failures)
+            check("--rerun preserves other records' pins, even with the same record ID",
+                  pins.get(sibling.as_posix()) == T._sha256_text("sibling")
+                  and pins.get(other.as_posix()) == T._sha256_text("other"), text, failures)
             T._commit(repo, "remint")
             r = lint(repo)
             check("retargeted links resolve (re-minted tree passes the real linter)",
                   r.returncode == 0, r.stdout + r.stderr, failures)
+            (repo / new_art / envelope).write_text("{}\n", encoding="utf-8")
+            r = lint(repo)
+            check("editing only the successor envelope stales the new provenance pin",
+                  r.returncode == 1
+                  and f"provenance hash for `{new_art / envelope}` is stale" in r.stdout,
+                  r.stdout + r.stderr, failures)
+
+    with fixture_repo(build) as repo:
+        artifacts = repo / "verification/records/demo/artifacts"
+        summary = f"verification/records/demo/artifacts/{OLD_ID}/bench-summary.json"
+        (artifacts / OLD_ID).mkdir(parents=True)
+        (repo / summary).write_text("{}", encoding="utf-8")
+        inputs = [(path, T._sha256_text((repo / path).read_text(encoding="utf-8")))
+                  for path in ("rtl/dut.v", REQ, summary)]
+        T.record_path(repo, "demo", OLD_ID).write_text(
+            T.make_record(OLD_ID, "demo", inputs=inputs), encoding="utf-8")
+        T._commit(repo, "record with a manually produced summary")
+        stale(repo)
+        code, out = tool(repo, "--rerun", "--klt", "./klt-stub")
+        check("--rerun names the record and missing artifact and refuses a partial mint",
+              code == 1 and "MINTED" not in out
+              and any("ERROR" in line and f"{OLD_ID}.md" in line and summary in line
+                      for line in out.splitlines())
+              and records(repo) == [OLD_ID]
+              and list(artifacts.iterdir()) == [artifacts / OLD_ID],
+              out, failures)
+        (repo / "klt-stub").write_text(STUB_STORE, encoding="utf-8")
+        code, out = tool(repo, "--rerun", "--klt", "./klt-stub", "--artifact-store", "demo",
+                         broker="http://broker.invalid")
+        check("a stored run warns about a retained predecessor pin",
+              code == 0 and len(records(repo)) == 2
+              and any("WARNING" in line and summary in line for line in out.splitlines())
+              and summary in T.record_path(repo, "demo", records(repo)[-1]).read_text(encoding="utf-8"),
+              out, failures)
 
     # Multi-id and no-artifact-reference edges, exercised on the renderer
     # directly (the --rerun CLI never passes more than one supersedes id).
@@ -1087,7 +1141,6 @@ def published_report_cases(failures: list) -> None:
     before any digest of it is taken, and writes its own **Run configuration**
     from the run's toolchain and CPU count instead of inheriting the
     predecessor's prose, which may describe the worker it ran on."""
-    import hashlib
     import xml.etree.ElementTree as ET
 
     cpus = f"{_machine_cpus()} CPU" + ("" if _machine_cpus() == 1 else "s")
