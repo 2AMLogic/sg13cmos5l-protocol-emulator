@@ -137,3 +137,10 @@ test("S.6 track detail covers every metal stroke and tilt in the release preview
     assert.notDeepEqual(colors[120], colors[150]);
   }
 });
+
+test("the page has every element the live bench panel writes to", () => {
+  const html = read("index.html");
+  const ids = new Set([...read("js/live.js").matchAll(/\$\("([^"]+)"\)/g)].map((match) => match[1]));
+  assert.ok(ids.has("bench-card"));
+  assert.deepEqual([...ids].filter((id) => !html.includes(`id="${id}"`)), []);
+});
