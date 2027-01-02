@@ -1,5 +1,9 @@
 """In-memory controls for the #902 observer. No simulator required."""
 import json
+import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -10,6 +14,7 @@ import report
 import run_log
 from export import attempts, export_log
 
+PUBLISHED = exp.ROOT / "verification/records/fpga-follow-demo/artifacts/20270102-054929-77e36d2"
 META = dict(seed=902, git_commit="1234567", date_utc="2027-01-02T00:00:00Z")
 
 
@@ -39,7 +44,6 @@ def fixture(names):
 class HoppingTest(unittest.TestCase):
     def test_seeded_inventory_and_coverage(self):
         rows = []
-        self.assertTrue(exp.inputs())
         for seed in exp.SEEDS:
             names = exp.schedule(seed)
             self.assertEqual(names, exp.schedule(seed))
@@ -62,6 +66,52 @@ class HoppingTest(unittest.TestCase):
                 (d / "runtime.json").write_text(json.dumps(dict(shards=[dict(seed=s) for s in seeds])))
                 with self.assertRaisesRegex(ValueError, reason):
                     report.verify(d)
+
+    def test_published_run_ignores_later_changes(self):
+        git_dir = subprocess.check_output(["git", "rev-parse", "--absolute-git-dir"], cwd=exp.ROOT, text=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            # A later checkout with a changed roster and image, and modules that no longer load.
+            root = Path(tmp) / "later"
+            roster = json.loads((exp.ROOT / "firmware/roster.json").read_text())
+            roster["families"].append(dict(id="later_family"))
+            changed = {
+                "firmware/roster.json": json.dumps(roster),
+                "firmware/build/midi_rx.hex": "0000\n",
+                "fpga/icepi_zero/follow_demo.py": "raise RuntimeError('live module used')\n",
+                "verification/hopping/experiment.py": "raise RuntimeError('live module used')\n",
+            }
+            for name, text in changed.items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            reporter = root / "verification/hopping/report.py"
+            shutil.copyfile(report.__file__, reporter)
+
+            def check(directory):
+                return subprocess.run([sys.executable, reporter, directory], capture_output=True, text=True,
+                                      env={**os.environ, "GIT_DIR": git_dir.strip()})
+
+            done = check(PUBLISHED)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("uart, can_2a, i2c, spi", done.stdout)
+
+            # The pins must still match what the run revision contains.
+            altered = Path(tmp) / "altered"
+            altered.mkdir()
+            for path in PUBLISHED.iterdir():
+                (altered / path.name).symlink_to(path)
+            plan = json.loads((PUBLISHED / "plan.json").read_text())
+            for commit, pin, reason in [
+                (plan["git_commit"], "0" * 64, "inputs differ from run revision"),
+                ("0" * 40, plan["inputs"]["firmware/roster.json"], "cannot read run revision"),
+            ]:
+                plan["git_commit"] = commit
+                plan["inputs"]["firmware/roster.json"] = pin
+                (altered / "plan.json").unlink()
+                (altered / "plan.json").write_text(json.dumps(plan))
+                done = check(altered)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn(reason, done.stderr)
 
     def test_cross_controls_and_false_rejection(self):
         b = fixture(["uart", "uart", "silence", "noise", "midi", "ps2"])

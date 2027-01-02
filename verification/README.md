@@ -64,6 +64,11 @@ raw probe and the site checker's publish validation.
 python3 verification/hopping/report.py verification/records/fpga-follow-demo/artifacts/20270102-054929-77e36d2 --replay
 ```
 
+The reporter extracts the run's `git_commit` into a temporary directory and
+checks its pins there, using that revision's firmware, roster and scripts.
+Later changes on `main` do not affect the result. This needs a clone with
+full history. `run.py` still checks the live roster and images before a new run.
+
 Add `--out NEW_DIRECTORY` to save the regenerated tables and SVG elsewhere.
 For a new measurement use Python 3.12, Verilator 5 and a C++ toolchain.
 Use a fresh directory each time. The first command compares two short

@@ -1,19 +1,81 @@
-"""Recompute the full roster experiment from the published v1 shards."""
+"""Recompute the full roster experiment from the published v1 shards.
+
+The command line checks a run against the revision in its plan.json, so later
+changes to the roster, firmware or shared scripts cannot affect the result.
+"""
 from __future__ import annotations
 
 import argparse
 import gzip
+import io
 import json
 import math
+import re
+import shutil
 import statistics
+import subprocess
+import sys
+import tarfile
+import tempfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import permutations
 from pathlib import Path
 
-import experiment as exp
-import check_run_log
-import run_log
+# Everything experiment.py and export.py import or read, apart from the cited records.
+TREES = ("firmware", "fpga", "rtl", "scripts", "src", ":(glob)verification/*.py",
+         "verification/cocotb", "verification/hopping", "verification/reference_models")
+
+
+def extract_revision(plan, dest):
+    """Copy the run's sources out of git, without touching the checkout."""
+    commit = plan["git_commit"]
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError(f"bad run revision {commit!r}")
+    records = [path for path in plan["inputs"] if path.startswith("verification/records/")]
+    tar = subprocess.run(["git", "archive", "--format=tar", commit, "--", *TREES, *records],
+                         cwd=Path(__file__).resolve().parents[2], capture_output=True)
+    if tar.returncode:
+        raise ValueError(f"cannot read run revision {commit}, which needs full git history: "
+                         + tar.stderr.decode().strip())
+    with tarfile.open(fileobj=io.BytesIO(tar.stdout)) as archive:
+        archive.extractall(dest, filter="data")
+
+
+def rerun(args):
+    """Run this reporter on the modules, firmware and roster of the run revision."""
+    plan = json.loads((args.directory / "plan.json").read_text())
+    with tempfile.TemporaryDirectory() as tmp:
+        extract_revision(plan, tmp)
+        reporter = Path(tmp) / "verification/hopping/report.py"
+        shutil.copyfile(__file__, reporter)
+        command = [sys.executable, reporter, args.directory.resolve(), "--in-place"]
+        if args.replay:
+            command.append("--replay")
+        if args.out:
+            command.extend(["--out", args.out.resolve()])
+        return subprocess.run(command).returncode
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--replay", action="store_true", help="re-export every pin trace and compare to v1")
+    parser.add_argument("--out", type=Path, help="write fresh summaries here instead of checking saved ones")
+    parser.add_argument("--in-place", action="store_true",
+                        help="use the files beside this script, which must match the run's pins")
+    return parser.parse_args()
+
+
+if __name__ == "__main__":
+    # Before the imports below, which load the surrounding tree's firmware tables.
+    ARGS = parse_args()
+    if not ARGS.in_place:
+        sys.exit(rerun(ARGS))
+
+import experiment as exp  # noqa: E402
+import check_run_log  # noqa: E402
+import run_log  # noqa: E402
 
 
 @dataclass
@@ -121,7 +183,7 @@ def verify(directory, replay=False):
         if {p.name for p in directory.glob("*" + suffix)} != {f"{s}{suffix}" for s in seeds}:
             raise ValueError("missing or unexpected shard " + suffix)
     if plan["inputs"] != exp.inputs() or plan["flash_sha256"] != exp.digest(exp.demo.flash_image()):
-        raise ValueError("experiment inputs differ from run revision")
+        raise ValueError(f"experiment inputs differ from run revision {plan['git_commit']}")
     all_rows = []
     for shard in runtime["shards"]:
         seed = shard["seed"]
@@ -313,12 +375,7 @@ def render(rows):
     return {"report.md": "\n".join(lines), "heatmap.svg": heatmap(pairs)}
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path)
-    parser.add_argument("--replay", action="store_true", help="re-export every pin trace and compare to v1")
-    parser.add_argument("--out", type=Path, help="write fresh summaries here instead of checking saved ones")
-    args = parser.parse_args()
+def main(args):
     rows = verify(args.directory, args.replay)
     summaries = render(rows)
     if args.out:
@@ -333,4 +390,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(ARGS)
