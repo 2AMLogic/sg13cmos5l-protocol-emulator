@@ -63,7 +63,8 @@ TOLERANCE = "20261230-171928-e60d64a"
 CLASSIFIER_DATA = "20261230-155132-e60d64a"
 CONTEST = "20261230-182432-7b0a818"
 UART_REPLAY = "20261230-162548-7ca6295"
-#: the run the demo plays by default, and the record it belongs to
+#: the run the demo plays by default, and the live record it belongs to
+DEMO_LINK = "20270102-043900-aaa9801"
 DEMO = "20270101-210907-6cddd29"
 DEMO_LOG = "recorded/follow-sim.jsonl"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
@@ -619,12 +620,20 @@ def demo_problems() -> list[str]:
     """The demo's default log must be the run its evidence record holds, byte for byte."""
     saved = RECORDS / "fpga-follow-demo" / "artifacts" / DEMO / "run.jsonl"
     served = ROOT / "site" / DEMO_LOG
+    record = RECORDS / "fpga-follow-demo" / "records" / f"{DEMO_LINK}.md"
     bad = []
     if not (saved.is_file() and served.is_file() and saved.read_bytes() == served.read_bytes()):
         bad.append(f"site/{DEMO_LOG} is not the run saved with record {DEMO}")
+    elif not record.is_file():
+        bad.append(f"missing demo evidence record {DEMO_LINK}")
+    else:
+        meta = json.JSONDecoder().raw_decode(record.read_text(encoding="utf-8").split("<!-- record-meta", 1)[1].lstrip())[0]
+        hashes = {item["path"]: item["content_hash"] for item in meta["provenance"]["inputs"]}
+        if hashes.get(saved.relative_to(ROOT).as_posix()) != "sha256:" + hashlib.sha256(saved.read_bytes()).hexdigest():
+            bad.append(f"record {DEMO_LINK} does not list {saved.relative_to(ROOT).as_posix()}")
     if f'const DEFAULT_LOG = "{DEMO_LOG}";' not in (ROOT / "site/js/main.js").read_text(encoding="utf-8"):
         bad.append(f"the demo does not play {DEMO_LOG} by default")
-    if f"/fpga-follow-demo/records/{DEMO}.md" not in (ROOT / "site/index.html").read_text(encoding="utf-8"):
+    if f"/fpga-follow-demo/records/{DEMO_LINK}.md" not in (ROOT / "site/index.html").read_text(encoding="utf-8"):
         bad.append("the demo does not link to its run's record")
     return bad
 
