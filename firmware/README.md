@@ -663,11 +663,21 @@ python3 verification/midi_mutants.py
 
 The I2C third of issue #23's batch, implementing DR 0001's "Per-protocol
 cycle-budget sketch → I2C". `i2c_fast.asm` paces the Fast-mode budget
-(low = 70, high = 55 core cycles per SCL clock — the 125-cycle / 400 kHz
-period of the sketch; t_LOW 1.40 µs against UM10204 Table 10's 1.3 µs
-floor, +7.7 %, and t_HIGH 1.10 µs against 0.6 µs. DR 0001's sketch and
-the program until issue #272 had 65 / 60, t_LOW exactly on the floor
-with zero margin); `i2c_std.asm` is the same instruction stream on the
+with 80 cycles low and 55 high. At the nominal 20 ns core period each
+clock takes 2,700 ns, about 370 kHz; 400 kHz is a maximum, not a required
+rate. In the finite-slew pad model the low phase at 0.3 VDD lasts at least
+1,600 ns minus the drive-to-0.3 VDD fall delay (passed unscaled in the
+sweep; an RC-shaped 0.7-0.3 VDD fall time `t_f` takes `1.42 × t_f` to reach
+0.3 VDD). The high phase at 0.7 VDD lasts 1,100 ns minus the delay from
+release to 0.7 VDD. On an RC pull-up that delay is 1.42 times the 30-70 %
+rise time, because the line first has to reach 0.3 VDD. At `t_r = 300 ns`
+(0.3-0.7 VDD) and a 300 ns drive-to-0.3 VDD fall delay (an RC `t_f` of
+about 211 ns; an RC `t_f = 300 ns` would take 426 ns and leave 1,174 ns
+low), the phases last 1,300 ns and 673 ns, against the 1,300 ns and 600 ns
+floors of UM10204 Rev. 7 Table 11; over the 27 compliant loads in the
+`ngspice-47` PSP103 pad audit, the simulated `sg13cmos5l_io` pads measure less
+than 16.6 ns `t_f` and 29.4 ns from drive to 0.3 VDD. `i2c_std.asm` uses
+the same instruction stream on the
 Standard-mode budget (low = 258, high = 242 — a 500-cycle clock, i.e. no
 faster than the 100 kHz Standard-mode ceiling at the unconfirmed nominal
 50 MHz clock; both phases clear UM10204 Table 10's t_LOW / t_HIGH minima of
@@ -750,15 +760,15 @@ state each phase's exact length — the bench cross-checks all 41):
 
 | Phase (Fast / Standard) | Instructions | Cycles |
 |---|---|---|
-| data-clock low | `OUT`+`WAIT 67`/`255`+`OR` | **70 / 258** |
+| data-clock low | `OUT`+`WAIT 77`/`255`+`OR` | **80 / 258** |
 | data-clock high | `OUT`+`SHF`+`WAIT 46`/`233`+`MOV`+4x`SHF`+`AND` | **55 / 242** |
-| ACK low (no sample since issue #258) | `OUT`+`WAIT 67`/`255`+`LDI` | **70 / 258** |
+| ACK low (no sample since issue #258) | `OUT`+`WAIT 77`/`255`+`LDI` | **80 / 258** |
 | address ACK high (incl. the `IN` sample), either branch path | `OUT`+`WAIT`+`IN`+`AND`+`WAIT`+`BNZ`, then `LDI`+`MOV`+4x`SHF`+`AND` (ACK) or `LDI`+`WAIT 5` (NACK) | **55 / 242** |
 | data ACK high (incl. the `IN` sample) | `OUT`+`WAIT`+`IN`+`AND`+`WAIT`+`LDI` | **55 / 242** |
 | START hold (t_HD;STA) | `OUT`+`WAIT`+`LDI`+`MOV`+4x`SHF`+`AND` | **65 / 205** |
 | STOP setup (t_SU;STO) | `OUT`+`WAIT`+`LDI` | **60 / 205** |
 
-Every data/ACK clock is low + high = **125 / 500** cycles, fall to fall;
+Every data/ACK clock is low + high = **135 / 500** cycles, fall to fall;
 the reference model bounds each clock's complete period by UM10204 Table
 10's f_SCL maximum (2500 ns Fast, 10000 ns Standard at the nominal 20 ns
 clock), independently of the t_LOW / t_HIGH minima (issue #125).
@@ -2454,6 +2464,28 @@ klt functional-verification verification/request-firmware-classify-roster-tree.j
 The tree is generated data: change the model
 (`verification/classifier/roster_tree.json`), not the `.asm`.
 
+## Two-step classifier candidate (`asm/two_step/`, issue #891)
+
+Step one (flash slot 1, Engine 1) names the family and posts the load command
+for that family's step-two image (slot `0x20`..`0x24`). The unchanged
+`supervisor.asm` loads it from flash into Engine 1, and step two names the
+member. All six images run `classify_roster.asm`'s code with their own tree.
+The hand-over takes 52,486 to 52,491 cycles, so the bus must repeat its
+message for step two to hear it.
+
+It does better than one step and **still fails DR 0036's test** (DR 0041):
+6.3 % wrong names, and `spi` named exactly on 18 of 50 traces. The images are
+not in `flash_layout.json`, and no peer program has been shown to stay passive
+behind them.
+
+```bash
+python3 verification/classifier/train_two_step.py --check   # refit, minutes
+python3 firmware/tools/gen_classify_two_step.py --check
+python3 verification/test_classifier_two_step.py
+python3 verification/classifier/two_step.py --check
+klt functional-verification verification/request-firmware-classify-two-step.json --format json
+```
+
 ## Protocol-hopping roster (`firmware/roster.json`, issue #890)
 
 [`firmware/roster.json`](roster.json) is the machine-readable inventory read by
@@ -2654,7 +2686,7 @@ that polls the SCL line (`i2c_{fast,std}_sr_poll.asm`) simply waits.
   asserts that exact count.
 - Timing: none of its own. It follows the controller's clock; a
   controller with `t_LOW` and `t_HIGH` of at least 20 cycles is followed.
-  The committed controllers run 70/55 (Fast) and 258/242 (Standard), and
+  The committed write controllers run 80/55 (Fast) and 258/242 (Standard), and
   both grades are recorded under `verification/records/firmware-i2c-target/`.
 
 Evidence: `verification/test_firmware_i2c_target.py` against the
@@ -2784,7 +2816,7 @@ is still `pending`). No `rtl/`, `src/` or `firmware/asm/` file changes.
 
 A second image pair for the emulator, in a second layout,
 [`flash_layout_watch.json`](flash_layout_watch.json) (Slot 0
-`supervisor_watch.hex`, Slot 1 `classify_watch.hex`, Slot 2 `uart_peer.hex`,
+`supervisor_watch.hex`, Slot 1 `classify_watch.hex`, Slot 2 `uart_peer_watch.hex`,
 Slot 4 `can_peer.hex`). The sources live in [`asm/watch/`](asm/watch/), built
 into `firmware/watch/` (outside the signed-off `firmware/build/` image counts); they are outside the pin-role checker's
 inventory (DR 0034 section 6 says why). The frozen `classify_rules.asm` and
@@ -2810,13 +2842,20 @@ what the pair does and records the readings and the results.
   unknown verdict can start a separate check of W2 for four framed UART
   bytes at 50 clocks per bit with one idle bit between frames. Data is
   sampled twice per cell. An unsuccessful check supplies no evidence.
-- The cold-boot RTL bench checks CAN acknowledgements and replies, silence,
-  a damaged frame, release before rejection (`0x80`), and UART acceptance
-  (`0x42`) followed by a decoded XOR reply at 1 Mbaud. On returning to
-  CAN, eight full classifier bursts yielded four two-wire names vetoed on
-  W1 and four unknowns. The watch supervisor and classifier
-  are exercised by `verification/request-firmware-protocol-switch.json`.
-  [Cold-boot RTL record](../verification/records/firmware-end-to-end/records/20261228-044907-1d1f26d.md)
-- The switch corpus has 45 wrong names among 357 committed names. Its six
-  steady-traffic rows come from the earlier scorer. See the
+- **`uart_peer_watch.asm`** (154 words) keeps the timing of `uart_peer.asm`
+  for every byte. Just before its reply it checks that RXD is high, and
+  skips the reply if not. Halfway through the start bit it checks RXD again:
+  the UART sender waits with RXD high, but a CAN transceiver echoes the start
+  bit. If RXD is low, the peer sends one more short pulse. If RXD does not
+  follow every edge, the low was noise and the sender's next retry is
+  answered. If it does, that is an echo. The first costs only its reply. Each
+  further one, with no clean start bit in between, lengthens the silence
+  (1, 3, 7, ... 127 low episodes, or about 256 µs of idle), so the classifier
+  soon sees clean CAN frames on W2 (DR 0034 section 7).
+- The cold-boot RTL bench checks both directions: CAN acknowledgements and
+  replies, silence, a damaged frame, release before rejection (`0x80`), UART
+  acceptance (`0x42`) with decoded XOR replies at 1 Mbaud, then CAN again
+  with the UART peer loaded: rejected, released, accepted (`0x44`) and the
+  CAN peer loaded. Run `verification/request-firmware-protocol-switch.json`.
+- The switch corpus has 45 wrong names among 357 committed names. See the
   [measurements and provenance](../verification/classifier/switch_results.md).

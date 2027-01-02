@@ -1,0 +1,15 @@
+<testsuites name="results">
+  <testsuite name="all" package="all">
+    <property name="random_seed" value="1" />
+    <testcase name="test_reset_values_and_identity" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="291" time="0.20424509048461914" sim_time_ns="4441.0" ratio_time="21743.484699988094" />
+    <testcase name="test_readback_and_pin_mode_logic" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="340" time="0.8081786632537842" sim_time_ns="14621.0" ratio_time="18091.296720374707" />
+    <testcase name="test_open_drain_pad_data_is_tied_low" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="423" time="2.9961040019989014" sim_time_ns="36381.0" ratio_time="12142.76940177237" />
+    <testcase name="test_reserved_indices_and_remaining_noops" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="523" time="1.4899837970733643" sim_time_ns="18191.0" ratio_time="12208.857596794596" />
+    <testcase name="test_fixed_stall_is_exact_and_data_independent" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="621" time="1.9016838073730469" sim_time_ns="28001.0" ratio_time="14724.319516965386" />
+    <testcase name="test_no_flag_side_effects" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="662" time="0.6949131488800049" sim_time_ns="12561.0" ratio_time="18075.640128906223" />
+    <testcase name="test_program_memory_write_read_roundtrip" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="732" time="2.6019716262817383" sim_time_ns="42541.0" ratio_time="16349.524941127745" />
+    <testcase name="test_written_code_executes_and_run_jumps" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="798" time="0.39754319190979004" sim_time_ns="6231.0" ratio_time="15673.76860377458" />
+    <testcase name="test_pm_crc_matches_binascii_crc_hqx" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="852" time="2.20713210105896" sim_time_ns="45321.0" ratio_time="20533.88647569189" />
+    <testcase name="test_i2c_images_open_drain_preamble" classname="test_control_space" file="&lt;repo&gt;/verification/test_control_space.py" lineno="931" time="27.587820053100586" sim_time_ns="345481.0" ratio_time="12522.953946162612" />
+  </testsuite>
+</testsuites>

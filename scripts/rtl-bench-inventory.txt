@@ -60,6 +60,7 @@ include usb-ls-device-timing-controls
 include firmware-i2s
 include firmware-i2s-rx
 include firmware-spi-miso-delay
+include i2c-fast-write-timing
 include firmware-i2c-rise-time
 include firmware-i2c-ack
 include firmware-i2c
@@ -91,3 +92,4 @@ include multi-engine-bridge
 include multi-engine-loopback
 exclude firmware-can-pair-sweep :: evidence-only clock-mismatch sweep of firmware-can-pair (126 two-chip sessions, about 17 min with Icarus); the edges it measured are pinned by firmware-can-pair's test_clock_mismatch_bounds
 exclude firmware-classify-roster-tree :: #891 one-step candidate, which fails DR 0036's test (DR 0038) and is not shipped; its 1,000-trace replay is ~375M cycles and needs Verilator. Run by hand; result in verification/records/firmware-classify-roster-tree/.
+exclude firmware-classify-two-step :: #891 two-step candidate, which fails DR 0036's test (DR 0041) and is not in the flash layout; the replay of every trace on six images needs Verilator. Run by hand; result in verification/records/firmware-classify-two-step/.
