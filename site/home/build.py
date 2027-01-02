@@ -64,7 +64,7 @@ CLASSIFIER_DATA = "20261230-155132-e60d64a"
 CONTEST = "20261230-182432-7b0a818"
 UART_REPLAY = "20261230-162548-7ca6295"
 #: the run the demo plays by default, and the record it belongs to
-DEMO = "20270101-210907-6cddd29"
+DEMO = "20270102-052804-773f157"
 DEMO_LOG = "recorded/follow-sim.jsonl"
 REPO = "https://github.com/2AMLogic/sg13cmos5l-protocol-emulator"
 WORKBENCH = "https://github.com/2AMLogic/workbench-io"
