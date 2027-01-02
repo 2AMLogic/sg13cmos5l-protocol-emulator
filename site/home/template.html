@@ -289,11 +289,11 @@ pre{margin:0;padding:20px;background:#080a0e;border:1px solid var(--line);overfl
 <div><h3>Off until it is safe</h3>Outputs are held off in hardware until the target's voltage has been checked.</div>
 <div><h3>Ready before the chip is</h3>The emulator is on a small daughterboard. An FPGA version can come first, and the chip can replace it.</div>
 </div>
+<p class="dim" style="margin-top:28px;max-width:62ch">First board, design stage: the schematics and layout pass their design checks, and the controller firmware passes its tests in simulation. It has not been built. Hardware and firmware are open source.</p>
 <div class="two" style="margin-top:44px"><div><h3>The next board</h3>
-<p>The chip has @@TOTAL@@ programs, and each one needs the right voltage and plug. The next board is designed to give them both: 24 fast pins at 1.2 to 5 V, four wide pins at −12 to +24 V, and labelled adapters that the board recognizes when you plug them in. The target has its own ground, isolated from your computer.</p>
+<p>The next board is planned to cover more kinds of target: 24 fast pins at 1.2 to 5 V, four wide pins at −12 to +24 V, and labelled adapters that the board recognizes when you plug them in. The target has its own ground, isolated from your computer.</p>
 <p><b>Planned design, not built or tested.</b> <a href="@@WB@@/blob/main/docs/next-board.md">Design and limits</a></p></div>
-<figure style="margin:0"><img src="next-board.jpg" width="1600" height="850" loading="lazy" style="display:block;width:100%;height:auto" alt="Long green circuit board with a slot for the emulator at the left, rows of small chips, two headers along the front edge, and USB-C and Ethernet sockets."><figcaption>Computer render of the next board, 200 × 104 mm. Planned design, not built or tested.</figcaption></figure></div>
-<p class="dim" style="margin-top:28px;max-width:62ch">Design stage: the schematics and layout pass their design checks, and the controller firmware passes its tests in simulation. No board has been built. Hardware and firmware are open source.</p></section>
+<figure style="margin:0"><img src="next-board.jpg" width="1600" height="850" loading="lazy" style="display:block;width:100%;height:auto" alt="Long green circuit board with a slot for the emulator at the left, rows of small chips, two headers along the front edge, and USB-C and Ethernet sockets."><figcaption>Computer render of the next board, 200 × 104 mm. Planned design, not built or tested.</figcaption></figure></div></section>
 
 <section class="up" id="protocols"><h2>@@TOTAL@@ programs in @@GROUPS@@ categories</h2>
 <div class="wide"><p>Read a Game Boy link, follow a SpaceWire startup sequence or count photons. Open a category to see each program and its timing, then select a program for its assembly and test results.</p></div>
