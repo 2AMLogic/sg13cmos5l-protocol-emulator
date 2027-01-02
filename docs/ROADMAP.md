@@ -15,8 +15,9 @@ as an intermediate checkpoint.
 The [S.6 baseline](submission/verification.md#physical-implementation) remains
 50 MHz by default with post-route timing closure at 60 MHz in LibreLane.
 The [ratified clock requirement](../spec/target-spec.md#rows) stays unchanged.
-The [80 MHz timing study](s7-clock-study.md) explains where S.6 misses
-timing and how to repeat the comparison.
+The [S.7 timing study](s7-clock-study.md) compares 60, 75, 80 and 100 MHz
+on the same S.6 layout. It describes [seven experiments](s7-clock-study.md#experiments-in-priority-order)
+for reaching 80 MHz and assesses [100 MHz as a stretch goal](s7-clock-study.md#what-would-100-mhz-take).
 
 - [ ] Shorten the path from each engine's program memory to the next fetch
   address and memory controls. Compare routed variants at 75 and 80 MHz.
