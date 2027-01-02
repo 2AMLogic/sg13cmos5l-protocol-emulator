@@ -349,7 +349,11 @@ def build_collapsible(tmp: Path, leaves: int = 2, claim_vary: bool = False,
     if stored_drc:
         entry = T._store_entry("klt-drc.json", *T.STORE_OBJECTS["klt-drc.json"])
         T._write_store_manifest(repo, [entry])
-        inputs.append((entry["name"], "sha256:" + entry["sha256"], T.STORE_MANIFEST))
+        stored = (entry["name"], "sha256:" + entry["sha256"], T.STORE_MANIFEST)
+        inputs.append(stored)
+        # The layout run that owns the manifest; no tracked input, never stale.
+        T._write_record(repo, T.STORE_ID, inputs=[stored], links="stored run",
+                        prose_extra=T._store_summary([entry]))
     records_dir(repo, "signoff-baseline").mkdir(parents=True)
     for i in range(leaves):
         rid = f"20260101-{i:06d}-abc1234"
