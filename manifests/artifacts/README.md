@@ -47,6 +47,10 @@ verification/records/<experiment>/artifacts/<record-id>/<file>
 - Read a stored file: `python3 verification/artifact_store.py --restore
   TREE_PATH...` or `--restore-request REQUEST.json...` (`klt artifact get`; it
   stops on a fetch or hash failure).
+- Once a manifest is committed, `--restore`, `--restore-request` and
+  `--regenerated` refuse to read a changed, staged or deleted copy of it. They
+  also refuse a stored object's path that was added to git. A manifest not
+  yet in `HEAD` belongs to a run being prepared and is read as it is.
 
 Manifests written before this keep their staging-path and bare-file names and
 are not renamed. The full convention is in

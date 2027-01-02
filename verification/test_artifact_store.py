@@ -462,6 +462,72 @@ class RestoreTests(StoreFixture):
         self.assertEqual(path, tracked)
         self.assertEqual(self.verbs(), [])  # the committed mode never asks the store
 
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                       cwd=self.repo, check=True, capture_output=True)
+
+    def restore_codes(self) -> list[int]:
+        """Exit codes of the CLI for DRC, extraction and a direct restore."""
+        codes = []
+        for verb in ("drc", "extract"):
+            request = self.write_request({"schema": f"klt.{verb}.request/1", "file": f"../{RUN_DIR}/layout.gds"})
+            codes.append(self.store.main(["--klt", self.klt[0], "--restore-request", str(request)]))
+        codes.append(self.store.main(["--klt", self.klt[0], "--restore", f"{RUN_DIR}/layout.gds"]))
+        return codes
+
+    def test_staging_a_changed_restored_layout_does_not_make_it_evidence(self) -> None:
+        manifest = self.put_run()
+        for committed in (False, True):  # a run being prepared, then a recorded one
+            with self.subTest(committed=committed):
+                if committed:
+                    self.git("add", str(manifest))
+                    self.git("commit", "-qm", "record the stored run")
+                self.assertEqual(self.restore_codes(), [0, 0, 0])
+                layout = self.repo / RUN_DIR / "layout.gds"
+                layout.write_bytes(bytes([GDS[0] ^ 1]) + GDS[1:])
+                self.assertEqual(self.restore_codes(), [1, 1, 1])
+                self.git("add", str(layout))
+                self.assertEqual(self.restore_codes(), [1, 1, 1])
+                self.git("rm", "-q", "--cached", str(layout))
+                layout.unlink()
+
+    def test_a_committed_manifest_cannot_be_edited_to_match_other_bytes(self) -> None:
+        manifest = self.put_run()
+        self.git("add", str(manifest))
+        self.git("commit", "-qm", "record the stored run")
+        original = manifest.read_text()
+        layout = self.repo / RUN_DIR / "layout.gds"
+        layout.parent.mkdir(parents=True)
+        changed = bytes([GDS[0] ^ 1]) + GDS[1:]
+        layout.write_bytes(changed)
+        manifest.write_text(original.replace(sha(GDS), sha(changed)))
+        self.assertEqual(self.restore_codes(), [1, 1, 1])  # working tree
+        self.git("add", str(manifest))
+        self.assertEqual(self.restore_codes(), [1, 1, 1])  # working tree and index
+        layout.write_bytes(GDS)
+        manifest.write_text(original)
+        self.assertEqual(self.restore_codes(), [1, 1, 1])  # index only
+        self.git("rm", "-qf", "--cached", str(manifest))
+        manifest.unlink()
+        self.git("add", str(layout))
+        self.assertEqual(self.restore_codes(), [1, 1, 1])  # removed, with the layout staged instead
+        self.git("reset", "-q", "--hard")
+        self.assertEqual(self.restore_codes(), [0, 0, 0])
+
+    def test_a_staged_file_cannot_join_a_recorded_run(self) -> None:
+        manifest, _ = self.store.store(EXPERIMENT, RUN_ID, [self.staged / "klt-drc.json"],
+                                       self.klt, tree_paths=True)
+        layout = self.repo / RUN_DIR / "layout.gds"
+        layout.parent.mkdir(parents=True)
+        layout.write_bytes(b"unrelated layout")
+        self.git("add", str(layout))
+        self.assertEqual(self.restore_codes(), [0, 0, 0])  # a new run that commits its layout
+        self.git("rm", "-q", "--cached", str(layout))
+        self.git("add", str(manifest))
+        self.git("commit", "-qm", "record the run without a layout")
+        self.git("add", str(layout))
+        self.assertEqual(self.restore_codes(), [1, 1, 1])
+
     def test_a_path_neither_tracked_nor_stored_stops(self) -> None:
         with self.assertRaises(self.store.ArtifactStoreError):
             self.store.restore(f"{RUN_DIR}/layout.gds", self.klt)

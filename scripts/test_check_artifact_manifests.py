@@ -336,6 +336,36 @@ class ArtifactManifestCheck(unittest.TestCase):
                     self.assertEqual(cam.main(["--repo", str(self.repo), "--regenerated",
                                                f"{name}={output}"]), 1)
 
+    def test_an_edited_manifest_cannot_change_the_stored_reference(self) -> None:
+        name = f"{self.RUN}/layout.gds"
+        rel = f"manifests/artifacts/{self.RUN_MANIFEST}"
+        changed = bytes([PAYLOAD[0] ^ 1]) + PAYLOAD[1:]
+        digest = hashlib.sha256(changed).hexdigest()
+        edited = self.tree_entry(sha256=digest, size=len(changed),
+                                 uri=f"artifact:evidence/owner__repo/{digest[:2]}/{digest}")
+
+        def compare(data: bytes) -> int:
+            with contextlib.redirect_stdout(io.StringIO()):
+                return cam.main(["--repo", str(self.repo), "--regenerated", f"{name}={self.regenerate(data)}"])
+
+        self.manifest([self.tree_entry()], name=self.RUN_MANIFEST)
+        self.assertEqual(compare(PAYLOAD), 0)  # a run being prepared
+        subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                        "commit", "-qm", "stored run"], cwd=self.repo, check=True)
+        self.assertEqual((compare(PAYLOAD), compare(changed)), (0, 1))
+        original = (self.repo / rel).read_text()
+        self.manifest([edited], name=self.RUN_MANIFEST)  # staged
+        self.assertEqual(compare(changed), 1)
+        subprocess.run(["git", "reset", "-q"], cwd=self.repo, check=True)  # working tree only
+        self.assertEqual(compare(changed), 1)
+        # Nor can another manifest take the run's place.
+        subprocess.run(["git", "rm", "-qf", rel], cwd=self.repo, check=True)
+        self.manifest([edited], name="other.manifest.json")
+        self.assertEqual(compare(changed), 1)
+        subprocess.run(["git", "rm", "-qf", "manifests/artifacts/other.manifest.json"], cwd=self.repo, check=True)
+        self.add(rel, original)
+        self.assertEqual(compare(PAYLOAD), 0)
+
     def test_regenerated_bytes_with_nothing_of_record_fail(self) -> None:
         ok, message = cam.compare_regenerated(self.repo, f"{self.RUN}/layout.gds", self.regenerate(PAYLOAD))
         self.assertFalse(ok)

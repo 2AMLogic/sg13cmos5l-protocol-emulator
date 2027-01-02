@@ -8,13 +8,19 @@ grades every item that cites it `artifact_unavailable`. `entry_errors` covers
 klt's own entry rules (required and optional fields, the exact `producer`
 block, a positive `size`) and adds this repo's: kind `evidence`, a `name`.
 
-Offline, standard library only; no broker and no stored bytes.
+`manifest_of_record_error` is the other shared rule: once a run's manifest is
+committed, the working tree and the index must still hold that version before
+anything reads a digest from it.
+
+Offline, standard library and `git` only; no broker and no stored bytes.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import subprocess
+from pathlib import Path
 
 MANIFEST_DIR = "manifests/artifacts"
 RECORDS_DIR = "verification/records"
@@ -38,6 +44,42 @@ def run_manifest_for(name: str) -> str | None:
     if len(parts) < 4 or parts[1] != "artifacts" or any(p in ("", ".", "..") for p in parts):
         return None
     return f"{MANIFEST_DIR}/{parts[0]}-{parts[2]}.manifest.json"
+
+
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "--literal-pathspecs", *args], cwd=repo, capture_output=True)
+
+
+def in_head(repo: Path, rel: str) -> bool:
+    """Whether the commit at HEAD holds `rel`. A repository with no commit yet
+    holds nothing; any other git failure raises."""
+    if _git(repo, "rev-parse", "--verify", "--quiet", "HEAD").returncode:
+        return False
+    proc = _git(repo, "ls-tree", "-z", "HEAD", "--", rel)
+    if proc.returncode:
+        raise OSError(f"cannot read HEAD: {proc.stderr.decode(errors='replace').strip()}")
+    return bool(proc.stdout)
+
+
+def manifest_of_record_error(repo: Path, rel: str) -> str | None:
+    """Why the manifest at `rel` may not supply a digest, or None.
+
+    A committed manifest is append-only, so an edited, staged, deleted or
+    linked copy of it is not the reference, even when its entries agree with
+    the bytes at hand. One that is not in HEAD belongs to a run being
+    prepared and is read as it is."""
+    path = repo / rel
+    if path.is_symlink():
+        return f"{rel} is a symlink, not a regular file"
+    if not in_head(repo, rel):
+        return None
+    # Compare the bytes: `git diff` can be told to ignore a changed file.
+    blob = _git(repo, "cat-file", "blob", f"HEAD:{rel}")
+    if blob.returncode or not path.is_file() or path.read_bytes() != blob.stdout:
+        return f"{rel} differs from the committed manifest"
+    if _git(repo, "diff", "--cached", "--quiet", "HEAD", "--", rel).returncode:
+        return f"{rel} has staged changes to the committed manifest"
+    return None
 
 
 def _is_int(value: object) -> bool:

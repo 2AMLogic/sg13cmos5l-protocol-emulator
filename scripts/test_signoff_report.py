@@ -615,14 +615,15 @@ class StoreHeldEvidenceTests(unittest.TestCase):
         self.report = self.root / artifacts / "signoff-report.json"
         self.offline = self.root / artifacts / "signoff-report.offline.json"
         self.layout_row = ("2", "met", None, {
-            **self.evidence["2"], "input_verified": True,
+            **self.evidence["2"], "kind": "generic", "check_status": "pass", "input_verified": True,
             "artifact_binding": {"path": {"path": self.gds["uri"], "scope": "repo"},
                                  "content_hash": pin, "input_verified": True}})
         self.tracked_row = ("5", "met", None, {"file": "reports/sta.json"})
         # klt quotes an unmet check's citation under detail.cited_evidence,
         # with the pin it verified against the fetched bytes.
         self.drc_row = ("3", "unmet", "check_failed", None, {
-            "cited_evidence": {"file": self.drc["uri"], "kind": "drc", "content_hash": pin},
+            "cited_evidence": {"file": self.drc["uri"], "kind": "drc", "content_hash": pin,
+                               "check_status": "violations", "exit_status": 3},
             "content_hash_pin": "verified"})
         self.write(self.report.relative_to(self.root), _report([
             self.layout_row, self.drc_row, self.tracked_row]))
@@ -794,7 +795,7 @@ class StoreHeldEvidenceTests(unittest.TestCase):
                         row = ("3", "unmet", "check_failed", None,
                                {"cited_evidence": quote, "content_hash_pin": "verified"})
                     else:
-                        row = ("3", "met", None, quote)
+                        row = ("3", "met", None, dict(quote, check_status="clean", exit_status=0))
                     self.write(self.report, _report([self.layout_row, row, self.tracked_row]))
                     self.git_add()
                     out.unlink(missing_ok=True)
@@ -851,6 +852,116 @@ class StoreHeldEvidenceTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                 else:
                     self.assert_rejected_in_both_modes("expected a drc citation")
+
+    def cite_tracked_drc(self):
+        """Mixed storage: the layout is stored, its DRC report is in git.
+        Both reports then carry the same graded item 3."""
+        self.evidence["3"]["file"] = "reports/klt-drc.json"
+        self.write(self.BLOCK, {"block": "b", "kind": "digital", "evidence": self.evidence})
+        self.write("reports/klt-drc.json", {"status": "violations"})
+        for path in (self.report, self.offline):
+            self.edit_drc(path, lambda row: row["detail"]["cited_evidence"].update(file="reports/klt-drc.json"),
+                          graded=True)
+
+    def edit_drc(self, path, change, *, graded=False):
+        doc = json.loads(path.read_text())
+        if graded:
+            doc["items"][1] = _report([self.drc_row])["items"][0]
+        change(doc["items"][1])
+        self.write(path, doc)
+        self.git_add()
+
+    def test_a_tracked_drc_report_must_be_graded_against_the_stored_layout(self):
+        """klt grades a failing DRC report unmet/check_failed with a null
+        citation whichever layout it read. Only the quoted evidence differs."""
+        self.cite_tracked_drc()
+        for broker, target in (("", self.offline), ("http://broker.invalid", self.report)):
+            result = self.invoke(broker=broker, check_path=target)
+            self.assertEqual(result.returncode, 0, result.stderr)  # a verified failure is a grade
+        other = "sha256:" + hashlib.sha256(b"another routed layout").hexdigest()
+        stale = {"content_hash_pin": "stale"}
+        for name, detail, quote, diagnostic in [
+            ("another layout, as klt grades it", stale, {"content_hash": other}, "a different layout"),
+            ("another layout, pin edited", {}, {"content_hash": other}, "a different layout"),
+            ("stale pin alone", stale, {}, "'stale', not 'verified'"),
+            ("another report", {}, {"file": "reports/other-drc.json"}, "does not cite there"),
+            ("unverified layout", {}, {"input_verified": False}, "`input_verified`"),
+        ]:
+            for path in (self.offline, self.report):
+                with self.subTest(name=name, report=path.name):
+                    original = path.read_text()
+
+                    def change(row):
+                        row["detail"].update(detail)
+                        row["detail"]["cited_evidence"].update(quote)
+
+                    self.edit_drc(path, change)
+                    result = self.invoke(broker="", check_path=self.offline)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(f"{path.relative_to(self.root)}: item 3: ", result.stderr)
+                    self.assertIn(diagnostic, result.stderr)
+                    self.assertEqual(result.signoff_calls, [])
+                    path.write_text(original)
+                    self.git_add()
+
+    def test_unmet_rows_of_the_two_reports_must_grade_the_same_evidence(self):
+        quote = {"file": "reports/sta.json", "kind": "sta", "check_status": "failed",
+                 "exit_status": 3, "content_hash": "sha256:" + "ab" * 32}
+        for change in ({}, {"content_hash": "sha256:" + "cd" * 32}, {"file": "reports/old.json"}):
+            with self.subTest(change=change):
+                for path, graded in ((self.report, quote), (self.offline, {**quote, **change})):
+                    doc = json.loads(path.read_text())
+                    doc["items"][2] = _report([("5", "unmet", "check_failed", None, {
+                        "cited_evidence": graded, "content_hash_pin": "verified"})])["items"][0]
+                    self.write(path, doc)
+                self.git_add()
+                result = self.invoke(broker="", check_path=self.offline)
+                self.assertEqual(result.returncode, int(bool(change)), result.stderr)
+                for field in change:
+                    self.assertIn(f"item 5: graded `{field}` differs", result.stderr)
+
+    def test_the_drc_verdict_must_follow_from_the_cited_check(self):
+        quote = self.drc_row[4]["cited_evidence"]
+
+        def met(**over):
+            return lambda row: row.update(status="met", reason=None, detail=None, citation={**quote, **over})
+
+        applied = [{"cell": "pad", "rules": {"M1.a": 2}}]
+        rejected = [
+            (lambda row: row.update(reason="no_evidence"), "no_evidence"),
+            (lambda row: row.update(reason="partial_coverage"), "the cited check is 'violations'"),
+            (lambda row: row["detail"]["cited_evidence"].update(check_status="clean"), "check is 'clean'"),
+            (met(), "no foundry-cell exception"),
+            # An exception the manifest does not ask for was not applied by klt.
+            (met(foundry_cell_exceptions=applied), "no foundry-cell exception"),
+        ]
+        original = self.report.read_text()
+        for stored in (True, False):
+            if not stored:
+                self.report.write_text(original)
+                self.cite_tracked_drc()
+                quote = {**quote, "file": "reports/klt-drc.json"}
+                original = self.report.read_text()
+            for number, (change, diagnostic) in enumerate(rejected):
+                with self.subTest(stored=stored, number=number):
+                    self.report.write_text(original)
+                    self.edit_drc(self.report, change)
+                    self.assert_rejected_in_both_modes(diagnostic)
+        # A clean report and a documented exception are both valid met grades.
+        self.evidence["3"]["foundry_cell_exceptions"] = applied
+        self.write(self.BLOCK, {"block": "b", "kind": "digital", "evidence": self.evidence})
+        for change in (met(check_status="clean", exit_status=0), met(foundry_cell_exceptions=applied)):
+            for path in (self.report, self.offline):
+                self.edit_drc(path, change, graded=True)
+            result = self.invoke(broker="", check_path=self.offline)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_stored_layout_cannot_be_met_by_a_failing_envelope(self):
+        doc = json.loads(self.report.read_text())
+        doc["items"][0]["citation"]["check_status"] = "fail"
+        self.write(self.report, doc)
+        self.git_add()
+        self.assert_rejected_in_both_modes("the cited generic check is 'fail'")
 
     def test_an_offline_report_cannot_serve_as_the_report_of_record(self):
         shutil.copyfile(self.offline, self.report)
@@ -1007,9 +1118,10 @@ class StoreHeldEvidenceTests(unittest.TestCase):
         envelope.write_text(envelope.read_text() + " " * (1 << 20))
         self.evidence.pop("3")
         self.write(self.BLOCK, {"block": "b", "kind": "digital", "evidence": self.evidence})
-        rows = json.loads(self.offline.read_text())
-        rows["items"][1] = json.loads(self.report.read_text())["items"][1]  # item 3 is not stored now
-        self.write(self.offline.relative_to(self.root), rows)
+        for path in (self.report, self.offline):
+            rows = json.loads(path.read_text())
+            rows["items"][1] = _report([("3", "unmet", "no_evidence", None)])["items"][0]  # not cited now
+            self.write(path, rows)
         self.git_add()
         result = self.invoke(broker="", check_path=self.offline)
         self.assertEqual(result.returncode, 0, result.stderr)

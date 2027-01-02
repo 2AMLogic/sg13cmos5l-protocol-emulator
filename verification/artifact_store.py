@@ -29,6 +29,8 @@ get MANIFEST#NAME`, which writes a file only when its sha256 and size verify.
 It is run before DRC, extraction, LVS, ERC or the assurance audit reads a
 store-held layout or report, puts the file at its tree path, where those
 checks already look, and stops the run when the fetch or the hash fails.
+A recorded run keeps its storage mode: staging a copy of a stored object, or
+editing the committed manifest to match other bytes, is refused, not read.
 
 CLI:
     python3 verification/artifact_store.py EXPERIMENT RECORD-ID FILE [FILE ...]
@@ -58,7 +60,7 @@ import tempfile
 from pathlib import Path
 
 from _repo_utils import REPO_ROOT
-from artifact_manifest import RECORDS_DIR, manifest_errors
+from artifact_manifest import RECORDS_DIR, in_head, manifest_errors, manifest_of_record_error
 from artifact_manifest import run_manifest_for as _run_manifest_rel
 
 SCRATCH = REPO_ROOT / "verification" / ".artifact-scratch"
@@ -278,9 +280,22 @@ def is_tracked(rel_path: str) -> bool:
     return proc.returncode == 0 and bool(proc.stdout)
 
 
+def _manifest_of_record(name: str) -> Path | None:
+    """`run_manifest_for(name)`, refusing a changed copy of a committed one."""
+    manifest = run_manifest_for(name)
+    if manifest is not None:
+        try:
+            error = manifest_of_record_error(REPO_ROOT, manifest.relative_to(REPO_ROOT).as_posix())
+        except OSError as exc:
+            raise ArtifactStoreError(f"{name}: {exc}") from exc
+        if error:
+            raise ArtifactStoreError(f"{name}: {error}; restore it before reading stored evidence")
+    return manifest
+
+
 def has_stored_entry(name: str) -> bool:
     """A run may store only some outputs, or use legacy staging names."""
-    manifest = run_manifest_for(name)
+    manifest = _manifest_of_record(name)
     return manifest is not None and manifest.is_file() and any(
         entry["name"] == name for entry in _read_entries(manifest))
 
@@ -288,7 +303,7 @@ def has_stored_entry(name: str) -> bool:
 def stored_entry(name: str) -> tuple[Path, dict]:
     """`(manifest, entry)` for the tree path `name`, from the run's own
     manifest. Raises `ArtifactStoreError` when no single entry names it."""
-    manifest = run_manifest_for(name)
+    manifest = _manifest_of_record(name)
     if manifest is None:
         raise ArtifactStoreError(
             f"{name} is not a `{RECORDS_DIR}/<experiment>/artifacts/<record-id>/<file>` path")
@@ -298,6 +313,27 @@ def stored_entry(name: str) -> tuple[Path, dict]:
     if len(named) != 1:
         raise ArtifactStoreError(f"{manifest.name} has {len(named)} entries named {name}; need exactly one")
     return manifest, named[0]
+
+
+def _committed_mode(name: str) -> bool:
+    """Whether git, not the store, holds the evidence named `name`.
+
+    The index alone does not decide: `git add` of a local file over a stored
+    object, or beside the committed manifest of a run that never stored it,
+    would otherwise replace the evidence of record with unchecked bytes."""
+    stored = has_stored_entry(name)
+    if not is_tracked(name):
+        return False
+    if stored:
+        raise ArtifactStoreError(
+            f"{name} is both tracked by git and held in the artifact store; "
+            f"unstage it (`git rm --cached`) and restore the stored object")
+    manifest = run_manifest_for(name)
+    if (manifest is not None and not in_head(REPO_ROOT, name)
+            and in_head(REPO_ROOT, manifest.relative_to(REPO_ROOT).as_posix())):
+        raise ArtifactStoreError(
+            f"{name} is staged, but its run is already recorded in {manifest.name} without it")
+    return True
 
 
 def _refuse_symlink(path: Path, name: str) -> None:
@@ -314,14 +350,15 @@ def _refuse_symlink(path: Path, name: str) -> None:
 def restore(name: str, klt: list[str] | None = None, dest_root: Path | None = None) -> Path:
     """Return a verified local file for the tree path `name`.
 
-    A tracked file is returned as it is (the committed storage mode). A
+    A tracked file is returned as it is (the committed storage mode), unless
+    the run's manifest says the store holds it (`_committed_mode`). A
     store-held one is fetched with `klt artifact get MANIFEST#NAME`, which
     writes only bytes whose sha256 and size match the manifest entry; the
     result is re-hashed here as well. It lands at its tree path, or under
     `dest_root` when given. Any fetch or hash failure raises
     `ArtifactStoreError` -- the caller stops, it does not read something else."""
     klt = klt or ["klt"]
-    if is_tracked(name):
+    if _committed_mode(name):
         path = REPO_ROOT / name
         if not path.is_file():
             raise ArtifactStoreError(f"{name} is tracked but missing from this checkout")

@@ -912,6 +912,12 @@ capture, PVT corner sweeps, or Monte Carlo.
     `detail.cited_evidence`. Both modes compare the layout pins in items
     2 and 3 independently of the DRC report object's digest. A DRC verdict of
     `unmet` / `check_failed` with its pin verified remains a valid grade.
+    That check covers a tracked DRC report too, in both reports: item 3 must
+    have graded the file the manifest cites, against the pinned layout, with
+    the pin verified. Its verdict must follow from the quoted check: `met`
+    needs `clean` or an applied `foundry_cell_exceptions` entry the manifest
+    asks for, a `violations` report is otherwise `check_failed`, and a cited
+    report is never `no_evidence`.
     Each stored citation's row must also be `graded_by_build`, have a status
     and reason that form a verdict, and say that klt verified the pin and the
     input. The ban on `artifact_unavailable` holds even when the manifest
@@ -924,7 +930,8 @@ capture, PVT corner sweeps, or Monte Carlo.
     fails, only an item citing stored evidence may be unavailable and only
     because no broker is configured (`broker_unconfigured`; a manifest klt
     refuses is an error), the two reports must agree on every item that is
-    not store-held,
+    not store-held (for an unmet one, also on the file, layout hash, check
+    status and pin state klt quotes, since its `citation` is null),
     and each URI the manifest cites must carry the pin the report of record
     graded it against (the offline grading cannot read that pin).
 

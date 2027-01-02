@@ -1383,6 +1383,9 @@ file in an LVS request's `layout.netlist` may come directly from the
 preceding local step without a stored or tracked copy. A symlink at the tree path
 of a store-held artifact is refused, whatever it points to. A restored file
 sits untracked at its tree path; committing it is rejected as duplicate bytes.
+Staging it is refused too, before any check reads it: a recorded run keeps its
+storage mode, and its committed manifest must be unchanged in the working tree
+and the index. A run whose manifest is not in `HEAD` yet can still be prepared.
 
 Run the silicon assurance audit as `python3 scripts/run_verified_assurance.py
 [audit arguments]`. Track 6 reads the live layout record's `klt-drc.json` at
