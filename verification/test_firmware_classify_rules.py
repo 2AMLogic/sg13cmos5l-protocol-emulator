@@ -54,7 +54,6 @@ Verifies on `tt_um_2amlogic_protocol_emulator` under `klt functional-verificatio
 
 from __future__ import annotations
 
-import heapq
 import json
 import os
 import sys
@@ -90,7 +89,7 @@ if str(REPO_ROOT / "firmware" / "tools") not in sys.path:
 
 import asm  # noqa: E402
 import mkflash  # noqa: E402
-from classifier import answers, generate, rules, score, traces  # noqa: E402
+from classifier import answers, generate, pin_schedule, rules, score, traces  # noqa: E402
 from firmware_artifacts import parse_cycle_sections, parse_hex_image, total_cycles  # noqa: E402
 from reference_models.spi_flash import SpiFlashModel  # noqa: E402
 from uio_pads import UioPads, resolve_pin  # noqa: E402
@@ -146,35 +145,6 @@ def _chip(dut):
 def start_clock(dut) -> None:
     if not hasattr(dut, "u_dut"):
         cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, unit="ns").start())
-
-
-def merge_waveform_uio_events(waveform: traces.Waveform) -> tuple[int, list[tuple[int, int]]]:
-    """Pre-merge multi-wire transitions into `(t_ns, packed_uio_in)` pairs."""
-    wires = waveform.wires
-    levels = [w.initial for w in wires]
-    init_uio = answers.pack_uio_in(levels)
-
-    # Min-heap of `(t_ns, wire_idx, edge_idx, new_level)` across active wires.
-    heap: list[tuple[int, int, int, int]] = []
-    for wi, w in enumerate(wires):
-        if w.edges:
-            t0, lv0 = w.edges[0]
-            heap.append((t0, wi, 0, lv0))
-    heapq.heapify(heap)
-
-    merged: list[tuple[int, int]] = []
-    while heap:
-        t_ns = heap[0][0]
-        while heap and heap[0][0] == t_ns:
-            _, wi, ei, lv = heapq.heappop(heap)
-            levels[wi] = lv
-            nxt = ei + 1
-            el = wires[wi].edges
-            if nxt < len(el):
-                nt, nlv = el[nxt]
-                heapq.heappush(heap, (nt, wi, nxt, nlv))
-        merged.append((t_ns, answers.pack_uio_in(levels)))
-    return init_uio, merged
 
 
 async def load_banked_programs(dut, bank_words: dict[int, list[int]]) -> None:
@@ -251,7 +221,7 @@ async def replay_waveform_on_rtl(
     """Reset Engine 1 via Engine 0's trigger shim, replay `waveform`, and return
     `(answer, commit_ns)` measured on the real RTL."""
     chip = _chip(dut)
-    init_uio, events = merge_waveform_uio_events(waveform)
+    init_uio, events = pin_schedule.merge_waveform_uio_events(waveform)
 
     # Ensure trigger is low and Engine 1 is held in reset with inbox 0 cleared.
     dut.ui_in.value = 0x00

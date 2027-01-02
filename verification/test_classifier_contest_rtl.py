@@ -42,7 +42,6 @@ unmodified `tt_um_2amlogic_protocol_emulator`):
 from __future__ import annotations
 
 import copy
-import heapq
 import json
 import os
 import subprocess
@@ -78,7 +77,7 @@ for _p in (VERIFICATION_DIR, SCRIPTS_DIR, FIRMWARE_TOOLS_DIR):
 import asm  # noqa: E402
 import gen_classify_learned  # noqa: E402
 import render_classifier_contest as rcc  # noqa: E402
-from classifier import answers, generate, models, rules, score, traces  # noqa: E402
+from classifier import answers, generate, models, pin_schedule, rules, score, traces  # noqa: E402
 from firmware_artifacts import parse_cycle_sections, parse_hex_image, total_cycles  # noqa: E402
 
 CLK_PERIOD_NS = 20
@@ -209,34 +208,6 @@ def make_dual_engine_shim_words(
     return words + [0x0000] * (MAX_SRAM_WORDS - len(words))
 
 
-def merge_waveform_uio_events(waveform: traces.Waveform) -> tuple[int, list[tuple[int, int]]]:
-    """Pre-merge multi-wire transitions into `(t_ns, packed_uio_in)` pairs."""
-    wires = waveform.wires
-    levels = [w.initial for w in wires]
-    init_uio = answers.pack_uio_in(levels)
-
-    heap: list[tuple[int, int, int, int]] = []
-    for wi, w in enumerate(wires):
-        if w.edges:
-            t0, lv0 = w.edges[0]
-            heap.append((t0, wi, 0, lv0))
-    heapq.heapify(heap)
-
-    merged: list[tuple[int, int]] = []
-    while heap:
-        t_ns = heap[0][0]
-        while heap and heap[0][0] == t_ns:
-            _, wi, ei, lv = heapq.heappop(heap)
-            levels[wi] = lv
-            nxt = ei + 1
-            el = wires[wi].edges
-            if nxt < len(el):
-                nt, nlv = el[nxt]
-                heapq.heappush(heap, (nt, wi, nxt, nlv))
-        merged.append((t_ns, answers.pack_uio_in(levels)))
-    return init_uio, merged
-
-
 async def load_banked_programs(dut, bank_words: dict[int, list[int]]) -> None:
     """Load 256-word SRAM banks over `MODE=1` (`ui_in[7]=1`, `ui_in[3:2]=bank`)
     with zero hierarchical SRAM writes, then drop `MODE` to enter `run_phase`."""
@@ -269,7 +240,7 @@ async def replay_pair_on_rtl(
 ) -> tuple[tuple[str | None, int | None], tuple[str | None, int | None]]:
     """Launch Engine 1 and Engine 2 simultaneously on `waveform` and return
     `((eng1_answer, eng1_commit_ns), (eng2_answer, eng2_commit_ns))`."""
-    init_uio, events = merge_waveform_uio_events(waveform)
+    init_uio, events = pin_schedule.merge_waveform_uio_events(waveform)
 
     # Wait until Engine 0 has dropped `pair_active == 0`, restored mutable SRAM,
     # and raised `uo_out == 0x01` inside `wait_high`.
