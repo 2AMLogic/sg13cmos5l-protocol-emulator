@@ -2,16 +2,20 @@
 
 import ast
 import inspect
+import sys
+import unittest
+from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from io import StringIO
-import unittest
-from collections import Counter
 from unittest.mock import patch
 
 from classifier import independent_roster as ir
 from classifier import independent_traffic, roster, roster_members, traces
-from reference_models import can_2a, dali, dmx512, ethernet_10bt, i2s, jtag, midi, modbus_rtu, onewire, swd, uart, usb_ls
+from reference_models import (
+    can_2a, dali, dmx512, ethernet_10bt, i2c, i2s, jtag, midi, modbus_rtu,
+    onewire, ps2, swd, uart, usb_ls,
+)
 
 
 class IndependentRoster(unittest.TestCase):
@@ -65,8 +69,14 @@ class IndependentRoster(unittest.TestCase):
 
     def test_no_training_encoder(self):
         tree = ast.parse(inspect.getsource(independent_traffic))
-        imports = [ast.unparse(node) for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))]
-        self.assertEqual(imports, ["from __future__ import annotations", "from classifier import independent_source as ind"])
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                self.assertTrue(all(a.name in sys.stdlib_module_names for a in node.names))
+            elif isinstance(node, ast.ImportFrom):
+                if node.module == "classifier":
+                    self.assertEqual({a.name for a in node.names}, {"independent_source"})
+                else:
+                    self.assertIn(node.module, sys.stdlib_module_names)
         with patch.object(roster, "generate_roster", side_effect=AssertionError):
             self.assertEqual(ir.generate(), self.rows)
 
@@ -118,6 +128,18 @@ class IndependentRoster(unittest.TestCase):
             self.assertEqual(dali.decode_forward(cells), t.param("word"))
 
     def test_clocked_frames(self):
+        for t in self.kind("i2c"):
+            result = i2c.check_transfer(*t.waveform().signals(), 0, t.duration_ns, fast_mode=t.bit_time_ns < 10_000)
+            self.assertTrue(result.ok, result)
+            self.assertEqual((result.address << 1 | result.read_bit, *result.data_bytes), t.param("octets"))
+            self.assertTrue(all(result.acks))
+        for t in self.kind("ps2"):
+            clk, data = t.waveform().signals()
+            times = sorted({0, *(k for s in (clk, data) for k, _ in s.transitions)})
+            snaps = [ps2.Snap(k, clk.value_at(k), data.value_at(k)) for k in times]
+            result = ps2.check(snaps, t.duration_ns)
+            self.assertFalse(result.violations)
+            self.assertEqual(tuple(f.byte for f in result.complete("dev->host")), t.param("octets"))
         for t in self.kind("i2s"):
             res = i2s.I2sReceiver().decode(*t.waveform().signals(), 0, t.duration_ns)
             self.assertFalse(res.violations)

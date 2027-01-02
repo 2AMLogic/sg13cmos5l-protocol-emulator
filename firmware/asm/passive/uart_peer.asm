@@ -31,7 +31,7 @@ rx:
         OR    R0, R2
         LDI   R2, 1
         SUB   R3, R2
-        WAIT  40                ; 41 + 9 cycles to data bit 0
+        WAIT  40                ; 41 + 9 cycles to next sample
         BNZ   rx
         IN    R2, UIO_IN        ; stop sample at 474
         AND   R2, R1
